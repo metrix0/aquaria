@@ -50,7 +50,7 @@ export function rollMobLoot(mob, random = Math.random) {
   if (!rule || (rule.chance < 1 && random() >= rule.chance)) return null;
   return { id: rule.id, count: rule.min };
 }
-export const KRAKEN_CHEST_LOOT = Object.freeze({ id: 'diving-fin', count: 1 });
+export const KRAKEN_CHEST_LOOT = Object.freeze({ id: 'kraken-heart', count: 1 });
 // The original sanctum uses an unimplemented pearl item; keep its behavior unchanged.
 export const TEMPLE_SANCTUM_LOOT = Object.freeze({ id: 'pearl', count: 5 });
 
@@ -64,6 +64,7 @@ const FIXED_ITEM_META = Object.freeze({
   'kelp-dressing': ['utilities', 'Common'], 'root-ring': ['addons', 'Rare'],
   'explorers-map': ['utilities', 'Rare'], 'grappling-hook': ['utilities', 'Rare'],
   'copper-snorkel': ['utilities', 'Uncommon'], 'diving-fin': ['addons', 'Rare'],
+  'kraken-heart': ['resources', 'Epic'],
   pearl: ['resources', 'Common'],
 });
 export function fixedDrop(stack) {

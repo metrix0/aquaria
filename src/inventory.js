@@ -104,6 +104,7 @@ export const ITEMS = {
   'torn-cloth': { name: 'Torn cloth', description: 'Old expedition fabric. Three pieces braid into a rope bundle.' },
   'broken-gears': { name: 'Broken gears', description: 'Worn-down machine parts; salvage three at a workbench for iron.' },
   'leviathan-fossil': { name:'Leviathan fossil', description:'A mineralized tooth pried from the creature that dwells in the ancient ribcage.' },
+  'kraken-heart': { name: 'Heart of the Kraken', description: 'A dark heart threaded with pale salt veins. It still beats.' },
   'ancient-coins': { name: 'Ancient coins', description: 'Weathered currency from a forgotten settlement. Valuable to collectors, eventually.' },
   'glowshroom-torch': { name: 'Glowshroom torch', description: 'Use from your hotbar for 90 seconds of brighter cave light.' },
   'rope-bundle': { name: 'Rope bundle', description: 'Place six blocks of climbing rope. Use on existing rope to extend it downward.' },

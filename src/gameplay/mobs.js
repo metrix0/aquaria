@@ -101,6 +101,7 @@ function clearKrakenState(mob) {
     actionTime: 0,
     attackIndex: 0,
     attackHit: false,
+    devour: null,
     grabbing: false,
     tentacleReach: 0,
     tentacleTarget: null,

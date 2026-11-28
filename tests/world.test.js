@@ -9,7 +9,7 @@ import { createCharacterRenderer } from '../src/character.js';
 import { ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CHEST_SIZE, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, DIVING_FIN, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, KRAKEN_CHEST_ID, MATERIAL, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKEL_CHEST_ID, SPEAR, STRING, TENT, WOODEN_DOOR, WORKBENCH } from '../src/content.js';
 import { updateEnemySpawns } from '../src/gameplay/enemies/enemy-fish.js';
 import { caveEnemySpecs, damageMob, jellyfishShockRadius, resetHostiles, stepCaveEnemy, stepCaveHazard, stepMobs, targetMobAt } from '../src/gameplay/mobs.js';
-import { KRAKEN_DEATH_DURATION, krakenBarrierX } from '../src/gameplay/enemies/kraken.js';
+import { KRAKEN_DEATH_DURATION, stepKraken, krakenBarrierX } from '../src/gameplay/enemies/kraken.js';
 import { createScreenShake } from '../src/gameplay/screen-shake.js';
 import { GHOST_SUMMON_COOLDOWN, stepWreckGhost } from '../src/gameplay/enemies/wreck-ghost.js';
 import { isInsideShipwreck, shipwreckOrigin, wreckChestRareLoot, wreckColumn, wreckRow, WRECK_WIDTH, WRECK_HEIGHT, shipwreckTimberAt } from '../src/world/shipwreck.js';
@@ -1748,7 +1748,7 @@ test('jellyfish shock stuns the player when inside its visual lightning area', (
 });
 
 
-test('giant kraken blocks the far right edge at all depths and performs all three attacks', () => {
+test('giant kraken guards the far right edge at all depths and performs all three attacks', () => {
   const game = createGame();
   const { world, player } = game;
   const kraken = world.mobs.find((mob) => mob.kind === 'kraken');
@@ -1759,11 +1759,17 @@ test('giant kraken blocks the far right edge at all depths and performs all thre
   const startX = kraken.x;
   const startY = kraken.y;
 
-  // Barrier blocks moving past the kraken in open water AND deep caves.
-  for (const testY of [WATER + 4 * TILE, 140 * TILE]) {
-    Object.assign(player, { x: barrierX - player.width / 2 - 2, y: testY, dx: 0, dy: 0, hurt: 0 });
-    for (let i = 0; i < 30; i++) movePlayer(world, player, { right: true }, 1 / 60);
-    assert.ok(player.x + player.width / 2 <= barrierX + 1e-6);
+  for (const y of [WATER + 4 * TILE, 140 * TILE]) {
+    player.x = barrierX + 20 * TILE;
+    Object.assign(player, { y, health: 100 });
+    stepKraken(world, player, kraken, 1/60, 0, game.effects);
+    assert.ok(!kraken.devour);
+    player.x += .01;
+    stepKraken(world, player, kraken, .2, 0, game.effects);
+    assert.ok(kraken.devour && player.health === 100);
+    stepKraken(world, player, kraken, .6, 0, game.effects);
+    assert.equal(player.health, 0);
+    assert.equal(player.x, kraken.x - 58);
   }
 
   // Kraken remains static when damaged.
@@ -2070,7 +2076,7 @@ test('kraken death plays head implosion with screen shake and tentacle disintegr
 });
 
 
-test('defeating the kraken drops a chest with a blue diving fin that equips in feet and boosts swim speed', () => {
+test('defeating the kraken drops a chest with its heart; legacy diving fins still boost swim speed', () => {
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { rect() {} };
   try {
@@ -2092,7 +2098,7 @@ test('defeating the kraken drops a chest with a blue diving fin that equips in f
     const bossChest = world.items.find((item) => item.id === KRAKEN_CHEST_ID);
     assert.ok(bossChest);
     assert.equal(bossChest.falling, false);
-    assert.equal(game.chests.get(KRAKEN_CHEST_ID)?.[0]?.id, DIVING_FIN.id);
+    assert.equal(game.chests.get(KRAKEN_CHEST_ID)?.[0]?.id, 'kraken-heart');
     assert.equal(tileAt(world, Math.floor(bossChest.x / TILE), Math.floor((bossChest.y + 8) / TILE)) !== MATERIAL.air, true);
 
     // Move player to the dropped chest, inspect it, and equip the diving fin in feet.
@@ -2108,6 +2114,8 @@ test('defeating the kraken drops a chest with a blue diving fin that equips in f
     const headSlot = { group: 'head', index: 0 };
     assert.equal(moveInventoryStack(game, KRAKEN_CHEST_ID, { group: 'hotbar', index: 3 }, feetSlot), false);
     assert.equal(moveInventoryStack(game, KRAKEN_CHEST_ID, chestSlot, backpackSlot), true);
+    assert.equal(moveInventoryStack(game, KRAKEN_CHEST_ID, backpackSlot, feetSlot), false);
+    game.inventory.backpack[backpackSlot.index] = { id: DIVING_FIN.id, count: 1 };
     assert.equal(moveInventoryStack(game, KRAKEN_CHEST_ID, backpackSlot, feetSlot), true);
     assert.equal(moveInventoryStack(game, null, feetSlot, headSlot), false);
     assert.equal(equippedFeet(game)?.id, DIVING_FIN.id);

@@ -23,7 +23,7 @@ import { drawCaveAmbienceMob } from './cave-ambient-art.js';
 import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
-import { KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
+import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
 import { createHelmetWreckArt } from "./helmet-wreck-art.js";
@@ -3291,51 +3291,7 @@ export function createRenderer(canvas) {
       } else if (mob.kind === "kraken" && dyingKraken) {
         const progress = clamp(1 - mob.deathTime / KRAKEN_DEATH_DURATION, 0, 1);
         const headY = -44;
-        // Disintegrate vertical and upper tentacles into shrinking drifting pixel ash.
-        ctx.save();
-        ctx.globalAlpha *= Math.max(0, 1 - progress * 1.05);
-        for (let t = 0; t < 4; t++) {
-          const baseX = -36 + t * 11;
-          const width = 9 - t;
-          for (let y = 26; y <= 2200; y += 8) {
-            const roll = noise(t * 31, y, 71);
-            if (roll < progress * 1.15) continue;
-            const sway = Math.round(Math.sin(time * 2.1 + t * 1.4 + y * 0.025) * 4);
-            const driftX = Math.round((roll - 0.5) * progress * 48);
-            const driftY = Math.round((noise(y, t, 73) - 0.35) * progress * 32);
-            const shrink = Math.max(2, Math.round(width * (1 - progress * 0.75)));
-            const tx = baseX + sway + driftX;
-            const ty = y + driftY;
-            rect(tx, ty, shrink, Math.max(2, Math.round(8 * (1 - progress * 0.6))), t % 2 ? "#491f3d" : "#7e4268");
-            if (y % 24 === 2 && progress < 0.7) rect(tx + 1, ty + 2, 2, 2, "#da9292");
-          }
-        }
-        const topReach = Math.round(WATER - mob.y + 4);
-        for (let t = 0; t < 2; t++) {
-          const baseX = -32 + t * 15;
-          const sway = Math.round(Math.sin(time * 2.5 + t * 2.1) * 5);
-          const x0 = baseX;
-          const y0 = -62;
-          const cx = baseX - 8 + sway;
-          const cy = Math.round(topReach * 0.5);
-          const x1 = baseX - 10 - sway;
-          const y1 = topReach;
-          const steps = Math.max(8, Math.ceil(Math.abs(topReach - y0) / 6));
-          for (let i = 0; i <= steps; i++) {
-            const roll = noise(t * 19 + 5, i, 79);
-            if (roll < progress * 1.15) continue;
-            const u = i / steps;
-            const mu = 1 - u;
-            const px = Math.round(mu * mu * x0 + 2 * mu * u * cx + u * u * x1 + (roll - 0.5) * progress * 42);
-            const py = Math.round(mu * mu * y0 + 2 * mu * u * cy + u * u * y1 - noise(i, t, 83) * progress * 24);
-            const s = Math.max(2, Math.round((9 - 4 * u) * (1 - progress * 0.75)));
-            const half = Math.floor(s / 2);
-            rect(px - half, py - half, s, s, i % 3 === 0 ? "#491f3d" : "#7e4268");
-            if (i % 3 === 1 && progress < 0.7) rect(px - half + 1, py + half - 2, 2, 2, "#da9292");
-          }
-        }
-        ctx.restore();
-
+        ctx.scale(1.8, 1.8);
         if (progress < 0.42) {
           // Stage 1: violent trembling, inward gravitational suction, and glowing fissures as head collapses.
           const collapse = progress / 0.42;
@@ -3454,26 +3410,27 @@ export function createRenderer(canvas) {
           rect(tipX - 2, tipY - 2, 4, 4, "#f0c88b");
         };
 
-        // Pixel-stepped vertical barrier tentacles from surface down through seabed/caves.
-        for (let t = 0; t < 4; t++) {
-          const baseX = -36 + t * 11;
-          const width = 9 - t;
-          const dark = t % 2 ? "#491f3d" : "#7e4268";
-          const light = t % 2 ? "#7e4268" : "#b0667d";
-          for (let y = 26; y <= 2200; y += 8) {
-            const sway = Math.round(Math.sin(time * 2.1 + t * 1.4 + y * 0.025) * 4);
-            const tx = baseX + sway;
-            rect(tx - 1, y, width + 2, 9, "#2d1429");
-            rect(tx, y, width, 8, dark);
-            rect(tx, y, 2, 8, light);
-            if (y % 24 === 2) rect(tx + 1, y + 2, 2, 2, "#da9292");
-          }
+        // Each arm unfurls from the skirt and curls back on its own current.
+        for (let i = 0; i < 8; i++) {
+          const side = i % 2 ? 1 : -1;
+          const row = Math.floor(i / 2);
+          const wave = Math.sin(time * .85 + i * 1.7);
+          const elbowX = side * (82 + row * 33);
+          const elbowY = 140 - row * 46 + wave * 14;
+          const tipX = elbowX + side * (30 + wave * 16);
+          const tipY = elbowY - 54 - row * 9;
+          pixelTentacle(side * 20, 24, side * (36 + row * 18), elbowY + 66,
+            elbowX, elbowY, 32 - row * 3, 12, "#491f3d", "#7e4268", "#da9292");
+          pixelTentacle(elbowX, elbowY, tipX + side * 24, tipY + 8,
+            tipX, tipY, 12, 3, "#491f3d", "#7e4268", "#da9292");
         }
-        const topReach = Math.round(WATER - mob.y + 4);
-        for (let t = 0; t < 2; t++) {
-          const baseX = -32 + t * 15;
-          const sway = Math.round(Math.sin(time * 2.5 + t * 2.1) * 5);
-          pixelTentacle(baseX, -62, baseX - 8 + sway, Math.round(topReach * 0.5), baseX - 10 - sway, topReach, 9, 5, "#491f3d", "#7e4268", "#da9292");
+        if (mob.devour) {
+          const tx = player.x - mob.x;
+          const ty = player.y + player.height / 2 - mob.y;
+          pixelTentacle(KRAKEN_MOUTH.x, KRAKEN_MOUTH.y, tx * .65, ty * .4 + 44,
+            tx, ty + 5, 24, 10, "#491f3d", "#7e4268", "#da9292");
+          pixelTentacle(tx, ty + 5, tx + 20, ty - 14, tx - 6, ty - 5,
+            10, 4, "#491f3d", "#7e4268", "#da9292");
         }
 
         // Pixel-stepped tackle / grab attack tentacles.
@@ -3514,6 +3471,7 @@ export function createRenderer(canvas) {
 
         // Larger pixel-art Kraken mantle & head matching Aquaria cephalopod style.
         ctx.save();
+        ctx.scale(1.8, 1.8);
         if ((mob.poison ?? 0) > 0 && "filter" in ctx) {
           ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
         }
@@ -3556,6 +3514,16 @@ export function createRenderer(canvas) {
         rect(-44, 6, 14, 14, "#2d1429");
         rect(-42, 8, 10, 10, "#491f3d");
         rect(-40, 10, 6, 6, "#7e4268");
+        // Serrated mantle ridges and a hooked, ivory-edged beak.
+        for (let i = 0; i < 6; i++) {
+          const y = -102 + i * 13 + breathe;
+          const x = 32 + Math.min(i, 3) * 3;
+          polygon([[x - 6,y + 9],[x + 14,y - 12],[x + 7,y + 12],[x,y + 18]], "#351c36");
+          polygon([[x,y + 8],[x + 14,y - 12],[x + 4,y + 9]], "#b0667d");
+        }
+        polygon([[-48,7],[-34,2],[-18,7],[-20,19],[-37,25],[-47,17]], "#140e1c");
+        polygon([[-48,7],[-34,2],[-23,6],[-37,9],[-41,16]], "#e0bda3");
+        polygon([[-44,24],[-32,16],[-22,13],[-27,22]], "#a87375");
         ctx.restore();
         if ((mob.sonarTime ?? 0) > 0) {
           const elapsed = 1.2 - mob.sonarTime;
@@ -3589,7 +3557,7 @@ export function createRenderer(canvas) {
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
       const barY = mob.kind === "kraken"
-        ? -128
+        ? -226
         : mob.kind === "worm" || mob.kind === "lionfish"
           ? -16
           : mob.kind === "pufferfish"

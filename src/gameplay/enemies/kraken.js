@@ -5,7 +5,7 @@ import { COLS, MOB_HEALTH, ROWS, TILE, WATER, clamp, groundAt } from '../../worl
 import { playerWaterborne, takeDamage } from '../player.js';
 
 export const KRAKEN_BARRIER_OFFSET = 38;
-export const KRAKEN_BARRIER_EAST_OFFSET = 46;
+export const KRAKEN_MOUTH = Object.freeze({ x: -58, y: 22 });
 export const KRAKEN_DEATH_DURATION = 1.9;
 const KRAKEN_TACKLE_RANGE = 190;
 const KRAKEN_GRAB_RANGE = 410;
@@ -15,7 +15,7 @@ export const krakenSpec = {
   name: 'kraken',
   width: 84,
   height: 144,
-  radius: 58,
+  radius: 95,
   centerY: -36,
   damage: 5,
   healthDamage: 24,
@@ -151,45 +151,35 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   mob.tentacleReach = mob.tentacleReach ?? 0;
   mob.sonarTime = Math.max(0, (mob.sonarTime ?? 0) - dt);
 
-  const barrierX = krakenBarrierX(mob);
-  const eastBarrierX = mob.x + KRAKEN_BARRIER_EAST_OFFSET;
-  if (!player.flightOrigin) {
-    if (player.x < mob.x && player.x + player.width / 2 > barrierX) {
-      player.x = barrierX - player.width / 2;
-      if (player.dx > 0) player.dx = 0;
-    } else if (player.x >= mob.x && player.x - player.width / 2 < eastBarrierX) {
-      player.x = eastBarrierX + player.width / 2;
-      if (player.dx < 0) player.dx = 0;
-    }
-  }
-
   const px = player.x;
-  const py = player.y + Math.ceil(player.height / 2);
+  const py = player.y + player.height / 2;
   const playerInWater = playerWaterborne(world, player);
-
-  // Barrier tentacle contact damage at any depth (surface, underwater, or caves).
-  if (
-    !player.flightOrigin &&
-    !mob.grabbing &&
-    player.x + player.width / 2 >= barrierX - 6 &&
-    player.x - player.width / 2 <= eastBarrierX + 6 &&
-    (player.hurt ?? 0) <= 0
-  ) {
-    const pushDir = player.x < mob.x ? -1 : 1;
-    player.hurt = 1.05;
-    player.dx = pushDir * 150;
-    player.dy = -55;
-    const loss = takeDamage(player, 16);
-    if (playerInWater) player.oxygen = Math.max(0, player.oxygen - 3);
-    effects.push({
-      x: pushDir < 0 ? barrierX : eastBarrierX,
-      y: py,
-      color: '#a9557a',
-      count: 10,
-      spread: 56,
-      message: "Blocked by the Kraken's tentacles! −" + loss + ' health',
-    });
+  const boundary = krakenBarrierX(mob) + 20 * TILE;
+  const crossed = (mob.lastPlayerX ?? px) <= boundary && px > boundary;
+  mob.lastPlayerX = px;
+  if (mob.id === 'kraken-east' && !player.godMode && !player.flightOrigin && player.health > 0 &&
+      (mob.devour || crossed)) {
+    if (!mob.devour) {
+      mob.devour = { x: px, y: py, elapsed: 0 };
+      effects.push({ x: px, y: py, color: '#bc6380', count: 18, spread: 72,
+        shake: { intensity: 5, duration: .3, frequency: 28 } });
+    }
+    const grab = mob.devour;
+    grab.elapsed += dt;
+    const t = clamp((grab.elapsed - .15) / .55, 0, 1);
+    const pull = t * t * (3 - 2 * t);
+    player.x = grab.x + (mob.x + KRAKEN_MOUTH.x - grab.x) * pull;
+    player.y = grab.y + (mob.y + KRAKEN_MOUTH.y - grab.y) * pull - player.height / 2;
+    player.dx = player.dy = 0;
+    if (t === 1) {
+      player.health = 0;
+      mob.devour = null;
+      effects.push({ x: player.x, y: player.y, color: '#a8475c', count: 24, spread: 95,
+        message: 'Swallowed by the Kraken!', shake: { intensity: 9, duration: .45, frequency: 38 } });
+    }
+    return;
   }
+  mob.devour = null;
 
   const inRange = !player.flightOrigin && px < mob.x && Math.abs(mob.x - px) <= KRAKEN_ENGAGE_RANGE;
   mob.engaged = inRange;
