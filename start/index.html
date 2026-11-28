@@ -13,7 +13,7 @@
 </head>
 <body>
   <div class="start-scene" aria-hidden="true">
-    <div class="sun-haze"></div>
+    <div class="moon"></div><div class="stars"></div><div class="sun-haze"></div>
     <div class="cloud cloud-one"></div><div class="cloud cloud-two"></div>
     <div class="far-island"></div><div class="island"></div>
     <div class="ocean"></div><div class="ocean-sheen"></div>
@@ -26,15 +26,18 @@
       <img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high">
       <p class="tagline">Beneath the waves, a forgotten world is waiting.</p>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="start-game" class="menu-button primary" type="button"><span>Start Game</span><span class="action-glyph" aria-hidden="true">›</span></button>
-        <button id="load-game" class="menu-button secondary" type="button"><span>Load Game</span><small>SOON</small></button>
-        <button id="game-options" class="menu-button secondary" type="button"><span>Options</span><small>SOON</small></button>
+        <button id="start-game" class="menu-button primary" type="button"><span>Singleplayer</span><span class="action-glyph" aria-hidden="true">›</span></button>
+        <button id="multiplayer" class="menu-button secondary">Multiplayer</button>
+        <button id="load-game" class="menu-button secondary" type="button"><span>Load Game</span></button>
+        <button id="game-options" class="menu-button secondary" type="button"><span>Options</span></button>
       </nav>
       <p class="menu-message" id="menu-message" role="status" aria-live="polite"></p>
     </div>
     <p class="footer-note">EXPLORE · SURVIVE · DISCOVER</p>
   </main>
 
+  <dialog id="account-panel" class="small-panel"><form id="account-form"><h2>Save your worlds</h2><p>Enter your email to sync across devices.</p><input type="email" required autocomplete="email" placeholder="Email address" aria-label="Email address"><button class="menu-button primary">Send magic link</button><button type="button" class="menu-button secondary" id="skip">Skip</button><p id="auth-status" role="status"></p></form></dialog>
+  <dialog id="world-panel" class="small-panel"><h2>Your worlds</h2><div id="world-list"></div><button onclick="this.closest('dialog').close()">Back</button></dialog>
   <dialog id="customize-panel" aria-labelledby="customize-title">
     <div class="customize-layout">
       <header class="customize-heading">
@@ -43,7 +46,7 @@
         <span class="step-counter">01 / 01</span>
       </header>
       <form class="customize-form">
-        <div class="character-customizer">
+        <label>World name <input id="world-name" required maxlength="60" value="My island"></label><div class="character-customizer">
           <div class="character-preview-card">
             <p class="preview-label">YOUR EXPLORER</p>
             <div class="character-stage"><canvas id="character-preview" width="36" height="33" role="img" aria-label="Preview of your customized explorer"></canvas></div>

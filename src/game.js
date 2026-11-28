@@ -1,3 +1,4 @@
+import {active,saveKey,record,syncWorlds} from './world-library.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
 import { skyCamera } from './sky-camera.js';
 import { nearestDowned } from './gameplay/revival.js';
@@ -24,7 +25,7 @@ import { useWardenSkill, updateWardenAllies, wardenAttackBlocked } from './gamep
 import { connectRoom, roomCode } from './multiplayer/client.js';
 import { createRenderer } from './render.js';
 import { createPerformanceStats } from './performance-stats.js';
-import { createBrowserSave } from './save.js';
+import { encodeSave, decodeSave, createBrowserSave } from './save.js';
 import { consumeNewGame, createIslandReveal } from './start-flow.js';
 import { createUI } from './ui.js';
 import { createZoneTitle, createZoneTracker } from './zone-title.js';
@@ -36,7 +37,9 @@ import { TILE, clamp } from './world/generation.js';
 
 const canvas = document.getElementById('scene');
 const renderer = createRenderer(canvas);
-const soloSave = createBrowserSave();
+const worldId = active();
+const soloSave = createBrowserSave(saveKey(worldId));
+let hosting = false;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const newAppearance = consumeNewGame();
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
@@ -84,7 +87,9 @@ function restore(storage) {
 }
 
 function storeProgress() {
+  const dirty = game.dirty;
   save.write(game);
+  if (dirty && !game.dirty && save === soloSave) record(worldId,{modified:Date.now(), ...(worldId === 'legacy' ? {name:'Original world'} : {})});
 }
 
 function select(slot) {
@@ -216,6 +221,7 @@ async function enterRoom(value) {
   const pendingTiles = [];
   try {
     const connection = await connectRoom(config, invite, {
+      ended: () => { if (room) void leaveRoom(); },
       tile: (...args) => room ? applyTerrain(game, ...args) : pendingTiles.push(args),
       status: (status) => {
         message = status;
@@ -225,15 +231,19 @@ async function enterRoom(value) {
         count = players;
         updateRoomUI();
       },
-    });
+    }, invite ? null : {world:encodeSave(game).world, weatherSeed:game.weatherSeed, worldTime:game.worldTime});
     storeProgress();
     room = connection;
-    save = createBrowserSave('aquaria.room.' + room.id, { saveTerrain: false });
-    game = restore(save);
-    game.weatherSeed = Number.parseInt(room.id.slice(0, 8), 16) & 0x7fffffff;
+    hosting = !invite;
+    if (!hosting) {
+      save = createBrowserSave('aquaria.room.' + room.id, { saveTerrain: false });
+      game = restore(save);
+      if (connection.opening) game = createGame(decodeSave({...encodeSave(game), ...connection.opening}));
+    }
+
     for (const tile of pendingTiles) applyTerrain(game, ...tile);
     switchView();
-    history.replaceState(null, '', inviteLink(room.id));
+    if (!hosting) history.replaceState(null, '', inviteLink(room.id));
     if (message === 'Connecting…') message = 'Invite a friend with this link.';
     ui.close('room-panel');
   } catch (error) {
@@ -245,14 +255,18 @@ async function enterRoom(value) {
   }
 }
 
-function leaveRoom() {
+async function leaveRoom() {
   if (!room || editPending) return;
   storeProgress();
+  if (hosting) {
+    try { await room.endHosting(); } catch { ui.notify("Could not close multiplayer. Try again."); return; }
+  }
   room.close();
   room = undefined;
   count = 1;
   save = soloSave;
-  game = restore(save);
+  if (!hosting) game = restore(save);
+  hosting = false;
   message = 'Create a room or join with an invite link.';
   const url = new URL(location.href);
   url.hash = '';
@@ -781,6 +795,13 @@ updateRoomUI();
 
 const invite = roomCode(location.hash);
 if (invite && available) void enterRoom(invite);
+else if (sessionStorage.getItem('aquaria.openRoom')) {
+  sessionStorage.removeItem('aquaria.openRoom');
+  void enterRoom();
+}
+setInterval(() => { if (save === soloSave) void syncWorlds().catch(() => {}); }, 15000);
+document.querySelector('#pause-room').onclick = () => { ui.close('pause-panel'); ui.open('room-panel'); };
+document.querySelector('#pause-account').onclick = () => { storeProgress(); location.assign('/start/?continue=game-options'); };
 
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
 document.addEventListener('visibilitychange', () => performanceStats.reset());

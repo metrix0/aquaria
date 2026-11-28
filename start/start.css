@@ -85,3 +85,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
 }
 @media (max-width: 360px) { .character-fields { grid-template-columns: 1fr; }.eyebrow { letter-spacing: .2em; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; } }
+.moon{position:absolute;right:17%;top:12%;width:clamp(64px,10vw,160px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 32% 30%,#fffbd2,#c1e8d4 54%,#629a9e);box-shadow:0 0 65px #c7ffea66}
+.stars{position:absolute;inset:0 0 50%;background-image:radial-gradient(1px 1px at 23% 34%,#fff 85%,transparent),radial-gradient(1px 1px at 72% 56%,#a8edff 80%,transparent);background-size:93px 79px,149px 113px}
+.start-scene{background:radial-gradient(ellipse at 72% 45%,#347d85,transparent 42%),linear-gradient(#040c25,#143660 52%,#0a535e 65%,#010e20)}
+.small-panel{width:min(90vw,420px);max-height:85dvh;overflow:auto;padding:24px;background:#0a2631;color:#e3f3ea;border:1px solid #518781;border-radius:14px}
+.small-panel::backdrop{background:#020c18bd}.small-panel .menu-button{margin:10px 0;width:100%}.small-panel input,#world-name{padding:10px;border:1px solid #568483;border-radius:5px;background:#071b25;color:white}

@@ -1,3 +1,5 @@
+import {account, worlds, record, selectWorld, syncWorlds} from '../src/world-library.js';
+import {config} from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
 import { queueNewGame } from '../src/start-flow.js';
@@ -23,22 +25,64 @@ const editor = createCharacterEditor(panel, (appearance) => {
     note('This browser could not prepare a new game. Please enable session storage.');
     return;
   }
+  const id = crypto.randomUUID();
+  record(id,{name:document.querySelector('#world-name').value.trim() || 'My island'});
+  selectWorld(id);
+  if (mode === 'multiplayer') sessionStorage.setItem('aquaria.openRoom','1');
   leaving = true;
   fade.classList.add('visible');
   setTimeout(() => { location.assign('/'); }, reduceMotion ? 50 : 760);
 });
 
-startButton.addEventListener('click', () => {
-  if (leaving) return;
-  try {
-    if (localStorage.getItem('aquaria.save') &&
-        !confirm('Start a new adventure? Your current browser autosave will be replaced.')) return;
-  } catch {
-    // A disabled autosave does not prevent a new session.
+let mode;
+const gate = document.querySelector('#account-panel');
+const hint = document.querySelector('#auth-status');
+async function proceed() {
+  gate.close();
+  if (mode === 'game-options') return;
+  if (mode === 'load-game') {
+    try { await syncWorlds(); } catch { note('Cloud sync unavailable. Showing local worlds.'); }
+    const list = document.querySelector('#world-list');
+    list.replaceChildren();
+    for (const world of worlds()) {
+      const button = document.createElement('button');
+      button.className = 'menu-button secondary';
+      button.textContent = world.name;
+      button.onclick = () => { selectWorld(world.id); location.assign('/'); };
+      list.append(button);
+    }
+    if (!list.children.length) list.textContent = 'No saved worlds yet.';
+    document.querySelector('#world-panel').showModal();
+  } else {
+    editor.open(normalizeAppearance());
+    panel.showModal();
   }
-  editor.open(normalizeAppearance());
-  panel.showModal();
-});
-backButton.addEventListener('click', () => panel.close());
-document.getElementById('load-game').addEventListener('click', () => note('Save selection is coming soon.'));
-document.getElementById('game-options').addEventListener('click', () => note('Game options are coming soon.'));
+}
+async function choose(id) {
+  mode = id;
+  if (config.url) {
+    try {
+      const session = (await (await account()).auth.getSession()).data.session;
+      if (session) {
+        if (id === 'game-options') { await syncWorlds(); note('Worlds synced to ' + session.user.email); return; }
+        await proceed(); return;
+      }
+    } catch { /* Guest play remains available offline. */ }
+  }
+  gate.showModal();
+}
+for (const id of ['start-game','multiplayer','load-game','game-options'])
+  document.getElementById(id).onclick = () => choose(id);
+document.querySelector('#skip').onclick = proceed;
+document.querySelector('#account-form').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    const redirect = new URL('/start/',location.origin);
+    redirect.searchParams.set('continue',mode);
+    const {error} = await (await account()).auth.signInWithOtp({email:event.target.querySelector('input').value.trim(),options:{emailRedirectTo:redirect.href}});
+    hint.textContent = error?.message || 'Check your inbox for your sign-in link.';
+  } catch { hint.textContent = 'Could not send the link. Try again or skip.'; }
+};
+backButton.onclick = () => panel.close();
+const resume = new URLSearchParams(location.search).get('continue');
+if (['load-game','start-game','multiplayer','game-options'].includes(resume)) void choose(resume);

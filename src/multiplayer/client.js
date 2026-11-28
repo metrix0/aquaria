@@ -22,14 +22,14 @@ export function roomCode(value) {
   return roomCodePattern.test(code ?? '') ? code.toLowerCase() : null;
 }
 
-function getClient(config) {
+export function getClient(config) {
   clientPromise ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = new URL('../../vendor/supabase.js', import.meta.url);
     script.onload = () => {
       try {
         resolve(globalThis.supabase.createClient(config.url, config.publishableKey, {
-          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
         }));
       } catch (error) {
         reject(error);
@@ -59,14 +59,16 @@ function validPeer(payload) {
     Number.isFinite(payload.dy) && Math.abs(payload.dy) <= maxPeerVelocity;
 }
 
-export async function connectRoom(config, invite, handlers) {
-  const client = await getClient(config);
+export async function connectRoom(config, invite, handlers, initialWorld) {
+  const client = config.client ?? await getClient(config);
+  const secret = crypto.randomUUID();
   const snapshot = invite
     ? await rpc(client, 'aquaria_room_snapshot', { invite, after_revision: 0 })
-    : await rpc(client, 'aquaria_create_room', {});
+    : await rpc(client, 'aquaria_host_world', {initial_world:initialWorld,secret});
   if (!snapshot) throw new Error('Room not found. Check the invite link.');
   if (snapshot.worldVersion !== WORLD_VERSION) throw new Error('This room uses a different world version.');
 
+  const opening = invite ? await rpc(client, 'aquaria_opening_world', {invite}) : null;
   const id = snapshot.id;
   const joinedAt = performance.now();
   const roomAge = Number(snapshot.age) || 0;
@@ -102,7 +104,7 @@ export async function connectRoom(config, invite, handlers) {
     try {
       const next = await rpc(client, 'aquaria_room_snapshot', { invite: id, after_revision: cursor });
       if (closed) return;
-      if (!next) throw new Error('Room unavailable.');
+      if (!next) { handlers.ended(); return; }
       for (const tile of next.tiles) patch(tile);
       cursor = next.revision;
       if (syncFailed) handlers.status(connected ? 'Invite a friend with this link.' : 'Live player positions are reconnecting.');
@@ -185,7 +187,8 @@ export async function connectRoom(config, invite, handlers) {
   const interval = setInterval(sync, 3000);
 
   return {
-    id, peerId,
+    id, peerId, opening,
+    async endHosting() { await rpc(client, 'aquaria_close_world', {invite:id,secret}); },
     worldAge: (now) => roomAge + Math.max(0, now - joinedAt) / 1000,
     async edit(action) {
       const key = tileKey(action.tx, action.ty);
