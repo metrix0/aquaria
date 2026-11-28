@@ -1,6 +1,7 @@
 import { placeLedgeClimbs } from './climb-placement.js';
 export const ISLAND_CAVE = { center: 56, camp: 55, campFloor: 33 };
 export const ISLAND_DEEPSTONE_ROW = 330;
+export const GATEKEEPER_ARENA = Object.freeze({ left: 42, right: 94, center: 67, floor: 345, top: 323, boundary: 338 });
 export const ISLAND_BOTTOM = 676;
 export const ROOT_GROVE = Object.freeze({ column: -36, floor: 196, bank: 190, approach: 40, riverWest: -41, riverEast: -39,
   radius: 32, mossReach: 202, wallMossReach: 108 });
@@ -119,6 +120,13 @@ const dungeonApproaches = [
   [[97, 340, 10], [104, 335, 12], [109, 326, 11], [113, 316, 9]],
 ];
 
+// Both descending paths open into a wide natural gate chamber.
+const gatekeeperApproaches = [
+  [[29,321,8],[35,325,8],[40,330,9],[44,336,10],[48,345,12]],
+  [[113,316,9],[105,325,9],[98,331,8],[93,336,10],[89,345,12]],
+  [[42,343,7],[46,345,13],[51,345,17],[57,345,20],[63,345,21],[69,345,22],[76,345,19],[83,345,18],[89,345,13],[94,345,7]],
+  [[39,345,7],[46,345,10]], [[91,345,9],[98,346,6]],
+];
 // The dungeon wings cross in two offset galleries. Short dead ends and
 // interlocking levels break up the horizontal routes.
 const westUnderground = [
@@ -224,7 +232,12 @@ function makeBands(profiles) {
 }
 
 const dryBands = makeBands([surveyRoom, ...westCaves, ...eastCaves, ...centralCaves, ...dungeonApproaches,
-  ...westUnderground, ...eastUnderground, ...crossGalleries, groveGallery]);
+  ...westUnderground, ...eastUnderground, ...crossGalleries, ...gatekeeperApproaches, groveGallery]);
+// Keep a continuous combat floor above the lower cross gallery.
+for (let x = 49; x <= 89; x++) {
+  dryBands.get(x)?.delete(345);
+  dryBands.get(x)?.delete(346);
+}
 for (const [x, ledges] of makeBands(rockLedges)) {
   for (const row of ledges) dryBands.get(x)?.delete(row);
 }

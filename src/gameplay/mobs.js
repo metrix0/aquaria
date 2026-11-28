@@ -1,3 +1,4 @@
+import { gatekeeperSpec, stepGatekeeper, resetGatekeeper } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
 import { inWater, solidAt } from '../world.js';
@@ -52,6 +53,7 @@ const seaEnemySteps = {
 };
 
 const caveEnemyModules = {
+  gatekeeper: { spec: gatekeeperSpec, step: stepGatekeeper },
   spider: { spec: caveSpiderSpec, step: stepCaveSpider },
   archer: { spec: skeletonArcherSpec, step: stepSkeletonArcher },
   miner: { spec: skeletalMinerSpec, step: stepSkeletalMiner },
@@ -249,6 +251,10 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
     mob.hurt = Math.max(0, (mob.hurt ?? 0) - dt);
     if (mob.markedTime > 0) mob.markedTime = Math.max(0, mob.markedTime - dt);
     if (mob.wardenTaunt > 0) { mob.wardenTaunt = Math.max(0, mob.wardenTaunt - dt); mob.flee = 0; }
+    if (mob.kind === 'gatekeeper') {
+      if (mob.health > 0) stepGatekeeper(world, player, mob, dt, effects);
+      continue;
+    }
     if (mob.kind === 'kraken' && (mob.deathTime ?? 0) > 0) {
       stepKrakenDeath(world, mob, dt, effects);
       if (mob.deathTime === 0) {
@@ -430,6 +436,7 @@ export function mobSpec(mob) {
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
   const spec = mobSpec(mob);
   if (!spec || mob.health <= 0 || mob.respawn > 0) return null;
+  if (mob.kind === 'gatekeeper' && !mob.awakened) return null;
   const cy = mob.y + spec.centerY;
   if (mob.kind === 'pufferfish' && mob.pufferState === 'inflated' && options.melee) {
     const attacker = options.attacker;
@@ -514,8 +521,14 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   const label = mob.enemyType ? mob.enemyType.name.toLowerCase() : spec.name;
   let effect;
   if (mob.health <= 0) {
+    if (mob.kind === 'gatekeeper' && !mob.testSpawn) {
+      world.gatekeeperDefeated = true;
+      world.gatekeeperGrab = null;
+      effects?.push({ x: mob.x, y: cy, color: '#eac78b', count: 65, spread: 240,
+        shake: { intensity: 13, duration: 1.15 }, message: 'The Gatekeeper has fallen. The Undergrounds are open.' });
+    }
     if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
-    if (mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || (mob.testSpawn && mob.kind !== 'kraken')) {
+    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {
@@ -595,6 +608,7 @@ export function targetMobAt({ world, player }, wx, wy) {
 export function resetHostiles(world) {
   if (world.projectiles) world.projectiles.length = 0;
   world.jungleCultAggro = false;
+  world.gatekeeperGrab = null;
   removeKrakenMinions(world);
   removeGhostMinions(world);
   for (const mob of world.mobs) {
@@ -641,6 +655,7 @@ export function resetHostiles(world) {
         burstCount: 0,
       });
       if (mob.kind === 'kraken') clearKrakenState(mob);
+      if (mob.kind === 'gatekeeper') resetGatekeeper(mob);
       if (mob.kind === 'bone-parasite') resetBoneParasite(mob);
     }
   }

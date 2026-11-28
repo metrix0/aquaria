@@ -91,6 +91,7 @@ export function createWorld() {
     templeDoors: createOverworldTempleDoors(),
     mobs: generateMobs(),
     krakenDefeated: false,
+    gatekeeperDefeated: false,
     jungleCultAggro: false,
     caveTraps: [...islandTraps, ...jungleCaveTraps].map(([kind, column, ty], index) => ({
       kind, tx: column + WEST_EXTENSION, ty, phase: index * .76, timer: 0, state: 'armed',

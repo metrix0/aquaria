@@ -124,6 +124,10 @@ export function createGame(snapshot) {
       world.caveClimbs.push(placed);
     }
   }
+  if (snapshot?.world?.gatekeeperDefeated) {
+    world.gatekeeperDefeated = true;
+    world.mobs = world.mobs.filter(mob => mob.kind !== 'gatekeeper');
+  }
   if (snapshot?.world.krakenDefeated) {
     world.krakenDefeated = true;
     world.mobs = world.mobs.filter((mob) => mob.kind !== 'kraken' || mob.testSpawn);
@@ -185,6 +189,8 @@ export function resetRoomProgress(previous) {
   world.items = world.items.filter((item) => world.fixtureIds.has(item.id));
   world.mobs = generateMobs();
   world.krakenDefeated = false;
+  world.gatekeeperDefeated = false;
+  world.gatekeeperGrab = null;
   world.ambientCells?.clear();
   world.projectiles = [];
   const player = spawn(world, BREATH_SECONDS);
@@ -649,7 +655,9 @@ export function stepGame(game, input, dt) {
   }
   stepAttack(game, dt);
   game.elapsed += dt;
+  const gatekeeperWasDefeated = world.gatekeeperDefeated;
   const hit = stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
+  if (gatekeeperWasDefeated !== world.gatekeeperDefeated) game.dirty = true;
   if (game.zone !== OVERWORLD_ZONE && game.worlds?.[OVERWORLD_ZONE]) {
     // Keep the overworld simulation advancing while the local player explores an interior zone.
     const overworldAnchor = {

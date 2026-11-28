@@ -96,7 +96,8 @@ export function decodeSave(data) {
         typeof reward?.id === 'string' && reward.id.length <= 120 &&
         (reward.type === 'lesser' || reward.type === 'greater')).slice(0, 100) : [],
       ...(krakenChest ? { krakenChest } : {}),
-      ...(krakenDefeated ? { krakenDefeated: true } : {}) },
+      ...(world.gatekeeperDefeated === true ? { gatekeeperDefeated: true } : {}),
+       ...(krakenDefeated ? { krakenDefeated: true } : {}) },
   };
 }
 
@@ -146,7 +147,8 @@ export function encodeSave(game, saveTerrain = true) {
       ...(world.soulRewards?.length ? { soulRewards: world.soulRewards } : {}),
       pendingWreckLoot: Object.fromEntries(world.pendingWreckLoot),
       ...(droppedKrakenChest ? { krakenChest: { x: droppedKrakenChest.x - WEST_EXTENSION * TILE, y: droppedKrakenChest.restY ?? droppedKrakenChest.y } } : {}),
-      ...(world.krakenDefeated ? { krakenDefeated: true } : {}),
+      ...(world.gatekeeperDefeated ? { gatekeeperDefeated: true } : {}),
+       ...(world.krakenDefeated ? { krakenDefeated: true } : {}),
       chests: Object.fromEntries(Array.from(game.chests, ([id, slots]) => [id, slots.map((stack) => stack && { ...stack })])),
     },
   };

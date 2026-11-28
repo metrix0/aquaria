@@ -34,6 +34,7 @@ export const MOB_LOOT = Object.freeze({
 });
 export const SOUL_LOOT = Object.freeze({
   kraken: { name: 'Kraken', type: 'greater' },
+  gatekeeper: { name: 'The Gatekeeper', type: 'lesser' },
   mimic: { name: 'Mimic', type: 'lesser' },
   hammer: { name: 'Hammer skeleton', type: 'lesser' },
   greatsword: { name: 'Greatsword skeleton', type: 'lesser' },

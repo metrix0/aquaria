@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame} from '../src/gameplay/simulation.js';
+import {damageMob, resetHostiles} from '../src/gameplay/mobs.js';
+import {stepGatekeeper, gatekeeperBypass} from '../src/gameplay/enemies/gatekeeper.js';
+import {GATEKEEPER_ARENA as A, isDryIslandCave} from '../src/world/island-cave.js';
+import {TILE, WEST_EXTENSION} from '../src/world/generation.js';
+import {decodeSave,encodeSave} from '../src/save.js';
+test('gatekeeper arena, bypass recovery, permanent defeat',()=>{
+ const g=createGame(), w=g.world, m=w.mobs.find(m=>m.kind==='gatekeeper'), p=g.player;
+ assert.ok(m);assert.equal(m.health,48);
+ assert.ok(isDryIslandCave(A.center,A.floor-1));
+ assert.equal(isDryIslandCave(A.center,A.floor),false);
+ p.x=(WEST_EXTENSION+25.5)*TILE;p.y=350*TILE-p.height;
+ assert.equal(gatekeeperBypass(p),true);
+ stepGatekeeper(w,p,m,.1,g.effects);assert.ok(w.gatekeeperGrab);
+ stepGatekeeper(w,p,m,.7,g.effects);assert.equal(w.gatekeeperGrab,null);
+ assert.equal(gatekeeperBypass(p),false);
+ stepGatekeeper(w,p,m,.1,g.effects);assert.equal(m.awakened,true);
+ damageMob(w,m,m.health,0,0,g.effects);
+ assert.equal(w.gatekeeperDefeated,true);
+ resetHostiles(w);assert.ok(!w.mobs.some(m=>m.kind==='gatekeeper'));
+ const restored=createGame(decodeSave(encodeSave(g)));
+ assert.equal(restored.world.gatekeeperDefeated,true);
+ assert.ok(!restored.world.mobs.some(m=>m.kind==='gatekeeper'));
+});

@@ -24,6 +24,7 @@ import { drawCaveAmbienceMob } from './cave-ambient-art.js';
 import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
+import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
@@ -2715,6 +2716,7 @@ export function createRenderer(canvas) {
 
   function mobs(world, camera, time, targetMob, player, reducedMotion) {
     for (const mob of world.mobs ?? []) {
+      if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
       const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       if (!dyingKraken && (mob.health <= 0 || mob.respawn > 0)) continue;
@@ -3994,11 +3996,13 @@ export function createRenderer(canvas) {
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
     terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion);
+    if (!inTemple) drawGatekeeperArena(ctx, world, camera, time);
     doors(world, player, camera);
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
     drawHook(hook, player);
     mobs(world, camera, time, targetMob, player, reducedMotion);
+    if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
     arrows(playerArrows, camera);
     for (const bit of particles) {

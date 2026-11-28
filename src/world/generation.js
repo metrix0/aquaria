@@ -39,6 +39,7 @@ export const MOB_HEALTH = Object.freeze({
   lionfish: 5,
   pufferfish: 4,
   kraken: 80,
+  gatekeeper: 48,
   ghost: 5,
   spider: 3, archer: 4, miner: 5, scorpion: 6, hammer: 9, greatsword: 10, 'armored-skeleton': 12, mimic: 8, 'blood-bat': 4,
   'cannibal-spear': 5, 'cannibal-bow': 4,
@@ -906,6 +907,7 @@ export function generateMobs() {
     })),
     { id: 'fish-western-wreck', kind: 'fish', x: wreckColumn(23) * TILE, y: wreckRow(12) * TILE, span: 72, speed: 28, variant: 1, phase: 3.5 },
     ...schools,
+    { id: 'gatekeeper-ancient', kind: 'gatekeeper', x: 67.5 * TILE, y: 345 * TILE, span: 0, speed: 0, phase: 0 },
     { id: 'kraken-east', kind: 'kraken', x: KRAKEN_COLUMN * TILE, y: 40 * TILE, span: 0, speed: 0, phase: 0, respawnDelay: 120 },
   ].map((mob, index) => {
     const x = mob.x + WEST_EXTENSION * TILE;
