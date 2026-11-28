@@ -36,7 +36,7 @@ export const MINING_RULES = {
 export const KELP_MINING_RULE = { hand: 0.3, pickaxe: 0.25 };
 export const CHEST_SIZE = 8;
 export const INTERACTION_RANGE = 35;
-export const BREATH_SECONDS = 18;
+export const BREATH_SECONDS = 32;
 
 export const WORKBENCH = { id: 'workbench', cost: { wood: 6 } };
 export const FIREPLACE = { id: 'fireplace', cost: { stone: 4, wood: 4 } };
@@ -62,19 +62,19 @@ export const FEET_GEAR = Object.freeze({
 export const COPPER_SNORKEL = {
   id: 'copper-snorkel', name: 'Copper snorkel', station: WORKBENCH.id,
   description: 'A wreck diver’s charm for borrowing one more breath from the sea.',
-  cost: { copper: 3, kelp: 2 }, bonusSeconds: 20, colors: ['#875147', '#f1ac73'],
+  cost: { copper: 3, kelp: 2 }, bonusSeconds: 30, colors: ['#875147', '#f1ac73'],
 };
 
 export const IRON_SNORKEL = {
   id: 'iron-snorkel', name: 'Iron snorkel', station: WORKBENCH.id,
   description: 'Riveted tight enough to keep a drowned sailor’s sigh inside.',
-  cost: { [COPPER_SNORKEL.id]: 1, iron: 4 }, bonusSeconds: 28, colors: ['#536874', '#d6e3df'],
+  cost: { [COPPER_SNORKEL.id]: 1, iron: 4 }, bonusSeconds: 70, colors: ['#536874', '#d6e3df'],
 };
 
 export const COBALT_SNORKEL = {
   id: 'cobalt-snorkel', name: 'Cobalt snorkel', station: WORKBENCH.id,
   description: 'A cold blue pipe for dives your guardian spirit would rather sit out.',
-  cost: { [IRON_SNORKEL.id]: 1, cobalt: 2 }, bonusSeconds: 36, colors: ['#48568b', '#a6b7ff'],
+  cost: { [IRON_SNORKEL.id]: 1, cobalt: 2 }, bonusSeconds: 120, colors: ['#48568b', '#a6b7ff'],
 };
 
 export const SNORKELS = Object.freeze(Object.fromEntries(

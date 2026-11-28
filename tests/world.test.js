@@ -972,7 +972,7 @@ test('legacy progress and edits on both sides of a chunk boundary migrate', () =
   assert.deepEqual(saved.world.edits, [[19, 32, 'wood'], [20, 32, 'air']]);
   assert.deepEqual(saved.world.harvested, ['wreck-cache']);
   assert.deepEqual(saved.progress, { snorkel: null, classes: game.classes });
-  assert.equal(saved.player.oxygen, 18);
+  assert.equal(saved.player.oxygen, 28);
   assert.equal(new Inventory(saved.inventory).count('wood'), 11);
   assert.deepEqual(encodeSave(createGame(decodeSave(saved))), saved);
   assert.deepEqual(encodeSave(game, false).world.edits, []);
@@ -1112,7 +1112,7 @@ test('a saved shaft dug from the island remains breathable below sea level', () 
 
   assert.ok(game.player.y > 28 * TILE);
   assert.equal(game.player.grounded, true);
-  assert.equal(game.player.oxygen, 18);
+  assert.equal(game.player.oxygen, 32);
   stepGame(game, { ...neutral, down: true }, 1 / 60);
   assert.equal(game.player.height, TILE);
 });
@@ -1183,7 +1183,7 @@ test('mob generation and dynamic enemy spawns stay sparse across friendly and ho
 
 test('the wreck chest opens before equipping the snorkel and stays available after reload', () => {
   const game = createGame();
-  assert.equal(oxygenCapacity(game), 18);
+  assert.equal(oxygenCapacity(game), 32);
 
   const chest = game.world.items.find((item) => item.id === 'wreck-chest');
   const wreckCache = game.world.items.find((item) => item.id === 'wreck-cache');
@@ -1201,27 +1201,27 @@ test('the wreck chest opens before equipping the snorkel and stays available aft
   game.player.x = chest.x;
   game.player.y = chest.y + 8 - game.player.height;
   assert.equal(nearestItem(game), chest);
-  assert.equal(oxygenCapacity(game), 18);
+  assert.equal(oxygenCapacity(game), 32);
   const loot = { group: 'chest', index: 0 };
   const head = { group: 'head', index: 0 };
   const backpack = { group: 'backpack', index: 0 };
   assert.equal(game.chests.get(chest.id)[0].id, COPPER_SNORKEL.id);
   assert.equal(moveInventoryStack(game, chest.id, loot, backpack), true);
   assert.equal(moveInventoryStack(game, null, backpack, head), true);
-  assert.equal(oxygenCapacity(game), 38);
-  game.player.oxygen = 38;
+  assert.equal(oxygenCapacity(game), 62);
+  game.player.oxygen = 62;
   assert.equal(moveInventoryStack(game, null, head, { group: 'hotbar', index: 0 }), false);
   assert.equal(moveInventoryStack(game, null, head, backpack), true);
-  assert.equal(game.player.oxygen, 18);
+  assert.equal(game.player.oxygen, 32);
   assert.equal(game.inventory.count(COPPER_SNORKEL.id), 1);
 
   const reloaded = createGame(decodeSave(encodeSave(game)));
   assert.equal(reloaded.progress.snorkel, null);
-  assert.equal(oxygenCapacity(reloaded), 18);
+  assert.equal(oxygenCapacity(reloaded), 32);
   assert.equal(nearestItem(reloaded)?.id, chest.id);
   assert.equal(reloaded.chests.get(chest.id)[0], null);
   assert.equal(moveInventoryStack(reloaded, null, backpack, head), true);
-  assert.equal(reloaded.player.oxygen, 18);
+  assert.equal(reloaded.player.oxygen, 32);
   assert.equal(moveInventoryStack(reloaded, chest.id, head, loot), true);
   assert.equal(createGame(decodeSave(encodeSave(reloaded))).chests.get(chest.id)[0].id, COPPER_SNORKEL.id);
 });
@@ -1592,17 +1592,17 @@ test('snorkels require a workbench and upgrade copper into iron, then iron into 
   assert.equal(craftItem(game, IRON_SNORKEL, WORKBENCH.id), true);
   assert.equal(game.inventory.count(COPPER_SNORKEL.id), 0);
   assert.equal(game.inventory.count(IRON_SNORKEL.id), 1);
-  assert.equal(oxygenCapacity(game), 18);
+  assert.equal(oxygenCapacity(game), 32);
   const slots = [game.inventory.hotbar, game.inventory.backpack];
   const group = game.inventory.hotbar.some((stack) => stack?.id === IRON_SNORKEL.id) ? 'hotbar' : 'backpack';
   const index = slots[group === 'hotbar' ? 0 : 1].findIndex((stack) => stack?.id === IRON_SNORKEL.id);
   assert.equal(moveInventoryStack(game, null, { group, index }, head), true);
-  assert.equal(oxygenCapacity(game), 46);
+  assert.equal(oxygenCapacity(game), 102);
   assert.equal(craftItem(game, COBALT_SNORKEL, WORKBENCH.id), true);
   assert.equal(game.inventory.count(IRON_SNORKEL.id), 0);
   assert.equal(game.inventory.count(COBALT_SNORKEL.id), 0);
   assert.equal(game.progress.snorkel, COBALT_SNORKEL.id);
-  assert.equal(oxygenCapacity(createGame(decodeSave(encodeSave(game)))), 54);
+  assert.equal(oxygenCapacity(createGame(decodeSave(encodeSave(game)))), 152);
 });
 
 test('old helmet and snorkel IDs migrate to the new tiers without re-equipping removed gear', () => {
@@ -1613,13 +1613,13 @@ test('old helmet and snorkel IDs migrate to the new tiers without re-equipping r
   assert.equal(unclaimed.progress.snorkel, null);
 
   for (const [progress, snorkel, capacity] of [
-    [{ 'air-tank': true, 'swimming-helmet': true }, COPPER_SNORKEL, 38],
-    [{ snorkel: 'snorkel' }, COPPER_SNORKEL, 38],
-    [{ 'reinforced-helmet': true }, COBALT_SNORKEL, 54],
-    [{ snorkel: 'reinforced-snorkel' }, COBALT_SNORKEL, 54],
+    [{ 'air-tank': true, 'swimming-helmet': true }, COPPER_SNORKEL, 62],
+    [{ snorkel: 'snorkel' }, COPPER_SNORKEL, 62],
+    [{ 'reinforced-helmet': true }, COBALT_SNORKEL, 152],
+    [{ snorkel: 'reinforced-snorkel' }, COBALT_SNORKEL, 152],
   ]) {
     old.progress = progress;
-    old.player.oxygen = 70;
+    old.player.oxygen = 200;
     const migrated = createGame(decodeSave(old));
     assert.equal(migrated.player.oxygen, capacity);
     assert.deepEqual(encodeSave(migrated).progress, { snorkel: snorkel.id, classes: migrated.classes });
@@ -1647,7 +1647,7 @@ test('breastplates upgrade in order, mitigate damage and survive respawn and rel
   assert.equal(game.player.armor, cobalt.id);
   const restored = createGame(decodeSave(encodeSave(game)));
   assert.equal(restored.player.armor, cobalt.id);
-  assert.equal(oxygenCapacity(restored), 18);
+  assert.equal(oxygenCapacity(restored), 32);
 });
 
 test('blades hit through their swing arcs and cobalt spear reaches farther than copper', () => {
@@ -4543,7 +4543,7 @@ test('fish and crabs drop raw food that can be eaten with poison risk or cooked 
   // Raw fish gives 5 oxygen and 10% chance of 5s poison.
   toggleGodMode(world, player);
   const rawFishSlot = 2;
-  player.oxygen = 18;
+  player.oxygen = 32;
   assert.equal(useFood(game, rawFishSlot, () => 0.05).message, 'Oxygen is already full.');
   assert.equal(game.inventory.count(RAW_FISH.id), 1);
 
