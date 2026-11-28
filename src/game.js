@@ -480,7 +480,9 @@ const input = bindInput(canvas, camera, {
       return true;
     }
     const bell = nearestItem(game);
-    if (!editPending && bell?.kind === 'leviathan-bell' && Math.abs(worldX-bell.x)<76 && Math.abs(worldY-bell.y)<70) {
+    const bellBounds = bell?.kind === 'leviathan-bell' ? bell.bounds : null;
+    if (!editPending && bellBounds && worldX >= bellBounds.x-12 && worldX <= bellBounds.x+bellBounds.width+12 &&
+        worldY >= bellBounds.y-12 && worldY <= bellBounds.y+bellBounds.height+12) {
       ringBelfry(game,bell,emitEffect);
       return true;
     }

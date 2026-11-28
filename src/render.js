@@ -2,7 +2,7 @@ import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
 import { ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
 import { drawCoralRuin, drawCoralDial } from "./coral-puzzle-art.js";
-import { drawOceanLandmark } from "./ocean-landmark-art.js";
+import { drawOceanLandmark, landmarkPixelPainter } from "./ocean-landmark-art.js";
 import { CORAL_OPEN_ID, coralWallColumn, coralWallBounds, coralMarksFor, CORAL_RUIN_RADIUS } from "./world/ocean-layout.js";
 import { drawRootGrove } from './root-grove-art.js';
 import { drawRootBind, drawRootTrail, rootBindPose } from './root-ring-art.js';
@@ -2487,7 +2487,15 @@ export function createRenderer(canvas) {
           }
         }
       } else if (item.kind === "ocean-landmark") {
-        if (item.bottomY >= camera.y - 20 && item.topY <= camera.y + camera.height + 20) drawOceanLandmark(rect, item, time);
+        if (item.bottomY >= camera.y - 20 && item.topY <= camera.y + camera.height + 20) {
+          // Rasterize in physical pixels: fractional camera zoom and landmark scale
+          // must not introduce hairline gaps between polygon rows or seabed strips.
+          const painter = landmarkPixelPainter(ctx, ctx.getTransform());
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          try { drawOceanLandmark(painter, item, time); }
+          finally { ctx.restore(); }
+        }
       } else if (item.kind === "coral-ruin") {
         drawCoralRuin(rect, item);
       } else if (item.kind === "coral-dial") {

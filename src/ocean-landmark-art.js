@@ -11,6 +11,18 @@ export function landmarkFloorAt(item, worldX) {
   return item.floorProfile[Math.max(0,Math.min(item.floorProfile.length-1,i))];
 }
 
+// Both edges of every rectangle use the same pixel grid, including at
+// fractional zoom. Rounding position but retaining fractional size leaves seams.
+export function landmarkPixelPainter(context, matrix) {
+  return (x,y,w,h,color) => {
+    const left=Math.round(matrix.a*x+matrix.e), right=Math.round(matrix.a*(x+w)+matrix.e);
+    const top=Math.round(matrix.d*y+matrix.f), bottom=Math.round(matrix.d*(y+h)+matrix.f);
+    if(right<=left||bottom<=top)return;
+    context.fillStyle=color;
+    context.fillRect(left,top,right-left,bottom-top);
+  };
+}
+
 // Split each painted strip at terrain tile boundaries. Buried bones and
 // masonry disappear under the seabed rather than painting over solid blocks.
 function terrainPainter(rect,item) {

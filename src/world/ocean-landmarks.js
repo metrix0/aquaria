@@ -37,7 +37,8 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
         floorStart, floorProfile, tile });
       if (style === 'belfry') {
         const bellY = y - 83 * scale;
-        result.push({ id:'leviathan-bell', kind:'leviathan-bell', name:'Drowned bell', prompt:'Ring the drowned bell', x, y:bellY });
+        result.push({ id:'leviathan-bell', kind:'leviathan-bell', name:'Drowned bell', prompt:'Ring the drowned bell', x, y:bellY,
+          bounds:{x:x-32*scale,y:bellY-26*scale,width:64*scale,height:62*scale} });
         for (const [suffix, offset] of [['skull', 123], ['ribs', -77]]) {
           const cx=x+offset*scale;
           result.push(createWildChest({id:'leviathan-'+suffix+'-chest',name:'Leviathan wreck chest',

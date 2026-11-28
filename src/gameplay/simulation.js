@@ -786,7 +786,16 @@ function restoreChests(world, saved, pendingWreckLoot, worldSeed) {
   return chests;
 }
 
+function bellDistance(player,item) {
+  const b=item.bounds;
+  const px=player.x,py=player.y+Math.ceil(player.height/2);
+  const dx=Math.max(b.x-px,0,px-(b.x+b.width));
+  const dy=Math.max(b.y-py,0,py-(b.y+b.height));
+  return Math.hypot(dx,dy);
+}
+
 function itemDistance(player, item) {
+  if (item.kind === 'leviathan-bell' && item.bounds) return bellDistance(player,item);
   return Math.hypot(item.x - player.x, item.y - player.y - Math.ceil(player.height / 2));
 }
 
