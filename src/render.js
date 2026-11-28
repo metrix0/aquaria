@@ -1,3 +1,5 @@
+import { drawCoralLung } from './coral-lung-art.js';
+import { coralLungIntact } from './world/coral-lungs.js';
 import { ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
 import { drawCoralRuin, drawCoralDial } from "./coral-puzzle-art.js";
 import { drawOceanLandmark } from "./ocean-landmark-art.js";
@@ -2116,7 +2118,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
@@ -2386,6 +2388,14 @@ export function createRenderer(canvas) {
       const tx = column + WEST_EXTENSION;
       if (tx < left - 4 || tx > right + 4 || !tileAt(world, tx, floor)) continue;
       drawJungleVillageStructure(rect, polygon, kind, (tx + 0.5) * TILE, floor * TILE, time);
+    }
+
+    for (const lung of world.coralLungs ?? []) {
+      if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||
+          lung.y < camera.y || lung.y > camera.y + camera.height + 90) continue;
+      if (!coralLungIntact(lung, (x, y) => waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE)),
+          (x, y) => Boolean(tileAt(world, Math.floor(x / TILE), Math.floor(y / TILE))))) continue;
+      drawCoralLung(ctx, rect, polygon, lung, elapsed, reducedMotion || overview);
     }
 
     for (const vent of world.vents) {
@@ -4002,7 +4012,7 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests);
+    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion);
     doors(world, player, camera);
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);

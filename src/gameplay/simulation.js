@@ -684,7 +684,7 @@ export function stepGame(game, input, dt) {
     player.oxygen = Math.max(0, player.oxygen - hit.airLoss);
   }
   finishWayfarer(game,dt);
-  if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0)) {
+  if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
     player.downed = { id: globalThis.crypto.randomUUID(), remaining: input.multiplayer ? MULTIPLAYER_DEATH_SECONDS : SOLO_DEATH_SECONDS, progress: 0, reviver: null };
     Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, catching: false, bracing: false });

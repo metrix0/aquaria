@@ -1,3 +1,4 @@
+import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
 import { shipwreckSkeletons } from './world/shipwreck.js';
 import { caveClimbs, caveStructures, islandTraps, mineDecks } from './world/island-cave.js';
@@ -26,6 +27,18 @@ export function worldWaterRow(world) {
 // Keep generated chunks: distant enemy simulation otherwise continuously evicts
 // terrain needed by the next update. Tiles and flood masks together use ~0.75 MiB.
 let vents;
+let coralLungs;
+
+function baseCoralLungs() {
+  if (!coralLungs) {
+    const baseline = { chunks: new Map(), edits: new Map() };
+    coralLungs = generateCoralLungs({ tile: TILE, westExtension: WEST_EXTENSION, groundAt,
+      wet: (x, y) => inWater(baseline, x, y),
+      solid: (x, y) => Boolean(tileAt(baseline, Math.floor(x / TILE), Math.floor(y / TILE))),
+      vents: baseVents() });
+  }
+  return coralLungs;
+}
 
 function baseVents() {
   if (!vents) {
@@ -62,6 +75,7 @@ export function createWorld() {
     mineDecks: structures.filter(({ kind }) => Object.hasOwn(mineDecks, kind)),
     projectiles: [],
     get vents() { return baseVents(); },
+    get coralLungs() { return baseCoralLungs(); },
     fixtureIds: new Set([CORAL_OPEN_ID, ISLAND_TENT_ID, ...[...items, ...trees].map(({ id }) => id)]),
     harvested: new Set(),
     pendingWreckLoot: new Map(),

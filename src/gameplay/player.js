@@ -1,3 +1,4 @@
+import { CORAL_LUNG_REFILL, coralLungBreath, coralLungContains, coralLungIntact } from '../world/coral-lungs.js';
 import { beneficial, harmful } from './effect-potency.js';
 import { ARMOR, FEET_GEAR, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
 import { stepGrapplingHook } from './hook.js';
@@ -578,12 +579,16 @@ export function stepPoison(player, dt, effects) {
   return stepOverTimeDebuff(player, dt, effects, 'poison', 'poisonTick', '#79d956');
 }
 
-export function updateOxygen(world, player, dt, maxOxygen) {
+export function updateOxygen(world, player, dt, maxOxygen, _hitReady, elapsed = 0) {
   if (player.flightOrigin) return false;
   const headInWater = playerHeadInWater(world, player);
   const atVent = headInWater && world.vents.some(({ x, y }) => Math.hypot(player.x - x, player.y + 5 - (y - TILE)) < 30);
-  if (atVent) {
-    player.oxygen = Math.min(maxOxygen, player.oxygen + 18 * dt);
+  const atCoralLung = !atVent && headInWater && (world.coralLungs ?? []).some(lung =>
+    coralLungContains(lung, player.x, player.y + 5) && coralLungBreath(lung, elapsed).active &&
+    coralLungIntact(lung, (x, y) => inWater(world, x, y),
+      (x, y) => solidAt(world, Math.floor(x / TILE), Math.floor(y / TILE))));
+  if (atVent || atCoralLung) {
+    player.oxygen = Math.min(maxOxygen, player.oxygen + (atVent ? 18 : CORAL_LUNG_REFILL) * dt);
   } else if (headInWater) {
     player.oxygen = Math.max(0, player.oxygen - dt);
   } else {
