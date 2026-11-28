@@ -8,7 +8,7 @@ const WEST = [
   [-655,'bones',1.45,2],[-677,'reef'],[-750,'ruin',1.35,0],
 ];
 const EAST = [
-  [185,'reef'],[245,'ruin',0.8,2],[300,'bones',1.05,2],[350,'kelp'],[408,'ruin',1.6,0],
+  [185,'reef'],[245,'ruin',0.8,2],[294,'belfry',3.1,1],[350,'kelp'],[408,'ruin',1.6,0],
   [465,'reef'],[518,'bones',1.8,0],[572,'ruin',1.15,1],[628,'kelp'],[682,'ruin',1.8,2],
   [738,'bones',3.2,1],[789,'reef'],[820,'ruin',1.35,0],
 ];
@@ -23,8 +23,8 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
     sites.forEach(([column, style, scale = 1, form], index) => {
       const id = 'ocean-' + side + '-' + index;
       const tx = column + westExtension;
-      const radius = Math.ceil((style === 'bones' ? 205 : style === 'ruin' ? 158 : 125) * scale);
-      const nominalHeight = (style === 'bones' ? 170 : style === 'ruin' ? 222 : 148) * scale;
+      const radius = Math.ceil((style === 'belfry' ? 208 : style === 'bones' ? 205 : style === 'ruin' ? 158 : 125) * scale);
+      const nominalHeight = (style === 'belfry' ? 200 : style === 'bones' ? 170 : style === 'ruin' ? 222 : 148) * scale;
       const extent = Math.ceil(radius / tile) + 2;
       const floorStart = tx - extent;
       const floorProfile = Array.from({length: extent * 2 + 1}, (_, i) => groundAt(floorStart + i) * tile);
@@ -35,6 +35,15 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
       result.push({ id, kind: 'ocean-landmark', style, variant: form ?? index % 3,
         x, y, radius, scale, height: y - topY, topY, bottomY,
         floorStart, floorProfile, tile });
+      if (style === 'belfry') {
+        const bellY = y - 83 * scale;
+        result.push({ id:'leviathan-bell', kind:'leviathan-bell', name:'Drowned bell', prompt:'Ring the drowned bell', x, y:bellY });
+        for (const [suffix, offset] of [['skull', 123], ['ribs', -77]]) {
+          const cx=x+offset*scale;
+          result.push(createWildChest({id:'leviathan-'+suffix+'-chest',name:'Leviathan wreck chest',
+            x:cx,y:groundAt(Math.floor(cx/tile))*tile-8,lootTable:'sunken-ruins'}));
+        }
+      }
       if (style === 'ruin') {
         result.push(createWildChest({ id: id + '-chest', name: 'Sunken ruin chest',
           x, y: groundAt(tx) * tile - 8, lootTable: 'sunken-ruins' }));
@@ -48,6 +57,14 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
         }
       }
     });
+  }
+  // Broken ship timbers lead from the eastern shore toward the belfry.
+  for (const [index,[column,variant,scale]] of [[117,'planks',.45],[128,'cargo',.6],[143,'mast',.8],[157,'hull',.92],[173,'planks',.7],[196,'hull',1.15],[218,'mast',1.1],[237,'cargo',.9],[258,'hull',1.35]].entries()) {
+    const tx=column+westExtension, radius=Math.ceil(85*scale), extent=Math.ceil(radius/tile)+2;
+    const floorStart=tx-extent, floorProfile=Array.from({length:extent*2+1},(_,i)=>groundAt(floorStart+i)*tile);
+    const y=groundAt(tx)*tile, topY=Math.min(...floorProfile)-105*scale;
+    result.unshift({id:'east-wreck-debris-'+index,kind:'ocean-landmark',style:'wreck-debris',variant,seed:70+index,
+      x:(tx+.5)*tile,y,scale,radius,topY,bottomY:Math.max(...floorProfile),height:y-topY,floorStart,floorProfile,tile});
   }
   // All scenery is rendered before loot, keeping the chest in the foreground.
   return result;

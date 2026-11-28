@@ -3162,6 +3162,17 @@ export function createRenderer(canvas) {
             );
           }
         }
+      } else if (mob.kind === "bone-parasite") {
+        ctx.scale(mob.facing,1);
+        for(let i=6;i>=0;i--) {
+          const x=10-i*5, y=Math.sin(time*7-i*.8)*3, w=5-i*.35;
+          polygon([[x-w,y],[x-2,y-w],[x+3,y-w],[x+w,y],[x+3,y+w],[x-2,y+w]],'#314849');
+          rect(x-2,y-w+1,5,w*2-2,'#a8ac89'); rect(x-2,y-w+1,4,2,'#e0cf9f');
+          for(const side of [-1,1]) polygon([[x-1,y+side*2],[x-6,y+side*(8-i*.5)],[x+2,y+side*4]],'#64766a');
+        }
+        polygon([[8,-6],[15,-8],[20,-3],[20,3],[15,8],[8,6]],'#41554f');
+        rect(13,-4,4,2,'#e8a257'); rect(13,2,4,2,'#e8a257');
+        polygon([[17,-3],[24,-5],[20,0],[24,5],[17,3]],'#c9b68e');
       } else if (mob.kind === "squid") {
         ctx.scale(mob.facing, 1);
         ctx.rotate(clamp(mob.dy * 0.0035, -0.25, 0.25) * mob.facing);
@@ -3611,6 +3622,7 @@ export function createRenderer(canvas) {
           caveEnemy ||
           mob.enemyType ||
           mob.kind === "jellyfish" ||
+          mob.kind === "bone-parasite" ||
           mob.kind === "squid" ||
           mob.kind === "shark" ||
           mob.kind === "lionfish" ||
@@ -4237,6 +4249,24 @@ export function createRenderer(canvas) {
     }
     ctx.restore();
     drowningVignette(camera, drowning);
+    // The answering howl sweeps in from the eastern edge in three pressure fronts.
+    if (world.belfryEcho > 0) {
+      const t=5-world.belfryEcho;
+      ctx.save();
+      for(let i=0;i<3;i++) {
+        const p=(t-1.15-i*.48)/2.1;
+        if(p<0||p>1) continue;
+        const x=camera.width*(1.3-p*1.65);
+        ctx.globalAlpha=Math.sin(p*Math.PI)*.28;
+        ctx.strokeStyle='#a1dbdb';ctx.lineWidth=2.5;
+        ctx.beginPath();ctx.ellipse(x,camera.height*.48,Math.max(8,camera.width*.11),camera.height*.85,0,0,Math.PI*2);ctx.stroke();
+      }
+      const glow=Math.max(0,1-Math.abs(t-1.8)/1.3);
+      const gradient=ctx.createLinearGradient(camera.width*.48,0,camera.width,0);
+      gradient.addColorStop(0,'#0a263800');gradient.addColorStop(1,'#67b1bf');
+      ctx.globalAlpha=glow*.25;ctx.fillStyle=gradient;ctx.fillRect(0,0,camera.width,camera.height);
+      ctx.restore();
+    }
   }
 
   return { draw };

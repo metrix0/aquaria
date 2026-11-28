@@ -1,3 +1,4 @@
+import { boneParasiteSpec, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
 import { inWater, solidAt } from '../world.js';
 import { spawnCaveFaunaNear } from '../world/cave-ambience.js';
@@ -41,6 +42,7 @@ function atPeace(x, y) {
 }
 
 const seaEnemySteps = {
+  'bone-parasite': { spec: boneParasiteSpec, step: stepBoneParasite },
   jellyfish: { spec: jellyfishSpec, step: stepJellyfish },
   squid: { spec: squidSpec, step: stepSquid },
   shark: { spec: sharkSpec, step: stepShark },
@@ -510,7 +512,8 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   const label = mob.enemyType ? mob.enemyType.name.toLowerCase() : spec.name;
   let effect;
   if (mob.health <= 0) {
-    if (mob.enemyType || mob.krakenMinion || mob.ghostMinion || (mob.testSpawn && mob.kind !== 'kraken')) {
+    if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
+    if (mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {

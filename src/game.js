@@ -1,3 +1,4 @@
+import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
 import { skyCamera } from './sky-camera.js';
 import { nearestDowned } from './gameplay/revival.js';
 import { cycleCoralMark } from './world/ocean-layout.js';
@@ -415,6 +416,10 @@ const input = bindInput(canvas, camera, {
       }
       return;
     }
+    if (item?.kind === 'leviathan-bell') {
+      ringBelfry(game, item, emitEffect);
+      return;
+    }
     if (item?.kind === 'coral-dial') {
       if (cycleCoralMark(game.world, item.slot)) ui.notify('The ancient marks align. The coral wall opens!');
       game.dirty = true;
@@ -458,6 +463,11 @@ const input = bindInput(canvas, camera, {
         input.stopMining();
         updateCamera(0, true);
       }
+      return true;
+    }
+    const bell = nearestItem(game);
+    if (!editPending && bell?.kind === 'leviathan-bell' && Math.abs(worldX-bell.x)<76 && Math.abs(worldY-bell.y)<70) {
+      ringBelfry(game,bell,emitEffect);
       return true;
     }
     const chest = chestAt(game, worldX, worldY);
@@ -846,6 +856,7 @@ function frame(now) {
       if (note) showAndSave(note);
       accumulator -= timestep;
     }
+    stepBelfry(game,dt,emitEffect);
     updateParticles(dt);
     updateDrowningWarning(dt);
     updateCamera(dt);

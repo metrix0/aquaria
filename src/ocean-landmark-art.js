@@ -356,6 +356,31 @@ export function drawOceanLandmark(rect,item,time) {
   const local=(px,py,w,h,c)=>clipped(x+px*scale,y+py*scale,w*scale,h*scale,c);
   const floor=px=>(landmarkFloorAt(item,x+px*scale)-y)/scale;
   if(style==='ruin') ruin(local,floor,variant,time);
+  else if(style==='belfry') {
+    skeleton(local,floor,1);
+    // A crumbling open-sided belfry, built around the ribs.
+    for (const px of [-38,31]) {
+      const bottom=floor(px);
+      for(let py=-152;py<bottom;py+=8) {
+        const w=py>-24?15:11;
+        masonry(local,px-(w-11)/2,py,w,8,px+py);
+      }
+    }
+    for(let px=-46;px<47;px+=10) masonry(local,px,-154,10,9,px);
+    poly(local,[[-50,-154],[-39,-167],[-18,-179],[-7,-188],[2,-174],[20,-172],[47,-154]],stone[0]);
+    poly(local,[[-43,-154],[-33,-166],[-17,-175],[-7,-181],[2,-169],[19,-168],[39,-154]],stone[2]);
+    for(let i=0;i<12;i++) {
+      const py=-144+i*5;
+      local(-3,py,6,4,'#202e31'); local(-2,py,3,2,'#82908a');
+    }
+    const swing=Math.sin(time*1.7)*.6;
+    const b=(px,py,w,h,c)=>local(px+swing,py-83,w,h,c);
+    poly(b,[[-8,-18],[8,-18],[13,-12],[15,3],[23,12],[23,16],[-23,16],[-23,12],[-15,3],[-13,-12]],'#263c3b');
+    poly(b,[[-6,-16],[6,-16],[10,-10],[13,4],[20,12],[-20,12],[-13,4],[-10,-10]],'#827956');
+    poly(b,[[-6,-15],[-2,-15],[-4,4],[-10,11],[-15,11],[-9,2]],'#c0a875');
+    b(-22,12,44,4,'#ad9569'); b(-20,16,40,3,'#344a45'); b(-3,19,6,6,'#ab8b61');
+    for(const px of [-43,42,85,-115]) coralBranch(local,px,floor(px),19+rand(px)*18,px,reef);
+  }
   else if(style==='bones') skeleton(local,floor,variant);
   else if(style==='wreck-debris') debris(local,floor,variant,item.seed ?? 0,time);
   else {
