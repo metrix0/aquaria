@@ -1,4 +1,4 @@
-import { drawCoralLung } from './coral-lung-art.js';
+import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
 import { ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
 import { drawCoralRuin, drawCoralDial } from "./coral-puzzle-art.js";
@@ -2391,8 +2391,8 @@ export function createRenderer(canvas) {
     }
 
     for (const lung of world.coralLungs ?? []) {
-      if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||
-          lung.y < camera.y || lung.y > camera.y + camera.height + 90) continue;
+      if (lung.x < camera.x - 56 || lung.x > camera.x + camera.width + 56 ||
+          lung.y < camera.y - 12 || lung.y > camera.y + camera.height + 112) continue;
       if (!coralLungIntact(lung, (x, y) => waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE)),
           (x, y) => Boolean(tileAt(world, Math.floor(x / TILE), Math.floor(y / TILE))))) continue;
       drawCoralLung(ctx, rect, polygon, lung, elapsed, reducedMotion || overview);
@@ -4179,6 +4179,13 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
+    if (!overview) for (const lung of world.coralLungs ?? []) {
+      if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||
+          lung.y < camera.y - 16 || lung.y > camera.y + camera.height + 76) continue;
+      if (!coralLungIntact(lung, (x, y) => waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE)),
+          (x, y) => Boolean(tileAt(world, Math.floor(x / TILE), Math.floor(y / TILE))))) continue;
+      drawCoralLungGlow(ctx, lung, elapsed, reducedMotion);
+    }
     if (aim?.reachable && (mining || !ITEMS[held]?.weapon)) {
       ctx.strokeStyle = "#f4d4a5ad";
       ctx.lineWidth = Math.max(1, 0.75 / scale);
