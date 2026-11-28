@@ -350,37 +350,214 @@ function debris(rect,floor,variant,seed,time) {
   }
 }
 
+
+const fossilIvory=['#263e42','#4f6663','#87998c','#c2c9ad','#e0dbc0'];
+const distantIvory=['#213b44','#37535a','#587573','#77938a','#9fae9b'];
+const bronze=['#263e3b','#4c6b5d','#777f60','#ac9869','#d8c08a'];
+
+// The joints have a porous core, dense exterior rim and radial fractures.
+function fossilJoint(rect,x,y,rx,ry,seed) {
+  const shape=(scale,dx=0,dy=0)=>Array.from({length:12},(_,i)=>{
+    const t=i*Math.PI/6, jag=.9+rand(i,seed)*.16;
+    return [x+dx+Math.cos(t)*rx*scale*jag,y+dy+Math.sin(t)*ry*scale*jag];
+  });
+  poly(rect,shape(1),fossilIvory[0],1);
+  poly(rect,shape(.89,-.5,-1),fossilIvory[2],1);
+  poly(rect,shape(.62,-1,-1),fossilIvory[3],1);
+  poly(rect,shape(.43,1,1),fossilIvory[1],1);
+  poly(rect,shape(.25,1,1),fossilIvory[0],1);
+  for(let i=0;i<8;i++){
+    const t=i*Math.PI/4+seed,dx=Math.cos(t),dy=Math.sin(t);
+    ribbon(rect,[[x+dx*rx*.42,y+dy*ry*.42],[x+dx*rx*.64+1,y+dy*ry*.66],[x+dx*rx*.88,y+dy*ry*.88]],.65,[fossilIvory[1],fossilIvory[1],fossilIvory[1],fossilIvory[2]]);
+  }
+}
+function fossilTooth(rect,x,y,h,lean,seed) {
+  const width=h*.27;
+  const outline=[[-width,y-2],[-width*.9,y-h*.35],[lean*.35-width*.58,y-h*.64],[lean,y-h],[lean+width*.48,y-h*.63],[width*.85+lean*.25,y-h*.22],[width,y+3]];
+  const shape=(pts,c)=>poly(rect,pts.map(([px,py])=>[x+px,py]),c,1);
+  shape(outline,fossilIvory[0]);
+  shape(outline.map(([px,py])=>[px*.81, y+(py-y)*.94]),fossilIvory[2]);
+  shape([[-width*.58,y-5],[lean*.28-width*.44,y-h*.56],[lean,y-h+3],[lean*.48-width*.13,y-h*.45],[-width*.12,y-5]],fossilIvory[3]);
+  for(let i=0;i<3;i++) rect(x-width*.47+i*width*.3,y-4-rand(i,seed)*4,2,3,fossilIvory[1]);
+}
+function fossilFragment(rect,floor,variant,seed,time) {
+  if(variant==='teeth'){
+    for(let i=0;i<5;i++){
+      const x=-51+i*25+rand(i,seed)*8,h=16+rand(i,seed+2)*32;
+      fossilTooth(rect,x,floor(x)+3,h,(rand(i,seed+5)-.5)*h*.8,seed+i);
+    }
+  }else if(variant==='vertebrae'){
+    for(let i=0;i<3;i++){
+      const x=-42+i*39,y=floor(x)-10,rx=15+rand(i,seed)*6;
+      ribbon(rect,[[x-10,y],[x,y-13],[x-4,y-31],[x-9,y-41]],6,fossilIvory);
+      fossilJoint(rect,x,y,rx,14,seed+i);
+    }
+  }else if(variant==='rib'||variant==='ribs'||variant==='tusk'){
+    const count=variant==='ribs'?3:1;
+    for(let i=0;i<count;i++){
+      const x=(i-(count-1)/2)*39,base=floor(x)+3,h=57+rand(i,seed)*25;
+      const dir=variant==='tusk'?-1:1,pts=Array.from({length:20},(_,j)=>{
+        const t=j/19;
+        return [x+dir*(Math.sin(t*Math.PI*.85)*31+t*13),base-Math.sin(t*Math.PI*.71)*h];
+      });
+      ribbon(rect,pts,8-i*.6,fossilIvory);
+      fossilJoint(rect,x,base-6,10,9,seed+i);
+      // Jagged fracture at the broken end.
+      const [ex,ey]=pts.at(-1);
+      poly(rect,[[ex-4,ey+3],[ex-6,ey-3],[ex-1,ey-1],[ex+2,ey-5],[ex+5,ey+3]],fossilIvory[3],1);
+    }
+  }else{
+    for(let i=0;i<6;i++){
+      const x=-57+i*21,y=floor(x)-3,end=x+9+rand(i,seed)*12;
+      ribbon(rect,[[x,y],[x+4,y-8-rand(i,seed+2)*9],[end,floor(end)+2]],3+rand(i,seed+4)*2,fossilIvory);
+    }
+  }
+  for(let i=0;i<8;i++){
+    const x=-67+rand(i,seed+90)*134,y=floor(x);
+    if(i%3===0) fossilTooth(rect,x,y,6+rand(i,seed)*10,-2,seed+i);
+    else rect(x,y-3,3+rand(i,seed+3)*4,3,fossilIvory[1+i%2]);
+  }
+  if(seed%2===0) coralBranch(rect,-47,floor(-47),14,seed,reef);
+}
+
+// Purpose-built sea-beast anatomy; the rear cage is muted to leave a deep,
+// readable chamber behind the brighter foreground bones and the masonry.
+function leviathanBelfry(rect,floor,time) {
+  const base=x=>floor(x)-8;
+  const spine=Array.from({length:29},(_,i)=>{
+    const t=i/28,x=-211+t*302;
+    return [x,base(x)-10-Math.sin(t*Math.PI)*11-28*(1-t)**3];
+  });
+  ribbon(rect,spine,12,distantIvory);
+  const ribs=Array.from({length:9},(_,i)=>{
+    const t=i/8,x=-143+t*206,h=90+68*Math.sin(Math.PI*(.12+t*.74)),w=29+19*t;
+    return {x,h,w};
+  });
+  for(const {x,h,w} of ribs){
+    const y=base(x);
+    const pts=Array.from({length:28},(_,i)=>{
+      const t=i/27,px=x+Math.sin(t*Math.PI)*w+t*18;
+      return [px,y-Math.sin(t*Math.PI*.95)*(h+8)+t*(base(px)-y)];
+    });
+    ribbon(rect,pts,6,distantIvory);
+  }
+  // Ruined sanctuary: a broken stone plinth, wide open central arch, offset
+  // buttresses and carved sea-creature reliefs. Never fill the swim-through bay.
+  const foundation=Math.min(...[-66,-40,0,40,66].map(floor))-5;
+  for(let x=-72;x<72;x+=12){
+    courses(rect,x,foundation,12,Math.max(5,floor(x)-foundation+4),200+x);
+    masonry(rect,x,foundation-8,12,8,300+x);
+  }
+  for(const [x,top,width] of [[-68,-127,18],[57,-149,17],[-46,-160,20],[46,-164,20]]){
+    const y=floor(x);
+    pillar(rect,x,y,Math.max(20,y-top),x+216,width,x===-68);
+  }
+  // Tall pointed arch assembled from individual voussoirs, with a dark rear
+  // rim and a weathered highlight. The bell hangs in genuinely open water.
+  for(const side of [-1,1]){
+    const edge=t=>[side*(44*(1-t)), -113-55*t-11*Math.sin(t*Math.PI)];
+    for(let i=0;i<14;i++){
+      const p=edge(i/14),q=edge((i+1)/14);
+      const outer=r=>[r[0]+side*(11-5*i/14),r[1]-10];
+      poly(rect,[p,q,outer(q),outer(p)],stone[0],1);
+      ribbon(rect,[[p[0]+side*3,p[1]-2],[q[0]+side*5,q[1]-5]],2.8,[stone[0],stone[1],stone[3],stone[4]]);
+    }
+  }
+  for(let i=-3;i<=3;i++) masonry(rect,i*15-7,-176,15,8,401+i);
+  for(let i=-3;i<=3;i++){
+    if(i===2)continue;
+    const y=-184-Math.round((3-Math.abs(i))*7);
+    courses(rect,i*15-7,y,15,-176-y,490+i);
+  }
+  relief(rect,0,-187,2);
+  for(const side of [-1,1]){
+    const x=side*43;
+    relief(rect,x,-140,side+2);
+    for(let i=0;i<4;i++)masonry(rect,x-13,-113+i*22,26,5,550+i+side);
+    vine(rect,x+side*4,-128,35+side*8,side+15,time,true);
+  }
+  // Articulated bronze links, ornamental crown and broad flared bell.
+  for(let i=0;i<9;i++){
+    const y=-167+i*8;
+    rect(-4,y,8,6,bronze[0]);rect(-3,y+1,6,4,bronze[2]);rect(-1,y+1,2,3,bronze[0]);
+  }
+  const b=(x,y,w,h,c)=>rect(x,y-83,w,h,c);
+  const bell=[[-12,-24],[12,-24],[17,-17],[19,-5],[23,7],[30,14],[31,20],[-31,20],[-30,14],[-23,7],[-19,-5],[-17,-17]];
+  poly(b,bell,bronze[0],1);
+  poly(b,bell.map(([x,y])=>[x*.91,y*.91]),bronze[2],1);
+  poly(b,[[-12,-19],[-5,-20],[-6,-8],[-10,5],[-17,13],[-24,13],[-17,3],[-15,-10]],bronze[4],1);
+  poly(b,[[7,-20],[12,-17],[16,-5],[22,10],[25,15],[12,13],[6,2]],bronze[1],1);
+  for(const y of [-21,-14,11,15,19]){const width=y<0?(y===-21?25:33):y===11?50:59;b(-width/2,y,width,2,bronze[3]);}
+  for(let i=0;i<5;i++){
+    const x=-13+i*6;
+    poly(b,[[x,-10],[x+3,-6],[x,0],[x-3,-6]],bronze[1],1);
+    b(x-1,-7,2,2,bronze[4]);
+  }
+  b(-26,21,52,3,bronze[0]);b(-4,22,8,10,bronze[1]);b(-6,30,12,5,bronze[3]);
+  for(let i=0;i<7;i++){
+    const x=-22+rand(i,82)*44,y=-11+rand(i,84)*25;
+    b(x,y,3,2,'#628d75');
+  }
+  // Front bones are broken and offset so the bell is not obscured.
+  for(const [i,p] of spine.entries()){
+    if(i%2===0)fossilJoint(rect,p[0],p[1],8+Math.sin(i*.12)*5,7+Math.sin(i*.13)*3,600+i);
+    if(i%3===1)ribbon(rect,[p,[p[0]-7,p[1]-14],[p[0]-13,p[1]-23]],4,fossilIvory);
+  }
+  for(const [i,{x,h,w}] of ribs.entries()){
+    const y=base(x),pts=Array.from({length:26},(_,j)=>{
+      const t=j/25,px=x-5+Math.sin(t*Math.PI*.87)*w+t*25;
+      return [px,y-Math.sin(t*Math.PI*.92)*h+t*(base(px)-y)];
+    });
+    const open=i===5||i===6;
+    if(open)ribbon(rect,pts.slice(0,7),7,fossilIvory);
+    else ribbon(rect,i%3===1?pts.slice(0,20):pts,7+i*.16,fossilIvory);
+    fossilJoint(rect,x-5,y,9,8,650+i);
+    for(let k=3;k<Math.min(pts.length-4,open?5:17);k+=5){
+      const [px,py]=pts[k];rect(px-2,py,4,2,fossilIvory[1]);
+    }
+  }
+  // Long sea-dragon skull, jagged crown and a genuinely open lower jaw.
+  const sx=135,sy=Math.max(...[-28,0,32,57].map(dx=>floor(sx+dx)))-4;
+  const shape=(points,color)=>poly(rect,points.map(([x,y])=>[sx+x,sy+y]),color,1);
+  const upper=[[-48,-68],[-39,-102],[-15,-119],[10,-116],[31,-103],[55,-85],[88,-71],[98,-52],[79,-41],[26,-45],[9,-24],[-20,-25],[-43,-44]];
+  shape(upper,fossilIvory[0]);
+  shape(upper.map(([x,y])=>[x*.94,y*.96-2]),fossilIvory[2]);
+  shape([[-35,-94],[-15,-111],[9,-109],[28,-99],[49,-83],[10,-94],[-18,-87]],fossilIvory[3]);
+  shape([[-27,-80],[-10,-90],[10,-82],[21,-64],[9,-49],[-12,-49],[-30,-61]],fossilIvory[0]);
+  shape([[-19,-77],[-9,-83],[7,-78],[13,-67],[6,-55],[-8,-55],[-20,-64]],'#192e36');
+  shape([[-38,-91],[-62,-147],[-37,-132],[-19,-107]],fossilIvory[0]);
+  shape([[-35,-99],[-58,-140],[-38,-125],[-24,-106]],fossilIvory[3]);
+  shape([[0,-111],[3,-144],[15,-130],[24,-109]],fossilIvory[2]);
+  shape([[37,-85],[58,-77],[76,-68],[70,-60],[45,-64]],fossilIvory[1]);
+  shape([[-33,-56],[-20,-36],[4,-12],[40,-5],[77,-12],[92,-26],[98,-18],[83,0],[43,8],[1,1],[-27,-19],[-46,-43]],fossilIvory[0]);
+  shape([[-30,-49],[-17,-31],[4,-8],[42,0],[76,-7],[88,-20],[91,-16],[78,-3],[44,5],[0,-3],[-25,-21]],fossilIvory[2]);
+  for(let i=0;i<8;i++){
+    const x=22+i*8,y=-45+(i>5?-2:0);
+    shape([[x,y],[x+6,y],[x+2,y+12-i*.6]],fossilIvory[3]);
+    if(i!==3)shape([[x-2,-5],[x+3,-6],[x+1,-16+i*.5]],fossilIvory[3]);
+  }
+  ribbon(rect,[[76,base(76)-8],[94,sy-34],[108,sy-48]],10,fossilIvory);
+  // Fossil chips, rubble, encrusting barnacles and sparse coral keep it ancient.
+  for(let i=0;i<25;i++){
+    const x=-205+rand(i,92)*425,y=floor(x);
+    if(i%4===0)fossilTooth(rect,x,y,10+rand(i,94)*14,(rand(i,95)-.5)*8,i);
+    else if(i%4===1)masonry(rect,x,y-5,8+rand(i,93)*9,7,700+i);
+    else rect(x,y-3,5+rand(i,96)*7,3,fossilIvory[i%2+1]);
+  }
+  for(const [i,x] of [-173,-121,-74,64,101,192].entries()){
+    coralBranch(rect,x,floor(x),16+rand(i,89)*27,i+80,i%2?reef:kelp);
+    if(i%2===0)vine(rect,x-10,floor(x),22+rand(i,100)*21,i,time);
+  }
+}
+
 export function drawOceanLandmark(rect,item,time) {
   const {x,y,style,variant,scale=1}=item;
   const clipped=terrainPainter(rect,item);
   const local=(px,py,w,h,c)=>clipped(x+px*scale,y+py*scale,w*scale,h*scale,c);
   const floor=px=>(landmarkFloorAt(item,x+px*scale)-y)/scale;
   if(style==='ruin') ruin(local,floor,variant,time);
-  else if(style==='belfry') {
-    skeleton(local,floor,1);
-    // A crumbling open-sided belfry, built around the ribs.
-    for (const px of [-38,31]) {
-      const bottom=floor(px);
-      for(let py=-152;py<bottom;py+=8) {
-        const w=py>-24?15:11;
-        masonry(local,px-(w-11)/2,py,w,8,px+py);
-      }
-    }
-    for(let px=-46;px<47;px+=10) masonry(local,px,-154,10,9,px);
-    poly(local,[[-50,-154],[-39,-167],[-18,-179],[-7,-188],[2,-174],[20,-172],[47,-154]],stone[0]);
-    poly(local,[[-43,-154],[-33,-166],[-17,-175],[-7,-181],[2,-169],[19,-168],[39,-154]],stone[2]);
-    for(let i=0;i<12;i++) {
-      const py=-144+i*5;
-      local(-3,py,6,4,'#202e31'); local(-2,py,3,2,'#82908a');
-    }
-    const swing=Math.sin(time*1.7)*.6;
-    const b=(px,py,w,h,c)=>local(px+swing,py-83,w,h,c);
-    poly(b,[[-8,-18],[8,-18],[13,-12],[15,3],[23,12],[23,16],[-23,16],[-23,12],[-15,3],[-13,-12]],'#263c3b');
-    poly(b,[[-6,-16],[6,-16],[10,-10],[13,4],[20,12],[-20,12],[-13,4],[-10,-10]],'#827956');
-    poly(b,[[-6,-15],[-2,-15],[-4,4],[-10,11],[-15,11],[-9,2]],'#c0a875');
-    b(-22,12,44,4,'#ad9569'); b(-20,16,40,3,'#344a45'); b(-3,19,6,6,'#ab8b61');
-    for(const px of [-43,42,85,-115]) coralBranch(local,px,floor(px),19+rand(px)*18,px,reef);
-  }
+  else if(style==='belfry') leviathanBelfry(local,floor,time);
+  else if(style==='fossil-fragment') fossilFragment(local,floor,variant,item.seed ?? 0,time);
   else if(style==='bones') skeleton(local,floor,variant);
   else if(style==='wreck-debris') debris(local,floor,variant,item.seed ?? 0,time);
   else {

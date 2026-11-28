@@ -23,8 +23,8 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
     sites.forEach(([column, style, scale = 1, form], index) => {
       const id = 'ocean-' + side + '-' + index;
       const tx = column + westExtension;
-      const radius = Math.ceil((style === 'belfry' ? 208 : style === 'bones' ? 205 : style === 'ruin' ? 158 : 125) * scale);
-      const nominalHeight = (style === 'belfry' ? 200 : style === 'bones' ? 170 : style === 'ruin' ? 222 : 148) * scale;
+      const radius = Math.ceil((style === 'belfry' ? 237 : style === 'bones' ? 205 : style === 'ruin' ? 158 : 125) * scale);
+      const nominalHeight = (style === 'belfry' ? 224 : style === 'bones' ? 170 : style === 'ruin' ? 222 : 148) * scale;
       const extent = Math.ceil(radius / tile) + 2;
       const floorStart = tx - extent;
       const floorProfile = Array.from({length: extent * 2 + 1}, (_, i) => groundAt(floorStart + i) * tile);
@@ -58,12 +58,18 @@ export function oceanLandmarks({ groundAt, westExtension, tile }) {
       }
     });
   }
-  // Broken ship timbers lead from the eastern shore toward the belfry.
-  for (const [index,[column,variant,scale]] of [[117,'planks',.45],[128,'cargo',.6],[143,'mast',.8],[157,'hull',.92],[173,'planks',.7],[196,'hull',1.15],[218,'mast',1.1],[237,'cargo',.9],[258,'hull',1.35]].entries()) {
+  // Only fossils on the eastern trail: isolated teeth near the beach,
+  // increasingly monumental vertebrae, tusks and broken ribs toward the skeleton.
+  const fossilSites=[
+    [117,'teeth',.55],[128,'splinters',.75],[143,'vertebrae',.92],
+    [157,'rib',1.25],[173,'teeth',1.4],[196,'vertebrae',1.65],
+    [218,'tusk',1.9],[237,'ribs',2.15],[258,'ribs',2.45],
+  ];
+  for (const [index,[column,variant,scale]] of fossilSites.entries()) {
     const tx=column+westExtension, radius=Math.ceil(85*scale), extent=Math.ceil(radius/tile)+2;
     const floorStart=tx-extent, floorProfile=Array.from({length:extent*2+1},(_,i)=>groundAt(floorStart+i)*tile);
-    const y=groundAt(tx)*tile, topY=Math.min(...floorProfile)-105*scale;
-    result.unshift({id:'east-wreck-debris-'+index,kind:'ocean-landmark',style:'wreck-debris',variant,seed:70+index,
+    const y=groundAt(tx)*tile, topY=Math.min(...floorProfile)-106*scale;
+    result.unshift({id:'east-fossil-'+index,kind:'ocean-landmark',style:'fossil-fragment',variant,seed:70+index,
       x:(tx+.5)*tile,y,scale,radius,topY,bottomY:Math.max(...floorProfile),height:y-topY,floorStart,floorProfile,tile});
   }
   // All scenery is rendered before loot, keeping the chest in the foreground.
