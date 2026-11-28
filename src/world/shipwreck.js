@@ -1,3 +1,4 @@
+import { BREATH_FLASK } from '../breath-flask.js';
 import { ARROW, BOW, KELP_DRESSING, MATERIAL } from '../content.js';
 import { WRECK_RARE_DROP } from '../loot.js';
 
@@ -98,7 +99,7 @@ for (let y = 0; y < blueprint.length; y++) {
 const mappedFloor = row => wreckRow(row - 27);
 export const shipwreckCaches = [
   { id: 'western-wreck-captain', name: "Captain's chest", column: wreckColumn(9), floor: mappedFloor(53), resource: 'wood', amount: 24,
-    bonusLoot: [] },
+    bonusLoot: [{ id: BREATH_FLASK.id, count: 1 }] },
   { id: 'western-wreck-deck', name: 'Foredeck chest', column: wreckColumn(35), floor: mappedFloor(49), resource: 'wood', amount: 20,
     bonusLoot: [{ id: BOW.id, count: 1 }, { id: ARROW.id, count: 8 }] },
   { id: 'western-wreck-hold', name: 'Cargo hold chest', column: wreckColumn(24), floor: mappedFloor(57), resource: 'wood', amount: 32,

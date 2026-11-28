@@ -1,3 +1,5 @@
+import { BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
+import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
 import { KRAKEN_CHEST_LOOT } from '../loot.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
@@ -76,6 +78,7 @@ export function createGame(snapshot) {
     elapsed: 0,
     rootWave: null,
     rootReadyAt: snapshot?.progress?.ringCooldown ?? 0,
+    breathFlaskReadyAt: normalizeBreathFlaskCooldown(snapshot?.progress?.breathFlaskCooldown),
     spellReadyAt: restoreSpellCooldowns(snapshot?.progress?.spellCooldowns),
     worldTime: snapshot?.worldTime ?? START_WORLD_TIME,
     weatherSeed: snapshot?.weatherSeed ?? Math.floor(Math.random() * 0x80000000),
@@ -95,6 +98,10 @@ export function createGame(snapshot) {
   }
   for (const id of snapshot?.world.harvested ?? []) {
     if (world.fixtureIds.has(id)) world.harvested.add(id);
+  }
+  for (const [id, remaining] of Object.entries(snapshot?.world?.kelpRegrowth ?? {})) {
+    if (world.harvested.has(id) && world.items.some(item => item.id === id && item.kind === 'kelp') &&
+        Number.isFinite(remaining)) world.kelpRegrowth.set(id, Math.max(0, Math.min(300, remaining)));
   }
   if (snapshot?.world.krakenChest && !world.items.some((item) => item.id === KRAKEN_CHEST_ID)) {
     world.items.push({
@@ -122,6 +129,17 @@ export function createGame(snapshot) {
     world.mobs = world.mobs.filter((mob) => mob.kind !== 'kraken' || mob.testSpawn);
   }
   game.chests = restoreChests(world, snapshot?.world.chests, snapshot?.world.pendingWreckLoot, game.weatherSeed);
+  // Existing saves with a previously opened captain's chest receive the new reward once.
+  if (!snapshot?.world?.breathFlaskLootAdded && Array.isArray(snapshot?.world?.chests?.[BREATH_FLASK_CHEST])) {
+    const slots = game.chests.get(BREATH_FLASK_CHEST);
+    const chest = world.items.find(item => item.id === BREATH_FLASK_CHEST);
+    if (slots && chest && !game.inventory.count(BREATH_FLASK.id) &&
+        ![...game.chests.values()].some(list => list.some(stack => stack?.id === BREATH_FLASK.id)) &&
+        !world.pendingWreckLoot.has(BREATH_FLASK_CHEST)) {
+      stockWreckLoot(world, chest, slots, 1);
+      game.dirty = true;
+    }
+  }
   for (const [id, chest] of restoreChests(waterTemple, snapshot?.world?.templeChests, null, game.weatherSeed)) {
     game.chests.set(id, chest);
   }
@@ -157,6 +175,7 @@ export function createGame(snapshot) {
 export function resetRoomProgress(previous) {
   const world = previous.world;
   world.harvested.clear();
+  world.kelpRegrowth?.clear();
   world.coralMarks = normalizeCoralMarks();
   world.soulRewards = [];
   for (const [tx, ty, material] of editedTiles(world)) {
@@ -183,6 +202,7 @@ export function resetRoomProgress(previous) {
     elapsed: 0,
     rootWave: null,
     rootReadyAt: 0,
+    breathFlaskReadyAt: 0,
     spellReadyAt: {},
     worldTime: previous.worldTime,
     weatherSeed: previous.weatherSeed,
@@ -583,6 +603,8 @@ function stepDroppedChests(game, dt) {
 export function stepGame(game, input, dt) {
   const { player, world } = game;
   stepMendPulses(player,dt);
+  if (stepKelpRegrowth(game.worlds?.[OVERWORLD_ZONE] ?? world, game.elapsed)) game.dirty = true;
+  if (breathFlaskCooldown(game) > 0) game.dirty = true;
   if (player.downed) {
     player.mendPulses = [];
     player.beastDrinkTime = player.beastTime = player.feastSelecting = player.spinachTime = player.carrotTime = player.hyperBeamTime = 0;
@@ -1098,6 +1120,18 @@ export function grantItem(game, id, count) {
 export function useUtilityItem(game, slot, target) {
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
+  if (held === BREATH_FLASK.id) {
+    const remaining = breathFlaskCooldown(game);
+    if (remaining > 0) return { message: 'Breath Flask recharging: ' + breathFlaskTimeLabel(remaining) };
+    const capacity = oxygenCapacity(game);
+    if (game.player.oxygen >= capacity) return { message: 'Oxygen is already full.' };
+    if (inventory.count('kelp') < BREATH_FLASK.kelpCost) return { message: 'Need 1 kelp to refill the Breath Flask.' };
+    inventory.spend('kelp', BREATH_FLASK.kelpCost);
+    game.player.oxygen = capacity;
+    game.breathFlaskReadyAt = game.elapsed + BREATH_FLASK.cooldown;
+    game.dirty = true;
+    return { inventoryChanged: true, message: 'Breath restored. Flask recharging for 10 minutes.' };
+  }
   if (held === SOUL_ITEMS.lesser || held === SOUL_ITEMS.greater) {
     const type = held === SOUL_ITEMS.lesser ? 'lesser' : 'greater';
     const error = absorbSouls(game, type, 1);
@@ -1262,6 +1296,7 @@ export function commitTileAction(game, action) {
     else game.world.harvested.add(ISLAND_TENT_ID);
   } else if (action.fixtureId) {
     game.world.harvested.add(action.fixtureId);
+    if (action.item === 'kelp') scheduleKelpRegrowth(game.world, action.fixtureId, game.elapsed);
   } else {
     if (action.supportedTent) {
       if (action.supportedTent.placed) game.world.tent = null;
@@ -1276,7 +1311,10 @@ export function awardTileAction(game, { item, amount, slot, supportedDoor, suppo
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
-  if (supportedKelp) game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount));
+  if (supportedKelp) {
+    game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount));
+    scheduleKelpRegrowth(game.world, supportedKelp.id, game.elapsed);
+  }
   if (supportedTree) game.inventory.add('wood', Math.round(supportedTree.height / TILE));
   if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount);
   if (supportedTent) game.inventory.add(TENT.id, 1);

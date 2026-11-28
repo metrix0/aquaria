@@ -27,6 +27,8 @@ export function worldWaterRow(world) {
 // Keep generated chunks: distant enemy simulation otherwise continuously evicts
 // terrain needed by the next update. Tiles and flood masks together use ~0.75 MiB.
 let vents;
+let additionalKelp;
+export const KELP_REGROW_SECONDS = 300;
 let coralLungs;
 
 function baseCoralLungs() {
@@ -56,8 +58,31 @@ function offset(tx, ty) {
   return (ty % CHUNK_SIZE) * CHUNK_SIZE + tx % CHUNK_SIZE;
 }
 
+function baseAdditionalKelp(items) {
+  if (!additionalKelp) {
+    const baseline = { chunks: new Map(), edits: new Map() };
+    const existing = items.filter(item => item.kind === 'kelp');
+    additionalKelp = [];
+    const columns = [-115,-88,-72,-28,-14,88,112,138,
+      -225,-270,-315,-360,-405,-450,-495,-540,-585,-630,-675,-720,-765,
+      190,240,290,340,390,440,490,540,590,640,690,740,790,840,890,940,990,1040,1090,1140,1190,1240,1290,1340,1390,1440];
+    for (const column of columns) {
+      for (const shift of [0,1,-1,2,-2,3,-3,4,-4]) {
+        const tx = WEST_EXTENSION + column + shift, ty = groundAt(tx);
+        if (existing.some(item => Math.abs(item.tx - tx) < 5)) continue;
+        if (tileAt(baseline, tx, ty) !== MATERIAL.sand || !waterTileAt(baseline, tx, ty - 1) ||
+            !waterTileAt(baseline, tx, ty - 2)) continue;
+        const plant = { id: 'kelp-reef-' + column, kind: 'kelp', amount: 1, tx, ty, x: (tx + .5) * TILE, y: ty * TILE - 12 };
+        additionalKelp.push(plant); existing.push(plant); break;
+      }
+    }
+  }
+  return additionalKelp.map(item => ({ ...item }));
+}
+
 export function createWorld() {
   const items = generateFixtures();
+  items.push(...baseAdditionalKelp(items));
   const trees = generateTrees();
   const structures = [...caveStructures, ...jungleCaveStructures, ...shipwreckSkeletons].map(([kind, column, floor]) => ({ kind, tx: column + WEST_EXTENSION, floor }));
   return {
@@ -78,6 +103,7 @@ export function createWorld() {
     get coralLungs() { return baseCoralLungs(); },
     fixtureIds: new Set([CORAL_OPEN_ID, ISLAND_TENT_ID, ...[...items, ...trees].map(({ id }) => id)]),
     harvested: new Set(),
+    kelpRegrowth: new Map(),
     pendingWreckLoot: new Map(),
     chunks: new Map(),
     edits: new Map(),
@@ -251,6 +277,33 @@ export function stepSaplings(world, worldTime) {
     remaining.push(sapling);
   }
   if (changed) world.saplings = remaining;
+  return changed;
+}
+
+// Only harvested kelp is renewable; chests, trees and other fixtures stay untouched.
+export function scheduleKelpRegrowth(world, id, elapsed) {
+  if (world.kelpRegrowth && !world.kelpRegrowth.has(id))
+    world.kelpRegrowth.set(id, elapsed + KELP_REGROW_SECONDS);
+}
+
+export function stepKelpRegrowth(world, elapsed) {
+  if (!world.kelpRegrowth) return false;
+  let changed = false;
+  for (const plant of world.items) {
+    if (plant.kind !== 'kelp' || !world.harvested.has(plant.id)) continue;
+    if (!world.kelpRegrowth.has(plant.id)) {
+      scheduleKelpRegrowth(world, plant.id, elapsed);
+      changed = true;
+    }
+    if (elapsed < world.kelpRegrowth.get(plant.id)) continue;
+    const ground = tileAt(world, plant.tx, plant.ty);
+    if ((ground !== MATERIAL.sand && ground !== MATERIAL.reef) ||
+        !waterTileAt(world, plant.tx, plant.ty - 1) ||
+        !waterTileAt(world, plant.tx, plant.ty - 2)) continue;
+    world.harvested.delete(plant.id);
+    world.kelpRegrowth.delete(plant.id);
+    changed = true;
+  }
   return changed;
 }
 

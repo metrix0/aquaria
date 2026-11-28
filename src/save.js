@@ -1,3 +1,4 @@
+import { breathFlaskCooldown, normalizeBreathFlaskCooldown } from './breath-flask.js';
 import { normalizeCoralMarks } from './world/ocean-layout.js';
 import { restoreSpellCooldowns } from './spells.js';
 import { ADDONS, ARMOR, COPPER_SNORKEL, FEET_GEAR, KRAKEN_CHEST_ID, MATERIAL, MATERIAL_IDS, SNORKEL_CHEST_ID, normalizeSnorkel } from './content.js';
@@ -82,8 +83,11 @@ export function decodeSave(data) {
       offhand: (Object.hasOwn(HOOKS, gear.offhand ?? gear.hands) || (gear.offhand ?? gear.hands) === WOODEN_SHIELD.id) ? (gear.offhand ?? gear.hands) : null,
       ...(Object.values(restoreSpellCooldowns(gear.spellCooldowns)).some(Boolean) ? { spellCooldowns: restoreSpellCooldowns(gear.spellCooldowns) } : {}),
       ...(Number.isFinite(gear.mana) ? { mana: Math.max(0,Math.min(30,gear.mana)) } : {}),
+      breathFlaskCooldown: normalizeBreathFlaskCooldown(gear.breathFlaskCooldown),
       ringCooldown: Number.isFinite(gear.ringCooldown) ? Math.max(0, Math.min(ROOT_RING.cooldown, gear.ringCooldown)) : 0 },
     world: { edits, doors, tent, harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
+      breathFlaskLootAdded: world.breathFlaskLootAdded === true,
+      kelpRegrowth: world.kelpRegrowth && typeof world.kelpRegrowth === 'object' ? world.kelpRegrowth : {},
       coralMarks: normalizeCoralMarks(world.coralMarks),
       placedRopes: Array.isArray(world.placedRopes) ? world.placedRopes : [],
       saplings: Array.isArray(world.saplings) ? world.saplings : [],
@@ -129,9 +133,12 @@ export function encodeSave(game, saveTerrain = true) {
       ...(progress.offhand ? { offhand: progress.offhand } : {}),
       ...(Object.values(spellCooldowns).some(Boolean) ? { spellCooldowns } : {}),
       ...(Number.isFinite(player.mana) && player.mana !== 30 ? { mana: player.mana } : {}),
-      ...(ringCooldown ? { ringCooldown } : {}) },
+      ...(ringCooldown ? { ringCooldown } : {}),
+      ...(breathFlaskCooldown(game) > 0 ? { breathFlaskCooldown: breathFlaskCooldown(game) } : {}) },
     world: {
       generator: WORLD_VERSION, edits, doors, ...(tent ? { tent } : {}), harvested: Array.from(world.harvested),
+      breathFlaskLootAdded: true,
+      kelpRegrowth: Object.fromEntries(Array.from(world.kelpRegrowth ?? [], ([id, ready]) => [id, Math.max(0, ready - game.elapsed)])),
       ...(world.coralMarks?.some(Boolean) ? { coralMarks: normalizeCoralMarks(world.coralMarks) } : {}),
       placedRopes: world.placedRopes ?? [],
       ...(world.saplings?.length ? { saplings: world.saplings } : {}),

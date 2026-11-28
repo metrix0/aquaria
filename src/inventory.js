@@ -1,3 +1,4 @@
+import { BREATH_FLASK } from './breath-flask.js';
 import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
 import { TILE } from './world/generation.js';
 
@@ -63,6 +64,7 @@ export const ITEMS = {
   'lesser-soul': { name: 'Lesser Soul', description: 'A small ember of a fallen champion. Use it from your hotbar to attune its power.' },
   'greater-soul': { name: 'Greater Soul', description: 'The radiant soul of a fallen boss. Use it from your hotbar to attune its power; major stars also cost two Lesser Souls.' },
   ...HOOKS,
+  [BREATH_FLASK.id]: { ...BREATH_FLASK, description: 'A sealed vessel recovered from the western shipwreck. Uses 1 kelp to fully restore oxygen. Recharges in 10 minutes; never consumed.' },
   'explorers-map': { name: 'Weathered explorer’s map', description: 'The ink survived the sea. The warnings in the margins nearly didn’t.' },
   [KELP_DRESSING.id]: { name: 'Kelp dressing', description: 'A tidewitch’s remedy. Cold, slimy, and annoyingly effective.' },
   [CAPTAINS_CUTLASS.id]: {
@@ -125,7 +127,7 @@ export function isStackable(id) {
     Object.hasOwn(HOOKS,id) || Object.hasOwn(SNORKELS,id) ||
     Object.hasOwn(FEET_GEAR,id) || Object.hasOwn(ADDONS,id) ||
     Object.hasOwn(ARMOR,id) || id === ROOT_RING.id || id === WOODEN_SHIELD.id ||
-    id === 'explorers-map');
+    id === 'explorers-map' || id === BREATH_FLASK.id);
 }
 
 // Split old saves without discarding items. If every slot is occupied, the

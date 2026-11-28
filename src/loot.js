@@ -59,6 +59,7 @@ const FIXED_ITEM_META = Object.freeze({
   wood: ['resources', 'Common'], copper: ['resources', 'Common'],
   iron: ['resources', 'Common'], cobalt: ['resources', 'Uncommon'],
   kelp: ['resources', 'Common'], bow: ['weapons', 'Common'], arrow: ['weapons', 'Common'],
+  'breath-flask': ['utilities', 'Rare'],
   'kelp-dressing': ['utilities', 'Common'], 'root-ring': ['addons', 'Rare'],
   'explorers-map': ['utilities', 'Rare'], 'grappling-hook': ['utilities', 'Rare'],
   'copper-snorkel': ['utilities', 'Uncommon'], 'diving-fin': ['addons', 'Rare'],
