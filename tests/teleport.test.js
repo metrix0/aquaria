@@ -19,7 +19,7 @@ test('all four teleport destinations are accessible without clipping or changing
     assert.equal(collides(game.world,game.player.x,game.player.y,game.player.height),false,d.id);
     assert.equal(game.player.dx,0);
     assert.equal(game.player.dy,0);
-    if(d.id === 'undergrounds') assert.equal(zoneAt(game.player),'underground');
+    if(d.id === 'undergrounds') assert.equal(zoneAt(game.player),null); // arrival is before the lower galleries
     if(d.id === 'mermaid-puzzle') assert.ok(game.world.items.some(i=>i.kind==='coral-dial' && Math.abs(i.x-game.player.x)<64 && Math.abs(i.y-game.player.y)<64));
     if(d.id === 'statues') assert.ok(game.world.items.some(i=>i.kind==='class-statue' && Math.abs(i.x-game.player.x)<64));
   }

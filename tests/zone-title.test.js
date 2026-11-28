@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createZoneTracker } from '../src/zone-title.js';
 import { zoneAt, ZONES } from '../src/world/zones.js';
 import { SPAWN, TILE, WEST_EXTENSION, JUNGLE_ISLAND } from '../src/world/generation.js';
+import { GATEKEEPER_ARENA } from '../src/world/island-cave.js';
 import { coralWallBounds } from '../src/world/ocean-layout.js';
 
 const at = (column, row) => zoneAt({ x: (column + WEST_EXTENSION) * TILE + 8, y: row * TILE - 11, height: 23 });
@@ -14,6 +15,11 @@ test('only major regions have titles', () => {
   assert.equal(at(-36, 188), null);
   assert.equal(at(-412, 90), null);
   assert.equal(at(60, 350), 'underground');
+  for (const col of [25, 53, 67, 83, 115]) {
+    for (const row of [330, 335, 340, GATEKEEPER_ARENA.floor - 1, GATEKEEPER_ARENA.floor + 2]) {
+      assert.equal(at(col, row), null, `${col}, ${row} is still the approach`);
+    }
+  }
   assert.equal(at(JUNGLE_ISLAND.center, 8), 'jungle');
   assert.equal(at(JUNGLE_ISLAND.center, 26), 'jungle');
   assert.equal(at(900, 380), 'jungle');

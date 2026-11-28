@@ -63,7 +63,7 @@ export function drawGatekeeper(ctx,mob,camera,time){
  const cracks=[[[-27,-103],[-18,-100],[-22,-92],[-12,-88]],[[23,-110],[17,-99],[24,-93],[18,-84]], [[-10,-63],[-4,-58],[-7,-52]],[[14,-135],[7,-130],[9,-125]]];
  ctx.strokeStyle=hot?glow:'#29262d';ctx.lineWidth=2;for(const pts of cracks){ctx.beginPath();pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();}
  ctx.restore();
- if(active){ctx.save();ctx.translate(x,y-163);rect(ctx,-61,0,122,7,'#211d24');rect(ctx,-59,2,118,3,'#554449');rect(ctx,-59,2,118*mob.health/mob.maxHealth,3,glow);ctx.textAlign='center';ctx.font='bold 10px serif';ctx.fillStyle=bright;ctx.fillText('THE GATEKEEPER',0,-4);ctx.restore();}
+ if(active){ctx.save();ctx.translate(x,y-163);rect(ctx,-61,0,122,7,'#211d24');rect(ctx,-59,2,118,3,'#554449');rect(ctx,-59,2,118*mob.health/mob.maxHealth,3,glow);ctx.restore();}
 }
 export function drawGatekeeperGrab(ctx,world,player){
  const g=world.gatekeeperGrab;if(!g)return;

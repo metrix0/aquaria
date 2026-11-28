@@ -1,5 +1,5 @@
 import { TILE, WEST_EXTENSION, WATER_ROW, JUNGLE_ISLAND } from './generation.js';
-import { ISLAND_DEEPSTONE_ROW, isDryIslandCave } from './island-cave.js';
+import { GATEKEEPER_ARENA, isDryIslandCave } from './island-cave.js';
 import { isDryJungleCave } from './jungle-cave.js';
 import { coralWallBounds } from './ocean-layout.js';
 
@@ -16,7 +16,9 @@ export function zoneAt(player) {
   const row = Math.floor((player.y + player.height / 2) / TILE);
   // Announce only after the player clears the western edge of the reef.
   if (column < coralWallBounds(row)[0]) return 'mermaid';
-  if (row >= ISLAND_DEEPSTONE_ROW && isDryIslandCave(column, row)) return 'underground';
+  // The Gatekeeper chamber and its entrance galleries are still the approach.
+  // Announce only on the descent beneath the arena's floor and stone foundation.
+  if (row >= GATEKEEPER_ARENA.floor + 3 && isDryIslandCave(column, row)) return 'underground';
   if (isDryJungleCave(column, row) ||
       (row < WATER_ROW && Math.abs(column - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth)) return 'jungle';
   return null;
