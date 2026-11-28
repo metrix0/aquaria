@@ -1,3 +1,4 @@
+import { drawBoneParasite } from "./bone-parasite-art.js";
 import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
 import { ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
@@ -3171,16 +3172,7 @@ export function createRenderer(canvas) {
           }
         }
       } else if (mob.kind === "bone-parasite") {
-        ctx.scale(mob.facing,1);
-        for(let i=6;i>=0;i--) {
-          const x=10-i*5, y=Math.sin(time*7-i*.8)*3, w=5-i*.35;
-          polygon([[x-w,y],[x-2,y-w],[x+3,y-w],[x+w,y],[x+3,y+w],[x-2,y+w]],'#314849');
-          rect(x-2,y-w+1,5,w*2-2,'#a8ac89'); rect(x-2,y-w+1,4,2,'#e0cf9f');
-          for(const side of [-1,1]) polygon([[x-1,y+side*2],[x-6,y+side*(8-i*.5)],[x+2,y+side*4]],'#64766a');
-        }
-        polygon([[8,-6],[15,-8],[20,-3],[20,3],[15,8],[8,6]],'#41554f');
-        rect(13,-4,4,2,'#e8a257'); rect(13,2,4,2,'#e8a257');
-        polygon([[17,-3],[24,-5],[20,0],[24,5],[17,3]],'#c9b68e');
+        drawBoneParasite(ctx,rect,polygon,mob,time,reducedMotion);
       } else if (mob.kind === "squid") {
         ctx.scale(mob.facing, 1);
         ctx.rotate(clamp(mob.dy * 0.0035, -0.25, 0.25) * mob.facing);
@@ -3566,6 +3558,7 @@ export function createRenderer(canvas) {
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
       const barY = mob.kind === "kraken"
         ? -226
+        : mob.kind === "bone-parasite" ? -20
         : mob.kind === "worm" || mob.kind === "lionfish"
           ? -16
           : mob.kind === "pufferfish"

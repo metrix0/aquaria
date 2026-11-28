@@ -28,7 +28,7 @@ export function ringBelfry(game,bell,emit) {
   world.belfryBell=bell;
   sound();
   emit({x:bell.x,y:bell.y,color:'#c3b991',count:30,spread:100,shake:{intensity:7,duration:1.1,frequency:25}});
-  if(!world.harvested.has(bell.id)&&!world.mobs.some(m=>m.kind==='bone-parasite')) {
+  if(!world.harvested.has(bell.id)&&!world.mobs.some(m=>m.kind==='bone-parasite'&&!m.testSpawn)) {
     const x=bell.x+250,y=bell.y+65,health=boneParasiteSpec.maxHealth;
     world.mobs.push({id:'belfry-parasite',kind:'bone-parasite',x,y,homeX:x,homeY:y,
       dx:0,dy:0,facing:-1,flee:0,cooldown:0,span:50,speed:66,phase:0,health,maxHealth:health,hurt:0,respawn:0});

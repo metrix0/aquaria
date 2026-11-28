@@ -1,4 +1,4 @@
-import { boneParasiteSpec, stepBoneParasite } from './enemies/bone-parasite.js';
+import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
 import { inWater, solidAt } from '../world.js';
 import { spawnCaveFaunaNear } from '../world/cave-ambience.js';
@@ -498,8 +498,9 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     const force = knockback ?? (mob.kind === 'shark' ? 85 : 115);
     mob.dx = Math.cos(angle) * force;
     mob.dy = Math.sin(angle) * (force * 0.75);
-    mob.flee = mob.kind === 'shark' ? 0.65 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
+    mob.flee = mob.kind === 'bone-parasite' ? 0.38 : mob.kind === 'shark' ? 0.65 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
     mob.cooldown = Math.max(mob.cooldown ?? 0, 0.9);
+    if (mob.kind === 'bone-parasite') { mob.parasiteMode='stagger'; mob.parasiteTimer=.38; }
     if (mob.kind === 'frog' && !mob.dayKind) aggroJungleCult(world);
     if (mob.kind === 'mimic' && !mob.awakened) wakeMimic(world, mob, null, effects);
     if (mob.kind === 'pufferfish' && mob.health > 0) {
@@ -640,6 +641,7 @@ export function resetHostiles(world) {
         burstCount: 0,
       });
       if (mob.kind === 'kraken') clearKrakenState(mob);
+      if (mob.kind === 'bone-parasite') resetBoneParasite(mob);
     }
   }
 }
