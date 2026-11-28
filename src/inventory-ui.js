@@ -98,7 +98,8 @@ function itemStats(id, item) {
   }
   if (id === ROOT_RING.id) return `F · Lift and bind a foe · ${ROOT_RING.cooldown}s recharge`;
   if (Object.hasOwn(HOOKS, id)) return 'E · Fire hook toward cursor · Space to jump off';
-  if (id === 'breath-flask') return 'Full breath · 1 kelp per use · 10 min cooldown';
+  if (id === 'breath-flask') return 'Full breath · 10 min cooldown';
+  if (id === 'empty-breath-flask') return 'Refill in Crafting · 1 kelp';
   if (id === 'explorers-map') return 'Opens while held';
   return '';
 }

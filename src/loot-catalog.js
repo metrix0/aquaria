@@ -68,6 +68,7 @@ export function itemSources() {
   add('wood', 'Harvest trees');
   add('seed', 'Harvest trees');
   add('kelp', 'Harvest kelp');
+  add('empty-breath-flask', 'Use Breath Flask');
   add('broken-pickaxe', 'Starting equipment');
   add('door', 'Recover placed door');
   add('tent', 'Recover placed tent');

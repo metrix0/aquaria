@@ -1,3 +1,4 @@
+import { BREATH_FLASK_REFILL } from './breath-flask.js';
 import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW_RECIPES, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
 import { COBALT_GRAPPLING_HOOK, IRON_GRAPPLING_HOOK, ITEMS, WOODEN_SHIELD } from './inventory.js';
 
@@ -26,6 +27,7 @@ export const recipes = [
   ...Object.values(ARMOR).map((recipe) => ({
     recipe, description: 'Reduces incoming health damage by ' + Math.round(recipe.protection * 100) + '%.',
   })),
+  { recipe: BREATH_FLASK_REFILL, description: 'Refill an Empty Breath Flask with kelp. No station needed. The 10-minute cooldown continues after refilling.' },
   { recipe: KELP_DRESSING, description: 'Restores up to ' + KELP_DRESSING.heal + ' health. Put it in the hotbar, select it, and click or tap the world to use it.' },
   { recipe: WOODEN_DOOR, description: 'Place it above a solid floor with two blocks of clearance. Opens as you approach.' },
   { recipe: COPPER_PICKAXE, description: 'Carry it in your inventory to mine Deepstone and cobalt ore.' },

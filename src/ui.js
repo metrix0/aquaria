@@ -1,4 +1,4 @@
-import { BREATH_FLASK, breathFlaskCooldown, breathFlaskTimeLabel } from './breath-flask.js';
+import { BREATH_FLASK, EMPTY_BREATH_FLASK, breathFlaskCooldown, breathFlaskTimeLabel } from './breath-flask.js';
 import { advanceSkyView, skyInterfaceOpacity } from './sky-camera.js';
 import { ARMOR } from './content.js';
 import { ISLAND_DEEPSTONE_ROW, isDryIslandCave } from './world/island-cave.js';
@@ -189,7 +189,7 @@ export function createUI(actions, version) {
       const item = ITEMS[game.inventory.hotbar[i]?.id];
       const manaReady = item?.form === 'tome' && game.player.skillBonuses?.manaCapacity && game.player.mana >= SPELLS[item.spell]?.cooldown;
       const remaining = manaReady ? 0 : Math.ceil(spellCooldown(game, item));
-      if (item?.id === BREATH_FLASK.id) {
+      if (item?.id === BREATH_FLASK.id || item?.id === EMPTY_BREATH_FLASK.id) {
         const seconds = breathFlaskCooldown(game);
         if (seconds > 0) slot.dataset.spellCooldown = breathFlaskTimeLabel(seconds);
         else delete slot.dataset.spellCooldown;

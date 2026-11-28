@@ -1,4 +1,4 @@
-import { BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
+import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
 import { KRAKEN_CHEST_LOOT } from '../loot.js';
@@ -133,8 +133,8 @@ export function createGame(snapshot) {
   if (!snapshot?.world?.breathFlaskLootAdded && Array.isArray(snapshot?.world?.chests?.[BREATH_FLASK_CHEST])) {
     const slots = game.chests.get(BREATH_FLASK_CHEST);
     const chest = world.items.find(item => item.id === BREATH_FLASK_CHEST);
-    if (slots && chest && !game.inventory.count(BREATH_FLASK.id) &&
-        ![...game.chests.values()].some(list => list.some(stack => stack?.id === BREATH_FLASK.id)) &&
+    if (slots && chest && !game.inventory.count(BREATH_FLASK.id) && !game.inventory.count(EMPTY_BREATH_FLASK.id) &&
+        ![...game.chests.values()].some(list => list.some(stack => stack?.id === BREATH_FLASK.id || stack?.id === EMPTY_BREATH_FLASK.id)) &&
         !world.pendingWreckLoot.has(BREATH_FLASK_CHEST)) {
       stockWreckLoot(world, chest, slots, 1);
       game.dirty = true;
@@ -1055,6 +1055,15 @@ function craftResult(game, recipe, activeStation, outputId = recipe.id) {
   const materials = Object.entries(cost);
   if (!materials.every(([item, count]) => craftMaterialCount(game, recipe, item) >= count)) return null;
   const after = new Inventory(game.inventory);
+  if (id === BREATH_FLASK.id && cost[EMPTY_BREATH_FLASK.id] === 1) {
+    for (const slots of [after.hotbar, after.backpack]) {
+      const index = slots.findIndex(stack => stack?.id === EMPTY_BREATH_FLASK.id && stack.count === 1);
+      if (index < 0) continue;
+      for (const [item, count] of materials) if (item !== EMPTY_BREATH_FLASK.id) after.spend(item, count);
+      slots[index] = { id: outputId, count: 1 };
+      return { inventory: after, upgrade: false };
+    }
+  }
   let upgrade = false;
   for (const [item, count] of materials) {
     const worn = usesEquippedUpgradeSource(game, recipe, item);
@@ -1120,17 +1129,26 @@ export function grantItem(game, id, count) {
 export function useUtilityItem(game, slot, target) {
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
+  if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
   if (held === BREATH_FLASK.id) {
     const remaining = breathFlaskCooldown(game);
     if (remaining > 0) return { message: 'Breath Flask recharging: ' + breathFlaskTimeLabel(remaining) };
     const capacity = oxygenCapacity(game);
     if (game.player.oxygen >= capacity) return { message: 'Oxygen is already full.' };
-    if (inventory.count('kelp') < BREATH_FLASK.kelpCost) return { message: 'Need 1 kelp to refill the Breath Flask.' };
-    inventory.spend('kelp', BREATH_FLASK.kelpCost);
+    // Swap the vessel in place, including when every inventory slot is occupied.
+    if (inventory.hotbar[slot].count === 1) {
+      inventory.hotbar[slot] = { id: EMPTY_BREATH_FLASK.id, count: 1 };
+    } else {
+      // Preserve legacy/debug overstacked items without losing a vessel.
+      const after = new Inventory(inventory);
+      after.consume(after.hotbar, slot, 1);
+      if (!after.add(EMPTY_BREATH_FLASK.id, 1, { preferHotbar: true })) return { message: 'No room for the empty flask.' };
+      game.inventory = after;
+    }
     game.player.oxygen = capacity;
     game.breathFlaskReadyAt = game.elapsed + BREATH_FLASK.cooldown;
     game.dirty = true;
-    return { inventoryChanged: true, message: 'Breath restored. Flask recharging for 10 minutes.' };
+    return { inventoryChanged: true, message: 'Breath restored. Refill the empty flask in Crafting.' };
   }
   if (held === SOUL_ITEMS.lesser || held === SOUL_ITEMS.greater) {
     const type = held === SOUL_ITEMS.lesser ? 'lesser' : 'greater';

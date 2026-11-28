@@ -99,6 +99,7 @@ ITEMS = {
     'cobalt-grappling-hook': hook(COBALT),
     'explorers-map': art('hh.hhh.hh/hbbbbbbbh/hbsbbsbbh/hbsbasbbh/hbsabasbh/hbbbbbbbs/ss.sss.ss', CLOTH, extra='#b65a4f', outline=WARM),
     'breath-flask': art('...aaa.../...aaa.../...hbs.../..hhbs.../.hhbbbs../hhabbbss./hbbhbbsbs/hbbbbbsss/.bbssss../..ssss...', ('#4b9ca0','#b9eee0','#35616e'), extra='#c5a06c'),
+    'empty-breath-flask': art('...aaa.../...aaa.../...hbs.../..h.bs.../.h...bs../hb....ss./h.....sbs/hb....sss/.bbssss../..ssss...', ('#73818a','#bdc8c8','#4c5b65'), extra='#c5a06c'),
     'kelp-dressing': art('..hhhh.../.hbbabb../hbbabbas./hbabbabs./hbbababs./.ssssss..', CLOTH, extra='#609970', outline=WARM),
     'morningstar': art('...h.h.../..hhhhh../h.hbbbh.h/..hbbbh../h.sbbbs.h/..sssss../...s.s.../....a..../...a...../..a......', IRON, extra='#8c6047'),
     'captains-cutlass': sword(IRON, True),
