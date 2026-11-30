@@ -308,16 +308,41 @@ export function createCharacterRenderer(ctx) {
     else rect(5, -1, 2, 2, skin.arm);
     const blade = ITEMS[weapon]?.weapon?.blade;
     if (weapon === 'morningstar') {
+      const drawBall = (bx, by) => {
+        const rx = Math.round(bx);
+        const ry = Math.round(by);
+        rect(rx - 3, ry - 3, 6, 6, '#4f5866');
+        rect(rx - 2, ry - 2, 4, 4, '#7d8999');
+        rect(rx - 1, ry - 1, 2, 2, '#b6c2d1');
+        rect(rx - 1, ry - 4, 2, 1, '#d8e0eb');
+        rect(rx - 1, ry + 3, 2, 1, '#d8e0eb');
+        rect(rx - 4, ry - 1, 1, 2, '#d8e0eb');
+        rect(rx + 3, ry - 1, 1, 2, '#d8e0eb');
+      };
+      const drawChain = (x0, y0, x1, y1) => {
+        const links = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3));
+        for (let i = 1; i < links; i++) {
+          const t = i / links;
+          rect(Math.round(x0 + (x1 - x0) * t) - 1, Math.round(y0 + (y1 - y0) * t) - 1, 2, 2, i % 2 ? '#8f9cab' : '#5e6875');
+        }
+      };
       rect(5, -1, 5, 2, '#7a5438');
       rect(9, -2, 2, 4, '#4f5866');
-      rect(11, -1, 3, 2, '#8f9cab');
-      rect(13, -3, 6, 6, '#4f5866');
-      rect(14, -2, 4, 4, '#7d8999');
-      rect(15, -1, 2, 2, '#b6c2d1');
-      rect(15, -4, 2, 1, '#d8e0eb');
-      rect(15, 3, 2, 1, '#d8e0eb');
-      rect(12, 0, 1, 2, '#d8e0eb');
-      rect(19, 0, 1, 2, '#d8e0eb');
+      if (active && attack.charging) {
+        const spin = (attack.elapsed ?? 0) * 16;
+        const bx = 10 + Math.cos(spin) * 9;
+        const by = Math.sin(spin) * 9;
+        drawChain(10, 0, bx, by);
+        drawBall(bx, by);
+      } else if (active && attack.flail) {
+        const reach = Math.sin(attack.flail.progress * Math.PI) * attack.flail.maxRange;
+        const bx = 10 + reach;
+        drawChain(10, 0, bx, 0);
+        drawBall(bx, 0);
+      } else {
+        rect(11, -1, 3, 2, '#8f9cab');
+        drawBall(16, 0);
+      }
     } else if (weapon === CAPTAINS_CUTLASS.id) {
       const [left, top, width, height] = blade;
       rect(5, -1, 4, 2, '#65483f');

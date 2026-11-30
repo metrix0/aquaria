@@ -200,6 +200,7 @@ export function activateClass(game, id) {
   game.player.braceTime = game.player.rushTime = game.player.rageTime = game.player.aegisTime = 0;
   game.player.bracing = false;
   game.bowDraw = null;
+  game.morningstarDraw = null;
   game.player.heatHits = [];
   game.player.heatBonus = game.player.counterTime = game.player.markArmed = 0;
   game.player.catching = false;

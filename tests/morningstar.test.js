@@ -12,7 +12,7 @@ import {
   stepArmoredSkeleton,
 } from '../src/gameplay/enemies/armored-skeleton.js';
 import { damageMob } from '../src/gameplay/mobs.js';
-import { createGame, grantItem, stepGame, useWeapon } from '../src/gameplay/simulation.js';
+import { beginMorningstarSwing, createGame, grantItem, releaseMorningstar, stepGame, useWeapon } from '../src/gameplay/simulation.js';
 import { TILE, WEST_EXTENSION } from '../src/world/generation.js';
 import { isDungeonMasonry } from '../src/world/island-cave.js';
 
@@ -163,13 +163,54 @@ test('morningstar weapon can be equipped in hotbar, swung by player, and hits en
   useWeapon(game, slot, target.x, target.y);
   assert.ok(game.attack != null, 'swing attack initiated');
   assert.equal(game.attack.kind, MORNINGSTAR.id);
+  assert.ok(game.attack.flail, 'morningstar launches chained spike ball');
 
-  // Advance game simulation to register attack hit (swing reaches impact phase around frame 24)
+  // Advance game simulation to register attack hit
   for (let i = 0; i < 30; i++) {
     stepGame(game, {}, 1 / 60);
     if (target.health < beforeHp) break;
   }
   assert.ok(target.health < beforeHp, 'target took damage from morningstar');
+
+  // Hold-to-swing charges reach up to MORNINGSTAR_MAX_RANGE; short tap does not reach distant targets
+  const farMob = {
+    kind: 'spider',
+    id: 'far-spider',
+    x: player.x + 65,
+    y: player.y + player.height / 2,
+    homeX: player.x + 65,
+    homeY: player.y + player.height / 2,
+    health: 10,
+    maxHealth: 10,
+    dx: 0,
+    dy: 0,
+    grounded: true,
+  };
+  world.mobs = [farMob];
+  game.attack = null;
+
+  // Quick tap (no hold) -> short reach (26px), cannot hit mob at 85px
+  assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
+  assert.ok(game.morningstarDraw != null, 'holding attack starts morningstar swing windup');
+  releaseMorningstar(game);
+  assert.equal(game.attack.flail.maxRange, MORNINGSTAR.minRange);
+  for (let i = 0; i < 30; i++) stepGame(game, {}, 1 / 60);
+  assert.equal(farMob.health, 10, 'short release should not reach distant enemy');
+
+  // Full hold (past 0.72s) -> keeps swinging (elapsed keeps advancing) and caps reach at MORNINGSTAR_MAX_RANGE (72px)
+  assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
+  for (let i = 0; i < 45; i++) stepGame(game, {}, 1 / 60);
+  const atCharge = game.morningstarDraw.elapsed;
+  assert.ok(atCharge >= MORNINGSTAR.drawTime);
+  for (let i = 0; i < 30; i++) stepGame(game, {}, 1 / 60);
+  assert.ok(game.morningstarDraw.elapsed > atCharge, 'morningstar must keep swinging after reaching max charge');
+  releaseMorningstar(game);
+  assert.equal(game.attack.flail.maxRange, MORNINGSTAR_MAX_RANGE);
+  for (let i = 0; i < 40; i++) {
+    stepGame(game, {}, 1 / 60);
+    if (farMob.health < 10) break;
+  }
+  assert.ok(farMob.health < 10, 'fully charged morningstar reaches same max range as armored skeleton');
 });
 
 test('armored skeleton renders horned steel helm, chestplate, and morningstar flail/windup', () => {
