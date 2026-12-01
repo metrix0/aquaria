@@ -471,14 +471,6 @@ const input = bindInput(canvas, camera, {
     if (statue && !editPending && beginClassStatueAwakening(game, statue)) {
       input.clear(); input.stopMining(); return true;
     }
-    const door = templeDoorAt(game, worldX, worldY);
-    if (door) {
-      if (!editPending && transitionZone(game, door.targetZone)) {
-        input.stopMining();
-        updateCamera(0, true);
-      }
-      return true;
-    }
     const bell = nearestItem(game);
     const bellBounds = bell?.kind === 'leviathan-bell' ? bell.bounds : null;
     if (!editPending && bellBounds && worldX >= bellBounds.x-12 && worldX <= bellBounds.x+bellBounds.width+12 &&
@@ -486,21 +478,7 @@ const input = bindInput(canvas, camera, {
       ringBelfry(game,bell,emitEffect);
       return true;
     }
-    const chest = chestAt(game, worldX, worldY);
-    if (!chest) return false;
-    if (chest.kind === 'mimic') {
-      if (editPending) return true;
-      if (wakeMimic(game.world, chest.mob, game.player, game.effects)) {
-        for (const effect of game.effects) {
-        emitEffect(effect);
-        if (effect.inventoryChanged) inventoryChanged();
-      }
-        game.effects.length = 0;
-      }
-      return !ITEMS[game.inventory.hotbar[selected]?.id]?.weapon;
-    }
-    if (!editPending) ui.open('backpack-panel', chest);
-    return true;
+    return false;
   },
   castSkill(slot) {
     if (game.player.downed || editPending) return;
