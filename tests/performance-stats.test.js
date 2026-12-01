@@ -24,3 +24,17 @@ test('performance stats report slow frame intervals in p95', () => {
   stats.sample(500, 1, 2);
   assert.equal(fields[2].textContent, '50.0');
 });
+
+test('performance stats update x and y coordinates immediately and reset on visibility reset', () => {
+  const fields = Object.fromEntries(['fps', 'frame', 'p95', 'update', 'draw', 'x', 'y'].map(key => [key, { dataset: { perf: key }, textContent: '--' }]));
+  const stats = createPerformanceStats({ querySelectorAll: () => Object.values(fields) });
+  stats.sample(0, 1, 2, { x: 142, y: 58 });
+  assert.equal(fields.x.textContent, '142');
+  assert.equal(fields.y.textContent, '58');
+  stats.sample(20, 1, 2, { x: 143, y: 59 });
+  assert.equal(fields.x.textContent, '143');
+  assert.equal(fields.y.textContent, '59');
+  stats.reset();
+  assert.equal(fields.x.textContent, '--');
+  assert.equal(fields.y.textContent, '--');
+});

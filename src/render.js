@@ -892,20 +892,97 @@ export function createRenderer(canvas) {
 
     const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
     for (let band = 0; band < 3; band++) {
-      const shift = horizontalOffset * (0.17 + band * 0.17);
+      const parallax = 0.17 + band * 0.17;
+      const shift = horizontalOffset * parallax;
       const yShift = surface + 65 + band * 59;
       const pair = BAND_COLOR_PAIRS[band];
       for (let x = 0; x < width; x += 5) {
         const p = x + shift;
-        const y = Math.max(
-          0,
+        const ridge =
           yShift +
-            Math.sin(p * 0.015 + band * 1.5) * (18 + band * 9) +
-            Math.sin(p * 0.047) * 10,
-        );
+          Math.sin(p * 0.015 + band * 1.5) * (18 + band * 9) +
+          Math.sin(p * 0.047) * 10;
+        const y = Math.max(0, ridge);
         if (y < height) {
           const color = mixPair(pair, jungleMixAt(camera.x + x + 2.5));
           rect(x, y, 5, height - y, color);
+        }
+      }
+
+      // Distant parallax spires, coral fans, and swaying kelp silhouettes anchored to each ridge.
+      const propSpacing = 128 - band * 22;
+      const firstProp = Math.floor((shift - 60) / propSpacing);
+      const lastProp = Math.ceil((shift + width + 60) / propSpacing);
+      for (let idx = firstProp; idx <= lastProp; idx++) {
+        const n = noise(idx, 401 + band * 17);
+        if (n < 0.28) continue;
+        const px = idx * propSpacing - shift + (n - 0.5) * 44;
+        if (px < -40 || px > width + 40) continue;
+        const p = px + shift;
+        const baseY =
+          yShift +
+          Math.sin(p * 0.015 + band * 1.5) * (18 + band * 9) +
+          Math.sin(p * 0.047) * 10;
+        if (baseY < surface + 10 || baseY > height + 60) continue;
+        const color = mixPair(pair, jungleMixAt(camera.x + px));
+        if (n > 0.72) {
+          // Tall swaying parallax kelp stalk
+          const stalks = 1 + (Math.floor(n * 10) % 2);
+          for (let s = 0; s < stalks; s++) {
+            const sx = px + (s - 0.5) * 7;
+            const segs = 5 + band * 2;
+            const segH = 8 + band * 2;
+            for (let k = 0; k < segs; k++) {
+              const sway = Math.sin(time * (1.1 + band * 0.25) + idx * 0.9 + k * 0.55 + s) * (k * 1.15);
+              const sy = baseY - (k + 1) * segH;
+              if (sy <= surface + 4) break;
+              rect(sx + sway - 1, sy, 3 + (band === 2 ? 1 : 0), segH + 1, color);
+            }
+          }
+        } else if (n > 0.5) {
+          // Organic asymmetric branching coral cluster anchored into the ridge
+          const sway = Math.sin(time * 0.7 + idx) * 0.8;
+          const dir = idx % 2 ? 1 : -1;
+          const h = 11 + band * 4;
+          // Short gnarled base trunk
+          rect(px - 2, baseY - 5, 4, 24, color);
+          // Asymmetric angled branches (left, center-fork, right)
+          polygon(
+            [
+              [px - 2, baseY - 4],
+              [px - 9 + sway, baseY - h - 2],
+              [px - 6 + sway, baseY - h - 3],
+              [px + 1, baseY - 6],
+            ],
+            color,
+          );
+          polygon(
+            [
+              [px - 1, baseY - 5],
+              [px + dir * 2 + sway, baseY - h - 6],
+              [px + dir * 5 + sway, baseY - h - 5],
+              [px + 2, baseY - 5],
+            ],
+            color,
+          );
+          polygon(
+            [
+              [px + 1, baseY - 3],
+              [px + 8 + sway, baseY - Math.round(h * 0.75)],
+              [px + 10 + sway, baseY - Math.round(h * 0.75) - 2],
+              [px + 2, baseY - 1],
+            ],
+            color,
+          );
+          // Small secondary coral bud on the side
+          rect(px - dir * 5 + sway * 0.5, baseY - Math.round(h * 0.65), 3, 5, color);
+        } else {
+          // Stepped pixel rock outcropping anchored deep into the ridge
+          const w = 18 + band * 6;
+          const h = 12 + band * 4;
+          rect(px - w / 2, baseY - 2, w, 24, color);
+          rect(px - w * 0.36, baseY - Math.round(h * 0.6), Math.round(w * 0.72), Math.round(h * 0.6) + 2, color);
+          rect(px - w * 0.2, baseY - h, Math.round(w * 0.4), Math.round(h * 0.45), color);
         }
       }
     }
@@ -995,6 +1072,581 @@ export function createRenderer(canvas) {
       const color = mixPair(i % 5 ? MOTE_DIM_PAIR : MOTE_BRIGHT_PAIR, jungleMixAt(camera.x + x));
       rect(x, y, 1 + (i % 9 === 0), 1, color);
     }
+
+    // Rising parallax bubble streams from deep ocean vents and reefs.
+    ctx.save();
+    for (let stream = 0; stream < 8; stream++) {
+      const span = width + 160;
+      const baseX =
+        ((((stream * 137 - horizontalOffset * 0.48) % span) + span) % span) - 80;
+      const mix = jungleMixAt(camera.x + baseX);
+      const bubbleColor = mixPair(MOTE_BRIGHT_PAIR, mix);
+      for (let b = 0; b < 5; b++) {
+        const riseSpan = Math.max(240, height + 60);
+        const rawY =
+          ((noise(stream, 601 + b) * riseSpan - time * (18 + (stream % 3) * 6) - camera.y * 0.52) %
+            riseSpan +
+            riseSpan) %
+          riseSpan;
+        const by = surface + 18 + rawY;
+        if (by <= surface + 6 || by >= height) continue;
+        const bx = baseX + Math.sin(time * 2.2 + b * 1.4 + stream) * 5;
+        ctx.globalAlpha = 0.28 + (b % 2) * 0.14;
+        const r = b % 3 === 0 ? 3 : 2;
+        rect(bx, by, r, r, bubbleColor);
+      }
+    }
+    ctx.restore();
+
+    // Coordinated schools of small fish gliding through the mid-water parallax.
+    for (let school = 0; school < 4; school++) {
+      const span = width + 260;
+      const dir = school % 2 === 0 ? 1 : -1;
+      const speed = (16 + school * 4) * dir;
+      const leadX =
+        ((((school * 211 - horizontalOffset * (0.38 + school * 0.06) + time * speed) %
+          span) +
+          span) %
+          span) -
+        130;
+      const leadY = surface + 60 + noise(school, 709) * 260 + Math.sin(time * 0.9 + school * 2) * 14;
+      if (leadY < surface + 12 || leadY > height + 30) continue;
+      const mix = jungleMixAt(camera.x + leadX);
+      const color = mixPair(
+        school % 2 === 0 ? FISH_SILHOUETTE_BRIGHT_PAIR : FISH_SILHOUETTE_DIM_PAIR,
+        mix,
+      );
+      for (let f = 0; f < 6; f++) {
+        const fx = leadX - dir * (f * 11 + (f % 2) * 4);
+        const fy = leadY + ((f % 3) - 1) * 7 + Math.sin(time * 2.4 + f * 0.9 + school) * 3;
+        if (fy <= surface + 4 || fy >= height) continue;
+        rect(fx, fy, 4, 2, color);
+        rect(fx - dir * 2, fy - 1, 2, 3, color);
+      }
+    }
+
+    // Graceful distant silhouettes: gliding manta rays and pulsing parallax jellyfish.
+    for (let m = 0; m < 3; m++) {
+      const span = width + 320;
+      const dir = m % 2 === 0 ? 1 : -1;
+      const mx =
+        ((((m * 347 - horizontalOffset * 0.28 + time * 13 * dir) % span) + span) %
+          span) -
+        160;
+      const my = surface + 110 + m * 95 + Math.sin(time * 0.65 + m * 2.1) * 12;
+      if (my <= surface + 20 || my >= height) continue;
+      const color = mixPair(FISH_SILHOUETTE_DIM_PAIR, jungleMixAt(camera.x + mx));
+      const wing = Math.sin(time * 2.4 + m * 1.7) * 5;
+      polygon(
+        [
+          [mx + dir * 14, my],
+          [mx, my - 9 - wing],
+          [mx - dir * 10, my],
+          [mx, my + 9 + wing],
+        ],
+        color,
+      );
+      rect(mx - dir * 22, my, 12, 1, color);
+    }
+
+    for (let j = 0; j < 5; j++) {
+      const span = width + 200;
+      const jx =
+        ((((j * 179 - horizontalOffset * 0.34 + Math.sin(time * 0.5 + j) * 12) % span) + span) %
+          span) -
+        100;
+      const pulse = Math.sin(time * 1.8 + j * 1.3);
+      const jy =
+        surface + 90 + ((j * 73 - time * 6) % 290 + 290) % 290 - pulse * 3;
+      if (jy <= surface + 12 || jy >= height) continue;
+      const mix = jungleMixAt(camera.x + jx);
+      const bellColor = mixPair(FISH_SILHOUETTE_BRIGHT_PAIR, mix);
+      const tentColor = mixPair(FISH_SILHOUETTE_DIM_PAIR, mix);
+      const bellW = 9 + Math.round(pulse * 1.5);
+      rect(jx - bellW / 2, jy - 4, bellW, 4, bellColor);
+      rect(jx - bellW / 2 + 2, jy - 6, Math.max(3, bellW - 4), 2, bellColor);
+      for (let t = -1; t <= 1; t++) {
+        const sway = Math.sin(time * 2.3 + j + t) * 1.5;
+        rect(jx + t * 3 + sway, jy, 1, 8, tentColor);
+      }
+    }
+
+    // Deep-ocean parallax (>= 15m / surface + 240px down to the abyss):
+    // Opaque, subtle deep-water shades so ridges and anchored structures merge seamlessly with zero double-blending.
+    const deepTiers = [
+      { depth: 440, parallax: 0.22, crest: "#123d54", base: "#0d2e42", rim: "#1a4f69", jungleCrest: "#14403e", jungleBase: "#0f3130", jungleRim: "#1d5451", ruins: true },
+      { depth: 780, parallax: 0.34, crest: "#0c2b3e", base: "#081e2e", rim: "#143c54", jungleCrest: "#0e2f2e", jungleBase: "#092121", jungleRim: "#164240", vents: true },
+    ];
+    for (let t = 0; t < deepTiers.length; t++) {
+      const tier = deepTiers[t];
+      const yShift = surface + tier.depth;
+      if (yShift - 80 > height) continue;
+      const shift = horizontalOffset * tier.parallax;
+      const ridgeAt = (screenX) => {
+        const p = screenX + shift;
+        return (
+          yShift +
+          Math.sin(p * 0.011 + t * 1.9) * 28 +
+          Math.sin(p * 0.031 - t) * 12
+        );
+      };
+
+      // Seamless filled ridge with unclamped vertical depth gradient (never inverts at deep camera.y).
+      const centerMix = jungleMixAt(camera.x + width * 0.5);
+      const ridgeGrad = ctx.createLinearGradient(0, yShift - 40, 0, yShift + 260);
+      ridgeGrad.addColorStop(0, centerMix > 0.5 ? tier.jungleCrest : tier.crest);
+      ridgeGrad.addColorStop(1, centerMix > 0.5 ? tier.jungleBase : tier.base);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let x = 0; x <= width + 6; x += 6) {
+        ctx.lineTo(x, ridgeAt(x));
+      }
+      ctx.lineTo(width + 6, height);
+      ctx.closePath();
+      ctx.fillStyle = ridgeGrad;
+      ctx.fill();
+      ctx.restore();
+
+      const propSpacing = 230 - t * 30;
+      const firstProp = Math.floor((shift - 120) / propSpacing);
+      const lastProp = Math.ceil((shift + width + 120) / propSpacing);
+      for (let idx = firstProp; idx <= lastProp; idx++) {
+        const n = noise(idx, 811 + t * 29);
+        if (n < 0.24) continue;
+        const px = idx * propSpacing - shift + (n - 0.5) * 48;
+        if (px < -120 || px > width + 120) continue;
+        const baseY = ridgeAt(px);
+        if (baseY > height + 60) continue;
+        const jungle = jungleMixAt(camera.x + px) > 0.5;
+        const silhouette = jungle ? tier.jungleCrest : tier.crest;
+        const rimColor = jungle ? tier.jungleRim : tier.rim;
+        const kind = noise(idx, 947 + t * 31);
+
+        if (kind > 0.8) {
+          // Heavily destroyed, split-apart shipwreck half-buried in the ridge
+          const dir = idx % 2 ? 1 : -1;
+          const baseColor = centerMix > 0.5 ? tier.jungleBase : tier.base;
+
+          // Stern / mid-hull section listing hard into the ridge
+          ctx.save();
+          ctx.translate(px - dir * 14, baseY + 10);
+          ctx.rotate(dir * 0.38);
+          ctx.beginPath();
+          for (const [hx, hy] of [
+            [-32, 24],
+            [-35, -14],
+            [-20, -17],
+            [-14, -9],
+            [2, -8],
+            [10, -2],
+            [4, 6],
+            [14, 24],
+          ]) {
+            if (hx === -32) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.fillStyle = silhouette;
+          ctx.fill();
+
+          // Gaping hull breach holes & splintered exposed ribs
+          ctx.fillStyle = baseColor;
+          ctx.fillRect(-16, -6, 10, 6);
+          ctx.fillRect(-2, -3, 7, 5);
+          ctx.fillStyle = rimColor;
+          for (const rx of [-18, -11, -3, 4]) {
+            ctx.fillRect(rx, -14, 2, 16);
+          }
+
+          // Snapped, jagged main mast stump + crooked hanging yardarm & tattered sail scraps
+          ctx.fillStyle = silhouette;
+          ctx.fillRect(-10, -34, 3, 28);
+          // Jagged snapped tip
+          ctx.fillRect(-11, -37, 2, 4);
+          ctx.save();
+          ctx.translate(-9, -24);
+          ctx.rotate(-dir * 0.42);
+          ctx.fillRect(-13, -1, 24, 2);
+          ctx.fillStyle = rimColor;
+          for (const [sx, sw, sh] of [[-11, 4, 14], [-3, 5, 19], [5, 4, 11]]) {
+            ctx.beginPath();
+            ctx.moveTo(sx, 1);
+            ctx.lineTo(sx + sw, 1);
+            ctx.lineTo(sx + sw - 2, sh);
+            ctx.lineTo(sx + 1, sh - 5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Fallen upper mast resting diagonally across the broken deck
+          ctx.fillStyle = silhouette;
+          ctx.beginPath();
+          ctx.moveTo(-6, -10);
+          ctx.lineTo(20, -22);
+          ctx.lineTo(21, -20);
+          ctx.lineTo(-5, -8);
+          ctx.closePath();
+          ctx.fill();
+
+          // Dangling snapped rigging
+          ctx.strokeStyle = rimColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-9, -32);
+          ctx.lineTo(-24, -12);
+          ctx.moveTo(-9, -32);
+          ctx.lineTo(8, -16);
+          ctx.stroke();
+          ctx.restore();
+
+          // Detached bow section tilted the opposite way, half-swallowed by the ridge
+          ctx.save();
+          ctx.translate(px + dir * 28, baseY + 12);
+          ctx.rotate(-dir * 0.44);
+          ctx.fillStyle = silhouette;
+          ctx.beginPath();
+          ctx.moveTo(-14, 22);
+          ctx.lineTo(-10, -6);
+          ctx.lineTo(-2, -12);
+          ctx.lineTo(16, -17);
+          ctx.lineTo(20, 22);
+          ctx.closePath();
+          ctx.fill();
+          // Broken bowsprit & splintered plank stubs
+          ctx.fillRect(10, -19, 12, 2);
+          ctx.fillStyle = rimColor;
+          ctx.fillRect(-8, -11, 2, 10);
+          ctx.fillRect(-3, -13, 2, 11);
+          ctx.restore();
+        } else if (kind > 0.62) {
+          // Giant curved leviathan skeleton emerging from the ridge
+          const dir = idx % 2 ? 1 : -1;
+          // Curved spine segments
+          for (let v = -5; v <= 5; v++) {
+            const vx = px + v * 7;
+            const vy = baseY - 10 - Math.cos(v * 0.35) * 9;
+            rect(vx - 3, vy, 6, 3, silhouette);
+            if (v >= -3 && v <= 2) {
+              // Curved rib pairs arcing down into the ridge
+              const ribH = 18 - Math.abs(v + 0.5) * 2.5;
+              rect(vx - 1, vy + 2, 2, ribH + 10, silhouette);
+              rect(vx + 1, vy - 2, 2, 4, rimColor);
+            }
+          }
+          // Detailed skull, jaw, and hollow eye socket
+          const sx = px + dir * 38;
+          const sy = baseY - 14;
+          polygon(
+            [
+              [sx - dir * 6, sy - 8],
+              [sx + dir * 14, sy - 5],
+              [sx + dir * 18, sy + 2],
+              [sx - dir * 4, sy + 5],
+            ],
+            silhouette,
+          );
+          polygon(
+            [
+              [sx - dir * 2, sy + 6],
+              [sx + dir * 15, sy + 4],
+              [sx + dir * 12, sy + 9],
+              [sx - dir * 4, sy + 9],
+            ],
+            rimColor,
+          );
+          rect(sx + dir * 3, sy - 4, 3, 3, "#061624");
+        } else if (kind > 0.44 && tier.ruins) {
+          // Segmented coral-ruin arch & broken fluted columns (matching ocean-floor ruins)
+          const archR = 24 + t * 4;
+          const segs = 9;
+          for (let s = 0; s < segs; s++) {
+            const a = Math.PI + (s / (segs - 1)) * Math.PI;
+            const ax = px + Math.cos(a) * archR;
+            const ay = baseY - 18 + Math.sin(a) * (archR * 0.95);
+            rect(ax - 3, ay - 3, 6, 7, s % 2 ? silhouette : rimColor);
+          }
+          // Flanking stone piers extending deep into the ridge
+          rect(px - archR - 4, baseY - 22, 8, 38, silhouette);
+          rect(px + archR - 4, baseY - 22, 8, 38, silhouette);
+          // Keystone crown & flanking broken fluted pillar
+          rect(px - 5, baseY - 18 - archR - 4, 10, 7, rimColor);
+          rect(px - archR - 18, baseY - 30, 7, 46, silhouette);
+          rect(px - archR - 20, baseY - 33, 11, 3, rimColor);
+          // Swaying kelp draped from the arch
+          for (let k = 0; k < 4; k++) {
+            const sway = Math.sin(time * 1.2 + idx + k * 0.6) * (k * 1.1);
+            rect(px + archR - 2 + sway, baseY - 20 + k * 6, 2, 7, silhouette);
+          }
+          if (n > 0.72) {
+            ctx.save();
+            ctx.globalAlpha = 0.24 + Math.sin(time * 1.6 + idx) * 0.1;
+            rect(px - 2, baseY - 18 - archR - 1, 4, 3, "#59f0df");
+            ctx.restore();
+          }
+        } else if (kind > 0.44 && tier.vents) {
+          // Stepped sunken temple pediment & abyssal hydrothermal chimneys
+          if (n > 0.65) {
+            for (let step = 0; step < 3; step++) {
+              const sw = 54 - step * 14;
+              rect(px - sw / 2, baseY - 10 - step * 9, sw, 10 + (step === 0 ? 16 : 0), step % 2 ? rimColor : silhouette);
+            }
+            rect(px - 22, baseY - 34, 5, 28, silhouette);
+            rect(px + 17, baseY - 34, 5, 28, silhouette);
+            // Trident crest
+            rect(px - 1, baseY - 46, 3, 18, rimColor);
+            rect(px - 7, baseY - 42, 2, 10, rimColor);
+            rect(px + 6, baseY - 42, 2, 10, rimColor);
+            rect(px - 7, baseY - 34, 15, 3, rimColor);
+          } else {
+            for (let c = -1; c <= 1; c++) {
+              const cx = px + c * 11;
+              const ch = 22 + (c === 0 ? 12 : 4);
+              polygon(
+                [
+                  [cx - 8, baseY + 16],
+                  [cx - 3, baseY - ch],
+                  [cx + 3, baseY - ch],
+                  [cx + 8, baseY + 16],
+                ],
+                c === 0 ? silhouette : rimColor,
+              );
+            }
+            ctx.save();
+            for (let p = 0; p < 4; p++) {
+              const rise = ((time * 18 + p * 12 + idx * 7) % 48);
+              ctx.globalAlpha = Math.max(0, 0.28 - rise / 150);
+              const wx = px + Math.sin(time * 2 + p + idx) * 5;
+              rect(wx - 1, baseY - 34 - rise, 3, 3, "#f59e42");
+            }
+            ctx.restore();
+          }
+        } else {
+          // Giant branching deep-sea coral & bioluminescent tube-worm cluster grounded on the ridge
+          const stalks = 3 + (idx % 2);
+          for (let s = 0; s < stalks; s++) {
+            const sx = px + (s - 1) * 10;
+            const h = 22 + ((s * 7) % 14) + t * 4;
+            const sway = Math.sin(time * 1.1 + idx + s) * 2.5;
+            rect(sx - 1, baseY - h, 3, h + 16, silhouette);
+            if (s % 2 === 0) {
+              rect(sx - 6 + sway * 0.5, baseY - h + 7, 6, 2, rimColor);
+              rect(sx + 2 + sway * 0.5, baseY - h + 11, 5, 2, rimColor);
+            }
+            ctx.save();
+            ctx.globalAlpha = 0.28 + Math.sin(time * 2.2 + idx + s) * 0.14;
+            rect(sx + sway - 2, baseY - h - 3, 4, 4, s % 2 ? "#5ef2e4" : "#8b7cf6");
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // Subtle drifting twilight haze veils to soften depth transitions between 15m and 55m
+    if (surface + 240 < height) {
+      ctx.save();
+      for (let v = 0; v < 4; v++) {
+        const vy = surface + 280 + v * 155 + Math.sin(time * 0.4 + v) * 14;
+        if (vy + 70 < 0 || vy - 70 > height) continue;
+        const veil = ctx.createLinearGradient(0, vy - 55, 0, vy + 55);
+        veil.addColorStop(0, "rgba(38, 125, 152, 0)");
+        veil.addColorStop(0.5, "rgba(38, 125, 152, 0.055)");
+        veil.addColorStop(1, "rgba(38, 125, 152, 0)");
+        ctx.fillStyle = veil;
+        ctx.fillRect(0, vy - 55, width, 110);
+      }
+      ctx.restore();
+    }
+
+    // Distant deep-water leviathan / whale silhouettes gliding past 25m+ depth
+    for (let w = 0; w < 2; w++) {
+      const span = width + 520;
+      const dir = w === 0 ? 1 : -1;
+      const wx =
+        ((((w * 461 - horizontalOffset * 0.21 + time * (8 + w * 3) * dir) % span) + span) %
+          span) -
+        260;
+      const wy = surface + 430 + w * 340 + Math.sin(time * 0.45 + w * 2) * 18;
+      if (wy < surface + 240 || wy > height + 60 || wy < -40) continue;
+      ctx.save();
+      ctx.globalAlpha = 0.34;
+      const bodyColor = mixPair({ blueHex: "#0b273d", jungleHex: "#0d2b2a" }, jungleMixAt(camera.x + wx));
+      const tailWave = Math.sin(time * 1.4 + w) * 6;
+      polygon(
+        [
+          [wx + dir * 48, wy + 2],
+          [wx + dir * 24, wy - 12],
+          [wx - dir * 18, wy - 9],
+          [wx - dir * 48, wy - 2 + tailWave * 0.5],
+          [wx - dir * 64, wy - 12 + tailWave],
+          [wx - dir * 56, wy + 1 + tailWave],
+          [wx - dir * 64, wy + 11 + tailWave],
+          [wx - dir * 46, wy + 4 + tailWave * 0.5],
+          [wx - dir * 12, wy + 10],
+          [wx + dir * 26, wy + 11],
+        ],
+        bodyColor,
+      );
+      ctx.restore();
+    }
+
+    // Bioluminescent jellyfish (15m-30m only), abyssal creatures (>30m), lantern-fish, and plankton
+    const bioColors = ["#5ef2e4", "#a78bfa", "#38bdf8", "#fb7185"];
+    ctx.save();
+    for (let b = 0; b < 8; b++) {
+      const span = width + 220;
+      const bx =
+        ((((b * 157 - horizontalOffset * (0.33 + (b % 3) * 0.08) + Math.sin(time * 0.6 + b) * 16) %
+          span) +
+          span) %
+          span) -
+        110;
+      const depthBand = 248 + (b % 3) * 58;
+      const pulse = Math.sin(time * 1.9 + b * 1.4);
+      const by = surface + depthBand + ((b * 41 - time * 7) % 90 + 90) % 90 - pulse * 3;
+      if (by <= surface + 240 || by > surface + 480 || by >= height + 20 || by < -20) continue;
+      const glow = bioColors[b % bioColors.length];
+      ctx.globalAlpha = 0.24 + (pulse + 1) * 0.14;
+      const bw = 8 + Math.round(pulse * 1.5);
+      rect(bx - bw / 2 - 2, by - 6, bw + 4, 8, glow);
+      ctx.globalAlpha = 0.55 + (pulse + 1) * 0.2;
+      rect(bx - bw / 2, by - 4, bw, 4, glow);
+      for (let t = -1; t <= 1; t++) {
+        const sway = Math.sin(time * 2.5 + b + t) * 2;
+        rect(bx + t * 3 + sway, by, 1, 9, glow);
+      }
+    }
+
+    // Beyond 30m (> surface + 480): Abyssal angler / lantern-fish with dangling glowing lure
+    for (let a = 0; a < 10; a++) {
+      const span = width + 280;
+      const dir = a % 2 === 0 ? 1 : -1;
+      const ax =
+        ((((a * 193 - horizontalOffset * (0.36 + (a % 3) * 0.07) + time * (11 + (a % 3) * 3) * dir) %
+          span) +
+          span) %
+          span) -
+        140;
+      const ay = surface + 505 + noise(a, 881) * 760 + Math.sin(time * 1.2 + a * 1.7) * 8;
+      if (ay <= surface + 480 || ay >= height + 20 || ay < -20) continue;
+      const lureColor = a % 3 === 0 ? "#fbbf24" : "#5ef2e4";
+      const bodyColor = "#0a2235";
+      ctx.globalAlpha = 0.55;
+      // Hulking body & tail
+      rect(ax - 6, ay - 4, 12, 8, bodyColor);
+      rect(ax + dir * 4, ay - 3, 4, 6, bodyColor);
+      rect(ax - dir * 9, ay - 2, 4, 4, bodyColor);
+      rect(ax - dir * 12, ay - 4, 3, 8, bodyColor);
+      // Curved esca stalk + pulsing lantern lure ahead of mouth
+      rect(ax + dir * 5, ay - 7, 2, 4, bodyColor);
+      rect(ax + dir * 7, ay - 8, 4, 1, bodyColor);
+      const bob = Math.sin(time * 2.8 + a) * 1.5;
+      ctx.globalAlpha = 0.25 + (Math.sin(time * 3.2 + a) + 1) * 0.15;
+      rect(ax + dir * 10 - 2, ay - 6 + bob - 2, 6, 6, lureColor);
+      ctx.globalAlpha = 0.75;
+      rect(ax + dir * 10, ay - 6 + bob, 2, 2, lureColor);
+    }
+
+    // Beyond 30m (> surface + 480): Undulating abyssal gulper eels with glowing tail tips
+    for (let e = 0; e < 5; e++) {
+      const span = width + 320;
+      const dir = e % 2 === 0 ? 1 : -1;
+      const ex =
+        ((((e * 263 - horizontalOffset * 0.3 + time * (16 + e * 2) * dir) % span) + span) %
+          span) -
+        160;
+      const ey = surface + 540 + e * 145 + Math.sin(time * 0.8 + e) * 12;
+      if (ey <= surface + 480 || ey >= height + 20 || ey < -20) continue;
+      ctx.globalAlpha = 0.45;
+      for (let s = 0; s < 8; s++) {
+        const sx = ex - dir * s * 5;
+        const sy = ey + Math.sin(time * 3.4 - s * 0.7 + e) * 3;
+        const size = s === 0 ? 4 : s < 4 ? 3 : 2;
+        rect(sx, sy, size, size, "#091e30");
+        if (s === 7) {
+          ctx.globalAlpha = 0.65;
+          rect(sx, sy, 2, 2, e % 2 ? "#a78bfa" : "#38bdf8");
+          ctx.globalAlpha = 0.45;
+        }
+      }
+    }
+
+    // Beyond 30m (> surface + 480): Big abyssal squids gliding with trailing tentacles
+    for (let sq = 0; sq < 4; sq++) {
+      const span = width + 420;
+      const dir = sq % 2 === 0 ? 1 : -1;
+      const sqx =
+        ((((sq * 317 - horizontalOffset * 0.25 + time * (10 + sq * 2) * dir) % span) + span) %
+          span) -
+        210;
+      const sqy = surface + 530 + sq * 190 + Math.sin(time * 0.7 + sq * 1.9) * 14;
+      if (sqy <= surface + 480 || sqy >= height + 40 || sqy < -40) continue;
+      const bodyColor = "#091e30";
+      ctx.globalAlpha = 0.42;
+      // Spear-shaped rear mantle fin & torpedo mantle
+      polygon(
+        [
+          [sqx + dir * 24, sqy],
+          [sqx + dir * 10, sqy - 9],
+          [sqx + dir * 4, sqy - 5],
+          [sqx - dir * 18, sqy - 6],
+          [sqx - dir * 18, sqy + 6],
+          [sqx + dir * 4, sqy + 5],
+          [sqx + dir * 10, sqy + 9],
+        ],
+        bodyColor,
+      );
+      // Trailing undulating arms & two long feeding tentacles
+      for (let arm = -2; arm <= 2; arm++) {
+        const longArm = Math.abs(arm) === 1;
+        const segs = longArm ? 7 : 5;
+        for (let s = 0; s < segs; s++) {
+          const wave = Math.sin(time * 2.6 + sq + arm * 0.9 - s * 0.6) * (1.2 + s * 0.5);
+          const ax = sqx - dir * (20 + s * 5);
+          const ay = sqy + arm * 2.2 + wave;
+          rect(ax, ay, 5, s < 3 ? 2 : 1, bodyColor);
+        }
+      }
+      // Faint bioluminescent eye & mantle spots
+      ctx.globalAlpha = 0.55 + Math.sin(time * 2.2 + sq) * 0.15;
+      const spotColor = sq % 2 === 0 ? "#a78bfa" : "#5ef2e4";
+      rect(sqx - dir * 14, sqy - 3, 2, 2, spotColor);
+      rect(sqx + dir * 2, sqy - 1, 2, 2, spotColor);
+    }
+
+    for (let l = 0; l < 18; l++) {
+      const span = width + 240;
+      const dir = l % 2 === 0 ? 1 : -1;
+      const lx =
+        ((((l * 131 - horizontalOffset * 0.45 + time * (15 + (l % 4) * 3) * dir) % span) + span) %
+          span) -
+        120;
+      const ly = surface + 265 + noise(l, 907) * 920 + Math.sin(time * 1.7 + l) * 6;
+      if (ly <= surface + 240 || ly >= height + 10 || ly < -10) continue;
+      const glow = bioColors[(l + 1) % bioColors.length];
+      ctx.globalAlpha = 0.35;
+      rect(lx, ly, 5, 2, "#0d293e");
+      rect(lx - dir * 2, ly - 1, 2, 4, "#0d293e");
+      ctx.globalAlpha = 0.55 + Math.sin(time * 3.1 + l) * 0.25;
+      rect(lx + dir * 5, ly - 1, 2, 2, glow);
+    }
+
+    for (let p = 0; p < 48; p++) {
+      const span = width + 80;
+      const px =
+        ((((noise(p, 953) * span - horizontalOffset * 0.48 + Math.sin(time * 0.8 + p) * 14) % span) +
+          span) %
+          span) -
+        40;
+      const py = surface + 250 + noise(p, 967) * 1050 + Math.cos(time * 0.9 + p) * 10;
+      if (py <= surface + 240 || py >= height || py < 0) continue;
+      ctx.globalAlpha = 0.22 + (Math.sin(time * 2.4 + p * 0.7) + 1) * 0.2;
+      rect(px, py, p % 4 === 0 ? 2 : 1, p % 4 === 0 ? 2 : 1, bioColors[p % bioColors.length]);
+    }
+    ctx.restore();
+
     for (let i = 0; i < 27; i++) {
       const span = width + 180;
       const x =

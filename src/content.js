@@ -162,8 +162,8 @@ export const CAPTAINS_CUTLASS = {
   blade: [8, -3, 10, 5],
 };
 export const MORNINGSTAR = {
-  id: 'morningstar', name: 'Morningstar', damage: 7, cooldown: 0.48, knockback: 260,
-  drawTime: 0.72, maxRange: 72, minRange: 26,
+  id: 'morningstar', name: 'Morningstar', damage: 7, cooldown: 0.78, knockback: 260,
+  drawTime: 0.72, maxRange: 48, minRange: 18,
   blade: [8, -3, 11, 6],
 };
 export const COBALT_SPEAR = {

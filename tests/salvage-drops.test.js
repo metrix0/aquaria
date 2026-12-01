@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ADDONS, MATERIAL, SALVAGE_RECIPES, WORKBENCH } from '../src/content.js';
-import { advanceMining, canCraftItem, craftItem, createGame, moveInventoryStack, useUtilityItem } from '../src/gameplay/simulation.js';
+import { advanceMining, canCraftItem, craftItem, createGame, moveInventoryStack, nearestItem, retrievePlacedRope, useUtilityItem } from '../src/gameplay/simulation.js';
 import { movePlayer } from '../src/gameplay/player.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 import { tileAt, waterTileAt } from '../src/world.js';
@@ -120,4 +120,38 @@ test('rope placement ignores terrain and extends overlapping ropes downward, inc
   assert.equal(useUtilityItem(restored, slot, target).inventoryChanged, true);
   assert.equal(restored.world.placedRopes.at(-1).top, 22);
   assert.equal(restored.inventory.count('rope-bundle'), 0);
+});
+
+test('placed rope can be retrieved back to inventory from its start', () => {
+  const game = createGame();
+  game.inventory.add('rope-bundle', 1, { preferHotbar: true });
+  const slot = game.inventory.hotbar.findIndex((stack) => stack?.id === 'rope-bundle');
+  const tx = WEST_EXTENSION + 4;
+  assert.equal(useUtilityItem(game, slot, { tx, ty: 4, reachable: true }).inventoryChanged, true);
+  assert.equal(game.inventory.count('rope-bundle'), 0);
+  const rope = game.world.placedRopes[0];
+
+  // Player at the bottom of the 6-tile rope is out of range of its start
+  game.player.x = (tx + 0.5) * TILE;
+  game.player.y = (rope.bottom - 1) * TILE;
+  assert.notEqual(nearestItem(game)?.kind, 'placed-rope');
+
+  // Player near the start of the placed rope sees the retrieve prompt and can pick it up
+  game.player.y = rope.top * TILE;
+  game.player.climb = rope;
+  const focused = nearestItem(game);
+  assert.equal(focused?.kind, 'placed-rope');
+  assert.equal(focused?.prompt, 'Retrieve rope');
+  assert.equal(retrievePlacedRope(game, focused.rope).inventoryChanged, true);
+  assert.equal(game.inventory.count('rope-bundle'), 1);
+  assert.equal(game.world.placedRopes.length, 0);
+  assert.equal(game.world.caveClimbs.includes(rope), false);
+  assert.equal(game.player.climb, null);
+
+  // World-generated cave ropes (not in placedRopes) cannot be retrieved
+  const caveRope = game.world.caveClimbs.find((climb) => climb.kind === 'rope');
+  assert.ok(caveRope);
+  game.player.x = (caveRope.tx + 0.5) * TILE;
+  game.player.y = caveRope.top * TILE;
+  assert.notEqual(nearestItem(game)?.kind, 'placed-rope');
 });

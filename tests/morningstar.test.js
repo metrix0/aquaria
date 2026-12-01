@@ -172,13 +172,13 @@ test('morningstar weapon can be equipped in hotbar, swung by player, and hits en
   }
   assert.ok(target.health < beforeHp, 'target took damage from morningstar');
 
-  // Hold-to-swing charges reach up to MORNINGSTAR_MAX_RANGE; short tap does not reach distant targets
+  // Hold-to-swing charges reach up to reduced MORNINGSTAR.maxRange (48px); short tap does not reach distant targets
   const farMob = {
     kind: 'spider',
     id: 'far-spider',
-    x: player.x + 65,
+    x: player.x + 42,
     y: player.y + player.height / 2,
-    homeX: player.x + 65,
+    homeX: player.x + 42,
     homeY: player.y + player.height / 2,
     health: 10,
     maxHealth: 10,
@@ -188,16 +188,24 @@ test('morningstar weapon can be equipped in hotbar, swung by player, and hits en
   };
   world.mobs = [farMob];
   game.attack = null;
+  game.morningstarCooldown = 0;
 
-  // Quick tap (no hold) -> short reach (26px), cannot hit mob at 85px
+  // Quick tap (no hold) -> short reach (18px), cannot hit mob at 42px
   assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
   assert.ok(game.morningstarDraw != null, 'holding attack starts morningstar swing windup');
   releaseMorningstar(game);
   assert.equal(game.attack.flail.maxRange, MORNINGSTAR.minRange);
-  for (let i = 0; i < 30; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 20; i++) stepGame(game, {}, 1 / 60);
   assert.equal(farMob.health, 10, 'short release should not reach distant enemy');
 
-  // Full hold (past 0.72s) -> keeps swinging (elapsed keeps advancing) and caps reach at MORNINGSTAR_MAX_RANGE (72px)
+  // Spam protection: cannot start another morningstar swing until cooldown finishes
+  assert.ok((game.morningstarCooldown ?? 0) > 0, 'cooldown remains active after quick tap flail ends');
+  assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
+  assert.equal(game.morningstarDraw, null, 'spam click during cooldown must not start a swing');
+  for (let i = 0; i < 40; i++) stepGame(game, {}, 1 / 60);
+  assert.equal(game.morningstarCooldown, 0);
+
+  // Full hold (past 0.72s) -> keeps swinging (elapsed keeps advancing) and caps reach at MORNINGSTAR.maxRange (48px)
   assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
   for (let i = 0; i < 45; i++) stepGame(game, {}, 1 / 60);
   const atCharge = game.morningstarDraw.elapsed;
@@ -205,12 +213,62 @@ test('morningstar weapon can be equipped in hotbar, swung by player, and hits en
   for (let i = 0; i < 30; i++) stepGame(game, {}, 1 / 60);
   assert.ok(game.morningstarDraw.elapsed > atCharge, 'morningstar must keep swinging after reaching max charge');
   releaseMorningstar(game);
-  assert.equal(game.attack.flail.maxRange, MORNINGSTAR_MAX_RANGE);
+  assert.equal(game.attack.flail.maxRange, MORNINGSTAR.maxRange);
   for (let i = 0; i < 40; i++) {
     stepGame(game, {}, 1 / 60);
     if (farMob.health < 10) break;
   }
-  assert.ok(farMob.health < 10, 'fully charged morningstar reaches same max range as armored skeleton');
+  assert.ok(farMob.health < 10, 'fully charged morningstar hits enemy within reduced 48px reach');
+
+  // Wall collision: morningstar cannot pass through solid blocks to hit enemies behind a wall
+  const wallTx = Math.floor((player.x + 24) / TILE);
+  const wallTy = Math.floor((player.y + player.height / 2) / TILE);
+  const prevTile = game.world.chunks.get(`${Math.floor(wallTx / 32)},${Math.floor(wallTy / 32)}`)?.tiles;
+  void prevTile;
+  // Place a solid stone wall between player and mob at +42px
+  game.world.edits.set(`${Math.floor(wallTx / 32)},${Math.floor(wallTy / 32)}`, new Map([[((wallTy % 32) * 32) + (wallTx % 32), 2]]));
+  game.world.chunks.delete(`${Math.floor(wallTx / 32)},${Math.floor(wallTy / 32)}`);
+  farMob.health = 10;
+  farMob.x = player.x + 42;
+  game.attack = null;
+  game.morningstarCooldown = 0;
+  assert.equal(beginMorningstarSwing(game, slot, farMob.x, farMob.y), true);
+  for (let i = 0; i < 45; i++) {
+    stepGame(game, {}, 1 / 60);
+    farMob.x = player.x + 42;
+  }
+  releaseMorningstar(game);
+  for (let i = 0; i < 40; i++) {
+    stepGame(game, {}, 1 / 60);
+    farMob.x = player.x + 42;
+  }
+  assert.equal(farMob.health, 10, 'morningstar must not go through solid blocks to hit enemies');
+  assert.ok(MORNINGSTAR.maxRange < MORNINGSTAR_MAX_RANGE, 'player morningstar reach is reduced');
+
+  // Spinning contact: holding LMB deals small chip damage when an enemy touches the spinning spike ball
+  const spinMob = {
+    kind: 'spider',
+    id: 'spin-spider',
+    x: player.x + 12,
+    y: player.y + player.height / 2,
+    homeX: player.x + 12,
+    homeY: player.y + player.height / 2,
+    health: 10,
+    maxHealth: 10,
+    dx: 0,
+    dy: 0,
+    grounded: true,
+  };
+  world.mobs = [spinMob];
+  game.attack = null;
+  game.morningstarCooldown = 0;
+  assert.equal(beginMorningstarSwing(game, slot, spinMob.x, spinMob.y), true);
+  for (let i = 0; i < 15; i++) {
+    stepGame(game, {}, 1 / 60);
+    spinMob.x = player.x + 12;
+  }
+  assert.ok(spinMob.health < 10 && spinMob.health >= 6, `expected light chip damage while swinging, got ${spinMob.health}`);
+  assert.ok(game.morningstarDraw != null, 'still holding morningstar swing without releasing');
 });
 
 test('armored skeleton renders horned steel helm, chestplate, and morningstar flail/windup', () => {

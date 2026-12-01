@@ -12,7 +12,17 @@ export function createPerformanceStats(element) {
     clearWindow();
     for (const field of Object.values(fields)) field.textContent = '--';
   }
-  function sample(now, updateMs, drawMs) {
+  function setField(key, value) {
+    const field = fields[key];
+    if (!field) return;
+    const label = String(value);
+    if (field.textContent !== label) field.textContent = label;
+  }
+  function sample(now, updateMs, drawMs, coords) {
+    if (coords?.x !== undefined && coords?.y !== undefined) {
+      setField('x', coords.x);
+      setField('y', coords.y);
+    }
     if (previous === undefined) {
       previous = start = now;
       return;
@@ -34,10 +44,7 @@ export function createPerformanceStats(element) {
       update: (update / count).toFixed(1),
       draw: (draw / count).toFixed(1),
     };
-    for (const [key, value] of Object.entries(values)) {
-      const label = String(value);
-      if (fields[key].textContent !== label) fields[key].textContent = label;
-    }
+    for (const [key, value] of Object.entries(values)) setField(key, value);
     start = now;
     clearWindow();
   }

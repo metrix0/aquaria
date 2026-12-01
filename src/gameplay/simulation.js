@@ -423,16 +423,18 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   const oy = game.player.y + Math.ceil(game.player.height / 2);
   const angle = wx === ox && wy === oy ? (game.player.facing < 0 ? Math.PI : 0) : Math.atan2(wy - oy, wx - ox);
   if (weapon?.id === MORNINGSTAR.id) {
+    if ((game.morningstarCooldown ?? 0) > 0) return { handled: true };
     const charge = clamp((draw?.elapsed ?? 0) / MORNINGSTAR.drawTime, 0, 1);
     const maxRange = MORNINGSTAR.minRange + (MORNINGSTAR.maxRange - MORNINGSTAR.minRange) * charge;
-    const duration = 0.24 + 0.28 * charge;
+    const duration = 0.26 + 0.24 * charge;
     const facing = Math.cos(angle) < 0 ? -1 : 1;
     game.player.facing = facing;
+    game.morningstarCooldown = weapon.cooldown;
     game.attack = {
       kind: MORNINGSTAR.id, angle, facing, timer: duration, duration,
       damage: skillAttackDamage(game.player, weapon.damage * (item?.perfectWeapon ? 1.15 : 1), false, true),
       knockback: weapon.knockback,
-      flail: { progress: 0, angle, maxRange, hitMobs: new Set(), wallHit: false },
+      flail: { progress: 0, angle, maxRange, hitMobs: new Set(), wallHit: false, blockedDist: null },
     };
     return { handled: true };
   }
@@ -509,7 +511,7 @@ export function releaseBowDraw(game) {
 }
 export function beginMorningstarSwing(game, slot, wx, wy) {
   if (ITEMS[game.inventory.hotbar[slot]?.id]?.weapon?.id !== MORNINGSTAR.id) return false;
-  if (game.attack || game.bowDraw || game.morningstarDraw || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
+  if (game.attack || game.bowDraw || game.morningstarDraw || (game.morningstarCooldown ?? 0) > 0 || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, elapsed: 0, wx, wy };
   aimMorningstar(game, wx, wy);
   return true;
@@ -528,6 +530,40 @@ export function releaseMorningstar(game) {
   if (!draw || game.inventory.hotbar[draw.slot]?.id !== draw.id || wardenAttackBlocked(game.player) || game.player.stun > 0 || game.player.flightOrigin) return;
   return useWeapon(game, draw.slot, draw.wx, draw.wy, { elapsed: draw.elapsed });
 }
+function stepMorningstarSpinHits(game, draw, dt) {
+  const { player, world } = game;
+  draw.hitCooldowns ??= new Map();
+  for (const [mob, remaining] of draw.hitCooldowns) {
+    if (remaining - dt <= 0) draw.hitCooldowns.delete(mob);
+    else draw.hitCooldowns.set(mob, remaining - dt);
+  }
+  const py = player.y + Math.ceil(player.height / 2);
+  const handX = player.x + Math.cos(draw.angle) * 10;
+  const handY = py + Math.sin(draw.angle) * 10;
+  const spin = draw.elapsed * 16;
+  const bx = handX + Math.cos(spin) * 9;
+  const by = handY + Math.sin(spin) * 9;
+  if (
+    solidAt(world, Math.floor(handX / TILE), Math.floor(handY / TILE)) ||
+    solidAt(world, Math.floor(bx / TILE), Math.floor(by / TILE))
+  ) return;
+  const item = ITEMS[game.inventory.hotbar[draw.slot]?.id];
+  const spinDamage = Math.max(1, Math.round(MORNINGSTAR.damage * 0.28));
+  const damage = skillAttackDamage(player, spinDamage * (item?.perfectWeapon ? 1.15 : 1), false, true);
+  for (let i = world.mobs.length - 1; i >= 0; i--) {
+    const mob = world.mobs[i];
+    if (mob.health <= 0 || mob.respawn > 0 || draw.hitCooldowns.has(mob)) continue;
+    const spec = mobSpec(mob);
+    if (!spec) continue;
+    const hit = mob.segments?.length
+      ? mob.segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 6)
+      : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 6;
+    if (hit) {
+      draw.hitCooldowns.set(mob, 0.32);
+      strikeMob(game, mob, damage, draw.angle, 90);
+    }
+  }
+}
 function stepAttack(game, dt) {
   const { attack, player, world } = game;
   if (!attack) return;
@@ -539,18 +575,35 @@ function stepAttack(game, dt) {
   if (attack.flail) {
     const flail = attack.flail;
     flail.progress = 1 - attack.timer / attack.duration;
-    const reach = Math.sin(flail.progress * Math.PI) * flail.maxRange;
+    const reach = Math.min(Math.sin(flail.progress * Math.PI) * flail.maxRange, flail.blockedDist ?? Infinity);
     const handX = player.x + player.facing * 5;
     const handY = player.y + Math.ceil(player.height / 2);
+    const steps = Math.max(1, Math.ceil(reach / 4));
+    let blockedDist = null;
+    for (let s = 1; s <= steps; s++) {
+      const dist = (reach * s) / steps;
+      const sx = handX + Math.cos(flail.angle) * dist;
+      const sy = handY + Math.sin(flail.angle) * dist;
+      if (solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) {
+        blockedDist = Math.max(0, dist - 4);
+        break;
+      }
+    }
+    if (blockedDist !== null) {
+      flail.wallHit = true;
+      flail.blockedDist = blockedDist;
+      flail.maxRange = Math.min(flail.maxRange, blockedDist);
+      flail.bx = handX + Math.cos(flail.angle) * blockedDist;
+      flail.by = handY + Math.sin(flail.angle) * blockedDist;
+      if (flail.progress < 0.5) {
+        attack.timer = Math.min(attack.timer, (1 - flail.progress) * attack.duration);
+      }
+      return;
+    }
     const bx = handX + Math.cos(flail.angle) * reach;
     const by = handY + Math.sin(flail.angle) * reach;
     flail.bx = bx;
     flail.by = by;
-    if (!flail.wallHit && flail.progress < 0.5 && solidAt(world, Math.floor(bx / TILE), Math.floor(by / TILE))) {
-      flail.wallHit = true;
-      attack.timer = Math.min(attack.timer, (1 - flail.progress) * attack.duration);
-      return;
-    }
     for (let i = world.mobs.length - 1; i >= 0; i--) {
       const mob = world.mobs[i];
       if (mob.health <= 0 || mob.respawn > 0 || flail.hitMobs.has(mob)) continue;
@@ -645,12 +698,14 @@ export function stepGame(game, input, dt) {
     player.hurt = Math.max(player.hurt, 0.85);
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
+  game.morningstarCooldown = Math.max(0, (game.morningstarCooldown ?? 0) - dt);
   if (game.morningstarDraw) {
     const d = game.morningstarDraw;
     if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id) {
       game.morningstarDraw = null;
     } else {
       d.elapsed += dt;
+      stepMorningstarSpinHits(game, d, dt);
     }
   }
   stepAttack(game, dt);
@@ -1027,6 +1082,21 @@ export function nearestItem(game) {
       result = item;
     }
   }
+  for (const rope of world.placedRopes ?? []) {
+    const ropeItem = {
+      kind: 'placed-rope',
+      name: 'Rope',
+      prompt: 'Retrieve rope',
+      rope,
+      x: (rope.tx + 0.5) * TILE,
+      y: (rope.top + 0.5) * TILE,
+    };
+    const difference = itemDistance(player, ropeItem);
+    if (difference < distance) {
+      distance = difference;
+      result = ropeItem;
+    }
+  }
   for (const mob of world.mobs ?? []) {
     if (mob.kind !== 'mimic' || mob.awakened || mob.health <= 0 || mob.respawn > 0) continue;
     const mimicItem = { id: mob.id, kind: 'mimic', name: 'Chest', mob, x: mob.x, y: mob.y - 8 };
@@ -1201,6 +1271,22 @@ export function useUtilityItem(game, slot, target) {
   inventory.consume(inventory.hotbar, slot, 1);
   game.dirty = true;
   return { inventoryChanged: true, message: 'Rope placed.' };
+}
+
+/** Retrieves a player-placed rope segment from its start back into inventory. */
+export function retrievePlacedRope(game, rope) {
+  const { world, player, inventory } = game;
+  const placedIndex = world.placedRopes?.indexOf(rope) ?? -1;
+  if (placedIndex === -1) return { inventoryChanged: false };
+  if (!inventory.add('rope-bundle', 1, { preferHotbar: true })) {
+    return { inventoryChanged: false, message: 'Inventory is full.' };
+  }
+  world.placedRopes.splice(placedIndex, 1);
+  const climbIndex = world.caveClimbs?.indexOf(rope) ?? -1;
+  if (climbIndex !== -1) world.caveClimbs.splice(climbIndex, 1);
+  if (player.climb === rope) player.climb = null;
+  game.dirty = true;
+  return { inventoryChanged: true, message: 'Rope retrieved.' };
 }
 
 export function targetTile(game, x, y) {

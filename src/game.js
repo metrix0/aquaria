@@ -15,7 +15,7 @@ import { createScreenShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
-import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, planTileAction, resetRoomProgress, stepGame, targetTile, templeDoorAt, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, planTileAction, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -432,6 +432,12 @@ const input = bindInput(canvas, camera, {
     }
     if (item?.kind === 'leviathan-bell') {
       ringBelfry(game, item, emitEffect);
+      return;
+    }
+    if (item?.kind === 'placed-rope') {
+      const outcome = retrievePlacedRope(game, item.rope);
+      if (outcome.inventoryChanged) inventoryChanged();
+      if (outcome.message) ui.notify(outcome.message);
       return;
     }
     if (item?.kind === 'coral-dial') {
@@ -932,7 +938,10 @@ function frame(now) {
   });
   const drawEnd = performance.now();
   arrival?.reveal();
-  if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart);
+  if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {
+    x: Math.floor(game.player.x / TILE),
+    y: Math.floor((game.player.y + Math.ceil(game.player.height / 2)) / TILE),
+  });
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

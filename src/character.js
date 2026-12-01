@@ -335,7 +335,7 @@ export function createCharacterRenderer(ctx) {
         drawChain(10, 0, bx, by);
         drawBall(bx, by);
       } else if (active && attack.flail) {
-        const reach = Math.sin(attack.flail.progress * Math.PI) * attack.flail.maxRange;
+        const reach = Math.min(Math.sin(attack.flail.progress * Math.PI) * attack.flail.maxRange, attack.flail.blockedDist ?? Infinity);
         const bx = 10 + reach;
         drawChain(10, 0, bx, 0);
         drawBall(bx, 0);
