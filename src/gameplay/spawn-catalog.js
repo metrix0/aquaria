@@ -23,3 +23,8 @@ export const SPAWN_CATEGORIES = Object.freeze([
   ] },
 ]);
 
+// Encounters that are not a single creature. The Spawn menu lists them after the creatures.
+export const ENCOUNTER_SPAWNS = Object.freeze([
+  ['pirate-ship', 'Pirate ship (board a raft first)'],
+]);
+

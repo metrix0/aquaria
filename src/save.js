@@ -6,6 +6,8 @@ import { HOOKS, WOODEN_SHIELD, ROOT_RING } from './inventory.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, respawnPoint } from './gameplay/player.js';
 import { editedTiles, isEditableTile } from './world.js';
 import { decodeRafts, encodeRafts } from './gameplay/raft.js';
+import { PIRATE_TUNING } from './gameplay/pirate-body.js';
+import { pirateCooldownRemaining } from './gameplay/pirates.js';
 import { SPAWN, TILE, WEST_EXTENSION, WORLD_VERSION } from './world/generation.js';
 
 export const SAVE_FORMAT = 3;
@@ -97,6 +99,8 @@ export function decodeSave(data) {
         typeof reward?.id === 'string' && reward.id.length <= 120 &&
         (reward.type === 'lesser' || reward.type === 'greater')).slice(0, 100) : [],
       ...(krakenChest ? { krakenChest } : {}),
+      ...(Number.isFinite(world.pirateCooldown) && world.pirateCooldown > 0
+        ? { pirateCooldown: Math.min(PIRATE_TUNING.encounterCooldown, world.pirateCooldown) } : {}),
       ...(world.gatekeeperDefeated === true ? { gatekeeperDefeated: true } : {}),
        ...(krakenDefeated ? { krakenDefeated: true } : {}) },
   };
@@ -121,6 +125,7 @@ export function encodeSave(game, saveTerrain = true) {
   if (height === CRAWL_HEIGHT) position.crawling = true;
   const droppedKrakenChest = world.items.find((item) => item.id === KRAKEN_CHEST_ID);
   const rafts = encodeRafts(game, world, WEST_EXTENSION * TILE);
+  const pirateCooldown = Math.ceil(pirateCooldownRemaining(world));
   return {
     format: SAVE_FORMAT,
     worldTime: game.worldTime,
@@ -141,6 +146,7 @@ export function encodeSave(game, saveTerrain = true) {
     world: {
       generator: WORLD_VERSION, edits, doors, ...(tent ? { tent } : {}),
       ...(rafts.length ? { rafts } : {}),
+      ...(pirateCooldown > 0 ? { pirateCooldown } : {}),
       harvested: Array.from(world.harvested),
       breathFlaskLootAdded: true,
       kelpRegrowth: Object.fromEntries(Array.from(world.kelpRegrowth ?? [], ([id, ready]) => [id, Math.max(0, ready - game.elapsed)])),

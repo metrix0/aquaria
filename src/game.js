@@ -13,6 +13,7 @@ import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
 import { wakeMimic } from './gameplay/enemies/mimic.js';
 import { targetMobAt } from './gameplay/mobs.js';
 import { spawnEnemyNear } from './gameplay/enemy-spawner.js';
+import { spawnPirateShip } from './gameplay/pirates.js';
 import { createScreenShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
@@ -400,6 +401,8 @@ const ui = createUI({
   },
   spawnEnemy(kind) {
     if (editPending) return 'Wait for the terrain edit to finish.';
+    // Spawned closer than a natural encounter so it is on screen quickly.
+    if (kind === 'pirate-ship') return spawnPirateShip(game, Math.random, 14) ?? undefined;
     const result = spawnEnemyNear(game.world, game.player, kind);
     return result.error;
   },

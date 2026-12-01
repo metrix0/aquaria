@@ -20,6 +20,7 @@ import {
   isDungeonMasonry,
 } from "./world/island-cave.js";
 import { drawCaveEnemy } from "./cave-enemy-art.js";
+import { drawCannonballs, drawPirateBlasts, drawPirateCaptain, drawPirateShip, drawPirateSkeleton } from "./pirate-art.js";
 import { drawCaveAmbienceMob } from './cave-ambient-art.js';
 import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
@@ -3584,6 +3585,10 @@ export function createRenderer(canvas) {
 
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
+      } else if (mob.kind === "pirate-skeleton") {
+        drawPirateSkeleton(ctx, mob, time);
+      } else if (mob.kind === "pirate-captain") {
+        drawPirateCaptain(ctx, mob, time, reducedMotion);
       } else if (mob.kind === "ghost") {
         const ghostScale = mob.resident ? 1.45 : 1;
         if (mob.resident && mob.ghostAttack === "hand") {
@@ -5062,9 +5067,12 @@ export function createRenderer(canvas) {
     drawHook(hook, player);
     if (!inTemple) krakenTerritory(world, camera, time, reducedMotion);
     if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, camera, time, reducedMotion);
+    if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
+    drawCannonballs(ctx, world.pirates?.cannonballs, time);
+    drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
     arrows(playerArrows, camera);
     for (const bit of particles) {
       if (!bit.bubbleRadius) rect(bit.x, bit.y, 2, 2, bit.color ?? palettes[bit.material][1]);

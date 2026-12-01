@@ -12,6 +12,7 @@ import { rollWildChestGroupLoot } from '../world/wild-chest.js';
 import { stepRootWave } from './root-ring.js';
 import { stepKrakenHeart } from './kraken-heart.js';
 import { raftHelmItem, stepRaft } from './raft.js';
+import { clearPirates, stepPirates } from './pirates.js';
 import { activateWard, skillAttackDamage, stepClassEffects, strikeMob } from './class-effects.js';
 import { equippedHook, hasHook } from './hook.js';
 import { stepWardenBefore, stepWardenAfter, finishWardenStep, wardenAttackBlocked } from './warden.js';
@@ -154,6 +155,7 @@ export function createGame(snapshot) {
   for (const [x, y] of snapshot?.world.doors ?? []) placeDoor(world, x, y);
   world.tent = snapshot?.world.tent ?? null;
   world.rafts = snapshot?.world.rafts ?? [];
+  world.pirateCooldown = snapshot?.world.pirateCooldown ?? 0;
   game.player = spawn(world, oxygenCapacity(game), snapshot?.appearance,
     Object.hasOwn(ARMOR, snapshot?.armor) ? snapshot.armor : null,
     Object.hasOwn(FEET_GEAR, snapshot?.feet) ? snapshot.feet : null);
@@ -724,6 +726,8 @@ export function stepGame(game, input, dt) {
   const gatekeeperWasDefeated = world.gatekeeperDefeated;
   const hit = stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
   if (gatekeeperWasDefeated !== world.gatekeeperDefeated) game.dirty = true;
+  // Pirate ships only ever spawn around a raft the player is aboard.
+  stepPirates(game, dt);
   if (game.zone !== OVERWORLD_ZONE && game.worlds?.[OVERWORLD_ZONE]) {
     // Keep the overworld simulation advancing while the local player explores an interior zone.
     const overworldAnchor = {
@@ -824,6 +828,7 @@ function respawnAfterDeath(game) {
     game.rootWave = null;
     game.inkCloud = null;
     resetHostiles(world);
+    clearPirates(world);
     game.dirty = true;
     return atTent ? 'You woke up at your tent.' : 'You woke up back on the island.';
 }

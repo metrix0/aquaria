@@ -1,4 +1,5 @@
 import { SPAWN_CATEGORIES } from './gameplay/enemy-spawner.js';
+import { ENCOUNTER_SPAWNS } from './gameplay/spawn-catalog.js';
 
 export function createSpawnMenu(panel, spawnEnemy) {
   const grid = panel.querySelector('#spawn-grid');
@@ -7,7 +8,7 @@ export function createSpawnMenu(panel, spawnEnemy) {
   const status = panel.querySelector('#spawn-status');
   const groups = [];
 
-  for (const category of SPAWN_CATEGORIES) {
+  for (const category of [...SPAWN_CATEGORIES, { name: 'Encounters', entries: ENCOUNTER_SPAWNS }]) {
     const section = document.createElement('section');
     section.className = 'spawn-category';
     const title = document.createElement('h3');

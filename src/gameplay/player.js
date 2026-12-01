@@ -3,6 +3,7 @@ import { beneficial, harmful } from './effect-potency.js';
 import { ARMOR, FEET_GEAR, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
 import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
+import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
 import { activeTent, hasExposedCaveFloor, inWater, solidAt } from '../world.js';
 import { COLS, ROWS, SPAWN, TILE, clamp } from '../world/generation.js';
@@ -168,7 +169,8 @@ export function takeDamage(player, damage, fractional = false) {
 }
 
 export function collides(world, x, y, height = PLAYER_SIZE.height) {
-  return collidesTerrain(world, x, y, height) || raftCollides(world, x, y, height, PLAYER_SIZE.width);
+  return collidesTerrain(world, x, y, height) || raftCollides(world, x, y, height, PLAYER_SIZE.width) ||
+    shipCollides(world, x, y, height, PLAYER_SIZE.width);
 }
 
 // World tiles and doors only, ignoring the raft the player may be riding.

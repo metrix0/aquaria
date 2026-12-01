@@ -33,6 +33,7 @@ import { aggroJungleCult, frogCultistSpec, idolFacing, stepFrogCultist } from '.
 import { jungleWormSpec, stepJungleWorm } from './enemies/jungle-worm.js';
 import { nativeShamanSpec, stepNativeShaman, stepShamanSkull } from './enemies/jungle-shaman.js';
 import { caveFrogSpec, stepCaveFrog } from './enemies/cave-frog.js';
+import { pirateMobSpecs } from './pirate-body.js';
 
 export { jellyfishShockRadius };
 
@@ -95,6 +96,8 @@ const mobSpecs = {
   ...caveEnemySpecs,
   ...jungleEnemySpecs,
   ghost: wreckGhostSpec,
+  // Pirate crew are stepped by pirates.js; they are listed here so attacks can target and hurt them.
+  ...pirateMobSpecs,
 };
 
 function clearKrakenState(mob) {
@@ -176,7 +179,7 @@ function stepProjectiles(world, player, dt, time, effects) {
 
 export function syncMobs(world, player) {
   for (const mob of world.mobs) {
-    if (ambientMobSpecs[mob.kind] || caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind] || mob.kind === 'ghost' || mob.kind === 'kraken') continue;
+    if (ambientMobSpecs[mob.kind] || caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind] || mob.kind === 'ghost' || mob.kind === 'kraken' || mob.pirateCrew) continue;
     if (mob.kind === 'crab') {
       while (mob.y > TILE && crabCollides(world, player, mob.x, mob.y)) mob.y -= TILE;
     } else {
@@ -546,7 +549,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
         shake: { intensity: 13, duration: 1.15 }, message: 'The Gatekeeper has fallen. The Undergrounds are open.' });
     }
     if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
-    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || (mob.testSpawn && mob.kind !== 'kraken')) {
+    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {

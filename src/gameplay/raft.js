@@ -4,6 +4,7 @@ import { solidAt, waterTileAt } from '../world.js';
 import { COLS, TILE, clamp } from '../world/generation.js';
 import { collides, collidesTerrain } from './player.js';
 import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList } from './raft-body.js';
+import { shipBlocksRaft } from './pirate-body.js';
 
 export { RAFT_TUNING, raftList };
 
@@ -147,6 +148,8 @@ function raftBlocked(world, raft, x, y) {
     if (rectHitsTerrain(world, cx + 1, cy, TILE - 2, TILE)) return true;
     if (cell.deck && !waterTileAt(world, Math.floor((cx + TILE / 2) / TILE), waterRow)) return true;
   }
+  // A pirate ship stops rafts with someone aboard; empty rafts pass through its hull.
+  if (shipBlocksRaft(world, raft, x, y)) return true;
   return raftHitsOtherRaft(world, raft, x, y);
 }
 

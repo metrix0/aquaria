@@ -8,8 +8,16 @@ import {
 import { canCraftItem, createGame, craftItem, nearestItem, stepGame } from '../src/gameplay/simulation.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from '../src/multiplayer/raft-sync.js';
 import { decodeSave, encodeSave } from '../src/save.js';
+import { pirateState } from '../src/gameplay/pirates.js';
 import { solidAt, waterTileAt } from '../src/world.js';
 import { COLS, TILE, WATER_ROW } from '../src/world/generation.js';
+
+// Raft tests sail for a long time; keep random pirate encounters out of them.
+function calmGame() {
+  const game = createGame();
+  pirateState(game.world).cooldown = Infinity;
+  return game;
+}
 
 // First stretch of open sea east of the spawn island, wide enough for a full raft.
 function openWaterColumn(world, fromTx, span = 18) {
@@ -53,7 +61,7 @@ function addHelm(game, raft, c = 1) {
 }
 
 test('raft logs and the ship wheel are craftable', () => {
-  const game = createGame();
+  const game = calmGame();
   game.inventory.hotbar.fill(null);
   game.inventory.backpack.fill(null);
   game.inventory.add('wood', 30);
@@ -66,7 +74,7 @@ test('raft logs and the ship wheel are craftable', () => {
 });
 
 test('a raft is laid log by log on the water and capped at 15 logs', () => {
-  const game = createGame();
+  const game = calmGame();
   game.inventory.hotbar[0] = { id: RAFT_LOG.id, count: 40 };
   // Not on land.
   const land = placeOnRaft(game, 0, game.player.x, game.player.y + 10);
@@ -87,7 +95,7 @@ test('a raft is laid log by log on the water and capped at 15 logs', () => {
   hover(game, raft.x + 15 * TILE);
   assert.match(placeOnRaft(game, 0, raft.x + 15.5 * TILE, raft.y + 8).message, /15-log limit/);
   // Logs also extend to the left.
-  const small = createGame();
+  const small = calmGame();
   const r2 = layRaft(small, 2);
   hover(small, r2.x - TILE);
   assert.equal(placeOnRaft(small, 0, r2.x - 0.5 * TILE, r2.y + 8).ok, true);
@@ -95,7 +103,7 @@ test('a raft is laid log by log on the water and capped at 15 logs', () => {
 });
 
 test('several rafts can float at once but never merge', () => {
-  const game = createGame();
+  const game = calmGame();
   const tx = openWaterColumn(game.world, Math.floor(game.player.x / TILE) + 4, 30);
   const a = layRaft(game, 3, tx);
   const b = layRaft(game, 3, tx + 8);
@@ -119,7 +127,7 @@ test('several rafts can float at once but never merge', () => {
 });
 
 test('players stand on the deck and ride along; the wheel sails it', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 6);
   board(game, raft);
   const { player } = game;
@@ -153,7 +161,7 @@ test('players stand on the deck and ride along; the wheel sails it', () => {
 });
 
 test('a raft stops at the shore instead of sailing onto land', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 4);
   board(game, raft, 1.5);
   addHelm(game, raft, 0);
@@ -169,7 +177,7 @@ test('a raft stops at the shore instead of sailing onto land', () => {
 });
 
 test('building on top follows its own 20-block limit and support rules', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 6);
   board(game, raft);
   game.inventory.hotbar[2] = { id: 'wood', count: 40 };
@@ -194,7 +202,7 @@ test('building on top follows its own 20-block limit and support rules', () => {
 });
 
 test('logs come back from the ends, and the last log takes the raft out of the water', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 3);
   const logs = game.inventory.count(RAFT_LOG.id);
   hover(game, raft.x + TILE);
@@ -208,7 +216,7 @@ test('logs come back from the ends, and the last log takes the raft out of the w
 });
 
 test('rafts, wheels and built blocks survive save and reload with the rider aboard', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 5);
   board(game, raft);
   addHelm(game, raft);
@@ -228,8 +236,8 @@ test('rafts, wheels and built blocks survive save and reload with the rider aboa
 // --- Multiplayer: two clients exchanging raft messages every frame they allow ---
 
 function pair() {
-  const a = createGame();
-  const b = createGame();
+  const a = calmGame();
+  const b = calmGame();
   a.localPeerId = '11111111-1111-4111-8111-111111111111';
   b.localPeerId = '22222222-2222-4222-8222-222222222222';
   return { a, b };
@@ -328,7 +336,7 @@ function sailAndStop(game, raft, direction, frames = 90) {
 }
 
 test('a raft that stops lies exactly on the tile grid, so the pickaxe lines up with its blocks', () => {
-  const game = createGame();
+  const game = calmGame();
   const tx = openWaterColumn(game.world, Math.floor(game.player.x / TILE) + 30, 40);
   const raft = layRaft(game, 5, tx + 10);
   board(game, raft, 3.5);
@@ -352,7 +360,7 @@ test('a raft that stops lies exactly on the tile grid, so the pickaxe lines up w
 });
 
 test('aiming at a tile still breaks the raft block under it while the raft is between grid columns', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 5);
   board(game, raft, 0.5);
   game.inventory.hotbar[2] = { id: 'wood', count: 3 };
@@ -366,7 +374,7 @@ test('aiming at a tile still breaks the raft block under it while the raft is be
 });
 
 test('a wall built beside the wheel never traps the helmsman', () => {
-  const game = createGame();
+  const game = calmGame();
   const raft = layRaft(game, 7);
   board(game, raft, 6.5);
   addHelm(game, raft, 6);
