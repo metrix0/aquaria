@@ -419,3 +419,38 @@ test('multiplayer: a raft stopped by its owner lands on the same grid spot for e
   assert.equal(remote.x, raft.x);
   assert.equal(remote.y, raft.y);
 });
+
+test('a ship’s wheel needs a raft of at least 3 logs, and a raft takes only one wheel', () => {
+  const game = calmGame();
+  const raft = layRaft(game, 2);
+  board(game, raft, 0.5);
+  assert.equal(RAFT_TUNING.minLogsForHelm, 3);
+  const early = addHelm(game, raft, 0);
+  assert.equal(early.ok, undefined);
+  assert.equal(early.message, 'A raft needs at least 3 logs before it can take a wheel.');
+  assert.equal(raft.helm, null);
+  assert.equal(game.inventory.hotbar[1]?.count, 1, 'the wheel stays in the hotbar');
+
+  hover(game, raft.x + 2 * TILE);
+  assert.equal(placeOnRaft(game, 0, raft.x + 2.5 * TILE, raft.y + 8).ok, true);
+  assert.equal(deckCount(raft), 3);
+  board(game, raft, 0.5);
+  assert.equal(addHelm(game, raft, 0).ok, true);
+  assert.deepEqual(raft.helm, { c: 0 });
+
+  // A second wheel is refused anywhere on the same raft.
+  for (const c of [1, 2]) {
+    const second = addHelm(game, raft, c);
+    assert.equal(second.message, 'This raft already has a wheel.');
+  }
+  assert.deepEqual(raft.helm, { c: 0 });
+  assert.equal(game.inventory.hotbar[1]?.count, 1, 'the spare wheel is not used up');
+
+  // With the wheel aboard, the raft cannot shrink below 3 logs.
+  const end = removeFromRaft(game, raft.x + 2.5 * TILE, raft.y + 8);
+  assert.equal(end.message, 'A raft with a wheel needs at least 3 logs. Take the wheel off first.');
+  assert.equal(deckCount(raft), 3);
+  assert.equal(removeFromRaft(game, raft.x + 0.5 * TILE, raft.y - 8).message, "Ship's Wheel removed.");
+  assert.equal(removeFromRaft(game, raft.x + 2.5 * TILE, raft.y + 8).inventoryChanged, true);
+  assert.equal(deckCount(raft), 2);
+});

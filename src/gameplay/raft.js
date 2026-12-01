@@ -481,7 +481,11 @@ export function placeOnRaft(game, slot, wx, wy) {
   if (!inReach(player, x + TILE / 2, y + TILE / 2)) return { message: 'Move closer to build on the raft.' };
 
   if (id === RAFT_HELM.id) {
+    // One wheel per raft, and only once the raft is big enough to sail.
     if (raft.helm) return { message: 'This raft already has a wheel.' };
+    if (deckCount(raft) < RAFT_TUNING.minLogsForHelm) {
+      return { message: `A raft needs at least ${RAFT_TUNING.minLogsForHelm} logs before it can take a wheel.` };
+    }
     if (r !== -1 || !cellAt(raft, c, 0) || cellAt(raft, c, -1)) return { message: 'Place the wheel on top of a log.' };
     raft.helm = { c };
     touch(raft);
@@ -563,6 +567,9 @@ export function removeFromRaft(game, wx, wy) {
     return { inventoryChanged: true, message: "Ship's Wheel removed." };
   }
   if (cell.deck && raft.helm?.c === c) return { message: 'The wheel stands on this log.' };
+  if (cell.deck && raft.helm && deckCount(raft) <= RAFT_TUNING.minLogsForHelm) {
+    return { message: `A raft with a wheel needs at least ${RAFT_TUNING.minLogsForHelm} logs. Take the wheel off first.` };
+  }
   if (cell.deck && deckCount(raft) === 1) {
     if (builtCount(raft)) return { message: 'Clear the raft before taking its last log.' };
     if (standingOn(raft, player)) return { message: 'Step off the raft first.' };

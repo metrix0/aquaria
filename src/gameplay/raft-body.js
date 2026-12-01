@@ -3,6 +3,7 @@ import { TILE } from '../world/generation.js';
 // Balance knobs for rafts. Speeds are px/s, distances px unless noted.
 export const RAFT_TUNING = Object.freeze({
   maxLogs: 15, // deck logs per raft, placed one by one on the water
+  minLogsForHelm: 3, // a raft needs this many logs before it takes a ship's wheel, and keeps them while it has one
   maxBlocks: 20, // blocks built on top of one raft (walls, roof, …)
   maxRafts: 10, // rafts in one world, so the sea never fills up
   maxSpeed: 140, // top speed while someone holds the wheel
