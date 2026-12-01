@@ -858,18 +858,21 @@ export function generateMobs() {
       };
     });
   });
-  const randomOceanMobs = (kind, count, minCol, maxCol, minSpan, maxSpan, minSpeed, maxSpeed, tag) => {
+  const randomOceanMobs = (kind, count, minCol, maxCol, minSpan, maxSpan, minSpeed, maxSpeed, tag, minDist = 6 * TILE) => {
     const mobs = [];
-    for (let i = 0; i < count * 8 && mobs.length < count; i++) {
+    for (let i = 0; i < count * 12 && mobs.length < count; i++) {
       const col = minCol + Math.floor(Math.random() * (maxCol - minCol));
       const floor = groundAt(col + WEST_EXTENSION);
       if (floor <= WATER_ROW + 4) continue;
       const row = WATER_ROW + 2 + Math.floor(Math.random() * (floor - WATER_ROW - 4));
+      const x = col * TILE;
+      const y = row * TILE;
+      if (mobs.some((m) => Math.hypot(m.x - x, m.y - y) < minDist)) continue;
       mobs.push({
         id: `${kind}-${tag}-${mobs.length + 1}`,
         kind,
-        x: col * TILE,
-        y: row * TILE,
+        x,
+        y,
         span: minSpan + Math.random() * (maxSpan - minSpan),
         speed: minSpeed + Math.random() * (maxSpeed - minSpeed),
         phase: Math.random() * Math.PI * 2,
@@ -901,8 +904,8 @@ export function generateMobs() {
     { id: 'puffer-east', kind: 'pufferfish', x: 126 * TILE, y: 27 * TILE, span: 32, speed: 18, phase: 4.1, respawnDelay: 40 },
     ...randomOceanMobs('squid', 22, 4, 44, 54, 72, 48, 56, 'west'),
     ...randomOceanMobs('squid', 22, 70, KRAKEN_COLUMN - 6, 54, 72, 48, 56, 'east'),
-    ...randomOceanMobs('shark', 16, 4, 44, 80, 110, 58, 68, 'west'),
-    ...randomOceanMobs('shark', 16, 70, KRAKEN_COLUMN - 6, 80, 110, 58, 68, 'east'),
+    ...randomOceanMobs('shark', 16, 4, 44, 80, 110, 58, 68, 'west', 9 * TILE),
+    ...randomOceanMobs('shark', 16, 70, KRAKEN_COLUMN - 6, 80, 110, 58, 68, 'east', 9 * TILE),
     { id: 'lionfish-green-west', kind: 'lionfish', x: lionGreenWest.x, y: lionGreenWest.y, span: 28, speed: 22, phase: 0.5, respawnDelay: 45 },
     { id: 'lionfish-green-mid', kind: 'lionfish', x: lionGreenMid.x, y: lionGreenMid.y, span: 30, speed: 22, phase: 1.4, respawnDelay: 45 },
     { id: 'lionfish-green-deep', kind: 'lionfish', x: lionGreenDeep.x, y: lionGreenDeep.y, span: 34, speed: 22, phase: 2.3, respawnDelay: 45 },
