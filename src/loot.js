@@ -65,7 +65,7 @@ const FIXED_ITEM_META = Object.freeze({
   'kelp-dressing': ['utilities', 'Common'], 'root-ring': ['addons', 'Rare'],
   'explorers-map': ['utilities', 'Rare'], 'grappling-hook': ['utilities', 'Rare'],
   'copper-snorkel': ['utilities', 'Uncommon'], 'diving-fin': ['addons', 'Rare'],
-  'kraken-heart': ['resources', 'Epic'],
+  'kraken-heart': ['addons', 'Epic'],
   pearl: ['resources', 'Common'],
 });
 export function fixedDrop(stack) {

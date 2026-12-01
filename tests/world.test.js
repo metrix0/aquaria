@@ -1767,15 +1767,18 @@ test('giant kraken guards the far right edge at all depths and performs all thre
     player.x += .01;
     stepKraken(world, player, kraken, .2, 0, game.effects);
     assert.ok(kraken.devour && player.health === 100);
-    stepKraken(world, player, kraken, .6, 0, game.effects);
+    for (let i = 0; i < 40 && kraken.devour; i++) stepKraken(world, player, kraken, .1, 0, game.effects);
     assert.equal(player.health, 0);
     assert.equal(player.x, kraken.x - 58);
   }
 
-  // Kraken remains static when damaged.
+  // Kraken roams its lair but takes no knockback when damaged.
+  assert.ok(Math.abs(kraken.x - startX) <= 5 * TILE && Math.abs(kraken.y - startY) <= 2 * TILE);
+  const hitX = kraken.x;
+  const hitY = kraken.y;
   damageMob(world, kraken, 5, 0, 150, game.effects);
-  assert.equal(kraken.x, startX);
-  assert.equal(kraken.y, startY);
+  assert.equal(kraken.x, hitX);
+  assert.equal(kraken.y, hitY);
 
   // Isolate kraken for deterministic attack testing.
   world.mobs = [kraken];

@@ -13,7 +13,7 @@ import { fishCollides, fishSpec, stepFish, snapshotFishSchools, stepSchoolFish }
 import { mermaidCollides, mermaidSpec, stepMermaid } from './friends/mermaid.js';
 import { naturalSpawnHidden, updateEnemySpawns } from './enemies/enemy-fish.js';
 import { jellyfishShockRadius, jellyfishSpec, stepJellyfish } from './enemies/jellyfish.js';
-import { KRAKEN_DEATH_DURATION, krakenSpec, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
+import { KRAKEN_DEATH_DURATION, krakenSpec, releaseKrakenGrab, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
 import { sharkSpec, stepShark } from './enemies/shark.js';
 import { lionfishSpec, stepLionfish, stepLionfishSpine, stepNeurotoxinCloud } from './enemies/lionfish.js';
 import { pufferfishSpec, stepPufferfish, triggerPufferfishWindup } from './enemies/pufferfish.js';
@@ -104,6 +104,14 @@ function clearKrakenState(mob) {
     attackIndex: 0,
     attackHit: false,
     devour: null,
+    enraged: false,
+    territoryWarning: 0,
+    roamVx: 0,
+    roamVy: 0,
+    retreat: 0,
+    aim: null,
+    segments: null,
+    freedPush: false,
     grabbing: false,
     tentacleReach: 0,
     tentacleTarget: null,
@@ -281,6 +289,7 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
           hurt: 0,
           rooted: 0,
           markedTime: 0,
+          blind: 0,
           scholarConfused: 0, scholarAttack: 0,
           rootLift: 0,
           health: mob.maxHealth,
@@ -372,6 +381,14 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
           if(!solidAt(world,Math.floor(nx/TILE),Math.floor((ny+spec.centerY)/TILE))) { mob.x=nx;mob.y=ny; }
         }
       }
+      continue;
+    }
+    if (mob.blind > 0 && mob.health > 0) {
+      // Inked foes lose the player: they hold still, cancel attacks and drift with the water.
+      mob.blind = Math.max(0, mob.blind - dt);
+      mob.windup = 0;
+      mob.dx = 0;
+      mob.dy = 0;
       continue;
     }
     if (mob.kind === 'ghost') {
@@ -474,6 +491,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     mob.dx = 0;
     mob.dy = 0;
     mob.flee = 0;
+    releaseKrakenGrab(mob, effects);
   } else if (mob.kind === 'greatsword' || mob.kind === 'armored-skeleton' || spec.noKnockback) {
     // Heavy dungeon greatsword/armored skeleton stands its ground with zero knockback.
     mob.dx = 0;
@@ -627,6 +645,7 @@ export function resetHostiles(world) {
         cooldown: 0,
         rooted: 0,
         rootLift: 0,
+        blind: 0,
         ghostAttack: null, ghostTimer: 0, ghostHit: false, ghostSummonCooldown: 0, ghostSummonSerial: 0,
         health: mob.maxHealth,
         attackTimer: 1.4 + (mob.phase % 1.5),

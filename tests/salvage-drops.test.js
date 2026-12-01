@@ -51,7 +51,8 @@ test('salvage recipes turn real scraps into copper, iron and rope', () => {
 
 test('all four wild addons equip only into their accessory slot and survive reload', () => {
   const game = createGame();
-  for (const addon of Object.values(ADDONS)) {
+  // The boss-dropped Heart of the Kraken shares the chest slot and has its own tests.
+  for (const addon of Object.values(ADDONS).filter((entry) => entry.id !== 'kraken-heart')) {
     game.inventory.add(addon.id, 1);
     const from = { group: 'backpack', index: game.inventory.backpack.findIndex((stack) => stack?.id === addon.id) };
     const to = { group: 'addon-' + addon.addonSlot, index: 0 };
