@@ -858,6 +858,27 @@ export function generateMobs() {
       };
     });
   });
+  const randomOceanMobs = (kind, count, minSpan, maxSpan, minSpeed, maxSpeed) => {
+    const mobs = [];
+    const minCol = 10;
+    const maxCol = COLS - WEST_EXTENSION - 12;
+    for (let i = 0; i < count * 8 && mobs.length < count; i++) {
+      const col = minCol + Math.floor(Math.random() * (maxCol - minCol));
+      const floor = groundAt(col + WEST_EXTENSION);
+      if (floor <= WATER_ROW + 4) continue;
+      const row = WATER_ROW + 2 + Math.floor(Math.random() * (floor - WATER_ROW - 4));
+      mobs.push({
+        id: `${kind}-ocean-${mobs.length + 1}`,
+        kind,
+        x: col * TILE,
+        y: row * TILE,
+        span: minSpan + Math.random() * (maxSpan - minSpan),
+        speed: minSpeed + Math.random() * (maxSpeed - minSpeed),
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    return mobs;
+  };
   return [
     ...MERMAIDS.map(({ id, column, row }, index) => ({
       id, kind: 'mermaid', x: (column + .5) * TILE, y: row * TILE,
@@ -875,16 +896,12 @@ export function generateMobs() {
     { id: 'fish-wreck', kind: 'fish', x: 115 * TILE, y: 26 * TILE, span: 60, speed: 38, variant: 1, phase: 2.9 },
     { id: 'fish-deep-slope', kind: 'fish', x: 134 * TILE, y: 31 * TILE, span: 70, speed: 37, variant: 2, phase: 5.5 },
     { id: 'fish-cave', kind: 'fish', x: caveFish.x, y: caveFish.y, span: 48, speed: 32, variant: 3, phase: 1.9 },
-    { id: 'jelly-west', kind: 'jellyfish', x: 32 * TILE, y: (groundAt(32 + WEST_EXTENSION) - 4) * TILE, span: 22, speed: 14, phase: 0.4 },
-    { id: 'jelly-reef', kind: 'jellyfish', x: 86 * TILE, y: (groundAt(86 + WEST_EXTENSION) - 4) * TILE, span: 24, speed: 13, phase: 1.7 },
-    { id: 'jelly-wreck', kind: 'jellyfish', x: 118 * TILE, y: 30 * TILE, span: 32, speed: 14, phase: 4.5 },
+    ...randomOceanMobs('jellyfish', 6, 22, 34, 13, 15),
     { id: 'puffer-west', kind: 'pufferfish', x: 28 * TILE, y: 21 * TILE, span: 28, speed: 18, phase: 0.9, respawnDelay: 40 },
     { id: 'puffer-reef', kind: 'pufferfish', x: 89 * TILE, y: 22 * TILE, span: 30, speed: 18, phase: 2.6, respawnDelay: 40 },
     { id: 'puffer-east', kind: 'pufferfish', x: 126 * TILE, y: 27 * TILE, span: 32, speed: 18, phase: 4.1, respawnDelay: 40 },
-    { id: 'squid-channel', kind: 'squid', x: 102 * TILE, y: 25 * TILE, span: 58, speed: 48, phase: 2.2 },
-    { id: 'squid-deep', kind: 'squid', x: caveSquid.x, y: caveSquid.y - 4 * TILE, span: 68, speed: 54, phase: 5.1 },
-    { id: 'shark-west', kind: 'shark', x: 19 * TILE, y: 23 * TILE, span: 84, speed: 58, phase: 0.2 },
-    { id: 'shark-deep', kind: 'shark', x: 146 * TILE, y: 33 * TILE, span: 104, speed: 66, phase: 2.9 },
+    ...randomOceanMobs('squid', 5, 54, 72, 48, 56),
+    ...randomOceanMobs('shark', 4, 80, 110, 58, 68),
     { id: 'lionfish-green-west', kind: 'lionfish', x: lionGreenWest.x, y: lionGreenWest.y, span: 28, speed: 22, phase: 0.5, respawnDelay: 45 },
     { id: 'lionfish-green-mid', kind: 'lionfish', x: lionGreenMid.x, y: lionGreenMid.y, span: 30, speed: 22, phase: 1.4, respawnDelay: 45 },
     { id: 'lionfish-green-deep', kind: 'lionfish', x: lionGreenDeep.x, y: lionGreenDeep.y, span: 34, speed: 22, phase: 2.3, respawnDelay: 45 },
