@@ -279,6 +279,7 @@ const MOTE_DIM_PAIR = colorPair("#a3cfb558", "#9fd49958");
 const MOTE_BRIGHT_PAIR = colorPair("#d5e8c7ac", "#d3edc0ac");
 const FISH_SILHOUETTE_BRIGHT_PAIR = colorPair("#92bba793", "#85bf8e93");
 const FISH_SILHOUETTE_DIM_PAIR = colorPair("#6da3a385", "#5b996f85");
+const LEVIATHAN_BODY_PAIR = colorPair("#0b273d", "#0d2b2a");
 const WET_CAVE_PAIRS = [
   colorPair("#233644", "#203830"),
   colorPair("#1f303d", "#1b3029"),
@@ -1474,7 +1475,7 @@ export function createRenderer(canvas) {
       if (wy < surface + 240 || wy > height + 60 || wy < -40) continue;
       ctx.save();
       ctx.globalAlpha = 0.34;
-      const bodyColor = mixPair({ blueHex: "#0b273d", jungleHex: "#0d2b2a" }, jungleMixAt(camera.x + wx));
+      const bodyColor = mixPair(LEVIATHAN_BODY_PAIR, jungleMixAt(camera.x + wx));
       const tailWave = Math.sin(time * 1.4 + w) * 6;
       polygon(
         [
