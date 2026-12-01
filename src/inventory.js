@@ -1,5 +1,5 @@
 import { BREATH_FLASK, EMPTY_BREATH_FLASK } from './breath-flask.js';
-import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
 import { TILE } from './world/generation.js';
 
 import { SPELL_ITEMS } from './spells.js';
@@ -93,6 +93,8 @@ export const ITEMS = {
   [CAULDRON.id]: { ...CAULDRON, block: MATERIAL.cauldron, description: "Combine up to three foods into a stew." },
   ...Object.fromEntries(Object.entries(STEWS).map(([id,recipe])=>[id,{...recipe,description:"Combines all ingredient effects."}])),
   [TENT.id]: { name: 'Tent', description: 'A sturdy canvas shelter. Place it on dry ground to set your respawn point.' },
+  [RAFT_LOG.id]: { name: 'Raft Log', description: 'A rope-lashed log. Right-click open water to start a raft, then lay more logs beside it.' },
+  [RAFT_HELM.id]: { name: "Ship's Wheel", description: 'Place it on top of a raft log, then press E beside it to take the wheel and sail.' },
   [TREE_SEED.id]: { name: 'Tree seed', description: 'Plant on sand for a palm tree or on dirt for a jungle tree. Grows in open air after 2 days.' },
   [RAW_FISH.id]: { ...RAW_FISH, description: 'Fresh from the reef. Restores 5 seconds of oxygen, with a 10% chance of poison.' },
   [COOKED_FISH.id]: { ...COOKED_FISH, description: 'Seared over open coals. Safely restores 15 seconds of oxygen.' },

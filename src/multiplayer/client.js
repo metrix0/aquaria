@@ -170,6 +170,10 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     if (!old) handlers.count(peers.size + 1);
   });
   channel.on('broadcast', { event: 'leave' }, ({ payload }) => forgetPeer(payload?.id));
+  channel.on('broadcast', { event: 'raft' }, ({ payload }) => {
+    if (closed || !roomCodePattern.test(payload?.id ?? '') || payload.id === peerId) return;
+    handlers.raft?.(payload.id, payload);
+  });
   channel.on('broadcast', { event: 'terrain' }, () => { void sync(); });
   channel.subscribe((status) => {
     if (closed) return;
@@ -190,6 +194,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     id, peerId, opening,
     async endHosting() { await rpc(client, 'aquaria_close_world', {invite:id,secret}); },
     worldAge: (now) => roomAge + Math.max(0, now - joinedAt) / 1000,
+    // Raft positions and builds go to everyone in the room; see multiplayer/raft-sync.js.
+    sendRafts(message) { broadcast('raft', { id: peerId, ...message }); },
+    livePeerIds: () => new Set(peers.keys()),
     async edit(action) {
       const key = tileKey(action.tx, action.ty);
       const operation = crypto.randomUUID();

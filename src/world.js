@@ -87,7 +87,7 @@ export function createWorld() {
   const structures = [...caveStructures, ...jungleCaveStructures, ...shipwreckSkeletons].map(([kind, column, floor]) => ({ kind, tx: column + WEST_EXTENSION, floor }));
   return {
     zone: OVERWORLD_ZONE,
-    items, trees, saplings: [], plantedTrees: [], caveMushrooms: generateCaveMushrooms(), doors: new Map(), tent: null,
+    items, trees, saplings: [], plantedTrees: [], caveMushrooms: generateCaveMushrooms(), doors: new Map(), tent: null, rafts: [],
     templeDoors: createOverworldTempleDoors(),
     mobs: generateMobs(),
     krakenDefeated: false,

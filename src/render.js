@@ -3325,6 +3325,98 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Lashed-log raft, anything built on it, its ship's wheel and the wake it leaves.
+  function drawRaft(raft, camera, time, reducedMotion) {
+    if (!raft) return;
+    const left = raft.x + Math.min(...raft.cells.map((cell) => cell.c)) * TILE;
+    const right = raft.x + (Math.max(...raft.cells.map((cell) => cell.c)) + 1) * TILE;
+    const top = raft.y + Math.min(...raft.cells.map((cell) => cell.r)) * TILE - TILE;
+    if (right < camera.x - 40 || left > camera.x + camera.width + 40 || top > camera.y + camera.height || raft.y + TILE < camera.y) return;
+    const speed = Math.abs(raft.vx ?? 0);
+    const t = reducedMotion ? 0 : time;
+    // Wake and bow spray on the waterline.
+    if (speed > 8) {
+      const dir = Math.sign(raft.vx);
+      const stern = dir > 0 ? left : right;
+      const bow = dir > 0 ? right : left;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(0.8, speed / 120);
+      for (let i = 0; i < 8; i++) {
+        const trail = (i * 9 + (t * speed * 0.4) % 9) * -dir;
+        rect(stern + trail - 2, raft.waterY - 2 + (i % 2), 4 + (i % 3), 2, "#dff3f2");
+      }
+      rect(bow + dir * 2 - 2, raft.waterY - 4, 4, 3, "#dff3f2");
+      rect(bow + dir * 4 - 1, raft.waterY - 6, 2, 2, "#b8e2e6");
+      ctx.restore();
+    }
+    for (const cell of raft.cells) {
+      const x = Math.round(raft.x + cell.c * TILE);
+      const y = Math.round(raft.y + cell.r * TILE);
+      if (cell.deck) {
+        // Deck log with bark grain and rope lashings.
+        rect(x, y, TILE, TILE - 4, "#4a3022");
+        rect(x, y + 1, TILE, TILE - 6, "#7a5236");
+        rect(x, y + 1, TILE, 2, "#a77850");
+        rect(x + 3, y + 6, 6, 1, "#5d3d2a");
+        rect(x + 9, y + 9, 5, 1, "#5d3d2a");
+        rect(x + 1, y, 2, TILE - 4, "#d8c08f");
+        rect(x + 1, y + 3, 2, 1, "#a58b5f");
+        rect(x, y + TILE - 4, TILE, 4, "#3b261b");
+      } else {
+        const colors = palettes[cell.m] ?? woodPalette;
+        rect(x, y, TILE, TILE, colors[2]);
+        rect(x + 1, y + 1, TILE - 2, TILE - 2, colors[0]);
+        rect(x + 1, y + 1, TILE - 2, 2, colors[1]);
+        rect(x + 1, y + 3, 2, TILE - 5, colors[1]);
+        rect(x + TILE - 3, y + 3, 2, TILE - 4, colors[2]);
+      }
+    }
+    // The logs' shadow and reflection on the water right under the deck.
+    ctx.save();
+    ctx.globalAlpha *= 0.4;
+    rect(left + 1, raft.waterY, right - left - 2, 3, "#1d3d4a");
+    ctx.restore();
+    // Any part dipping below the waterline while bobbing looks underwater.
+    const sunk = raft.y + TILE - raft.waterY;
+    if (sunk > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(38, 104, 132, 0.5)";
+      ctx.fillRect(left, raft.waterY, right - left, sunk);
+      ctx.restore();
+      rect(left, raft.waterY, right - left, 1, "#9fd6dd");
+    }
+    if (raft.helm) {
+      const hx = Math.round(raft.x + (raft.helm.c + 0.5) * TILE);
+      const hy = Math.round(raft.y - 10);
+      rect(hx - 2, hy, 4, 10, "#4a3022");
+      rect(hx - 1, hy, 2, 10, "#7a5236");
+      const spin = raft.wheel ?? 0;
+      ctx.save();
+      ctx.strokeStyle = "#4a3022";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#a77850";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let s = 0; s < 8; s++) {
+        const a = spin + (s / 8) * Math.PI * 2;
+        ctx.strokeStyle = "#7a5236";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + Math.cos(a) * 10, hy + Math.sin(a) * 10);
+        ctx.stroke();
+        rect(hx + Math.cos(a) * 10 - 1, hy + Math.sin(a) * 10 - 1, 2, 2, "#c6a05c");
+      }
+      ctx.restore();
+      rect(hx - 2, hy - 2, 4, 4, "#c6a05c");
+    }
+  }
+
   // A curtain of ink marks the edge of the Kraken's territory and thickens as the player nears it.
   function krakenTerritory(world, camera, time, reducedMotion) {
     for (const mob of world.mobs ?? []) {
@@ -4969,6 +5061,7 @@ export function createRenderer(canvas) {
     drawRootWave(rootWave, player);
     drawHook(hook, player);
     if (!inTemple) krakenTerritory(world, camera, time, reducedMotion);
+    if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, camera, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);

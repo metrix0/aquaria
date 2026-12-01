@@ -11,20 +11,21 @@ import { activateClass, absorbSouls, createClassProgress, skillBonuses, SOUL_ITE
 import { rollWildChestGroupLoot } from '../world/wild-chest.js';
 import { stepRootWave } from './root-ring.js';
 import { stepKrakenHeart } from './kraken-heart.js';
+import { raftHelmItem, stepRaft } from './raft.js';
 import { activateWard, skillAttackDamage, stepClassEffects, strikeMob } from './class-effects.js';
 import { equippedHook, hasHook } from './hook.js';
 import { stepWardenBefore, stepWardenAfter, finishWardenStep, wardenAttackBlocked } from './warden.js';
 import { beneficial, harmful, foodYield, confuseOnHit, stepScholar, tomeEffect, spendTomeCooldown } from './scholar.js';
 import { stepWayfarer, finishWayfarer, catchFallMultiplier } from './wayfarer.js';
 import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
-import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, createWaterTempleWorld, STATUE_AWAKEN_SECONDS } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, collides, movePlayer, playerImmobilized, playerInWater, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
 
@@ -152,6 +153,7 @@ export function createGame(snapshot) {
   }
   for (const [x, y] of snapshot?.world.doors ?? []) placeDoor(world, x, y);
   world.tent = snapshot?.world.tent ?? null;
+  world.rafts = snapshot?.world.rafts ?? [];
   game.player = spawn(world, oxygenCapacity(game), snapshot?.appearance,
     Object.hasOwn(ARMOR, snapshot?.armor) ? snapshot.armor : null,
     Object.hasOwn(FEET_GEAR, snapshot?.feet) ? snapshot.feet : null);
@@ -161,7 +163,9 @@ export function createGame(snapshot) {
     const { player } = game;
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
-    const y = clamp(position.y, 0, ROWS * TILE - height);
+    let y = clamp(position.y, 0, ROWS * TILE - height);
+    // The raft reloads at its resting height; lift a saved rider back on top of it.
+    for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
       Object.assign(player, { x, y, height });
       if (Number.isFinite(position.health)) player.health = clamp(position.health, 1, MAX_HEALTH);
@@ -694,7 +698,9 @@ export function stepGame(game, input, dt) {
   stepWardenBefore(game, input, dt);
   stepWayfarer(game, input, dt);
   stepScholar(game,dt);
-  const fallDamage = movePlayer(world, player, input, dt);
+  // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
+  const moveInput = stepRaft(game, input, dt);
+  const fallDamage = movePlayer(world, player, moveInput, dt);
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
@@ -1072,6 +1078,9 @@ export function transitionZone(game, targetZone) {
 
 export function nearestItem(game) {
   const { player, world } = game;
+  // The ship's wheel wins while sailing so E always lets go.
+  const helm = raftHelmItem(game);
+  if (helm && (player.isSailingOnRaft || helm.distance <= INTERACTION_RANGE)) return helm;
   let result;
   let distance = INTERACTION_RANGE;
   for (const door of world.templeDoors ?? []) {
@@ -1225,6 +1234,8 @@ export function useUtilityItem(game, slot, target) {
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
+  if (held === RAFT_LOG.id) return { message: 'Right-click open water to lay a raft log.' };
+  if (held === RAFT_HELM.id) return { message: "Right-click a raft log to place the Ship's Wheel." };
   if (held === BREATH_FLASK.id) {
     const remaining = breathFlaskCooldown(game);
     if (remaining > 0) return { message: 'Breath Flask recharging: ' + breathFlaskTimeLabel(remaining) };

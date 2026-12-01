@@ -102,6 +102,8 @@ function itemStats(id, item) {
   if (id === 'breath-flask') return 'Full breath · 10 min cooldown';
   if (id === 'empty-breath-flask') return 'Refill in Crafting · 1 kelp';
   if (id === 'explorers-map') return 'Opens while held';
+  if (id === 'raft-log') return 'Right-click open water · up to 15 per raft';
+  if (id === 'raft-helm') return 'Right-click a raft log · E to steer';
   return '';
 }
 

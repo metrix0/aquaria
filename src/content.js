@@ -45,6 +45,9 @@ export const STRING = { id: 'string' };
 export const TREE_SEED = { id: 'seed', name: 'Tree seed' };
 export const CLOTH = { id: 'cloth', name: 'Cloth', cost: { [STRING.id]: 2 }, amount: 1 };
 export const TENT = { id: 'tent', name: 'Tent', cost: { [CLOTH.id]: 2, wood: 4 }, amount: 1 };
+// Rafts are laid one log at a time on the water; one craft makes three lashed logs.
+export const RAFT_LOG = { id: 'raft-log', name: 'Raft Log', cost: { wood: 6, 'rope-bundle': 1 }, amount: 3 };
+export const RAFT_HELM = { id: 'raft-helm', name: "Ship's Wheel", cost: { wood: 6, iron: 1 }, station: WORKBENCH.id, amount: 1 };
 
 export const SNORKEL_CHEST_ID = 'wreck-chest';
 export const KRAKEN_CHEST_ID = 'kraken-chest';

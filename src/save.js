@@ -5,6 +5,7 @@ import { ADDONS, ARMOR, COPPER_SNORKEL, FEET_GEAR, KRAKEN_CHEST_ID, MATERIAL, MA
 import { HOOKS, WOODEN_SHIELD, ROOT_RING } from './inventory.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, respawnPoint } from './gameplay/player.js';
 import { editedTiles, isEditableTile } from './world.js';
+import { decodeRafts, encodeRafts } from './gameplay/raft.js';
 import { SPAWN, TILE, WEST_EXTENSION, WORLD_VERSION } from './world/generation.js';
 
 export const SAVE_FORMAT = 3;
@@ -85,7 +86,7 @@ export function decodeSave(data) {
       ...(Number.isFinite(gear.mana) ? { mana: Math.max(0,Math.min(30,gear.mana)) } : {}),
       breathFlaskCooldown: normalizeBreathFlaskCooldown(gear.breathFlaskCooldown),
       ringCooldown: Number.isFinite(gear.ringCooldown) ? Math.max(0, Math.min(ROOT_RING.cooldown, gear.ringCooldown)) : 0 },
-    world: { edits, doors, tent, harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
+    world: { edits, doors, tent, rafts: decodeRafts(world.rafts, WEST_EXTENSION * TILE), harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
       breathFlaskLootAdded: world.breathFlaskLootAdded === true,
       kelpRegrowth: world.kelpRegrowth && typeof world.kelpRegrowth === 'object' ? world.kelpRegrowth : {},
       coralMarks: normalizeCoralMarks(world.coralMarks),
@@ -119,6 +120,7 @@ export function encodeSave(game, saveTerrain = true) {
   if (player.feet) position.feet = player.feet;
   if (height === CRAWL_HEIGHT) position.crawling = true;
   const droppedKrakenChest = world.items.find((item) => item.id === KRAKEN_CHEST_ID);
+  const rafts = encodeRafts(game, world, WEST_EXTENSION * TILE);
   return {
     format: SAVE_FORMAT,
     worldTime: game.worldTime,
@@ -137,7 +139,9 @@ export function encodeSave(game, saveTerrain = true) {
       ...(ringCooldown ? { ringCooldown } : {}),
       ...(breathFlaskCooldown(game) > 0 ? { breathFlaskCooldown: breathFlaskCooldown(game) } : {}) },
     world: {
-      generator: WORLD_VERSION, edits, doors, ...(tent ? { tent } : {}), harvested: Array.from(world.harvested),
+      generator: WORLD_VERSION, edits, doors, ...(tent ? { tent } : {}),
+      ...(rafts.length ? { rafts } : {}),
+      harvested: Array.from(world.harvested),
       breathFlaskLootAdded: true,
       kelpRegrowth: Object.fromEntries(Array.from(world.kelpRegrowth ?? [], ([id, ready]) => [id, Math.max(0, ready - game.elapsed)])),
       ...(world.coralMarks?.some(Boolean) ? { coralMarks: normalizeCoralMarks(world.coralMarks) } : {}),

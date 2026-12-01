@@ -3,7 +3,7 @@ import { EQUIPMENT_ITEMS, GRAPPLING_HOOK, ITEMS, ROOT_RING } from './inventory.j
 import { setItemIcon } from './inventory-ui.js';
 import { itemSources } from './loot-catalog.js';
 
-const GEAR_IDS = new Set([GRAPPLING_HOOK.id, 'explorers-map', 'breath-flask', 'empty-breath-flask', 'glowshroom-torch', 'rope-bundle']);
+const GEAR_IDS = new Set(['raft-log', 'raft-helm', GRAPPLING_HOOK.id, 'explorers-map', 'breath-flask', 'empty-breath-flask', 'glowshroom-torch', 'rope-bundle']);
 const CONSUMABLE_IDS = new Set([KELP_DRESSING.id, 'raw-fish', 'cooked-fish', 'raw-crab', 'cooked-crab']);
 
 export function itemCategory(id, item) {

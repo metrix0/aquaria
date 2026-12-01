@@ -7,6 +7,8 @@ import { Inventory, ITEMS, WOODEN_SHIELD } from './inventory.js';
 import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSouls, equipSkill, equippedSkill } from './classes.js';
 import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
+import { placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
+import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from './multiplayer/raft-sync.js';
 import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
 import { wakeMimic } from './gameplay/enemies/mimic.js';
 import { targetMobAt } from './gameplay/mobs.js';
@@ -223,6 +225,7 @@ async function enterRoom(value) {
     const connection = await connectRoom(config, invite, {
       ended: () => { if (room) void leaveRoom(); },
       tile: (...args) => room ? applyTerrain(game, ...args) : pendingTiles.push(args),
+      raft: (sender, message) => { if (room) applyRemoteRafts(game, sender, message, game.elapsed); },
       status: (status) => {
         message = status;
         updateRoomUI();
@@ -419,6 +422,12 @@ const input = bindInput(canvas, camera, {
   interact() {
     if (editPending || game.player.downed || game.world.statueAwakening || nearestDowned(game.player, game.wayfarerPeers)) return;
     const item = nearestItem(game);
+    if (item?.kind === 'raft-helm') {
+      const outcome = toggleRaftHelm(game);
+      if (outcome) ui.notify(outcome);
+      input.stopMining();
+      return;
+    }
     if (item?.kind === 'class-statue') {
       if (beginClassStatueAwakening(game, item)) { input.clear(); input.stopMining(); }
       return;
@@ -567,6 +576,12 @@ const input = bindInput(canvas, camera, {
       return true;
     }
     if (!aimedMob()) {
+      const raftPart = removeFromRaft(game, wx, wy);
+      if (raftPart) {
+        if (raftPart.inventoryChanged) inventoryChanged();
+        if (raftPart.message) ui.notify(raftPart.message);
+        return true;
+      }
       const next = mineAtPointer(null, 0);
       if (next) {
         if (!next.blocked && !miningSwing && !game.attack) {
@@ -586,6 +601,13 @@ const input = bindInput(canvas, camera, {
     if (editPending || game.player.downed) return;
     const target = aimedTile();
     if (!target) return;
+    const { pointer } = input;
+    const raftBuild = placeOnRaft(game, selected, pointer.x + camera.x, pointer.y + camera.y);
+    if (raftBuild) {
+      if (raftBuild.inventoryChanged) inventoryChanged();
+      if (raftBuild.message) ui.notify(raftBuild.message);
+      return;
+    }
     const bench = workbenchAt(game, target.tx, target.ty) ?? fireplaceAt(game, target.tx, target.ty) ?? cauldronAt(game,target.tx,target.ty);
     if (bench) ui.open('craft-panel', bench);
     else void editTile(planTileAction(game, target, true, selected));
@@ -924,6 +946,12 @@ function frame(now) {
   ui.update(game, conditions);
   game.wayfarerPeers = peers;
   game.localPeerId = room?.peerId ?? null;
+  if (room) {
+    // Share rafts this player steers, owns or just changed, and drop rafts whose owners left.
+    const rafts = raftBroadcast(game, game.elapsed);
+    if (rafts) room.sendRafts(rafts);
+    pruneRemoteRafts(game, room.livePeerIds(), game.elapsed);
+  }
   if (room) { receiveFeasts(game); receiveMends(game); }
   if (room && !game.player.downed) updateWardenAllies(game, peers.filter(peer => !peer.downed));
   else game.player.allyAegis = false;

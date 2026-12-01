@@ -136,6 +136,8 @@ ITEMS = {
     'rope-bundle': art('..hhhhh../.hbbbbbs./hb..h..bs/hb.hbs.bs/hb.sbs.bs/.bbbbbbs./..sssssbs/.......bs', WOOD, outline=WARM),
     'string': art('..hhhhh../.hbbbbbs./hb..h..bs/hb.hbs.bs/hb.sbs.bs/.bbbbbbs./..sssssbs/.......bs', ('#cbd5db','#edf2eb','#8d9fa8')),
     'tent': art('....a..../...hb.../..hhbb../..hhbb../.hhhbbbs./.hhbaabs./hhhbaaabs/sssaaasss', ('#536e69','#7d9690','#243a42'), extra='#8d6c52'),
+    'raft-log': art('hhhhhhhhh/bbbbbbbbs/abbbbbbas/hhhhhhhhh/bbbbbbbbs/abbbbbbas/hhhhhhhhh/bbbbbbbbs/sssssssss', WOOD, extra='#d8c08f', outline=WARM),
+    'raft-helm': art('....h..../.h.hah.h./..hbbbh../.hba.abh./haa.c.aah/.hba.abh./..sbbbs../.s.sas.s./....s....', WOOD, extra='#78513f #c6a05c', outline=WARM),
     'kelp': art('.....hh../....hbb../.h..hbs../hbh.hbs../.bbhbs.../..bs..hh./hhbs.hbs./.bbbhbs../..sbs..../...s.....', GREEN),
     'copper': ore(COPPER),
     'iron': ore(IRON),
