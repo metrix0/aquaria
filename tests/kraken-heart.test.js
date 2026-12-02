@@ -4,6 +4,7 @@ import { ADDONS } from '../src/content.js';
 import {
   KRAKEN_DEVOUR_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_MOUTH, KRAKEN_ROAM, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, KRAKEN_VERTICAL_REACH, krakenBarrierX, krakenTerritoryX, stepKraken,
 } from '../src/gameplay/enemies/kraken.js';
+import { KRAKEN_HEART, inkCooldown, stepKrakenHeart } from '../src/gameplay/kraken-heart.js';
 import { damageMob, stepMobs, targetMobAt } from '../src/gameplay/mobs.js';
 import { createGame, equippedAddon, moveInventoryStack } from '../src/gameplay/simulation.js';
 import { isStackable } from '../src/inventory.js';
@@ -16,10 +17,10 @@ function hostileSharkNear(game, dx) {
   return shark;
 }
 
-test('heart of the kraken is a chest accessory with no active effect', () => {
+test('heart of the kraken is a chest accessory with configurable ink burst', () => {
   const heart = ADDONS['kraken-heart'];
   assert.equal(heart.addonSlot, 'chest');
-  assert.equal(heart.inkBurst, undefined);
+  assert.deepEqual(Object.keys(heart.inkBurst).sort(), ['blindSeconds', 'cooldown', 'radius', 'threshold']);
   assert.equal(isStackable('kraken-heart'), false);
 
   const game = createGame();
@@ -27,6 +28,47 @@ test('heart of the kraken is a chest accessory with no active effect', () => {
   game.inventory.backpack[free] = { id: 'kraken-heart', count: 1 };
   assert.equal(moveInventoryStack(game, null, { group: 'backpack', index: free }, { group: 'addon-chest', index: 0 }), true);
   assert.equal(equippedAddon(game, 'chest')?.id, 'kraken-heart');
+});
+
+test('ink burst blinds nearby foes once health drops below half, then recharges', () => {
+  const game = createGame();
+  const { player, world } = game;
+  Object.assign(player, { x: 200 * TILE, y: WATER + 10 * TILE, health: 80 });
+  const near = hostileSharkNear(game, 3 * TILE);
+  const far = world.mobs.filter((mob) => mob.kind === 'shark')[1];
+  Object.assign(far, { x: player.x + 40 * TILE, y: player.y, health: far.maxHealth, respawn: 0, blind: 0 });
+  const effects = [];
+
+  // Without the heart nothing happens.
+  stepKrakenHeart(game, 1 / 60, effects);
+  player.health = 30;
+  assert.equal(stepKrakenHeart(game, 1 / 60, effects), false);
+
+  game.progress.addons.chest = 'kraken-heart';
+  player.health = 80;
+  stepKrakenHeart(game, 1 / 60, effects);
+  player.health = 60; // hit, but still above half
+  assert.equal(stepKrakenHeart(game, 1 / 60, effects), false);
+  player.health = 45; // hit that drops below half
+  assert.equal(stepKrakenHeart(game, 1 / 60, effects), true);
+  assert.equal(near.blind, KRAKEN_HEART.inkBurst.blindSeconds);
+  assert.equal(near.windup, 0, 'blind cancels a pending attack');
+  assert.ok(!(far.blind > 0), 'far foes are untouched');
+  assert.ok(game.inkCloud);
+  assert.ok(effects.some((effect) => /ink/.test(effect.message ?? '')));
+  assert.equal(inkCooldown(game), KRAKEN_HEART.inkBurst.cooldown);
+
+  // On cooldown, further hits do nothing.
+  near.blind = 0;
+  player.health = 30;
+  assert.equal(stepKrakenHeart(game, 1 / 60, effects), false);
+  assert.equal(near.blind, 0);
+
+  // After the recharge it fires again.
+  game.elapsed += KRAKEN_HEART.inkBurst.cooldown;
+  player.health = 20;
+  assert.equal(stepKrakenHeart(game, 1 / 60, effects), true);
+  assert.ok(near.blind > 0);
 });
 
 test('blinded foes stop acting until the ink wears off', () => {
@@ -89,15 +131,6 @@ test('kraken territory edge is configurable, warns on approach and devours tresp
   assert.equal(player.health, 0);
   assert.equal(player.x, kraken.x + KRAKEN_MOUTH.x);
   assert.ok(KRAKEN_DEVOUR_DURATION > 1.5);
-});
-
-test('a player loaded just beyond the territory edge is still seized', () => {
-  const { world, player } = createGame();
-  const kraken = world.mobs.find(mob => mob.id === 'kraken-east');
-  player.x = krakenTerritoryX(kraken) + TILE / 2;
-  player.y = kraken.y;
-  stepKraken(world, player, kraken, 1 / 60, 0, []);
-  assert.equal(kraken.devour?.phase, 'lash');
 });
 
 test('kraken roams inside its lair box, presses toward the player and keeps the territory edge fixed', () => {

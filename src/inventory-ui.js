@@ -99,6 +99,7 @@ function itemStats(id, item, stack) {
   if (item.moveSpeed) return '+' + Math.round(item.moveSpeed * 100) + '% ground movement speed';
   if (item.fallProtection) return '-' + Math.round(item.fallProtection * 100) + '% fall damage';
   if (item.oreSense) return 'Nearby ore veins glimmer';
+  if (item.inkBurst) return `Below ${Math.round(item.inkBurst.threshold * 100)}% health · Blinds foes within ${item.inkBurst.radius} blocks · ${item.inkBurst.cooldown}s recharge`;
   if (item.pickaxe) {
     const tier = 'Mining tier ' + item.pickaxe;
     return item.miningTime ? tier + ' · ' + Math.round((1 - item.miningTime) * 100) + '% less mining time' : tier;

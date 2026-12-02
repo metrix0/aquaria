@@ -220,7 +220,7 @@ export function stepKrakenDeath(world, mob, dt, effects) {
         color: '#8bdfd0',
         count: 14,
         spread: 60,
-        message: 'The Heart of the Kraken sinks toward the seabed!',
+        message: 'The Kraken dropped a chest!',
       });
     }
   }
@@ -304,8 +304,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   const py = player.y + player.height / 2;
   const playerInWater = playerWaterborne(world, player);
   const boundary = krakenTerritoryX(mob);
-  // Recover a crossing after load or when switching multiplayer targets.
-  const crossed = px > boundary && (world.combatTargets || (mob.lastPlayerX ?? px) <= boundary || px <= boundary + TILE);
+  const crossed = px > boundary && (world.combatTargets || (mob.lastPlayerX ?? px) <= boundary);
   mob.lastPlayerX = px;
   if (mob.id === 'kraken-east' && !player.godMode && !player.flightOrigin && player.health > 0 &&
       (mob.devour || crossed)) {

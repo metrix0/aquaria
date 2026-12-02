@@ -26,8 +26,8 @@ import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
-import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT } from "./gameplay/enemies/kraken.js";
-import { drawKrakenBody } from "./art/kraken.js";
+import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, krakenTerritoryX } from "./gameplay/enemies/kraken.js";
+import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
 import { createHelmetWreckArt } from "./helmet-wreck-art.js";
@@ -3419,6 +3419,72 @@ export function createRenderer(canvas) {
     }
   }
 
+  // A curtain of ink marks the edge of the Kraken's territory and thickens as the player nears it.
+  function krakenTerritory(world, camera, time, reducedMotion) {
+    for (const mob of world.mobs ?? []) {
+      if (mob.kind !== "kraken" || mob.id !== "kraken-east" || mob.health <= 0 || mob.respawn > 0 || (mob.deathTime ?? 0) > 0) continue;
+      const edge = krakenTerritoryX(mob);
+      const band = KRAKEN_TERRITORY.warningBlocks * TILE;
+      const warn = mob.territoryWarning ?? 0;
+      ctx.save();
+      if (warn > 0) {
+        const edgeShade = ctx.createLinearGradient(camera.x + camera.width * 0.35, 0, camera.x + camera.width, 0);
+        edgeShade.addColorStop(0, "rgba(12, 6, 18, 0)");
+        edgeShade.addColorStop(1, `rgba(12, 6, 18, ${0.6 * warn})`);
+        ctx.fillStyle = edgeShade;
+        ctx.fillRect(camera.x, camera.y, camera.width, camera.height);
+      }
+      const top = Math.max(WATER, camera.y);
+      const bottom = camera.y + camera.height;
+      if (bottom > top && edge + band >= camera.x && edge - band <= camera.x + camera.width) {
+        // Soft on both sides, darkest right on the line the Kraken will not let anyone cross.
+        const shade = ctx.createLinearGradient(edge - band, 0, edge + band, 0);
+        shade.addColorStop(0, "rgba(20, 10, 28, 0)");
+        shade.addColorStop(0.5, `rgba(14, 7, 20, ${0.3 + warn * 0.35})`);
+        shade.addColorStop(1, "rgba(20, 10, 28, 0)");
+        ctx.fillStyle = shade;
+        ctx.fillRect(edge - band, top, band * 2, bottom - top);
+        const t = reducedMotion ? 0 : time;
+        ctx.globalAlpha = 0.3 + warn * 0.5;
+        for (let row = Math.floor(top / 40) * 40; row < bottom; row += 40) {
+          const seed = row / 40;
+          for (let i = 0; i < 3; i++) {
+            const rise = (t * (9 + i * 4) + seed * 13 + i * 17) % 40;
+            const x = Math.round(edge - i * 14 - (seed % 3) * 5 + Math.sin(t * 0.8 + seed + i) * 4);
+            rect(x, Math.round(row + 40 - rise), 3, 3, i === 1 ? "#7e4268" : "#2d1429");
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  // Ink burst from the Heart of the Kraken: a fast-spreading cloud that fades out.
+  function drawInkCloud(cloud) {
+    if (!cloud) return;
+    const life = clamp(cloud.age / INK_CLOUD_DURATION, 0, 1);
+    const grow = 1 - Math.pow(1 - Math.min(1, life / 0.3), 3);
+    const fade = life < 0.5 ? 1 : 1 - (life - 0.5) / 0.5;
+    ctx.save();
+    ctx.globalAlpha = 0.8 * fade;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + i * 0.37;
+      const d = cloud.radius * grow * (0.2 + ((i * 53) % 10) / 13);
+      const r = cloud.radius * (0.16 + (i % 4) * 0.05) * (0.4 + grow * 0.7);
+      ctx.fillStyle = i % 3 === 0 ? "#2a1838" : "#140d1f";
+      ctx.beginPath();
+      ctx.arc(cloud.x + Math.cos(a) * d, cloud.y + Math.sin(a) * d * 0.8, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.7 * fade * (1 - grow * 0.6);
+    ctx.strokeStyle = "#8bdfd0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cloud.x, cloud.y, Math.max(4, cloud.radius * grow), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Coils and snapping beak drawn over the player while the Kraken devours them.
   function drawKrakenCapture(world, player) {
     for (const mob of world.mobs ?? []) {
@@ -3497,7 +3563,7 @@ export function createRenderer(canvas) {
       const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       if (!dyingKraken && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 800 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "greatsword" ? 64 : 32;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "greatsword" ? 64 : 32;
       const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
@@ -4076,7 +4142,6 @@ export function createRenderer(canvas) {
       } else if (mob.kind === "kraken" && dyingKraken) {
         const progress = clamp(1 - mob.deathTime / KRAKEN_DEATH_DURATION, 0, 1);
         const headY = -44;
-        const painted = progress < .42 && drawKrakenBody(ctx, KRAKEN_MOUTH, time, { collapse: progress / .42 });
         ctx.scale(1.8, 1.8);
         if (progress < 0.42) {
           // Stage 1: violent trembling, inward gravitational suction, and glowing fissures as head collapses.
@@ -4093,18 +4158,16 @@ export function createRenderer(canvas) {
           ctx.translate(jx, headY + jy);
           ctx.scale(scale, scale);
           ctx.translate(0, -headY);
-          if (!painted) {
-            polygon([[-32, -38], [-22, -96], [2, -118], [34, -114], [48, -74], [44, 24], [-40, 28]], "#192b3e");
-            rect(-28, -90, 68, 56, "#491f3d");
-            rect(-18, -110, 52, 24, "#491f3d");
-            rect(-22, -88, 56, 52, "#7e4268");
-            rect(-42, -40, 82, 64, "#2d1429");
-            rect(-38, -36, 74, 56, "#491f3d");
-            rect(-34, -32, 64, 48, "#7e4268");
-            rect(-32, -18, 16, 14, "#111d2f");
-            rect(-30, -16, 12, 10, "#ff9b80");
-            rect(-28, -14, 8, 6, "#f8dca5");
-          }
+          polygon([[-32, -38], [-22, -96], [2, -118], [34, -114], [48, -74], [44, 24], [-40, 28]], "#192b3e");
+          rect(-28, -90, 68, 56, "#491f3d");
+          rect(-18, -110, 52, 24, "#491f3d");
+          rect(-22, -88, 56, 52, "#7e4268");
+          rect(-42, -40, 82, 64, "#2d1429");
+          rect(-38, -36, 74, 56, "#491f3d");
+          rect(-34, -32, 64, 48, "#7e4268");
+          rect(-32, -18, 16, 14, "#111d2f");
+          rect(-30, -16, 12, 10, "#ff9b80");
+          rect(-28, -14, 8, 6, "#f8dca5");
           // Glowing fracture cracks slicing inward across the imploding skull.
           for (let c = 0; c < 5; c++) {
             const cy = -88 + c * 22;
@@ -4264,36 +4327,29 @@ export function createRenderer(canvas) {
         ctx.fillStyle = haze;
         ctx.fillRect(-250, -320, 500, 500);
 
-        ctx.save();
-        if (mob.poison > 0) ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6)";
-        else if (enraged) ctx.filter = "sepia(.23) saturate(1.6)";
-        const painted = drawKrakenBody(ctx, KRAKEN_MOUTH, reducedMotion ? 0 : time, { enraged });
-        ctx.restore();
-        if (!painted) {
-          // Each arm unfurls from the skirt and curls back on its own current; rage makes them writhe.
-          // Arms trail behind the body while it swims, so movement reads through the whole silhouette.
-          const dragX = -clamp(mob.roamVx ?? 0, -80, 80) * 0.45;
-          const dragY = -clamp(mob.roamVy ?? 0, -80, 80) * 0.35;
-          for (let i = 0; i < 8; i++) {
-            const side = i % 2 ? 1 : -1;
-            const row = Math.floor(i / 2);
-            const wave = Math.sin(time * (enraged ? 1.5 : .85) + i * 1.7);
-            const curl = Math.sin(time * (enraged ? 2.1 : 1.15) + i * 2.3);
-            const lag = 0.6 + row * 0.15;
-            const elbowX = side * (82 + row * 33) + dragX * lag;
-            const elbowY = 140 - row * 46 + wave * 14 + dragY * lag;
-            const tipX = elbowX + side * (30 + wave * 16) + dragX * 0.5;
-            const tipY = elbowY - 54 - row * 9 + curl * 10 + dragY * 0.5;
-            drawTentacle(curvePoints([
-              [side * 20, 24, side * (36 + row * 18), elbowY + 66, elbowX, elbowY],
-              [elbowX, elbowY, tipX + side * (24 + curl * 10), tipY + 8, tipX, tipY],
-            ]), 32 - row * 3, 3);
-            // Bioluminescent lures pulse at every arm tip.
-            ctx.save();
-            ctx.globalAlpha *= 0.45 + 0.4 * Math.sin(time * 2.2 + i * 0.9);
-            rect(Math.round(tipX) - 3, Math.round(tipY) - 3, 6, 6, glow);
-            ctx.restore();
-          }
+        // Each arm unfurls from the skirt and curls back on its own current; rage makes them writhe.
+        // Arms trail behind the body while it swims, so movement reads through the whole silhouette.
+        const dragX = -clamp(mob.roamVx ?? 0, -80, 80) * 0.45;
+        const dragY = -clamp(mob.roamVy ?? 0, -80, 80) * 0.35;
+        for (let i = 0; i < 8; i++) {
+          const side = i % 2 ? 1 : -1;
+          const row = Math.floor(i / 2);
+          const wave = Math.sin(time * (enraged ? 1.5 : .85) + i * 1.7);
+          const curl = Math.sin(time * (enraged ? 2.1 : 1.15) + i * 2.3);
+          const lag = 0.6 + row * 0.15;
+          const elbowX = side * (82 + row * 33) + dragX * lag;
+          const elbowY = 140 - row * 46 + wave * 14 + dragY * lag;
+          const tipX = elbowX + side * (30 + wave * 16) + dragX * 0.5;
+          const tipY = elbowY - 54 - row * 9 + curl * 10 + dragY * 0.5;
+          drawTentacle(curvePoints([
+            [side * 20, 24, side * (36 + row * 18), elbowY + 66, elbowX, elbowY],
+            [elbowX, elbowY, tipX + side * (24 + curl * 10), tipY + 8, tipX, tipY],
+          ]), 32 - row * 3, 3);
+          // Bioluminescent lures pulse at every arm tip.
+          ctx.save();
+          ctx.globalAlpha *= 0.45 + 0.4 * Math.sin(time * 2.2 + i * 0.9);
+          rect(Math.round(tipX) - 3, Math.round(tipY) - 3, 6, 6, glow);
+          ctx.restore();
         }
         if (mob.devour) {
           // The capture tentacle lashes from the beak, then reels the player back in.
@@ -4303,12 +4359,9 @@ export function createRenderer(canvas) {
           const reach = grab.phase === "lash" ? 1 - Math.pow(1 - (grab.progress ?? 0), 3) : 1;
           const tipX = Math.round(KRAKEN_MOUTH.x + (tx - KRAKEN_MOUTH.x) * reach);
           const tipY = Math.round(KRAKEN_MOUTH.y + (ty - KRAKEN_MOUTH.y) * reach);
-          const rootX = KRAKEN_MOUTH.x + 64;
-          const rootY = KRAKEN_MOUTH.y + 42;
-          const sag = Math.min(130, Math.hypot(tipX - rootX, tipY - rootY) * .28);
-          drawTentacle(curvePoints([
-            [rootX, rootY, (rootX + tipX) * .5, Math.max(rootY, tipY) + sag, tipX, tipY],
-          ]), 52, 10, "#dfae85");
+          const sag = Math.min(90, Math.hypot(tipX - KRAKEN_MOUTH.x, tipY - KRAKEN_MOUTH.y) * 0.25);
+          pixelTentacle(KRAKEN_MOUTH.x, KRAKEN_MOUTH.y, (KRAKEN_MOUTH.x + tipX) / 2, Math.max(KRAKEN_MOUTH.y, tipY) + sag,
+            tipX, tipY, 24, 9, "#491f3d", "#7e4268", "#da9292");
           if (grab.phase === "lash") {
             rect(tipX - 5, tipY - 5, 10, 10, "#2d1429");
             rect(tipX - 4, tipY - 4, 8, 8, "#da9292");
@@ -4409,117 +4462,115 @@ export function createRenderer(canvas) {
           ctx.restore();
         }
 
-        if (!painted) {
-          // Larger pixel-art Kraken mantle & head matching Aquaria cephalopod style.
-          const devourPhase = mob.devour?.phase;
-          const jaw = devourPhase === "pull" ? Math.round((mob.devour.progress ?? 0) * 7)
-            : devourPhase === "bite" ? Math.round((1 - (mob.devour.progress ?? 0)) * 8)
-            : devourPhase ? 2 : rage ? 2 : 0;
-          const finFlap = Math.round(Math.sin(time * (enraged ? 3.2 : 1.6)) * 4);
-          // Lean into the swim and squeeze the mantle when jetting backwards.
-          const swim = clamp((mob.roamVx ?? 0) / 70, -1, 1);
-          const jet = Math.max(0, swim);
+        // Larger pixel-art Kraken mantle & head matching Aquaria cephalopod style.
+        const devourPhase = mob.devour?.phase;
+        const jaw = devourPhase === "pull" ? Math.round((mob.devour.progress ?? 0) * 7)
+          : devourPhase === "bite" ? Math.round((1 - (mob.devour.progress ?? 0)) * 8)
+          : devourPhase ? 2 : rage ? 2 : 0;
+        const finFlap = Math.round(Math.sin(time * (enraged ? 3.2 : 1.6)) * 4);
+        // Lean into the swim and squeeze the mantle when jetting backwards.
+        const swim = clamp((mob.roamVx ?? 0) / 70, -1, 1);
+        const jet = Math.max(0, swim);
+        ctx.save();
+        ctx.rotate(swim * 0.07);
+        ctx.scale(1.8 * (1 - jet * 0.05), 1.8 * (1 + jet * 0.06));
+        if ((mob.poison ?? 0) > 0 && "filter" in ctx) {
+          ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
+        }
+        // Rippling mantle fins behind the head.
+        polygon([[34, -112 + breathe], [62, -128 + breathe - finFlap], [70, -100 + breathe + finFlap], [46, -90 + breathe]], "#2d1429");
+        polygon([[36, -108 + breathe], [58, -121 + breathe - finFlap], [63, -101 + breathe + finFlap], [46, -94 + breathe]], "#491f3d");
+        polygon([[-20, -98 + breathe], [-46, -112 + breathe + finFlap], [-50, -86 + breathe - finFlap], [-26, -80 + breathe]], "#2d1429");
+        polygon([[-22, -95 + breathe], [-42, -105 + breathe + finFlap], [-45, -88 + breathe - finFlap], [-26, -84 + breathe]], "#491f3d");
+        // Mantle: a swept-back dome, shaded from a light source above and to the left.
+        const b = breathe;
+        polygon([[-36, -30], [-38, -62 + b], [-30, -92 + b], [-12, -116 + b], [14, -126 + b], [40, -120 + b],
+          [56, -98 + b], [58, -68 + b], [50, -42], [40, -28]], "#2d1429");
+        polygon([[-33, -32], [-35, -62 + b], [-27, -90 + b], [-10, -112 + b], [14, -122 + b], [38, -116 + b],
+          [53, -96 + b], [55, -68 + b], [47, -44], [38, -31]], "#491f3d");
+        polygon([[-30, -36], [-31, -62 + b], [-24, -88 + b], [-8, -108 + b], [13, -117 + b], [33, -112 + b],
+          [44, -94 + b], [44, -70 + b], [34, -50], [16, -38]], "#7e4268");
+        polygon([[-24, -52 + b], [-25, -76 + b], [-17, -96 + b], [-2, -108 + b], [14, -111 + b], [4, -98 + b],
+          [-8, -82 + b], [-14, -62 + b]], "#b0667d");
+        polygon([[-30, -66 + b], [-27, -88 + b], [-12, -110 + b], [12, -120 + b], [8, -116 + b], [-10, -106 + b],
+          [-24, -86 + b], [-27, -66 + b]], "#da9292");
+        // Mottled skin and the folds where mantle meets head.
+        polygon([[18, -96 + b], [28, -100 + b], [32, -90 + b], [22, -86 + b]], "#5d2a4b");
+        polygon([[30, -74 + b], [40, -78 + b], [42, -66 + b], [32, -64 + b]], "#5d2a4b");
+        polygon([[6, -60 + b], [16, -64 + b], [18, -56 + b], [8, -54 + b]], "#5d2a4b");
+        polygon([[-30, -40], [0, -46 + b], [30, -44 + b], [46, -40], [30, -36], [0, -40]], "#2d1429");
+        // Head: a heavy, rounded skull below the mantle.
+        polygon([[-46, -38], [-48, -12], [-42, 12], [-26, 28], [12, 30], [34, 22], [44, -2], [42, -32], [20, -40], [-20, -40]], "#2d1429");
+        polygon([[-43, -35], [-45, -12], [-39, 10], [-24, 25], [12, 27], [32, 19], [41, -2], [39, -30], [18, -37], [-20, -37]], "#491f3d");
+        polygon([[-40, -32], [-41, -12], [-35, 6], [-20, 18], [10, 20], [28, 12], [34, -6], [32, -28], [14, -33], [-20, -34]], "#7e4268");
+        polygon([[-20, -6], [-14, -28], [8, -30], [24, -22], [26, -6], [14, 8], [-6, 10]], "#b0667d");
+        polygon([[-38, -30], [-20, -34], [14, -33], [10, -30], [-18, -31], [-36, -27]], "#da9292");
+        // Siphon jutting from the side of the head.
+        polygon([[28, 0], [46, -8], [52, 2], [34, 10]], "#2d1429");
+        polygon([[31, 1], [45, -5], [49, 2], [35, 7]], "#7e4268");
+        polygon([[45, -5], [50, -7], [53, 1], [49, 2]], "#140e1c");
+        // Heavy brow that hoods the eye.
+        polygon([[-42, -28], [-26, -32], [-8, -26], [-12, -21], [-28, -25], [-40, -22]], "#351c36");
+        const eyeDx = (player?.x ?? mob.x - 100) - (mob.x - 24);
+        const eyeDy = (player ? player.y + 11 : mob.y - 11) - (mob.y - 11);
+        const eyeDist = Math.hypot(eyeDx, eyeDy) || 1;
+        const lookX = Math.round(clamp((eyeDx / eyeDist) * 2.4, -2, 2));
+        const lookY = Math.round(clamp((eyeDy / eyeDist) * 2.2, -2, 2));
+        rect(-36, -24, 24, 6, "#2d1429");
+        rect(-34, -22, 20, 3, "#491f3d");
+        rect(-32, -18, 16, 14, "#111d2f");
+        rect(-30, -16, 12, 10, rage ? "#ff9b80" : "#f1f3e5");
+        rect(-28 + lookX, -14 + lookY, 8, 6, rage ? "#f8dca5" : "#efc27e");
+        rect(-27 + lookX, -13 + lookY, 5, 4, "#192b3e");
+        rect(-25 + lookX, -14 + lookY, 2, 2, "#f1f3e5");
+        // Serrated mantle ridges and a hooked, ivory-edged beak.
+        for (let i = 0; i < 6; i++) {
+          const y = -102 + i * 13 + breathe;
+          const x = 32 + Math.min(i, 3) * 3;
+          polygon([[x - 6,y + 9],[x + 14,y - 12],[x + 7,y + 12],[x,y + 18]], "#351c36");
+          polygon([[x,y + 8],[x + 14,y - 12],[x + 4,y + 9]], "#b0667d");
+        }
+        polygon([[-48,7],[-34,2],[-18,7],[-20,19 + jaw],[-37,25 + jaw],[-47,17 + jaw]], "#140e1c");
+        if (jaw > 0) polygon([[-46,9],[-22,9],[-24,14 + jaw],[-44,16 + jaw]], "#0b0710");
+        polygon([[-48,7],[-34,2],[-23,6],[-37,9],[-41,16]], "#e0bda3");
+        polygon([[-44,24 + jaw],[-32,16 + jaw],[-22,13 + jaw],[-27,22 + jaw]], "#a87375");
+        if ("filter" in ctx) ctx.filter = "none";
+        // Glowing photophores along the mantle; they burn red once the Kraken is enraged.
+        const spots = [[-4, -96], [12, -104], [28, -100], [-14, -76], [36, -86], [6, -80], [24, -70], [-20, -54], [38, -56], [10, 2], [-30, 0], [20, -14]];
+        for (let s = 0; s < spots.length; s++) {
           ctx.save();
-          ctx.rotate(swim * 0.07);
-          ctx.scale(1.8 * (1 - jet * 0.05), 1.8 * (1 + jet * 0.06));
-          if ((mob.poison ?? 0) > 0 && "filter" in ctx) {
-            ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
-          }
-          // Rippling mantle fins behind the head.
-          polygon([[34, -112 + breathe], [62, -128 + breathe - finFlap], [70, -100 + breathe + finFlap], [46, -90 + breathe]], "#2d1429");
-          polygon([[36, -108 + breathe], [58, -121 + breathe - finFlap], [63, -101 + breathe + finFlap], [46, -94 + breathe]], "#491f3d");
-          polygon([[-20, -98 + breathe], [-46, -112 + breathe + finFlap], [-50, -86 + breathe - finFlap], [-26, -80 + breathe]], "#2d1429");
-          polygon([[-22, -95 + breathe], [-42, -105 + breathe + finFlap], [-45, -88 + breathe - finFlap], [-26, -84 + breathe]], "#491f3d");
-          // Mantle: a swept-back dome, shaded from a light source above and to the left.
-          const b = breathe;
-          polygon([[-36, -30], [-38, -62 + b], [-30, -92 + b], [-12, -116 + b], [14, -126 + b], [40, -120 + b],
-            [56, -98 + b], [58, -68 + b], [50, -42], [40, -28]], "#2d1429");
-          polygon([[-33, -32], [-35, -62 + b], [-27, -90 + b], [-10, -112 + b], [14, -122 + b], [38, -116 + b],
-            [53, -96 + b], [55, -68 + b], [47, -44], [38, -31]], "#491f3d");
-          polygon([[-30, -36], [-31, -62 + b], [-24, -88 + b], [-8, -108 + b], [13, -117 + b], [33, -112 + b],
-            [44, -94 + b], [44, -70 + b], [34, -50], [16, -38]], "#7e4268");
-          polygon([[-24, -52 + b], [-25, -76 + b], [-17, -96 + b], [-2, -108 + b], [14, -111 + b], [4, -98 + b],
-            [-8, -82 + b], [-14, -62 + b]], "#b0667d");
-          polygon([[-30, -66 + b], [-27, -88 + b], [-12, -110 + b], [12, -120 + b], [8, -116 + b], [-10, -106 + b],
-            [-24, -86 + b], [-27, -66 + b]], "#da9292");
-          // Mottled skin and the folds where mantle meets head.
-          polygon([[18, -96 + b], [28, -100 + b], [32, -90 + b], [22, -86 + b]], "#5d2a4b");
-          polygon([[30, -74 + b], [40, -78 + b], [42, -66 + b], [32, -64 + b]], "#5d2a4b");
-          polygon([[6, -60 + b], [16, -64 + b], [18, -56 + b], [8, -54 + b]], "#5d2a4b");
-          polygon([[-30, -40], [0, -46 + b], [30, -44 + b], [46, -40], [30, -36], [0, -40]], "#2d1429");
-          // Head: a heavy, rounded skull below the mantle.
-          polygon([[-46, -38], [-48, -12], [-42, 12], [-26, 28], [12, 30], [34, 22], [44, -2], [42, -32], [20, -40], [-20, -40]], "#2d1429");
-          polygon([[-43, -35], [-45, -12], [-39, 10], [-24, 25], [12, 27], [32, 19], [41, -2], [39, -30], [18, -37], [-20, -37]], "#491f3d");
-          polygon([[-40, -32], [-41, -12], [-35, 6], [-20, 18], [10, 20], [28, 12], [34, -6], [32, -28], [14, -33], [-20, -34]], "#7e4268");
-          polygon([[-20, -6], [-14, -28], [8, -30], [24, -22], [26, -6], [14, 8], [-6, 10]], "#b0667d");
-          polygon([[-38, -30], [-20, -34], [14, -33], [10, -30], [-18, -31], [-36, -27]], "#da9292");
-          // Siphon jutting from the side of the head.
-          polygon([[28, 0], [46, -8], [52, 2], [34, 10]], "#2d1429");
-          polygon([[31, 1], [45, -5], [49, 2], [35, 7]], "#7e4268");
-          polygon([[45, -5], [50, -7], [53, 1], [49, 2]], "#140e1c");
-          // Heavy brow that hoods the eye.
-          polygon([[-42, -28], [-26, -32], [-8, -26], [-12, -21], [-28, -25], [-40, -22]], "#351c36");
-          const eyeDx = (player?.x ?? mob.x - 100) - (mob.x - 24);
-          const eyeDy = (player ? player.y + 11 : mob.y - 11) - (mob.y - 11);
-          const eyeDist = Math.hypot(eyeDx, eyeDy) || 1;
-          const lookX = Math.round(clamp((eyeDx / eyeDist) * 2.4, -2, 2));
-          const lookY = Math.round(clamp((eyeDy / eyeDist) * 2.2, -2, 2));
-          rect(-36, -24, 24, 6, "#2d1429");
-          rect(-34, -22, 20, 3, "#491f3d");
-          rect(-32, -18, 16, 14, "#111d2f");
-          rect(-30, -16, 12, 10, rage ? "#ff9b80" : "#f1f3e5");
-          rect(-28 + lookX, -14 + lookY, 8, 6, rage ? "#f8dca5" : "#efc27e");
-          rect(-27 + lookX, -13 + lookY, 5, 4, "#192b3e");
-          rect(-25 + lookX, -14 + lookY, 2, 2, "#f1f3e5");
-          // Serrated mantle ridges and a hooked, ivory-edged beak.
-          for (let i = 0; i < 6; i++) {
-            const y = -102 + i * 13 + breathe;
-            const x = 32 + Math.min(i, 3) * 3;
-            polygon([[x - 6,y + 9],[x + 14,y - 12],[x + 7,y + 12],[x,y + 18]], "#351c36");
-            polygon([[x,y + 8],[x + 14,y - 12],[x + 4,y + 9]], "#b0667d");
-          }
-          polygon([[-48,7],[-34,2],[-18,7],[-20,19 + jaw],[-37,25 + jaw],[-47,17 + jaw]], "#140e1c");
-          if (jaw > 0) polygon([[-46,9],[-22,9],[-24,14 + jaw],[-44,16 + jaw]], "#0b0710");
-          polygon([[-48,7],[-34,2],[-23,6],[-37,9],[-41,16]], "#e0bda3");
-          polygon([[-44,24 + jaw],[-32,16 + jaw],[-22,13 + jaw],[-27,22 + jaw]], "#a87375");
-          if ("filter" in ctx) ctx.filter = "none";
-          // Glowing photophores along the mantle; they burn red once the Kraken is enraged.
-          const spots = [[-4, -96], [12, -104], [28, -100], [-14, -76], [36, -86], [6, -80], [24, -70], [-20, -54], [38, -56], [10, 2], [-30, 0], [20, -14]];
-          for (let s = 0; s < spots.length; s++) {
-            ctx.save();
-            ctx.globalAlpha *= 0.4 + 0.45 * Math.max(0, Math.sin(time * (enraged ? 4.4 : 2.1) + s * 1.3));
-            rect(spots[s][0], spots[s][1] + breathe, 3, 3, glow);
-            ctx.restore();
-          }
-          if (enraged) {
-            // Throbbing veins and a burning eye halo.
-            ctx.save();
-            ctx.globalAlpha *= 0.5 + 0.35 * Math.sin(time * 6);
-            for (let v = 0; v < 4; v++) {
-              const vx = -10 + v * 12;
-              rect(vx, -96 + breathe + (v % 2) * 6, 2, 10, "#e0516a");
-              rect(vx + 2, -86 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
-              rect(vx, -78 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
-            }
-            rect(-36, -22, 24, 2, "#ff6b6b");
-            rect(-36, -4, 24, 2, "#ff6b6b");
-            rect(-36, -22, 2, 20, "#ff6b6b");
-            rect(-14, -22, 2, 20, "#ff6b6b");
-            ctx.restore();
-          }
-          // Slow, heavy blink while idle.
-          if (!rage && !devourPhase && time % 5.3 < 0.16) {
-            rect(-32, -18, 16, 14, "#7e4268");
-            rect(-32, -12, 16, 2, "#2d1429");
-          }
-          if (mob.hurt > 0) {
-            ctx.save();
-            ctx.globalAlpha *= Math.min(0.45, mob.hurt * 1.4);
-            polygon([[-28, -34], [-18, -108 + breathe], [30, -112 + breathe], [42, -74 + breathe], [38, 18], [-36, 22]], "#f8e8ea");
-            ctx.restore();
-          }
+          ctx.globalAlpha *= 0.4 + 0.45 * Math.max(0, Math.sin(time * (enraged ? 4.4 : 2.1) + s * 1.3));
+          rect(spots[s][0], spots[s][1] + breathe, 3, 3, glow);
           ctx.restore();
         }
+        if (enraged) {
+          // Throbbing veins and a burning eye halo.
+          ctx.save();
+          ctx.globalAlpha *= 0.5 + 0.35 * Math.sin(time * 6);
+          for (let v = 0; v < 4; v++) {
+            const vx = -10 + v * 12;
+            rect(vx, -96 + breathe + (v % 2) * 6, 2, 10, "#e0516a");
+            rect(vx + 2, -86 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
+            rect(vx, -78 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
+          }
+          rect(-36, -22, 24, 2, "#ff6b6b");
+          rect(-36, -4, 24, 2, "#ff6b6b");
+          rect(-36, -22, 2, 20, "#ff6b6b");
+          rect(-14, -22, 2, 20, "#ff6b6b");
+          ctx.restore();
+        }
+        // Slow, heavy blink while idle.
+        if (!rage && !devourPhase && time % 5.3 < 0.16) {
+          rect(-32, -18, 16, 14, "#7e4268");
+          rect(-32, -12, 16, 2, "#2d1429");
+        }
+        if (mob.hurt > 0) {
+          ctx.save();
+          ctx.globalAlpha *= Math.min(0.45, mob.hurt * 1.4);
+          polygon([[-28, -34], [-18, -108 + breathe], [30, -112 + breathe], [42, -74 + breathe], [38, 18], [-36, 22]], "#f8e8ea");
+          ctx.restore();
+        }
+        ctx.restore();
         // Bubbles escaping the beak.
         for (let b = 0; b < 5; b++) {
           const rise = (time * (enraged ? 0.9 : 0.55) + b * 0.21) % 1;
@@ -4562,7 +4613,7 @@ export function createRenderer(canvas) {
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
       const barY = mob.kind === "kraken"
-        ? -124
+        ? -226
         : mob.kind === "bone-parasite" ? -20
         : mob.kind === "worm" || mob.kind === "lionfish"
           ? -16
@@ -4939,6 +4990,7 @@ export function createRenderer(canvas) {
     hasArrow,
     playerArrows,
     rootWave,
+    inkCloud = null,
     hook,
     targetMob,
     particles,
@@ -5014,6 +5066,7 @@ export function createRenderer(canvas) {
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
     drawHook(hook, player);
+    if (!inTemple) krakenTerritory(world, camera, time, reducedMotion);
     if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, camera, time, reducedMotion);
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
@@ -5127,6 +5180,7 @@ export function createRenderer(canvas) {
       swimming: playerInWater(world, player),
     });
     if (!inTemple) drawKrakenCapture(world, player);
+    drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {
       const emoji = actor.emoji;
       if (!emoji?.symbol || !(emoji.timer > 0)) continue;
