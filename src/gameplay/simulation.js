@@ -183,8 +183,9 @@ export function createGame(snapshot) {
   return game;
 }
 
-export function resetRoomProgress(previous) {
-  const world = previous.world;
+export function resetRoomProgress(previous, preserveCombat = false) {
+  const world = preserveCombat ? previous.worlds[OVERWORLD_ZONE] : previous.world;
+  if (!preserveCombat) {
   world.harvested.clear();
   world.kelpRegrowth?.clear();
   world.coralMarks = normalizeCoralMarks();
@@ -200,10 +201,11 @@ export function resetRoomProgress(previous) {
   world.gatekeeperGrab = null;
   world.ambientCells?.clear();
   world.projectiles = [];
+  }
   const player = spawn(world, BREATH_SECONDS);
   const addons = { head: null, chest: null, legs: null, feet: null, hands: null };
   player.addons = addons;
-  syncMobs(world, player);
+  if (!preserveCombat) syncMobs(world, player);
   return {
     world,
     inventory: new Inventory(),
@@ -279,6 +281,7 @@ function stepProjectiles(game, dt) {
           arrow.hitMobs?.add(mob);
           if (arrow.poisonDuration > 0 && mob.health > 0) {
             mob.poison = Math.max(mob.poison ?? 0, arrow.poisonDuration);
+            world.remoteMobStatus?.(mob,['poison']);
             mob.poisonTick = mob.poisonTick ?? 1;
           }
           if ((arrow.pierce || 0) > 0) {
@@ -672,6 +675,7 @@ export function stepGame(game, input, dt) {
   if (stepKelpRegrowth(game.worlds?.[OVERWORLD_ZONE] ?? world, game.elapsed)) game.dirty = true;
   if (breathFlaskCooldown(game) > 0) game.dirty = true;
   if (player.downed) {
+    if (world.combatTargets?.some(p=>p.remoteCombat&&!p.downed)) stepMobs(world,player,dt,game.elapsed,null,input.night,game.enemies,game.effects,input.camera);
     player.mendPulses = [];
     player.beastDrinkTime = player.beastTime = player.feastSelecting = player.spinachTime = player.carrotTime = player.hyperBeamTime = 0;
     player.feastPulse = null;
@@ -723,7 +727,12 @@ export function stepGame(game, input, dt) {
   const hit = stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
   if (gatekeeperWasDefeated !== world.gatekeeperDefeated) game.dirty = true;
   // Pirate ships only ever spawn around a raft the player is aboard.
-  stepPirates(game, dt);
+  if (!world.combatReplica) {
+    const ship=world.pirates?.ship;
+    const targets=world.combatTargets??[];
+    const pirateTarget=ship ? targets.filter(p=>!p.downed&&p.health>0).sort((a,b)=>Math.abs(a.x-ship.x)-Math.abs(b.x-ship.x))[0] : targets.find(p=>p.onRaft&&!p.downed);
+    stepPirates(pirateTarget&&pirateTarget!==player?{...game,player:pirateTarget}:game, dt);
+  }
   if (game.zone !== OVERWORLD_ZONE && game.worlds?.[OVERWORLD_ZONE]) {
     // Keep the overworld simulation advancing while the local player explores an interior zone.
     const overworldAnchor = {
@@ -754,7 +763,7 @@ export function stepGame(game, input, dt) {
   }
   stepProjectiles(game, dt);
   stepCaveTraps(world, player, game.elapsed, dt, game.effects, (mob, x) => {
-    damageMob(world, mob, 4, mob.x >= x ? 0 : Math.PI, 65, game.effects);
+    if (!world.combatReplica) damageMob(world, mob, 4, mob.x >= x ? 0 : Math.PI, 65, game.effects);
   });
   for (const effect of game.effects) {
     if (!effect.drop || effect.collected) continue;
@@ -820,8 +829,7 @@ function respawnAfterDeath(game) {
     game.morningstarDraw = null;
     game.projectiles.length = 0;
     game.rootWave = null;
-    resetHostiles(world);
-    clearPirates(world);
+    if (!world.combatReplica && !world.combatTargets) { resetHostiles(world); clearPirates(world); }
     game.dirty = true;
     return atTent ? 'You woke up at your tent.' : 'You woke up back on the island.';
 }

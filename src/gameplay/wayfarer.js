@@ -59,7 +59,7 @@ export function useWayfarerSkill(game,id,slot,wx,wy,camera) {
     }
     for(const {mob,distance} of targets.sort((a,b)=>a.distance-b.distance)) {
       strikeMob(game,mob,skillAttackDamage(p,ammo.damage*(2+4*distance/limit)*weaponDamageMultiplier(game.inventory.hotbar[slot]),true),angle,140,true);
-      if(ammo.poisonDuration&&mob.health>0){mob.poison=Math.max(mob.poison||0,ammo.poisonDuration);mob.poisonTick??=1;}
+      if(ammo.poisonDuration&&mob.health>0){mob.poison=Math.max(mob.poison||0,ammo.poisonDuration);mob.poisonTick??=1;game.world.remoteMobStatus?.(mob,['poison','poisonTick']);}
     }
     const cooldown=BOW.cooldown/(1+(p.skillBonuses?.bowCooldown||0));
     game.attack={kind:BOW.id,angle,timer:cooldown,duration:cooldown};

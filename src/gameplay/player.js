@@ -150,6 +150,7 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
 
 export function takeDamage(player, damage, fractional = false) {
   if (player.downed || player.rushTime > 0) return 0;
+  player.recordRemoteDamage?.(damage, fractional);
   const protection = (ARMOR[player.armor]?.protection ?? 0) + (player.armor && player.perfectArmor ? .05 : 0);
   const bonuses = player.skillBonuses || {};
   const standingGuard = player.grounded && Math.abs(player.dx || 0) < 10 ? bonuses.guard || 0 : 0;

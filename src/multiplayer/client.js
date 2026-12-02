@@ -148,6 +148,10 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       feet: Object.hasOwn(FEET_GEAR, payload.feet) ? payload.feet : null,
       appearance: normalizeAppearance(payload.appearance),
       heldTome: SPELL_ITEMS[payload.heldTome]?.form === 'tome' ? payload.heldTome : null,
+      oxygen: Number.isFinite(payload.oxygen) ? clamp(payload.oxygen,0,200) : 32,
+      hurt: Number.isFinite(payload.hurt) ? clamp(payload.hurt,0,5) : 0,
+      godMode: payload.godMode === true, flightOrigin: payload.flying === true,
+      onRaft:payload.onRaft===true, raftId:typeof payload.raftId==='string'?payload.raftId:null,
       health: Number.isFinite(payload.health) ? clamp(payload.health,0,100) : undefined,
       zone: payload.zone === 'water-temple' ? 'water-temple' : 'overworld',
       mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,SPELLS.mend.heal*1.2),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
@@ -174,6 +178,10 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     if (closed || !roomCodePattern.test(payload?.id ?? '') || payload.id === peerId) return;
     handlers.raft?.(payload.id, payload);
   });
+  channel.on('broadcast', { event: 'combat' }, ({ payload }) => {
+    if (closed || !roomCodePattern.test(payload?.id ?? '') || payload.id === peerId) return;
+    handlers.combat?.(payload.id, payload.message);
+  });
   channel.on('broadcast', { event: 'terrain' }, () => { void sync(); });
   channel.subscribe((status) => {
     if (closed) return;
@@ -195,6 +203,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     async endHosting() { await rpc(client, 'aquaria_close_world', {invite:id,secret}); },
     worldAge: (now) => roomAge + Math.max(0, now - joinedAt) / 1000,
     // Raft positions and builds go to everyone in the room; see multiplayer/raft-sync.js.
+    sendCombat(message) { broadcast('combat', {id:peerId,message}); },
     sendRafts(message) { broadcast('raft', { id: peerId, ...message }); },
     livePeerIds: () => new Set(peers.keys()),
     async edit(action) {
@@ -230,7 +239,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         parrotPet: player.addons?.head === 'parrot-pet',
         parrotFlutterTime: player.parrotFlutterTime || 0,
         heldTome: SPELL_ITEMS[held]?.form === 'tome' ? held : null,
-        health: Math.round(player.health), zone,
+        health: Math.round(player.health), zone, oxygen: Math.round(player.oxygen*10)/10,
+        hurt:Math.ceil((player.hurt||0)*4)/4, godMode:!!player.godMode, flying:!!player.flightOrigin,
+        onRaft:!!player.onRaft, raftId:player.raftId??null,
         mendPulses: (player.mendPulses??[]).map(p=>({...p,x:p.x-poseOffset})),
         damageSequence: player.damageSequence ?? 0,
         aegisTime: Math.ceil((player.aegisTime || 0) * 4) / 4,

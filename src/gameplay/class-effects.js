@@ -41,6 +41,7 @@ export function classHit(game, mob, damageDealt, bow = false) {
       damage: bonus.poison,
     };
   }
+  game.world.remoteMobStatus?.(mob,[...(bonus.huntersMark&&mob.markedTime===12?['markedTime']:[]),...(bow&&bonus.snare?['rooted','rootLift']:[]),...(bonus.poison?['skillVenom']:[])]);
   game.dirty = true;
 }
 
@@ -61,6 +62,7 @@ export function stepClassEffects(game, dt) {
   if (maxWard && player.wardCooldown <= 0) {
     player.wardShield = Math.min(maxWard, (player.wardShield || 0) + 4 * dt);
   }
+  if (game.world.combatReplica) return;
   for (const mob of [...game.world.mobs]) {
     const venom = mob.skillVenom;
     if (!venom) continue;

@@ -1,4 +1,5 @@
-import { gatekeeperSpec, stepGatekeeper, resetGatekeeper } from './enemies/gatekeeper.js';
+import { combatTarget } from '../multiplayer/combat-sync.js';
+import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
 import { inWater, solidAt } from '../world.js';
@@ -13,7 +14,7 @@ import { fishCollides, fishSpec, stepFish, snapshotFishSchools, stepSchoolFish }
 import { mermaidCollides, mermaidSpec, stepMermaid } from './friends/mermaid.js';
 import { naturalSpawnHidden, updateEnemySpawns } from './enemies/enemy-fish.js';
 import { jellyfishShockRadius, jellyfishSpec, stepJellyfish } from './enemies/jellyfish.js';
-import { KRAKEN_DEATH_DURATION, krakenSpec, releaseKrakenGrab, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
+import { KRAKEN_DEATH_DURATION, krakenTerritoryX, krakenSpec, releaseKrakenGrab, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
 import { sharkSpec, stepShark } from './enemies/shark.js';
 import { lionfishSpec, stepLionfish, stepLionfishSpine, stepNeurotoxinCloud } from './enemies/lionfish.js';
 import { pufferfishSpec, stepPufferfish, triggerPufferfishWindup } from './enemies/pufferfish.js';
@@ -149,29 +150,30 @@ function stepProjectiles(world, player, dt, time, effects) {
 
   for (let i = world.projectiles.length - 1; i >= 0; i--) {
     const projectile = world.projectiles[i];
+    const target = combatTarget(world, player, projectile.x, projectile.y);
     if (projectile.kind === 'cave-arrow' || projectile.kind === 'venom' || projectile.kind === 'shaman-skull') {
-      if (atPeace(player.x, player.y + 11) && Math.abs(projectile.x - player.x) < 350) {
+      if (atPeace(target.x, target.y + 11) && Math.abs(projectile.x - target.x) < 350) {
         world.projectiles.splice(i, 1);
         continue;
       }
-      if (!stepCaveHazard(world, player, projectile, dt, effects)) {
+      if (!stepCaveHazard(world, target, projectile, dt, effects)) {
         world.projectiles.splice(i, 1);
       }
       continue;
     }
     if (projectile.kind === 'lionfish-spine') {
-      if (!stepLionfishSpine(world, player, projectile, dt, effects)) {
+      if (!stepLionfishSpine(world, target, projectile, dt, effects)) {
         world.projectiles.splice(i, 1);
       }
       continue;
     }
     if (projectile.kind === 'neurotoxin-cloud') {
-      if (!stepNeurotoxinCloud(world, player, projectile, dt)) {
+      if (!stepNeurotoxinCloud(world, target, projectile, dt)) {
         world.projectiles.splice(i, 1);
       }
       continue;
     }
-    if (!stepInkBubble(world, player, projectile, dt, time, effects)) {
+    if (!stepInkBubble(world, target, projectile, dt, time, effects)) {
       world.projectiles.splice(i, 1);
     }
   }
@@ -236,12 +238,17 @@ function syncCannibalForms(world, night, effects) {
   }
 }
 
-export function stepMobs(world, player, dt, time, mining, night, enemies, effects, camera) {
-  spawnCaveFaunaNear(world, player, (x, y) => naturalSpawnHidden(player, x, y, camera));
+export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, effects, camera) {
+  if (world.combatReplica) return;
+  const targets = world.combatTargets?.length ? world.combatTargets : [localPlayer];
+  const hidden = (x,y) => targets.every(p=>naturalSpawnHidden(p,x,y,p===localPlayer?camera:undefined));
+  for(const player of targets) spawnCaveFaunaNear(world, player, hidden);
+  const active=targets.filter(p=>!p.downed&&p.health>0&&!p.godMode&&!p.flightOrigin);
+  const player=active.length>1 ? active[Math.floor(time/16)%active.length] : active[0]??localPlayer;
   syncCannibalForms(world, night, effects);
   updateEnemySpawns(enemies, world.mobs, player, night, dt, (x, y) =>
     atPeace(x, y) || fishCollides(world, player, x, y),
-    camera,
+    player===localPlayer?camera:undefined,targets,
   );
   for (let i = world.mobs.length - 1; i >= 0; i--) {
     const mob = world.mobs[i];
@@ -251,14 +258,23 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
     }
   }
   enemies.hitCooldown = Math.max(0, enemies.hitCooldown - dt);
-  const px = player.x;
-  const py = player.y + 11;
-  const playerInWater = playerWaterborne(world, player);
-  const playerMoving = Math.hypot(player.dx, player.dy) > 14 || mining;
-  const fishSchools = snapshotFishSchools(world.mobs, px, py, playerInWater, playerMoving);
+  const waterborne=new Map(targets.map(p=>[p,playerWaterborne(world,p)]));
+  const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, playerWaterborne(world,player), Math.hypot(player.dx,player.dy)>14||mining);
   let hit;
 
   for (const mob of [...world.mobs]) {
+    let player = combatTarget(world,localPlayer,mob.x,mob.y,
+      mob.devour || (mob.kind==='gatekeeper' && world.gatekeeperGrab) || mob.grabbing ? mob.netTarget : null);
+    if(world.combatTargets) {
+      if(mob.kind==='gatekeeper'&&!world.gatekeeperGrab&&!mob.testSpawn)
+        player=targets.find(p=>!p.downed&&!p.godMode&&!p.flightOrigin&&p.health>0&&gatekeeperBypass(p))??player;
+      if(mob.kind==='kraken'&&!mob.devour&&!mob.testSpawn)
+        player=targets.find(p=>!p.downed&&!p.godMode&&!p.flightOrigin&&p.health>0&&p.x>krakenTerritoryX(mob))??player;
+      mob.netTarget=player.netPeerId;
+    }
+    const px=player.x, py=player.y+11;
+    const playerInWater=waterborne.get(player)??playerWaterborne(world,player);
+    const playerMoving=Math.hypot(player.dx||0,player.dy||0)>14 || (player===localPlayer&&mining);
     mob.hurt = Math.max(0, (mob.hurt ?? 0) - dt);
     if (mob.markedTime > 0) mob.markedTime = Math.max(0, mob.markedTime - dt);
     if (mob.wardenTaunt > 0) { mob.wardenTaunt = Math.max(0, mob.wardenTaunt - dt); mob.flee = 0; }
@@ -274,7 +290,7 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
       }
     }
     if (mob.respawn > 0) {
-      if (mob.respawn <= dt && !naturalSpawnHidden(player, mob.homeX, mob.homeY, camera)) {
+      if (mob.respawn <= dt && !hidden(mob.homeX, mob.homeY)) {
         mob.respawn = .1;
         continue;
       }
@@ -425,7 +441,11 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
         playerInWater,
         playerMoving,
       });
-      if (fishHit) hit = fishHit;
+      if (fishHit && player.remoteCombat) {
+        player.hurt=Math.max(player.hurt||0,.85);
+        takeDamage(player,fishHit.healthLoss??10);
+        player.oxygen=Math.max(0,player.oxygen-fishHit.airLoss);
+      } else if (fishHit) hit = fishHit;
     } else if (mob.kind === 'crab') {
       stepCrab(world, player, mob, dt, time, { dist, diffX, playerMoving }, inWater);
     } else if (mob.kind === 'kraken') {
@@ -439,7 +459,7 @@ export function stepMobs(world, player, dt, time, mining, night, enemies, effect
       });
     }
   }
-  stepProjectiles(world, player, dt, time, effects);
+  stepProjectiles(world, localPlayer, dt, time, effects);
   return hit;
 }
 
@@ -480,6 +500,8 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     effects?.push({ x: mob.x, y: cy, color: '#f5e8ba', count: 6, spread: 54 });
     return { killed: false, bounced: true };
   }
+  if (world.remoteMobDamage) return world.remoteMobDamage(mob,damage,angle,knockback,effects,options);
+  if(world.combatTargets && options.attacker?.netPeerId && !options.poisonTick) mob.combatLastHitter=options.attacker.netPeerId;
   const dir = Math.cos(angle) >= 0 ? 1 : -1;
   if (mob.markedTime > 0) damage *= 1.1;
   mob.health = Math.max(0, (mob.health ?? spec.maxHealth) - damage);
@@ -556,9 +578,11 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       mob.respawn = mob.respawnDelay ?? 45;
     }
     const rewardType = mobSoulReward(mob);
+    let soulReward;
     if (rewardType) {
       world.soulRewards ??= [];
-      world.soulRewards.push({ id: mob.id ?? mob.kind + ':' + Math.floor(mob.homeX || mob.x), type: rewardType });
+      soulReward={ id: mob.id ?? mob.kind + ':' + Math.floor(mob.homeX || mob.x), type: rewardType };
+      world.soulRewards.push(soulReward);
     }
     if (mob.kind === 'kraken') {
       clearKrakenState(mob);
@@ -580,6 +604,10 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       message: 'Defeated ' + label + '!',
       ...(drop ? { drop } : {}),
     };
+    if(options.poisonTick && mob.combatLastHitter && world.combatPoisonReward?.(mob.combatLastHitter,effect,soulReward)){
+      delete effect.drop;
+      if(soulReward)world.soulRewards.splice(world.soulRewards.indexOf(soulReward),1);
+    }
   } else if (options.poisonTick) {
     effect = {
       x: mob.x,

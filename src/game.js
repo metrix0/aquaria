@@ -8,10 +8,11 @@ import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSou
 import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
 import { placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
+import { createCombatSync } from './multiplayer/combat-sync.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from './multiplayer/raft-sync.js';
 import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
 import { wakeMimic } from './gameplay/enemies/mimic.js';
-import { targetMobAt } from './gameplay/mobs.js';
+import { stepMobs, targetMobAt } from './gameplay/mobs.js';
 import { spawnEnemyNear } from './gameplay/enemy-spawner.js';
 import { spawnPirateShip } from './gameplay/pirates.js';
 import { createScreenShake } from './gameplay/screen-shake.js';
@@ -43,6 +44,7 @@ const renderer = createRenderer(canvas);
 const worldId = active();
 const soloSave = createBrowserSave(saveKey(worldId));
 let hosting = false;
+let combatSync;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const newAppearance = consumeNewGame();
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
@@ -226,6 +228,7 @@ async function enterRoom(value) {
     const connection = await connectRoom(config, invite, {
       ended: () => { if (room) void leaveRoom(); },
       tile: (...args) => room ? applyTerrain(game, ...args) : pendingTiles.push(args),
+      combat: (sender, message) => combatSync?.receive(sender,message),
       raft: (sender, message) => { if (room) applyRemoteRafts(game, sender, message, game.elapsed); },
       status: (status) => {
         message = status;
@@ -245,6 +248,8 @@ async function enterRoom(value) {
       if (connection.opening) game = createGame(decodeSave({...encodeSave(game), ...connection.opening}));
     }
 
+    game.localPeerId=room.peerId;
+    combatSync=createCombatSync(room,hosting,game);
     for (const tile of pendingTiles) applyTerrain(game, ...tile);
     switchView();
     if (!hosting) history.replaceState(null, '', inviteLink(room.id));
@@ -280,6 +285,8 @@ async function leaveRoom() {
       updateRoomUI();
     }
   }
+  combatSync?.close();
+  combatSync=undefined;
   room.close();
   room = undefined;
   count = 1;
@@ -332,7 +339,10 @@ function restart() {
     : 'Start a new game and erase the save in this browser?';
   if (!confirm(question)) return;
   save.clear();
-  game = room ? resetRoomProgress(game) : createGame();
+  if(room) {
+    // Reset only this character; resetting room combat would revive shared bosses.
+    Object.assign(game,resetRoomProgress(game,true),{zone:OVERWORLD_ZONE,overworldReturn:null});
+  } else game=createGame();
   weatherModeIndex = 0;
   ui.setWeather(WEATHER_MODES[0].label);
   switchView();
@@ -417,6 +427,7 @@ const ui = createUI({
   spawnEnemy(kind) {
     if (editPending) return 'Wait for the terrain edit to finish.';
     // Spawned closer than a natural encounter so it is on screen quickly.
+    if(game.world.remoteMobAction){game.world.remoteMobAction('spawn',kind);return;}
     if (kind === 'pirate-ship') return spawnPirateShip(game, Math.random, 14) ?? undefined;
     const result = spawnEnemyNear(game.world, game.player, kind);
     return result.error;
@@ -868,6 +879,15 @@ function frame(now) {
     game.morningstarDraw = null;
     camera.crawlSeconds = 0;
   }
+  combatSync?.prepare(game.wayfarerPeersAll??[],dt);
+  if(room&&hosting&&!playing&&game.wayfarerPeersAll?.length){
+    const world=game.worlds[OVERWORLD_ZONE];
+    world.combatTargets=world.combatTargets?.filter(p=>p.remoteCombat);
+    if(world.combatTargets?.length) {
+      const anchor=world.combatTargets[0];
+      stepMobs(world,anchor,dt,time,null,conditions.night,game.enemies,game.effects);
+    }
+  }
   if (playing) {
     if (game.bowDraw) aimBow(game,input.pointer.x+camera.x,input.pointer.y+camera.y);
     if (game.morningstarDraw) aimMorningstar(game,input.pointer.x+camera.x,input.pointer.y+camera.y);
@@ -964,6 +984,8 @@ function frame(now) {
   }
   ui.update(game, conditions);
   game.wayfarerPeers = peers;
+  game.wayfarerPeersAll = allPeers;
+  combatSync?.tick(now,dt,allPeers);
   game.localPeerId = room?.peerId ?? null;
   if (room) {
     // Share rafts this player steers, owns or just changed, and drop rafts whose owners left.

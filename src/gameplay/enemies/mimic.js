@@ -20,6 +20,7 @@ export const mimicSpec = {
  */
 export function wakeMimic(world, mob, player, effects) {
   if (!mob || mob.kind !== 'mimic' || mob.awakened || mob.health <= 0 || mob.respawn > 0) return false;
+  if (world.remoteMobAction) { world.remoteMobAction('mimic',mob.id); return true; }
   mob.awakened = true;
   if (player) mob.facing = player.x < mob.x ? -1 : 1;
   mob.dy = -125;

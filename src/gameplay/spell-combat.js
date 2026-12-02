@@ -84,7 +84,7 @@ export function spellImpact(game,projectile,mob=null) {
   if(mob) {
     hit(game,mob,projectile.damage,x-projectile.dx*.02,y-projectile.dy*.02,projectile.knockback);
     if(projectile.root&&mob.health>0&&mob.kind!=='kraken') {
-      mob.rooted=Math.max(mob.rooted||0,projectile.root);mob.rootLift=0;mob.frostRoot=true;
+      mob.rooted=Math.max(mob.rooted||0,projectile.root);mob.rootLift=0;mob.frostRoot=true;game.world.remoteMobStatus?.(mob,['rooted','rootLift','frostRoot']);
     }
   }
   if(kind==='firebolt') burstSpell(game,kind,x,y,projectile.damage,spell.radius,mob,projectile.splash);

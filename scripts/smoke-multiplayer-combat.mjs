@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const browser = await chromium.launch({headless:true,channel:'chrome',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+const base='http://localhost:6002', invite='11111111-1111-4111-8111-111111111111';
+const ctx=await browser.newContext({viewport:{width:1440,height:900}});
+const mock=`
+globalThis.supabase={createClient(){
+ const snapshot={id:'${invite}',topic:'mp-test',age:0,worldVersion:2,revision:0,tiles:[]};
+ return {
+  rpc(name){return {abortSignal:async()=>({data:name==='aquaria_opening_world'?null:snapshot,error:null})}},
+  channel(topic){
+   const handlers=new Map(), bc=new BroadcastChannel(topic);
+   bc.onmessage=({data})=>handlers.get(data.event)?.({payload:data.payload});
+   return {on(_,filter,fn){handlers.set(filter.event,fn);return this;},subscribe(fn){queueMicrotask(()=>fn('SUBSCRIBED'));return this;},
+    async send(msg){bc.postMessage(msg);return 'ok';},close(){bc.close();}};
+  },
+  async removeChannel(ch){ch.close();}
+ };
+}};
+`;
+const failures=[];
+try {
+ await ctx.route('**/src/config.js',r=>r.fulfill({contentType:'application/javascript',body:"export const config={url:'https://mock.invalid',publishableKey:'sb_publishable_test'};"}));
+ await ctx.route('**/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:mock}));
+ await ctx.route('**/src/game.js',async r=>{const response=await r.fetch();const body=await response.text();await r.fulfill({response,body:body+'\n;globalThis.__mpTest={get game(){return game;},get room(){return room;},get hosting(){return hosting;},enterRoom};'});});
+ const host=await ctx.newPage(),guest=await ctx.newPage();
+ for(const p of [host,guest])p.on('pageerror',e=>{failures.push(e.message);console.error('PAGE ERROR',e.message);});
+ await guest.setViewportSize({width:390,height:844});
+ await host.goto(base+'/');await host.waitForFunction(()=>!!globalThis.__mpTest);
+ await host.evaluate(()=>__mpTest.enterRoom());
+ await host.waitForFunction(()=>__mpTest.hosting&&!!__mpTest.room);
+ await guest.goto(base+'/#room='+invite);
+ await guest.waitForFunction(()=>!!globalThis.__mpTest?.room);
+ await guest.waitForFunction(()=>__mpTest.game.world.mobs.some(m=>m.kind==='gatekeeper'));
+ const pos=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='gatekeeper');return {x:m.x,y:m.y,hp:m.health,id:m.id};});
+ await host.evaluate(p=>{const g=__mpTest.game;Object.assign(g.player,{x:p.x-30,y:p.y-30,godMode:true});g.world.mobs.find(m=>m.id===p.id).awakened=true;},pos);
+ await guest.evaluate(p=>Object.assign(__mpTest.game.player,{x:p.x+30,y:p.y-30,godMode:true}),pos);
+ await guest.waitForFunction(id=>__mpTest.game.world.mobs.find(m=>m.id===id)?.awakened,pos.id);
+ await host.waitForTimeout(450);
+ const hit=async(p,damage,id)=>p.evaluate(async({damage,id})=>{const {damageMob}=await import('/src/gameplay/mobs.js');const g=__mpTest.game;damageMob(g.world,g.world.mobs.find(m=>m.id===id),damage,0,0,g.effects,{attacker:g.player});},{damage,id});
+ await hit(host,3,pos.id);await hit(guest,4,pos.id);
+ await host.waitForFunction(({id,hp})=>__mpTest.game.world.mobs.find(m=>m.id===id)?.health===hp-7,pos);
+ await guest.waitForFunction(({id,hp})=>__mpTest.game.world.mobs.find(m=>m.id===id)?.health===hp-7,pos);
+ await hit(guest,pos.hp,pos.id);
+ await host.waitForFunction(()=>__mpTest.game.world.gatekeeperDefeated);
+ await guest.waitForFunction(()=>__mpTest.game.world.gatekeeperDefeated&&!__mpTest.game.world.mobs.some(m=>m.kind==='gatekeeper'));
+ console.log('Desktop host and mobile guest: shared gatekeeper damage and death passed');
+ const kraken=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='kraken');return {id:m.id,x:m.x,y:m.y,hp:m.health};});
+ for(const p of [host,guest]) await p.evaluate(k=>Object.assign(__mpTest.game.player,{x:k.x-80,y:k.y,godMode:true}),kraken);
+ await host.waitForTimeout(500);
+ await hit(host,3,kraken.id);await hit(guest,4,kraken.id);
+ await host.waitForFunction(({id,hp})=>__mpTest.game.world.mobs.find(m=>m.id===id)?.health===hp-7,kraken);
+ await guest.waitForFunction(({id,hp})=>__mpTest.game.world.mobs.find(m=>m.id===id)?.health===hp-7,kraken);
+ await hit(guest,kraken.hp,kraken.id);
+ await host.waitForFunction(()=>__mpTest.game.world.krakenDefeated);
+ await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated);
+ console.log('Kraken: shared HP and permanent defeat passed');
+ await guest.reload();
+ await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated&&__mpTest.game.world.gatekeeperDefeated);
+ console.log('Guest reload: both permanent defeats preserved');
+ assert.deepEqual(failures,[]);
+} finally {await browser.close();}

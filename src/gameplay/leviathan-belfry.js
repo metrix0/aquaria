@@ -23,6 +23,7 @@ function sound(howl=false) {
 export function ringBelfry(game,bell,emit) {
   const world=game.world;
   if((world.belfryEcho??0)>0)return false;
+  if(world.remoteMobAction){world.remoteMobAction('bell',bell.id);return true;}
   world.belfryEcho=5;
   world.belfryAnswered=false;
   world.belfryBell=bell;

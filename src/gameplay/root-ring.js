@@ -99,6 +99,7 @@ export function stepRootWave(game, dt) {
     mob.rooted = ROOT_BIND_DURATION;
     mob.frostRoot = false;
     mob.rootLift = ROOT_LIFT;
+    game.world.remoteMobStatus?.(mob,['rooted','frostRoot','rootLift']);
     mob.rootBaseY = mob.y;
     mob.grounded = false;
     wave.target = mob;

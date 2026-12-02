@@ -29,7 +29,8 @@ export function naturalSpawnHidden(player, x, y, camera) {
     || y < camera.y - SPAWN_MARGIN || y > camera.y + camera.height + SPAWN_MARGIN;
 }
 
-export function updateEnemySpawns(state, mobs, player, night, dt, fishCollides, camera) {
+export function updateEnemySpawns(state, mobs, player, night, dt, fishCollides, camera, players = [player]) {
+  const hiddenFromAll=(x,y)=>players.every(p=>naturalSpawnHidden(p,x,y,p===player?camera:undefined));
   let count = 0;
   for (let i = mobs.length - 1; i >= 0; i--) {
     const mob = mobs[i];
@@ -37,15 +38,15 @@ export function updateEnemySpawns(state, mobs, player, night, dt, fishCollides, 
     mob.remainingLife -= dt;
     // Debug spawns are deliberately allowed on screen, including out of water.
     if (mob.testSpawn) {
-      if (mob.remainingLife <= 0 && naturalSpawnHidden(player, mob.x, mob.y, camera)) mobs.splice(i, 1);
+      if (mob.remainingLife <= 0 && hiddenFromAll(mob.x,mob.y)) mobs.splice(i, 1);
       continue;
     }
-    const hidden = naturalSpawnHidden(player, mob.x, mob.y, camera);
-    const far = Math.hypot(mob.x - player.x, mob.y - player.y - 11) > Math.max(600, (camera?.width ?? 0) + 320);
+    const hidden = hiddenFromAll(mob.x,mob.y);
+    const far = players.every(p=>Math.hypot(mob.x-p.x,mob.y-p.y-11)>Math.max(600,(camera?.width??0)+320));
     if (hidden && (mob.remainingLife <= 0 || far || fishCollides(mob.x, mob.y))) {
       mobs.splice(i, 1);
     } else {
-      count++;
+      if(Math.hypot(mob.x-player.x,mob.y-player.y-11)<Math.max(600,(camera?.width??0)+320))count++;
     }
   }
   state.spawnIn -= dt;
@@ -59,7 +60,7 @@ export function updateEnemySpawns(state, mobs, player, night, dt, fishCollides, 
     const distance = Math.max(SPAWN_DISTANCE, edgeDistance + SPAWN_MARGIN + 24);
     const x = player.x - facing * (distance + Math.random() * 125);
     const y = Math.max(WATER + 15, player.y + 12 - 60) + Math.random() * 85;
-    if (!naturalSpawnHidden(player, x, y, camera) || fishCollides(x, y) || mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 56)) continue;
+    if (!hiddenFromAll(x,y) || fishCollides(x, y) || mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 56)) continue;
     const inLionfishBand = x >= (JUNGLE_FADE_START_COLUMN + WEST_EXTENSION) * TILE && y >= WATER + 20 * TILE && y <= WATER + 80 * TILE;
     if (inLionfishBand && Math.random() < 0.45) {
       mobs.push({

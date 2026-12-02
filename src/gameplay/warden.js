@@ -59,6 +59,7 @@ export function updateWardenAllies(game, peers) {
       if (mob.health <= 0 || mob.respawn > 0 || Math.hypot(mob.x - p.x, mob.y - p.y) > 12 * TILE ||
           mob.kind.startsWith('ambient-') || ['crab','kraken','mermaid'].includes(mob.kind) || (mob.kind === 'fish' && !mob.enemyType)) continue;
       mob.wardenTaunt = 6;
+      game.world.remoteMobStatus?.(mob,['wardenTaunt']);
       if (mob.kind === 'mimic') wakeMimic(game.world, mob, p, game.effects);
       mob.flee = 0;
       mob.aggroTimer = Math.max(mob.aggroTimer || 0, 6);

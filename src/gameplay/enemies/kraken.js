@@ -304,8 +304,8 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   const py = player.y + player.height / 2;
   const playerInWater = playerWaterborne(world, player);
   const boundary = krakenTerritoryX(mob);
-  // Recover a crossing if the game loads or starts simulating just beyond the edge.
-  const crossed = px > boundary && ((mob.lastPlayerX ?? px) <= boundary || px <= boundary + TILE);
+  // Recover a crossing after load or when switching multiplayer targets.
+  const crossed = px > boundary && (world.combatTargets || (mob.lastPlayerX ?? px) <= boundary || px <= boundary + TILE);
   mob.lastPlayerX = px;
   if (mob.id === 'kraken-east' && !player.godMode && !player.flightOrigin && player.health > 0 &&
       (mob.devour || crossed)) {
