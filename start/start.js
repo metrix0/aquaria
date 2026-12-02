@@ -1,88 +1,186 @@
-import {account, worlds, record, selectWorld, syncWorlds} from '../src/world-library.js';
-import {config} from '../src/config.js';
+import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
+import { config } from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
 import { queueNewGame } from '../src/start-flow.js';
 
-const panel = document.getElementById('customize-panel');
-const startButton = document.getElementById('start-game');
-const backButton = document.getElementById('back-menu');
-const fade = document.getElementById('page-fade');
-const status = document.getElementById('menu-message');
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const byId = (id) => document.getElementById(id);
+const panel = byId('customize-panel');
+const gate = byId('account-panel');
+const worldPanel = byId('world-panel');
+const form = byId('account-form');
+const send = byId('send-link');
+const skip = byId('skip');
+const email = byId('account-email');
+const name = byId('world-name');
+const canSignIn = Boolean(config.url && config.publishableKey);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const actions = ['start-game', 'multiplayer', 'load-game', 'game-options'];
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+let mode;
+let checking = false;
 let leaving = false;
-let noticeTimeout;
+let listRequest = 0;
 
-function note(message) {
-  status.textContent = message;
-  clearTimeout(noticeTimeout);
-  noticeTimeout = setTimeout(() => { status.textContent = ''; }, 3500);
+function status(id, text = '') {
+  const element = byId(id);
+  element.textContent = text;
+  element.hidden = !text;
+}
+
+function enterGame() {
+  if (leaving) return;
+  leaving = true;
+  byId('page-fade').classList.add('visible');
+  setTimeout(() => location.assign('/'), reducedMotion.matches ? 0 : 330);
 }
 
 const editor = createCharacterEditor(panel, (appearance) => {
   if (leaving) return;
-  if (!queueNewGame(appearance)) {
-    note('This browser could not prepare a new game. Please enable session storage.');
-    return;
+  try {
+    const id = crypto.randomUUID();
+    record(id, { name: name.value.trim() || 'My island' });
+    selectWorld(id);
+    if (!queueNewGame(appearance)) throw new Error('Session storage unavailable.');
+    if (mode === 'multiplayer') sessionStorage.setItem('aquaria.openRoom', '1');
+    enterGame();
+  } catch {
+    status('menu-message', 'Could not start the game. Check that browser storage is enabled.');
   }
-  const id = crypto.randomUUID();
-  record(id,{name:document.querySelector('#world-name').value.trim() || 'My island'});
-  selectWorld(id);
-  if (mode === 'multiplayer') sessionStorage.setItem('aquaria.openRoom','1');
-  leaving = true;
-  fade.classList.add('visible');
-  setTimeout(() => { location.assign('/'); }, reduceMotion ? 50 : 760);
 });
 
-let mode;
-const gate = document.querySelector('#account-panel');
-const hint = document.querySelector('#auth-status');
-async function proceed() {
-  gate.close();
-  if (mode === 'game-options') return;
-  if (mode === 'load-game') {
-    try { await syncWorlds(); } catch { note('Cloud sync unavailable. Showing local worlds.'); }
-    const list = document.querySelector('#world-list');
-    list.replaceChildren();
-    for (const world of worlds()) {
-      const button = document.createElement('button');
-      button.className = 'menu-button secondary';
-      button.textContent = world.name;
-      button.onclick = () => { selectWorld(world.id); location.assign('/'); };
-      list.append(button);
-    }
-    if (!list.children.length) list.textContent = 'No saved worlds yet.';
-    document.querySelector('#world-panel').showModal();
-  } else {
-    editor.open(normalizeAppearance());
-    panel.showModal();
-  }
+function openCreator() {
+  const multiplayer = mode === 'multiplayer';
+  byId('customize-title').textContent = multiplayer ? 'Create a multiplayer world' : 'Create a singleplayer world';
+  byId('enter-world').textContent = multiplayer ? 'Create and host world' : 'Create world';
+  name.value = 'My island';
+  editor.open(normalizeAppearance());
+  panel.showModal();
 }
-async function choose(id) {
-  mode = id;
-  if (config.url) {
-    try {
-      const session = (await (await account()).auth.getSession()).data.session;
-      if (session) {
-        if (id === 'game-options') { await syncWorlds(); note('Worlds synced to ' + session.user.email); return; }
-        await proceed(); return;
-      }
-    } catch { /* Guest play remains available offline. */ }
+
+function renderWorlds(session) {
+  const list = byId('world-list');
+  const saved = worlds().filter(world => localStorage.getItem(saveKey(world.id)) &&
+    (!session || !world.owner || world.owner === session.user.id))
+    .sort((first, second) => (second.modified || 0) - (first.modified || 0));
+  list.replaceChildren();
+  for (const world of saved) {
+    const button = document.createElement('button');
+    const title = document.createElement('strong');
+    const details = document.createElement('small');
+    const modified = new Date(world.modified);
+    button.type = 'button';
+    button.className = 'world-row';
+    title.textContent = world.name;
+    details.textContent = Number.isFinite(modified.getTime())
+      ? 'Last saved ' + dateFormat.format(modified) : 'Browser save';
+    button.append(title, details);
+    button.addEventListener('click', () => {
+      selectWorld(world.id);
+      enterGame();
+    });
+    list.append(button);
   }
-  gate.showModal();
+  byId('empty-create').hidden = saved.length > 0;
+  if (!saved.length) list.textContent = 'No saved worlds yet.';
 }
-for (const id of ['start-game','multiplayer','load-game','game-options'])
-  document.getElementById(id).onclick = () => choose(id);
-document.querySelector('#skip').onclick = proceed;
-document.querySelector('#account-form').onsubmit = async event => {
-  event.preventDefault();
+
+async function loadWorlds(session) {
+  const request = ++listRequest;
+  renderWorlds(session);
+  status('world-status', session ? 'Checking for cloud saves…' : '');
+  worldPanel.showModal();
+  if (!session) return;
   try {
-    const redirect = new URL('/start/',location.origin);
-    redirect.searchParams.set('continue',mode);
-    const {error} = await (await account()).auth.signInWithOtp({email:event.target.querySelector('input').value.trim(),options:{emailRedirectTo:redirect.href}});
-    hint.textContent = error?.message || 'Check your inbox for your sign-in link.';
-  } catch { hint.textContent = 'Could not send the link. Try again or skip.'; }
-};
-backButton.onclick = () => panel.close();
+    await syncWorlds();
+    if (request !== listRequest || !worldPanel.open) return;
+    renderWorlds(session);
+    status('world-status');
+  } catch {
+    if (request === listRequest) status('world-status', 'Could not reach cloud saves. You can open a browser save.');
+  }
+}
+
+function proceed(session) {
+  gate.close();
+  if (mode === 'load-game') void loadWorlds(session);
+  else if (mode !== 'game-options') openCreator();
+}
+
+async function choose(action) {
+  if (checking || leaving || gate.open) return;
+  mode = action;
+  checking = true;
+  status('menu-message', canSignIn ? 'Checking sign-in…' : '');
+  let session;
+  try {
+    if (canSignIn) session = (await (await account()).auth.getSession()).data.session;
+  } catch {
+    // Keep guest access available if the account service fails.
+  } finally {
+    checking = false;
+    status('menu-message');
+  }
+  const options = action === 'game-options';
+  if (session && !options) {
+    proceed(session);
+    return;
+  }
+  byId('account-title').textContent = options ? 'Account & saves' : 'Save across devices';
+  byId('account-description').textContent = session ? 'Signed in as ' + session.user.email
+    : 'Sign in by email to sync your worlds. Guest saves stay in this browser.';
+  form.hidden = !canSignIn || Boolean(session);
+  skip.textContent = options ? 'Back to menu' : 'Skip and play as guest';
+  send.textContent = 'Send sign-in link';
+  status('auth-status', canSignIn ? '' : 'Email sign-in is unavailable in this build.');
+  gate.showModal();
+  if (!session) return;
+  status('auth-status', 'Syncing your worlds…');
+  try {
+    await syncWorlds();
+    if (gate.open && mode === action) status('auth-status', 'Your worlds are synced.');
+  } catch {
+    if (gate.open && mode === action) status('auth-status', 'Could not sync your worlds. Reopen Options to retry.');
+  }
+}
+
+for (const action of actions) byId(action).addEventListener('click', () => void choose(action));
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+skip.addEventListener('click', () => proceed());
+byId('empty-create').addEventListener('click', () => {
+  worldPanel.close();
+  mode = 'start-game';
+  openCreator();
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const address = email.value.trim();
+  const action = mode;
+  send.disabled = true;
+  status('auth-status', 'Sending your sign-in link…');
+  try {
+    const redirect = new URL('/start/', location.origin);
+    redirect.searchParams.set('continue', action);
+    const { error } = await (await account()).auth.signInWithOtp({
+      email: address, options: { emailRedirectTo: redirect.href },
+    });
+    if (gate.open && mode === action) {
+      status('auth-status', error?.message || 'Link sent to ' + address + '. Open it to sign in and continue.');
+      if (!error) send.textContent = 'Resend sign-in link';
+    }
+  } catch {
+    if (gate.open && mode === action) status('auth-status', 'Could not send the link. Try again.');
+  } finally {
+    send.disabled = false;
+  }
+});
+
 const resume = new URLSearchParams(location.search).get('continue');
-if (['load-game','start-game','multiplayer','game-options'].includes(resume)) void choose(resume);
+if (actions.includes(resume)) {
+  void choose(resume).then(() => {
+    if (!location.hash) history.replaceState(null, '', location.pathname);
+  });
+}

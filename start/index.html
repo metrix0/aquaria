@@ -7,56 +7,72 @@
   <title>Begin your journey · Aquaria</title>
   <meta name="description" content="Begin your adventure in Aquaria, an underwater world of forgotten wonders.">
   <link rel="icon" href="/assets/brand/favicon-64.png?v=2" type="image/png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
   <link rel="stylesheet" href="/start/start.css">
   <script type="module" src="/start/start.js"></script>
 </head>
 <body>
-  <div class="start-scene" aria-hidden="true">
-    <div class="moon"></div><div class="stars"></div><div class="sun-haze"></div>
-    <div class="cloud cloud-one"></div><div class="cloud cloud-two"></div>
-    <div class="far-island"></div><div class="island"></div>
-    <div class="ocean"></div><div class="ocean-sheen"></div>
-    <div class="sea-floor"></div>
-    <div class="bubble b1"></div><div class="bubble b2"></div><div class="bubble b3"></div><div class="bubble b4"></div>
-  </div>
+  <div class="start-scene" aria-hidden="true"></div>
   <main class="start-menu" id="menu">
     <div class="menu-content">
-      <p class="eyebrow">AN UNCHARTED WORLD AWAITS</p>
-      <img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high">
-      <p class="tagline">Beneath the waves, a forgotten world is waiting.</p>
+      <h1 class="menu-brand"><img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="start-game" class="menu-button primary" type="button"><span>Singleplayer</span><span class="action-glyph" aria-hidden="true">›</span></button>
-        <button id="multiplayer" class="menu-button secondary">Multiplayer</button>
-        <button id="load-game" class="menu-button secondary" type="button"><span>Load Game</span></button>
-        <button id="game-options" class="menu-button secondary" type="button"><span>Options</span></button>
+        <button id="start-game" class="menu-button primary" type="button" aria-labelledby="solo-label" aria-describedby="solo-detail">
+          <span class="menu-icon" aria-hidden="true">✦</span><span><strong id="solo-label">Singleplayer</strong><small id="solo-detail">Start a private world</small></span><span class="action-glyph" aria-hidden="true">›</span>
+        </button>
+        <button id="multiplayer" class="menu-button" type="button" aria-labelledby="multi-label" aria-describedby="multi-detail">
+          <span class="menu-icon" aria-hidden="true">⋈</span><span><strong id="multi-label">Multiplayer</strong><small id="multi-detail">Create a world for you and your friends</small></span><span class="action-glyph" aria-hidden="true">›</span>
+        </button>
+        <button id="load-game" class="menu-button" type="button" aria-labelledby="load-label" aria-describedby="load-detail">
+          <span class="menu-icon" aria-hidden="true">▤</span><span><strong id="load-label">Load Game</strong><small id="load-detail">Return to a saved world</small></span><span class="action-glyph" aria-hidden="true">›</span>
+        </button>
+        <button id="game-options" class="quiet-button options-button" type="button">Options</button>
       </nav>
-      <p class="menu-message" id="menu-message" role="status" aria-live="polite"></p>
+      <p id="menu-message" class="panel-status" role="status" hidden></p>
     </div>
-    <p class="footer-note">EXPLORE · SURVIVE · DISCOVER</p>
   </main>
 
-  <dialog id="account-panel" class="small-panel"><form id="account-form"><h2>Save your worlds</h2><p>Enter your email to sync across devices.</p><input type="email" required autocomplete="email" placeholder="Email address" aria-label="Email address"><button class="menu-button primary">Send magic link</button><button type="button" class="menu-button secondary" id="skip">Skip</button><p id="auth-status" role="status"></p></form></dialog>
-  <dialog id="world-panel" class="small-panel"><h2>Your worlds</h2><div id="world-list"></div><button onclick="this.closest('dialog').close()">Back</button></dialog>
+  <dialog id="account-panel" class="small-panel" aria-labelledby="account-title">
+    <button class="dialog-close" type="button" data-close aria-label="Back to main menu">×</button>
+    <h2 id="account-title">Save across devices</h2>
+    <p id="account-description">Sign in by email to sync your worlds. Guest saves stay in this browser.</p>
+    <form id="account-form">
+      <label for="account-email">Email address</label>
+      <input id="account-email" type="email" required autocomplete="email" placeholder="you@example.com">
+      <button id="send-link" class="solid-button" type="submit">Send sign-in link</button>
+    </form>
+    <p id="auth-status" class="panel-status" role="status" hidden></p>
+    <button type="button" class="outline-button" id="skip">Skip and play as guest</button>
+  </dialog>
+
+  <dialog id="world-panel" class="small-panel world-panel" aria-labelledby="world-title">
+    <button class="dialog-close" type="button" data-close aria-label="Back to main menu">×</button>
+    <h2 id="world-title">Load Game</h2>
+    <p id="world-status" class="panel-status" role="status" hidden></p>
+    <div id="world-list" class="world-list"></div>
+    <button id="empty-create" class="solid-button" type="button" hidden>Create a world</button>
+  </dialog>
   <dialog id="customize-panel" aria-labelledby="customize-title">
     <div class="customize-layout">
       <header class="customize-heading">
-        <button id="back-menu" type="button" class="back-menu">‹ <span>Back</span></button>
-        <div class="heading-copy"><p class="eyebrow">BEFORE THE JOURNEY</p><h1 id="customize-title">Create your explorer</h1><p>Make this adventure your own.</p></div>
-        <span class="step-counter">01 / 01</span>
+        <button id="back-menu" type="button" class="quiet-button" data-close>‹ Main menu</button>
+        <h2 id="customize-title">Create a world</h2>
       </header>
       <form class="customize-form">
-        <label>World name <input id="world-name" required maxlength="60" value="My island"></label><div class="character-customizer">
+        <div class="character-customizer">
           <div class="character-preview-card">
-            <p class="preview-label">YOUR EXPLORER</p>
-            <div class="character-stage"><canvas id="character-preview" width="36" height="33" role="img" aria-label="Preview of your customized explorer"></canvas></div>
+            <div class="character-stage"><canvas id="character-preview" width="36" height="33" role="img" aria-label="Preview of your explorer"></canvas></div>
             <button id="preview-walk" type="button" aria-pressed="false">Preview walk</button>
           </div>
-          <div class="character-fields" aria-label="Character appearance"></div>
+          <div class="world-settings">
+            <label for="world-name">World name</label>
+            <input id="world-name" required maxlength="60" value="My island">
+            <h3>Explorer appearance</h3>
+            <div class="character-fields" aria-label="Character appearance"></div>
+          </div>
         </div>
         <div class="customize-footer">
-          <p>You can change your appearance at any time in game.</p>
-          <button type="submit" id="enter-world" class="enter-world">Enter the Island <span aria-hidden="true">›</span></button>
+          <button type="submit" id="enter-world" class="solid-button">Create world</button>
         </div>
       </form>
     </div>

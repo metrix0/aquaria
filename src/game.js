@@ -77,7 +77,7 @@ let time = 0;
 let drowning = 0;
 let nextBreathBubble = 0;
 let caveShadowsHidden = false;
-let message = available ? 'Create a room or join with an invite link.' : 'Multiplayer is unavailable in this build.';
+let message = available ? 'Open this world to friends or join with an invite.' : 'Multiplayer is unavailable in this build.';
 
 function restore(storage) {
   const { snapshot, migrated } = storage.load();
@@ -207,7 +207,7 @@ function inviteLink(id) {
 }
 
 function updateRoomUI() {
-  ui.room({ room, busy, available, message, count, link: room && inviteLink(room.id) });
+  ui.room({ room, hosting, busy, available, message, count, link: room && inviteLink(room.id) });
 }
 
 async function enterRoom(value) {
@@ -248,8 +248,12 @@ async function enterRoom(value) {
     for (const tile of pendingTiles) applyTerrain(game, ...tile);
     switchView();
     if (!hosting) history.replaceState(null, '', inviteLink(room.id));
-    if (message === 'Connecting…') message = 'Invite a friend with this link.';
-    ui.close('room-panel');
+    if (hosting) {
+      if (message === 'Connecting…') message = 'Share the invite link to bring friends into this world.';
+      if (ui.activePanel() !== 'room-panel') ui.open('room-panel');
+    } else {
+      ui.close('room-panel');
+    }
   } catch (error) {
     message = error instanceof Error ? error.message : 'Could not connect to the room. Try again.';
     if (ui.activePanel() !== 'room-panel') ui.open('room-panel');
@@ -260,10 +264,21 @@ async function enterRoom(value) {
 }
 
 async function leaveRoom() {
-  if (!room || editPending) return;
+  if (!room || busy || editPending) return;
   storeProgress();
   if (hosting) {
-    try { await room.endHosting(); } catch { ui.notify("Could not close multiplayer. Try again."); return; }
+    busy = true;
+    message = 'Closing multiplayer…';
+    updateRoomUI();
+    try {
+      await room.endHosting();
+    } catch {
+      message = 'Could not close multiplayer. Try again.';
+      return;
+    } finally {
+      busy = false;
+      updateRoomUI();
+    }
   }
   room.close();
   room = undefined;
@@ -271,7 +286,7 @@ async function leaveRoom() {
   save = soloSave;
   if (!hosting) game = restore(save);
   hosting = false;
-  message = 'Create a room or join with an invite link.';
+  message = 'Open this world to friends or join with an invite.';
   const url = new URL(location.href);
   url.hash = '';
   history.replaceState(null, '', url);
@@ -808,6 +823,7 @@ const invite = roomCode(location.hash);
 if (invite && available) void enterRoom(invite);
 else if (sessionStorage.getItem('aquaria.openRoom')) {
   sessionStorage.removeItem('aquaria.openRoom');
+  ui.open('room-panel');
   void enterRoom();
 }
 setInterval(() => { if (save === soloSave) void syncWorlds().catch(() => {}); }, 15000);

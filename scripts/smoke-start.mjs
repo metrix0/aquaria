@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+const browser = await chromium.launch({ headless: true, ...(process.env.AQUARIA_CHROMIUM ? { executablePath: process.env.AQUARIA_CHROMIUM } : { channel: 'chrome' }) });
 const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:6002';
 try {
   for (const device of [
@@ -21,31 +21,41 @@ try {
     assert.equal(await page.locator('#game, #scene, .bottom, .footer-actions, .hud-top-right').count(), 0,
       device.name + ': /start/ must not show gameplay UI');
     assert.equal(await page.locator('.menu-actions').count(), 1);
-    await page.getByRole('button', { name: 'Load Game' }).click();
-    await page.getByText('Save selection is coming soon.').waitFor();
+    await page.getByRole('button', { name: 'Load Game', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.getByText('No saved worlds yet.').waitFor();
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), true);
-    await page.screenshot({ path: 'C:/Temp/aquaria-menu-' + device.name + '.png' });
-    await page.getByRole('button', { name: 'Start Game' }).click();
-    const dialog = page.locator('#customize-panel');
-    await dialog.waitFor({ state: 'visible' });
+
+    await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.getByRole('heading', { name: 'Create a singleplayer world' }).waitFor();
+    await page.getByLabel('World name').fill('Deep Reef');
     await page.getByLabel('Hairstyle').selectOption('2');
     await page.getByLabel('Hair color: Teal').check();
-    await page.screenshot({ path: 'C:/Temp/aquaria-customize-' + device.name + '.png' });
-    await page.getByRole('button', { name: /Enter the Island/ }).click();
+    await page.getByRole('button', { name: 'Create world', exact: true }).click();
     await page.waitForURL(base + '/', { timeout: 15000 });
     await page.locator('#scene').waitFor();
     const veil = page.locator('#island-arrival-veil');
     await veil.waitFor({ state: 'attached', timeout: 7000 });
     await veil.waitFor({ state: 'detached', timeout: 7000 });
-    const appearance = await page.evaluate(() => JSON.parse(localStorage.getItem('aquaria.save'))?.appearance);
+    const appearance = await page.evaluate(() => {
+      const id = sessionStorage.getItem('aquaria.active');
+      return JSON.parse(localStorage.getItem('aquaria.slot.' + id))?.appearance;
+    });
     assert.equal(appearance.hair, 2, device.name + ': hairstyle saved');
     assert.equal(appearance.hairColor, 5, device.name + ': hair color saved');
-    await page.screenshot({ path: 'C:/Temp/aquaria-island-' + device.name + '.png' });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => !!document.getElementById('scene'));
     assert.equal(await page.locator('#island-arrival-veil').count(), 0, device.name + ': no replay on reload');
+
+    await page.goto(base + '/start');
+    await page.getByRole('button', { name: 'Load Game', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.getByRole('button', { name: /^Deep Reef/ }).click();
+    await page.waitForURL(base + '/');
+    await page.locator('#scene').waitFor();
     assert.deepEqual(errors, [], device.name + ': browser exceptions');
-    console.log(device.name + ': /start, placeholder, customize, fade, island, autosave, reload passed');
+    console.log(device.name + ': guest sign-in skip, create world, customize, reload and load game passed');
     await context.close();
   }
 } finally {

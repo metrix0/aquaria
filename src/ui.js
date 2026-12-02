@@ -429,6 +429,7 @@ export function createUI(actions, version) {
       else if (invite.value !== state.link) invite.value = state.link;
       fields['room-copy'].hidden = !inRoom;
       fields['room-leave'].hidden = !inRoom;
+      setText('room-leave', state.hosting ? 'Return to singleplayer' : 'Leave world');
       fields['room-create'].hidden = inRoom;
       fields['room-join-form'].hidden = inRoom;
       fields['room-create'].disabled = state.busy || !state.available;
