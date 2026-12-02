@@ -10,7 +10,6 @@ import { START_WORLD_TIME } from '../environment.js';
 import { activateClass, absorbSouls, createClassProgress, skillBonuses, SOUL_ITEMS } from '../classes.js';
 import { rollWildChestGroupLoot } from '../world/wild-chest.js';
 import { stepRootWave } from './root-ring.js';
-import { stepKrakenHeart } from './kraken-heart.js';
 import { raftHelmItem, stepRaft } from './raft.js';
 import { clearPirates, stepPirates } from './pirates.js';
 import { activateWard, skillAttackDamage, stepClassEffects, strikeMob } from './class-effects.js';
@@ -82,7 +81,6 @@ export function createGame(snapshot) {
     rootWave: null,
     rootReadyAt: snapshot?.progress?.ringCooldown ?? 0,
     inkReadyAt: 0,
-    inkCloud: null,
     breathFlaskReadyAt: normalizeBreathFlaskCooldown(snapshot?.progress?.breathFlaskCooldown),
     spellReadyAt: restoreSpellCooldowns(snapshot?.progress?.spellCooldowns),
     worldTime: snapshot?.worldTime ?? START_WORLD_TIME,
@@ -218,7 +216,6 @@ export function resetRoomProgress(previous) {
     rootWave: null,
     rootReadyAt: 0,
     inkReadyAt: 0,
-    inkCloud: null,
     breathFlaskReadyAt: 0,
     spellReadyAt: {},
     worldTime: previous.worldTime,
@@ -782,7 +779,6 @@ export function stepGame(game, input, dt) {
     takeDamage(player, hit.healthLoss ?? 10);
     player.oxygen = Math.max(0, player.oxygen - hit.airLoss);
   }
-  stepKrakenHeart(game, dt, game.effects);
   finishWayfarer(game,dt);
   if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
@@ -793,7 +789,6 @@ export function stepGame(game, input, dt) {
     game.morningstarDraw = null;
     game.projectiles.length = 0;
     game.rootWave = null;
-    game.inkCloud = null;
     game.dirty = true;
     return fatalFall ? 'Fatal fall.' : fatalBleed ? 'You bled out.' : fatalPoison ? 'You succumbed to poison.' : 'You are down.';
   }
@@ -825,7 +820,6 @@ function respawnAfterDeath(game) {
     game.morningstarDraw = null;
     game.projectiles.length = 0;
     game.rootWave = null;
-    game.inkCloud = null;
     resetHostiles(world);
     clearPirates(world);
     game.dirty = true;
@@ -856,6 +850,12 @@ function restoreChests(world, saved, pendingWreckLoot, worldSeed) {
       ? wildContents.get(item.id)
       : world.harvested.has(item.id) ? [] : [item.loot, ...wreckChestRareLoot(item.id, worldSeed)];
     const slots = restoreSlots(hasSavedSlots ? savedSlots : initialLoot, CHEST_SIZE);
+    if (item.id === KRAKEN_CHEST_ID) {
+      // Update an unclaimed reward in saves from before the Heart replaced the fin.
+      for (const stack of slots) {
+        if (stack?.id === DIVING_FIN.id) stack.id = KRAKEN_CHEST_LOOT.id;
+      }
+    }
     if (item.bonusLoot) {
       const savedCount = pendingWreckLoot?.[item.id];
       const remaining = !pendingWreckLoot || !hasSavedSlots ? item.bonusLoot.length

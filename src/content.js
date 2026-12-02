@@ -192,12 +192,9 @@ export const ADDONS = Object.freeze({
     id: 'prospectors-brooch', name: "Prospector's Brooch", addonSlot: 'chest', oreSense: 12,
     description: 'Nearby ore veins glimmer faintly through cave walls.',
   },
-  // Balance knobs for the ink burst live here: health threshold (fraction of max),
-  // radius in blocks, blind duration and recharge in seconds.
   'kraken-heart': {
     id: 'kraken-heart', name: 'Heart of the Kraken', addonSlot: 'chest',
-    inkBurst: { threshold: 0.5, radius: 6, blindSeconds: 5, cooldown: 30 },
-    description: 'A dark heart threaded with pale salt veins. It still beats. When you are badly hurt, it bursts into ink that blinds nearby foes.',
+    description: 'A dark heart threaded with pale salt veins. It still beats.',
   },
 });
 

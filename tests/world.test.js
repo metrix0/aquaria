@@ -2094,7 +2094,7 @@ test('defeating the kraken drops a chest with its heart; legacy diving fins stil
     for (let i = 0; i < 600; i++) {
       game.effects.length = 0;
       stepGame(game, {}, 1 / 60);
-      if (game.effects.some((effect) => effect.message === 'The Kraken dropped a chest!')) dropNotice = true;
+      if (game.effects.some((effect) => effect.message === 'The Heart of the Kraken sinks toward the seabed!')) dropNotice = true;
     }
     assert.equal(dropNotice, true);
 
@@ -2102,9 +2102,12 @@ test('defeating the kraken drops a chest with its heart; legacy diving fins stil
     assert.ok(bossChest);
     assert.equal(bossChest.falling, false);
     assert.equal(game.chests.get(KRAKEN_CHEST_ID)?.[0]?.id, 'kraken-heart');
+    const legacyReward = encodeSave(game);
+    legacyReward.world.chests[KRAKEN_CHEST_ID][0] = { id: DIVING_FIN.id, count: 1 };
+    assert.equal(createGame(decodeSave(legacyReward)).chests.get(KRAKEN_CHEST_ID)?.[0]?.id, 'kraken-heart');
     assert.equal(tileAt(world, Math.floor(bossChest.x / TILE), Math.floor((bossChest.y + 8) / TILE)) !== MATERIAL.air, true);
 
-    // Move player to the dropped chest, inspect it, and equip the diving fin in feet.
+    // Move the Heart from the boss chest and check that it cannot occupy the feet slot.
     game.player.x = bossChest.x;
     game.player.y = bossChest.y + 8 - game.player.height;
     assert.equal(nearestItem(game), bossChest);
