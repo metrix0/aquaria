@@ -1,5 +1,5 @@
-import { ADDONS, ARROW, BOW, CHEST_SIZE, FEET_GEAR, KELP_DRESSING, MATERIAL, POISON_ARROW, SNORKELS } from './content.js';
-import { BACKPACK_SIZE, EQUIPMENT_ITEMS, GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, HOTBAR_SIZE, ITEMS, ROOT_RING } from './inventory.js';
+import { ADDONS, ARROW, BOW, CHEST_SIZE, FEET_GEAR, KELP_DRESSING, MATERIAL, POISON_ARROW, SNORKELS, FOODS, STEW, stewRecipe } from './content.js';
+import { BACKPACK_SIZE, EQUIPMENT_ITEMS, GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, HOTBAR_SIZE, ITEMS, ROOT_RING, weaponDamageMultiplier } from './inventory.js';
 import { TILE } from './world/generation.js';
 import { pickaxeIcon } from './pickaxe-art.js';
 import { ITEM_ICON_IDS } from './art/items/manifest.js';
@@ -72,12 +72,19 @@ function drawSlots(buttons, stacks, selected) {
   }
 }
 
-function itemStats(id, item) {
-  if (item.weapon?.damage) return Number((item.weapon.damage * (item.perfectWeapon ? 1.15 : 1)).toFixed(2)) + ' damage';
+function itemStats(id, item, stack) {
+  const quality = stack.quality === "perfect" ? "Perfect · " : "";
+  if (id === STEW.id) {
+    const recipe = stewRecipe(stack.ingredients);
+    if (!recipe) return "";
+    const risk = 1 - recipe.poisonIngredients.reduce((chance,id)=>chance*(1-FOODS[id].poisonChance),1);
+    return [recipe.heal ? recipe.heal + " health" : "", recipe.oxygen ? recipe.oxygen + " s oxygen" : "", risk ? Math.round(risk*100) + "% poison risk" : ""].filter(Boolean).join(" · ");
+  }
+  if (item.weapon?.damage) return quality + Number((item.weapon.damage * weaponDamageMultiplier(stack)).toFixed(2)) + ' damage';
   if (id === ARROW.id) return ARROW.damage + ' damage';
   if (id === POISON_ARROW.id) return POISON_ARROW.damage + ' damage + poison';
   if (item.range) return Math.round(item.range / TILE) + ' block reach';
-  if (item.weapon?.id === BOW.id) return Number((ARROW.damage * (item.perfectWeapon ? 1.15 : 1)).toFixed(2)) + ' damage per fully drawn arrow';
+  if (item.weapon?.id === BOW.id) return quality + Number((ARROW.damage * weaponDamageMultiplier(stack)).toFixed(2)) + ' damage per fully drawn arrow';
   if (id === KELP_DRESSING.id) return 'Restores up to ' + KELP_DRESSING.heal + ' health';
   if (item.oxygen) {
     return 'Restores ' + item.oxygen + ' s oxygen' + (item.poisonChance ? ' · ' + Math.round(item.poisonChance * 100) + '% poison risk' : '');
@@ -87,7 +94,7 @@ function itemStats(id, item) {
   }
   if (item.bonusSeconds) return '+' + item.bonusSeconds + ' s underwater';
   if (item.swimMultiplier) return item.swimMultiplier + '× swim speed';
-  if (item.protection) return Math.round(item.protection * 100) + '% damage reduction';
+  if (item.protection) return quality + Math.round((item.protection + (stack.quality === 'perfect' ? .05 : 0)) * 100) + '% damage reduction';
   if (item.miningSpeed) return '+' + Math.round(item.miningSpeed * 100) + '% mining speed';
   if (item.moveSpeed) return '+' + Math.round(item.moveSpeed * 100) + '% ground movement speed';
   if (item.fallProtection) return '-' + Math.round(item.fallProtection * 100) + '% fall damage';
@@ -170,7 +177,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
 
   function renderTooltip() {
     if (!tooltipSlot) return;
-    const stack = tooltipSlot === armorSlot ? { id: armorSlot.dataset.item, count: 1 } : stackAt(tooltipSlot);
+    const stack = tooltipSlot === armorSlot ? { id: armorSlot.dataset.item, count: 1, quality: armorSlot.dataset.quality } : stackAt(tooltipSlot);
     const item = ITEMS[stack?.id] ?? EQUIPMENT_ITEMS[stack?.id];
     const anchor = tooltipSlot.getBoundingClientRect();
     const bounds = panel.contains(tooltipSlot) ? panel.getBoundingClientRect() : null;
@@ -183,9 +190,9 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     const host = bounds ? panel : game;
     if (tooltip.parentElement !== host) host.append(tooltip);
     tooltipName.textContent = item.name + (stack.count > 1 ? ' × ' + stack.count : '');
-    tooltipStats.textContent = itemStats(stack.id, item);
+    tooltipStats.textContent = itemStats(stack.id, item, stack);
     tooltipStats.hidden = !tooltipStats.textContent;
-    tooltipDescription.textContent = item.description;
+    tooltipDescription.textContent = stack.id === STEW.id ? "Ingredients: " + (stack.ingredients ?? []).map(id=>FOODS[id].name).join(", ") : item.description;
     tooltip.hidden = false;
     tooltipSlot.setAttribute('aria-describedby', tooltip.id);
 

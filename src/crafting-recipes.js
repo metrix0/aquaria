@@ -1,5 +1,5 @@
 import { BREATH_FLASK_REFILL } from './breath-flask.js';
-import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW_RECIPES, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, RAFT_HELM, RAFT_LOG, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
+import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, RAFT_HELM, RAFT_LOG, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
 import { COBALT_GRAPPLING_HOOK, IRON_GRAPPLING_HOOK, ITEMS, WOODEN_SHIELD } from './inventory.js';
 
 export const recipes = [
@@ -12,7 +12,7 @@ export const recipes = [
   })),
   { recipe: WORKBENCH, description: 'Place it from your hotbar to craft advanced gear. Press E, right-click it, or tap Use nearby to open it.' },
   { recipe: CAULDRON, description: "Scholar Chef unlock. Place to combine up to three foods." },
-  ...STEW_RECIPES.map(recipe=>({recipe,icon:recipe.id,description:"Combines all selected ingredients, including raw food risks."})),
+  {recipe:STEW,description:"Combines all selected ingredients, including raw food risks."},
   { recipe: FIREPLACE, description: 'Place it from your hotbar to cook raw fish and crab. Press E, right-click it, or tap Use nearby to cook.' },
   { recipe: COOKED_FISH, description: 'Cooked over the fire. Restores ' + COOKED_FISH.oxygen + ' seconds of oxygen with no poison risk.' },
   { recipe: COOKED_CRAB, description: 'Roasted crab meat. Restores up to ' + COOKED_CRAB.heal + ' health with no poison risk.' },

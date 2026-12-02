@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Inventory, isStackable, moveStack, restoreSlots } from '../src/inventory.js';
 
 const empty = () => new Inventory({hotbar:[],backpack:[]});
-const gear=['firebolt-tome','storm-arc-tome','iron-sword','perfect-iron-sword','bow','copper-pickaxe','grappling-hook','root-ring','wooden-shield','explorers-anklet','parrot-pet'];
+const gear=['firebolt-tome','storm-arc-tome','iron-sword','bow','copper-pickaxe','grappling-hook','root-ring','wooden-shield','explorers-anklet','parrot-pet'];
 test('each reusable item uses a separate inventory slot',()=>{
   for(const id of gear){
     const inv=empty();

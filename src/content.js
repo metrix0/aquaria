@@ -134,26 +134,20 @@ export const COOKED_CRAB = {
 export const FOODS = Object.freeze(
   Object.fromEntries([RAW_FISH, COOKED_FISH, RAW_CRAB, COOKED_CRAB].map((food) => [food.id, food])),
 );
-// Stable item IDs encode the ingredients, so different stews never merge in inventory.
-const stewRecipes = [];
-const foodIds = Object.keys(FOODS).sort();
-function addStews(ingredients=[],start=0) {
-  if (ingredients.length) {
-    const cost = {};
-    for (const id of ingredients) cost[id] = (cost[id] || 0) + 1;
-    stewRecipes.push({
-      id: 'stew-' + ingredients.join('+'), name: 'Stew (' + ingredients.map(id=>FOODS[id].name).join(' + ') + ')',
-      icon: 'stew', station: CAULDRON.id, cost, ingredients,
-      heal: ingredients.reduce((sum,id)=>sum+(FOODS[id].heal||0),0),
-      oxygen: ingredients.reduce((sum,id)=>sum+(FOODS[id].oxygen||0),0),
-      poisonIngredients: ingredients.filter(id=>FOODS[id].poisonChance),
-    });
-  }
-  if(ingredients.length<3) for(let i=start;i<foodIds.length;i++) addStews([...ingredients,foodIds[i]],i);
+// One catalog item; ingredients belong to the individual stack.
+export const STEW = Object.freeze({ id: 'stew', name: 'Stew', station: CAULDRON.id, cost: {} });
+export function stewRecipe(ingredients) {
+  if (!Array.isArray(ingredients) || ingredients.length < 1 || ingredients.length > 3 ||
+      !ingredients.every(id => typeof id === 'string' && Object.hasOwn(FOODS, id))) return null;
+  ingredients = [...ingredients].sort();
+  const cost = {};
+  for (const id of ingredients) cost[id] = (cost[id] || 0) + 1;
+  return { ...STEW, cost, ingredients,
+    heal: ingredients.reduce((sum,id)=>sum+(FOODS[id].heal||0),0),
+    oxygen: ingredients.reduce((sum,id)=>sum+(FOODS[id].oxygen||0),0),
+    poisonIngredients: ingredients.filter(id=>FOODS[id].poisonChance),
+  };
 }
-addStews();
-export const STEW_RECIPES = Object.freeze(stewRecipes);
-export const STEWS = Object.freeze(Object.fromEntries(STEW_RECIPES.map(recipe=>[recipe.id,recipe])));
 export const SPEAR = { id: 'spear', station: WORKBENCH.id, cost: { wood: 2, stone: 1 }, amount: 1, damage: 2, cooldown: 0.34, knockback: 165 };
 export const COPPER_SPEAR = { id: 'copper-spear', station: WORKBENCH.id, cost: { copper: 2, wood: 2 }, amount: 1, damage: 3, cooldown: 0.3, knockback: 195 };
 export const IRON_SWORD = {

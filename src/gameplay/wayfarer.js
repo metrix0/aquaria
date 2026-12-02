@@ -1,5 +1,5 @@
 ﻿import { ARROW, BOW, POISON_ARROW } from '../content.js';
-import { ITEMS } from '../inventory.js';
+import { ITEMS, weaponDamageMultiplier } from '../inventory.js';
 import { TILE } from '../world/generation.js';
 import { solidAt } from '../world.js';
 import { playerImmobilized, playerInWater } from './player.js';
@@ -58,14 +58,14 @@ export function useWayfarerSkill(game,id,slot,wx,wy,camera) {
       if(Number.isFinite(best))targets.push({mob,distance:best});
     }
     for(const {mob,distance} of targets.sort((a,b)=>a.distance-b.distance)) {
-      strikeMob(game,mob,skillAttackDamage(p,ammo.damage*(2+4*distance/limit)*(item.perfectWeapon?1.15:1),true),angle,140,true);
+      strikeMob(game,mob,skillAttackDamage(p,ammo.damage*(2+4*distance/limit)*weaponDamageMultiplier(game.inventory.hotbar[slot]),true),angle,140,true);
       if(ammo.poisonDuration&&mob.health>0){mob.poison=Math.max(mob.poison||0,ammo.poisonDuration);mob.poisonTick??=1;}
     }
     const cooldown=BOW.cooldown/(1+(p.skillBonuses?.bowCooldown||0));
     game.attack={kind:BOW.id,angle,timer:cooldown,duration:cooldown};
   } else if(id==='counter') {
     if(!weapon||weapon.id===BOW.id)return 'Select a melee weapon first.';
-    p.counterTime=3;p.counterWeapon=game.inventory.hotbar[slot].id;p.counterSlot=slot;
+    p.counterTime=3;p.counterWeapon=game.inventory.hotbar[slot].id;p.counterSlot=slot;p.counterQuality=game.inventory.hotbar[slot].quality;
     p.counterSequence=p.damageSequence||0;p.counterHealth=p.health;
     game.attack=game.bowDraw=null;
   } else {
@@ -79,12 +79,12 @@ export function stepWayfarer(game,input,dt) {
   const p=game.player;
   if(game.bowDraw) {
     const d=game.bowDraw;
-    if(playerImmobilized(p)||wardenAttackBlocked(p)||p.flightOrigin||game.inventory.hotbar[d.slot]?.id!==d.id)game.bowDraw=null;
+    if(playerImmobilized(p)||wardenAttackBlocked(p)||p.flightOrigin||game.inventory.hotbar[d.slot]?.id!==d.id||game.inventory.hotbar[d.slot]?.quality!==d.quality)game.bowDraw=null;
     else {d.elapsed=Math.min(BOW.drawTime+(p.skillBonuses?.extraDraw?1:0),d.elapsed+dt);d.extra=Boolean(p.skillBonuses?.extraDraw&&d.elapsed>=BOW.drawTime+1-1e-6);}
   }
   if(p.heatHits?.length){p.heatHits=p.heatHits.filter(h=>game.elapsed-h.time<5);p.heatBonus=Math.min(.30,p.heatHits.reduce((s,h)=>s+h.damage,0)*.01);}
   for(const timer of ['beamTime','counterFlash','catchFlash'])if(p[timer]>0)p[timer]=Math.max(0,p[timer]-dt);
-  if(p.counterTime>0&&(!p.skillBonuses?.counter||game.inventory.hotbar[p.counterSlot]?.id!==p.counterWeapon||(input.selectedSlot!==undefined&&input.selectedSlot!==p.counterSlot)))p.counterTime=0;
+  if(p.counterTime>0&&(!p.skillBonuses?.counter||game.inventory.hotbar[p.counterSlot]?.id!==p.counterWeapon||game.inventory.hotbar[p.counterSlot]?.quality!==p.counterQuality||(input.selectedSlot!==undefined&&input.selectedSlot!==p.counterSlot)))p.counterTime=0;
   p.catching=Boolean(p.skillBonuses?.catchAlly&&input.down&&p.grounded&&!p.flightOrigin&&!playerInWater(game.world,p)&&!playerImmobilized(p));
 }
 
@@ -94,7 +94,7 @@ export function finishWayfarer(game,dt=0) {
   if(((p.damageSequence||0)<=p.counterSequence&&p.health>=p.counterHealth)||p.health<=0){p.counterTime=Math.max(0,p.counterTime-dt);return;}
   p.counterTime=0;p.counterFlash=.45;
   const item=ITEMS[p.counterWeapon];if(!item?.weapon)return;
-  const damage=skillAttackDamage(p,item.weapon.damage*3*(item.perfectWeapon?1.15:1),false);
+  const damage=skillAttackDamage(p,item.weapon.damage*3*weaponDamageMultiplier({quality:p.counterQuality}),false);
   for(const mob of [...game.world.mobs]) {
     if(mob.health<=0||mob.respawn>0)continue;
     const spec=mobSpec(mob);if(!spec)continue;

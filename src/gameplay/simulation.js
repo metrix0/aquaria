@@ -19,13 +19,13 @@ import { stepWardenBefore, stepWardenAfter, finishWardenStep, wardenAttackBlocke
 import { beneficial, harmful, foodYield, confuseOnHit, stepScholar, tomeEffect, spendTomeCooldown } from './scholar.js';
 import { stepWayfarer, finishWayfarer, catchFallMultiplier } from './wayfarer.js';
 import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
-import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, createWaterTempleWorld, STATUE_AWAKEN_SECONDS } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
-import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots } from '../inventory.js';
+import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
@@ -333,7 +333,7 @@ export function useDressing(game, slot) {
 export function useFood(game, slot, random = Math.random) {
   const { player, inventory } = game;
   const id = inventory.hotbar[slot]?.id;
-  const stew = STEWS[id];
+  const stew = id === STEW.id ? stewRecipe(inventory.hotbar[slot].ingredients) : null;
   if(stew) {
     const heal = Math.min(MAX_HEALTH-player.health,beneficial(player,stew.heal));
     const oxygen = Math.min(oxygenCapacity(game)-player.oxygen,beneficial(player,stew.oxygen));
@@ -443,7 +443,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     game.morningstarCooldown = weapon.cooldown;
     game.attack = {
       kind: MORNINGSTAR.id, angle, facing, timer: duration, duration,
-      damage: skillAttackDamage(game.player, weapon.damage * (item?.perfectWeapon ? 1.15 : 1), false, true),
+      damage: skillAttackDamage(game.player, weapon.damage * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, true),
       knockback: weapon.knockback,
       flail: { progress: 0, angle, maxRange, hitMobs: new Set(), wallHit: false, blockedDist: null },
     };
@@ -455,7 +455,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     game.player.facing = facing;
     game.attack = {
       kind: weapon?.id ?? 'melee', angle, facing, timer: duration, duration,
-      tier: item?.pickaxe, emptyHand: !itemId, damage: skillAttackDamage(game.player, (weapon?.damage ?? 1) * (item?.perfectWeapon ? 1.15 : 1), false, Boolean(weapon)), knockback: weapon?.knockback, hitMobs: new Set(),
+      tier: item?.pickaxe, emptyHand: !itemId, damage: skillAttackDamage(game.player, (weapon?.damage ?? 1) * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, Boolean(weapon)), knockback: weapon?.knockback, hitMobs: new Set(),
     };
     return { handled: true };
   }
@@ -484,7 +484,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     y: oy + dirY * 10,
     dx: dirX * arrowSpeed,
     dy: dirY * arrowSpeed,
-    damage: skillAttackDamage(game.player, ammo.damage * power * (item?.perfectWeapon ? 1.15 : 1), true),
+    damage: skillAttackDamage(game.player, ammo.damage * power * weaponDamageMultiplier(game.inventory.hotbar[slot]), true),
     rootedDamage: buffs.rootedDamage || 0,
     pierce: (buffs.arrowPierce || 0) + Number(extra),
     charged: extra,
@@ -500,7 +500,7 @@ export function beginBowDraw(game, slot, wx, wy) {
   if (ITEMS[game.inventory.hotbar[slot]?.id]?.weapon?.id !== BOW.id) return false;
   if (game.attack || game.bowDraw || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   if (!game.inventory.count(ARROW.id) && !game.inventory.count(POISON_ARROW.id)) return { message: 'Out of arrows. Craft more in Crafting.' };
-  game.bowDraw = { slot, id: game.inventory.hotbar[slot].id, elapsed: 0, wx, wy };
+  game.bowDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimBow(game, wx, wy);
   return true;
 }
@@ -515,7 +515,7 @@ export function aimBow(game, wx, wy) {
 export function releaseBowDraw(game) {
   const draw = game.bowDraw;
   game.bowDraw = null;
-  if (!draw || game.inventory.hotbar[draw.slot]?.id !== draw.id || wardenAttackBlocked(game.player) || game.player.stun > 0 || game.player.flightOrigin) return;
+  if (!draw || game.inventory.hotbar[draw.slot]?.id !== draw.id || game.inventory.hotbar[draw.slot]?.quality !== draw.quality || wardenAttackBlocked(game.player) || game.player.stun > 0 || game.player.flightOrigin) return;
   return useWeapon(game, draw.slot, draw.wx, draw.wy, {
     elapsed: draw.elapsed, extra: Boolean(game.player.skillBonuses?.extraDraw && draw.elapsed >= BOW.drawTime + 1 - 1e-6),
   });
@@ -523,7 +523,7 @@ export function releaseBowDraw(game) {
 export function beginMorningstarSwing(game, slot, wx, wy) {
   if (ITEMS[game.inventory.hotbar[slot]?.id]?.weapon?.id !== MORNINGSTAR.id) return false;
   if (game.attack || game.bowDraw || game.morningstarDraw || (game.morningstarCooldown ?? 0) > 0 || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
-  game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, elapsed: 0, wx, wy };
+  game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimMorningstar(game, wx, wy);
   return true;
 }
@@ -538,7 +538,7 @@ export function aimMorningstar(game, wx, wy) {
 export function releaseMorningstar(game) {
   const draw = game.morningstarDraw;
   game.morningstarDraw = null;
-  if (!draw || game.inventory.hotbar[draw.slot]?.id !== draw.id || wardenAttackBlocked(game.player) || game.player.stun > 0 || game.player.flightOrigin) return;
+  if (!draw || game.inventory.hotbar[draw.slot]?.id !== draw.id || game.inventory.hotbar[draw.slot]?.quality !== draw.quality || wardenAttackBlocked(game.player) || game.player.stun > 0 || game.player.flightOrigin) return;
   return useWeapon(game, draw.slot, draw.wx, draw.wy, { elapsed: draw.elapsed });
 }
 function stepMorningstarSpinHits(game, draw, dt) {
@@ -558,9 +558,8 @@ function stepMorningstarSpinHits(game, draw, dt) {
     solidAt(world, Math.floor(handX / TILE), Math.floor(handY / TILE)) ||
     solidAt(world, Math.floor(bx / TILE), Math.floor(by / TILE))
   ) return;
-  const item = ITEMS[game.inventory.hotbar[draw.slot]?.id];
   const spinDamage = Math.max(1, Math.round(MORNINGSTAR.damage * 0.28));
-  const damage = skillAttackDamage(player, spinDamage * (item?.perfectWeapon ? 1.15 : 1), false, true);
+  const damage = skillAttackDamage(player, spinDamage * weaponDamageMultiplier(game.inventory.hotbar[draw.slot]), false, true);
   for (let i = world.mobs.length - 1; i >= 0; i--) {
     const mob = world.mobs[i];
     if (mob.health <= 0 || mob.respawn > 0 || draw.hitCooldowns.has(mob)) continue;
@@ -714,7 +713,7 @@ export function stepGame(game, input, dt) {
   game.morningstarCooldown = Math.max(0, (game.morningstarCooldown ?? 0) - dt);
   if (game.morningstarDraw) {
     const d = game.morningstarDraw;
-    if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id) {
+    if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id || game.inventory.hotbar[d.slot]?.quality !== d.quality) {
       game.morningstarDraw = null;
     } else {
       d.elapsed += dt;
@@ -963,7 +962,7 @@ export function collectChest(game, chestId) {
   do {
     freedSlot = false;
     for (const [index, stack] of slots.entries()) {
-      if (!stack || !game.inventory.add(stack.id, stack.count)) continue;
+      if (!stack || !game.inventory.add(stack.id, stack.count, stack)) continue;
       slots[index] = null;
       freedSlot = true;
       collected = true;
@@ -1156,11 +1155,15 @@ export function craftMaterialCount(game, recipe, id) {
   return game.inventory.count(id) + Number(usesEquippedUpgradeSource(game, recipe, id));
 }
 
-function craftResult(game, recipe, activeStation, outputId = recipe.id) {
+function craftResult(game, recipe, activeStation, quality) {
+  if (recipe.id === STEW.id || recipe.station === CAULDRON.id) {
+    if (recipe.id !== STEW.id) return null;
+    recipe = stewRecipe(recipe.ingredients);
+    if (!recipe) return null;
+  }
   const { id, cost, amount = 1, station } = recipe;
   if (station && station !== activeStation) return null;
   if (recipe.requiresSkill && !game.player.skillBonuses?.[recipe.requiresSkill]) return null;
-  if (station === CAULDRON.id && !STEWS[id]) return null;
   const materials = Object.entries(cost);
   if (!materials.every(([item, count]) => craftMaterialCount(game, recipe, item) >= count)) return null;
   const after = new Inventory(game.inventory);
@@ -1169,7 +1172,7 @@ function craftResult(game, recipe, activeStation, outputId = recipe.id) {
       const index = slots.findIndex(stack => stack?.id === EMPTY_BREATH_FLASK.id && stack.count === 1);
       if (index < 0) continue;
       for (const [item, count] of materials) if (item !== EMPTY_BREATH_FLASK.id) after.spend(item, count);
-      slots[index] = { id: outputId, count: 1 };
+      slots[index] = { id, count: 1 };
       return { inventory: after, upgrade: false };
     }
   }
@@ -1179,7 +1182,7 @@ function craftResult(game, recipe, activeStation, outputId = recipe.id) {
     after.spend(item, count - Number(worn));
     upgrade ||= worn;
   }
-  return upgrade || after.add(outputId, amount, { preferHotbar: true }) ? { inventory: after, upgrade } : null;
+  return upgrade || after.add(id, amount, { preferHotbar: true, quality, ingredients: recipe.ingredients }) ? { inventory: after, upgrade } : null;
 }
 
 export function equipmentCraftStatus(game, recipe) {
@@ -1208,9 +1211,8 @@ export function craftItem(game, recipe, station, random = Math.random) {
     game.dirty = true;
     return true;
   }
-  const perfectId = 'perfect-' + recipe.id;
-  const perfect = Boolean(ITEMS[perfectId] && game.player.skillBonuses?.perfectWeapon && random() < game.player.skillBonuses.perfectWeapon);
-  const result = craftResult(game, recipe, station, perfect ? perfectId : recipe.id);
+  const perfect = Boolean(ITEMS[recipe.id]?.weapon && game.player.skillBonuses?.perfectWeapon && random() < game.player.skillBonuses.perfectWeapon);
+  const result = craftResult(game, recipe, station, perfect ? 'perfect' : undefined);
   if (!result) return false;
   game.inventory = result.inventory;
   if (perfect) game.effects.push({ x: game.player.x, y: game.player.y, color: '#ffe5a2', count: 8, spread: 25, message: 'Perfect Weapon forged! +15% damage.' });
@@ -1230,7 +1232,7 @@ export function grantItem(game, id, count) {
   } else if (Object.hasOwn(HOOKS, id) && !game.progress.offhand) {
     game.progress.offhand = id;
     if (count > 1 && !game.inventory.add(id, count - 1, { preferHotbar: true })) return false;
-  } else if (!game.inventory.add(id, count, { preferHotbar: true })) return false;
+  } else if (!game.inventory.add(id, count, { preferHotbar: true, ingredients: id === STEW.id ? [Object.keys(FOODS)[0]] : undefined })) return false;
   game.dirty = true;
   return true;
 }

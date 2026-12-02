@@ -77,7 +77,7 @@ export function itemSources() {
     const label = (recipe.station === 'fireplace' ? 'Cooking' : 'Crafting') + (station ? ' · ' + station : '') +
       (recipe.requiresSkill ? ' (skill required)' : '');
     add(recipe.id, label);
-    if (catalogItems['perfect-' + recipe.id]) add('perfect-' + recipe.id, label + ' (perfect weapon skill)');
+    if (catalogItems[recipe.id]?.weapon) add(recipe.id, label + ' (Perfect quality possible with skill)');
   }
   return Object.fromEntries([...map].map(([id, labels]) => [id, [...labels]]));
 }

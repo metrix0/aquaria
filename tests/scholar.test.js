@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activateClass, unlockSkill, equippedSkill, equipSkill } from '../src/classes.js';
-import { CAULDRON, MATERIAL, STEWS, STEW_RECIPES } from '../src/content.js';
+import { CAULDRON, MATERIAL, STEW, stewRecipe } from '../src/content.js';
 import { createGame, craftItem, canCraftItem, useFood, useDressing, cauldronAt, stepGame, useWeapon } from '../src/gameplay/simulation.js';
 import { applyConfusion, takeDamage } from '../src/gameplay/player.js';
 import { skillAttackDamage } from '../src/gameplay/class-effects.js';
@@ -75,18 +75,18 @@ test('Chef doubles food drops only and makes persistent stews with 1?3 ingredien
  const g=scholar(...chef),p=g.player;
  assert.equal(foodYield(p,'raw-crab',2,()=>.49),4);assert.equal(foodYield(p,'kelp',2,()=>.49),4);
  assert.equal(foodYield(p,'raw-fish',2,()=>.5),2);assert.equal(foodYield(p,'iron',2,()=>0),2);
- assert.ok(STEW_RECIPES.every(r=>r.ingredients.length>=1&&r.ingredients.length<=3));
+ assert.equal(stewRecipe([]),null); assert.equal(stewRecipe(["raw-fish","raw-fish","raw-fish","raw-fish"]),null);
  g.inventory.add('iron',4);g.inventory.add('stone',3);
  assert.equal(canCraftItem(g,CAULDRON,'workbench'),true);
  assert.equal(craftItem(g,CAULDRON,'workbench'),true);
  const tx=Math.floor(p.x/TILE)+1,ty=Math.floor(p.y/TILE);
  editTile(g.world,tx,ty,MATERIAL.cauldron);assert.equal(cauldronAt(g,tx,ty).kind,'cauldron');
- const r=STEW_RECIPES.find(r=>r.ingredients.join(',')==='cooked-crab,cooked-crab,cooked-fish');
+ const r=stewRecipe(['cooked-crab','cooked-crab','cooked-fish']);
  g.inventory.add('cooked-crab',2);g.inventory.add('cooked-fish',1);
  assert.equal(craftItem(g,r,'cauldron'),true);
- const loaded=createGame(decodeSave(encodeSave(g)));assert.equal(loaded.inventory.count(r.id),1);
+ const loaded=createGame(decodeSave(encodeSave(g)));assert.equal(loaded.inventory.count(r.id),1); assert.deepEqual([...loaded.inventory.hotbar,...loaded.inventory.backpack].find(s=>s?.id===r.id).ingredients,r.ingredients);
  const slot=g.inventory.hotbar.findIndex(s=>s?.id===r.id);
- if(slot<0){g.inventory.spend(r.id,1);g.inventory.hotbar[0]={id:r.id,count:1};}
+ if(slot<0){g.inventory.spend(r.id,1);g.inventory.hotbar[0]={id:r.id,count:1,ingredients:r.ingredients};}
  p.health=30;p.oxygen=1;assert.ok(useFood(g,slot<0?0:slot).inventoryChanged);
  near(p.health,60);near(p.oxygen,16);
  activateClass(g,'warden');assert.equal(canCraftItem(g,CAULDRON,'workbench'),false);

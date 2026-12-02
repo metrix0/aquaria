@@ -397,18 +397,20 @@ export function createUI(actions, version) {
       if (armor) {
         icon.className = 'item item-' + armor.id;
         slot.dataset.item = armor.id;
+        slot.dataset.quality = game.player.perfectArmor ? "perfect" : "";
         slot.tabIndex = 0;
         slot.setAttribute('role', 'img');
         slot.setAttribute('aria-label', armor.name);
         slot.removeAttribute('aria-hidden');
       } else {
         delete slot.dataset.item;
+        delete slot.dataset.quality;
         slot.removeAttribute('tabindex');
         slot.removeAttribute('role');
         slot.removeAttribute('aria-label');
         slot.setAttribute('aria-hidden', 'true');
       }
-      setText('backpack-chest-label', armor ? (game.player.perfectArmor ? 'Perfect ' : '') + armor.name : 'Chest');
+      setText('backpack-chest-label', armor ? armor.name : 'Chest');
     },
     clearNotice() {
       clearTimeout(toastTimer);

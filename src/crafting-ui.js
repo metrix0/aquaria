@@ -1,4 +1,4 @@
-import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW_RECIPES, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
+import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW, stewRecipe, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
 import { canCraftItem, craftMaterialCount, equipmentCraftStatus } from './gameplay/simulation.js';
 import { COBALT_GRAPPLING_HOOK, IRON_GRAPPLING_HOOK, ITEMS, WOODEN_SHIELD } from './inventory.js';
 import { setItemIcon } from './inventory-ui.js';
@@ -30,9 +30,6 @@ export function createCraftingUi(panel, { makeItem }) {
     for(const [id,food] of Object.entries(FOODS)) select.append(new Option(food.name,id));
     ingredientPicker.append(select);
     select.addEventListener('change',()=>{
-      const ids=selectors.map(s=>s.value).filter(Boolean).sort();
-      const match=cards.findIndex(({recipe})=>recipe.id==='stew-'+ids.join('+'));
-      if(match>=0) selected=match;
       status.textContent='';
       render(game,station);
     });
@@ -74,20 +71,17 @@ export function createCraftingUi(panel, { makeItem }) {
     if (!availableAt(cards[selected].recipe)) {
       selected = Math.max(0, cards.findIndex(({ recipe }) => availableAt(recipe)));
     }
-    if(station===CAULDRON.id) {
-      const ids=selectors.map(s=>s.value).filter(Boolean).sort();
-      const match=cards.findIndex(({recipe})=>recipe.id==='stew-'+ids.join('+'));
-      if(match>=0) selected=match;
-    }
-    const { recipe, name, icon: itemIcon, description: detail } = cards[selected];
-    if(station===CAULDRON.id && !selectors.some(s=>s.value) && !ingredientPicker.dataset.initialized) {
-      selectors[0].value=recipe.ingredients[0];
+    const { recipe: baseRecipe, name, icon: itemIcon, description: detail } = cards[selected];
+    if(station===CAULDRON.id && !ingredientPicker.dataset.initialized) {
+      selectors[0].value=Object.keys(FOODS)[0];
       ingredientPicker.dataset.initialized='true';
     }
+    const chosenStew = station===CAULDRON.id ? stewRecipe(selectors.map(s=>s.value).filter(Boolean)) : null;
+    const recipe = chosenStew ?? baseRecipe;
     const equipmentStatus = recipe.equipment ? equipmentCraftStatus(game, recipe) : null;
     const equipped = equipmentStatus === 'Equipped' || equipmentStatus === 'Already upgraded';
     const cost = Object.entries(recipe.cost);
-    const ready = cards.map(({ recipe }) => canCraftItem(game, recipe, station));
+    const ready = cards.map((card,index) => canCraftItem(game, index === selected ? recipe : card.recipe, station));
 
     for (const [index, { button, recipe }] of cards.entries()) {
       button.hidden = !availableAt(recipe);
@@ -96,7 +90,7 @@ export function createCraftingUi(panel, { makeItem }) {
     }
     title.textContent = name;
     setItemIcon(icon, itemIcon);
-    description.textContent = detail + (recipe.equipment ? ' Equips when crafted.' : '');
+    description.textContent = detail + (recipe.equipment ? ' Equips when crafted.' : '') + (chosenStew ? ' Restores ' + chosenStew.heal + ' health and ' + chosenStew.oxygen + ' seconds of oxygen.' : '');
     requirement.hidden = !recipe.requires;
     if (recipe.requires) {
       requirement.textContent = 'Upgrades your equipped ' + ARMOR[recipe.requires].name.toLowerCase() + '.';
@@ -124,14 +118,16 @@ export function createCraftingUi(panel, { makeItem }) {
     const verb = cooking ? 'Cook ' : 'Craft ';
     craft.textContent = equipmentStatus ?? (equipped ? 'Equipped'
       : recipe.requiresSkill && !game.player.skillBonuses?.[recipe.requiresSkill] ? "Unlock Chef: Cauldron"
+      : station === CAULDRON.id && !chosenStew ? 'Choose ingredients'
       : missing ? 'Missing materials'
       : craft.disabled ? 'Inventory full'
       : verb + ((recipe.amount ?? 1) > 1 ? recipe.amount + ' ' : '') + actionName);
   }
 
   craft.addEventListener('click', () => {
-    const { recipe, name } = cards[selected];
-    if (!craft.disabled && makeItem(recipe)) {
+    const { recipe: baseRecipe, name } = cards[selected];
+    const recipe = baseRecipe.id === STEW.id ? stewRecipe(selectors.map(s=>s.value).filter(Boolean)) : baseRecipe;
+    if (recipe && !craft.disabled && makeItem(recipe)) {
       const cooking = recipe.station === FIREPLACE.id;
       const actionName = cooking ? name.replace(/^Cooked /i, '').toLowerCase() : name.toLowerCase();
       const amount = (recipe.amount ?? 1) > 1 ? recipe.amount + ' ' : '';

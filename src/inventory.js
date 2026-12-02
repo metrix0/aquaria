@@ -1,5 +1,5 @@
 import { BREATH_FLASK, EMPTY_BREATH_FLASK } from './breath-flask.js';
-import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEWS, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
 import { TILE } from './world/generation.js';
 
 import { SPELL_ITEMS } from './spells.js';
@@ -91,7 +91,8 @@ export const ITEMS = {
   [WORKBENCH.id]: { name: 'Workbench', description: 'Its legs are uneven. Its claim to have built a kingdom is unproven.', block: MATERIAL.workbench },
   [FIREPLACE.id]: { name: 'Fireplace', description: 'A stone hearth for cooking raw catch into safe, hearty meals.', block: MATERIAL.fireplace },
   [CAULDRON.id]: { ...CAULDRON, block: MATERIAL.cauldron, description: "Combine up to three foods into a stew." },
-  ...Object.fromEntries(Object.entries(STEWS).map(([id,recipe])=>[id,{...recipe,description:"Combines all ingredient effects."}])),
+  ...Object.fromEntries(Object.entries(FOODS).map(([id,food])=>[id,{...food,description:"Food."}])),
+  [STEW.id]: { ...STEW, description: "Combines all ingredient effects." },
   [TENT.id]: { name: 'Tent', description: 'A sturdy canvas shelter. Place it on dry ground to set your respawn point.' },
   [RAFT_LOG.id]: { name: 'Raft Log', description: 'A rope-lashed log. Right-click open water to start a raft, then lay more logs beside it.' },
   [RAFT_HELM.id]: { name: "Ship's Wheel", description: 'Place it on top of a raft log, then press E beside it to take the wheel and sail.' },
@@ -116,11 +117,28 @@ export const ITEMS = {
   cobalt: { name: 'Cobalt ore', description: 'A vein of midnight blue. The deep keeps its finest colors to itself.' },
 };
 
-// Separate quality variants retain the original weapon art and moves.
-for (const [id, item] of Object.entries(ITEMS)) {
-  if (!item.weapon || !item.weapon.cost) continue;
-  ITEMS['perfect-' + id] = { ...item, name: 'Perfect ' + item.name, icon: id, perfectWeapon: true,
-    description: item.description + ' Forged to deal 15% more damage.' };
+// Normalize old item IDs and validate per-stack metadata at every inventory boundary.
+export function normalizeItemStack(stack) {
+  if (!stack || typeof stack.id !== 'string' || !Number.isSafeInteger(stack.count) || stack.count < 1) return null;
+  const original = stack.id;
+  const id = original === 'tool' ? BROKEN_PICKAXE.id : original.startsWith('perfect-') ? original.slice(8)
+    : original.startsWith('stew-') ? STEW.id : normalizeSnorkel(original) ?? original;
+  if (!Object.hasOwn(ITEMS,id)) return null;
+  const result = { id, count: stack.count };
+  if (ITEMS[id].weapon && (stack.quality === 'perfect' || original.startsWith('perfect-'))) result.quality = 'perfect';
+  if (id === STEW.id) {
+    const recipe = stewRecipe(original.startsWith('stew-') ? original.slice(5).split('+') : stack.ingredients);
+    if (!recipe) return null;
+    result.ingredients = recipe.ingredients;
+  }
+  return result;
+}
+export function sameItemVariant(a,b) {
+  return Boolean(a && b && a.id === b.id && a.quality === b.quality &&
+    (a.ingredients ?? []).join('+') === (b.ingredients ?? []).join('+'));
+}
+export function weaponDamageMultiplier(stack) {
+  return stack?.quality === 'perfect' ? 1.15 : 1;
 }
 export const EQUIPMENT_ITEMS = ARMOR;
 
@@ -143,7 +161,7 @@ function splitLegacyStacks(source, targets, hotbar = null) {
       const destination = targets.find(slots => slots.some((slot,index) => slot === null && (slots !== hotbar || index < HOTBAR_SIZE-1)));
       if (!destination) break;
       const index = destination.findIndex((slot,index) => slot === null && (destination !== hotbar || index < HOTBAR_SIZE-1));
-      destination[index] = {id:stack.id,count:1};
+      destination[index] = {...stack,count:1};
       stack.count--;
     }
   }
@@ -151,10 +169,7 @@ function splitLegacyStacks(source, targets, hotbar = null) {
 
 export function restoreSlots(slots, size, hotbar = false) {
   const restored = Array.from({ length: size }, (_, index) => {
-    const stack = slots?.[index];
-    const id = stack?.id === 'tool' ? BROKEN_PICKAXE.id : normalizeSnorkel(stack?.id) ?? stack?.id;
-    if (!Object.hasOwn(ITEMS, id) || !Number.isSafeInteger(stack.count) || stack.count < 1) return null;
-    return { id, count: stack.count };
+    return normalizeItemStack(slots?.[index]);
   });
   splitLegacyStacks(restored,[restored],hotbar ? restored : null);
   return restored;
@@ -169,7 +184,7 @@ export class Inventory {
     if (Array.isArray(saved?.hotbar) && Array.isArray(saved?.backpack)) return;
 
     this.add(BROKEN_PICKAXE.id, 1);
-    for (const id of Object.keys(ITEMS)) {
+    for (const id of new Set([...Object.keys(ITEMS), ...Object.keys(saved ?? {})])) {
       if (id === BROKEN_PICKAXE.id) continue;
       const count = saved?.[id];
       if (Number.isSafeInteger(count) && count >= 0) this.add(id, count);
@@ -177,8 +192,10 @@ export class Inventory {
     }
   }
 
-  add(id, count, { preferHotbar = false } = {}) {
-    if (!Object.hasOwn(ITEMS, id) || !Number.isSafeInteger(count) || count < 1) return false;
+  add(id, count, { preferHotbar = false, quality, ingredients } = {}) {
+    const stack = normalizeItemStack({id,count,quality,ingredients});
+    if (!stack) return false;
+    id = stack.id;
     const preferred = ITEMS[id].hotbar;
     if (!isStackable(id)) {
       const hotbarSlots = this.hotbar.map((slot,index) => slot === null && index < HOTBAR_SIZE-1 ? index : -1).filter(index => index !== -1);
@@ -194,13 +211,13 @@ export class Inventory {
       const bag = backpackSlots.map(index=>[this.backpack,index]);
       choices.push(...(preferHotbar ? [...hot,...bag] : [...bag,...hot]));
       if (choices.length < count) return false;
-      for (const [slots,index] of choices.slice(0,count)) slots[index]={id,count:1};
+      for (const [slots,index] of choices.slice(0,count)) slots[index]={...stack,count:1};
       return true;
     }
     const preferredFree = preferred !== undefined && preferred < HOTBAR_SIZE - 1 && this.hotbar[preferred] === null;
     const hotbarSlot = preferredFree ? preferred : this.hotbar.findIndex((stack, index) => index < HOTBAR_SIZE - 1 && stack === null);
-    const existing = this.hotbar.find((stack) => stack?.id === id) ??
-      ((!preferHotbar || hotbarSlot === -1) ? this.backpack.find((stack) => stack?.id === id) : undefined);
+    const existing = this.hotbar.find((entry) => sameItemVariant(entry,stack)) ??
+      ((!preferHotbar || hotbarSlot === -1) ? this.backpack.find((entry) => sameItemVariant(entry,stack)) : undefined);
     if (existing) {
       if (!Number.isSafeInteger(existing.count + count)) return false;
       existing.count += count;
@@ -208,7 +225,6 @@ export class Inventory {
     }
 
     const backpackSlot = this.backpack.indexOf(null);
-    const stack = { id, count };
     if (hotbarSlot !== -1 && (preferHotbar || preferredFree || backpackSlot === -1)) this.hotbar[hotbarSlot] = stack;
     else if (backpackSlot !== -1) this.backpack[backpackSlot] = stack;
     else return false;
@@ -229,8 +245,8 @@ export class Inventory {
     return tool;
   }
 
-  canAdd(id, count) {
-    return new Inventory(this).add(id, count);
+  canAdd(id, count, options) {
+    return new Inventory(this).add(id, count, options);
   }
 
   count(id) {
@@ -270,16 +286,16 @@ export function moveStack(source, sourceIndex, target, targetIndex) {
   const replacement = target[targetIndex];
   if (!stack || stack === replacement) return false;
   if (!isStackable(stack.id)) {
-    if (stack.id === replacement?.id) return false;
+    if (sameItemVariant(stack,replacement)) return false;
     if (stack.count > 1) {
       if (replacement) return false;
-      target[targetIndex] = { id:stack.id,count:1 };
+      target[targetIndex] = { ...stack,count:1 };
       stack.count--;
       return true;
     }
   }
   if (replacement && !isStackable(replacement.id) && replacement.count > 1) return false;
-  if (stack.id === replacement?.id) {
+  if (sameItemVariant(stack,replacement)) {
     if (!Number.isSafeInteger(stack.count + replacement.count)) return false;
     replacement.count += stack.count;
     source[sourceIndex] = null;
