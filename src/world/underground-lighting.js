@@ -4,7 +4,7 @@ import { JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
 import { jungleVillageStructures } from "./jungle-village.js";
 import { waterTempleBraziers } from "./water-temple.js";
-import { sanctuaryBrazierLevel } from "./water-temple-interior.js";
+import { WATER_TEMPLE_INTERIOR, coliseumSymbolLevel, sanctuaryBrazierLevel } from "./water-temple-interior.js";
 import {
   editedTiles,
   hasOpenFace,
@@ -150,6 +150,36 @@ export function waterTempleLightSources(world, time = 0) {
       floor,
       emitter: time ? withTorchFlicker(base, { tx, floor }, time * 0.5) : base,
     });
+  }
+  if (world.zone === 'water-temple') {
+    const colCenter = WATER_TEMPLE_INTERIOR.coliseumStartCol + Math.floor(WATER_TEMPLE_INTERIOR.coliseumCols / 2);
+    const symbolRow = WATER_TEMPLE_INTERIOR.lowerRowOffset + 7;
+    const emblemLights = [
+      { id: 'warden', tx: colCenter - 12, r: 232, g: 174, b: 136, color: '#e8ae88' },
+      { id: 'wayfarer', tx: colCenter, r: 180, g: 221, b: 161, color: '#b4dda1' },
+      { id: 'scholar', tx: colCenter + 12, r: 206, g: 175, b: 242, color: '#ceaff2' },
+    ];
+    for (const emblem of emblemLights) {
+      const intensity = coliseumSymbolLevel(world, emblem.id);
+      if (intensity <= 0) continue;
+      const base = {
+        level: Math.max(1, Math.round(WATER_TEMPLE_LIGHT.level * intensity)),
+        r: emblem.r,
+        g: emblem.g,
+        b: emblem.b,
+        color: emblem.color,
+        offsetX: 0,
+        offsetY: 12,
+        radius: WATER_TEMPLE_LIGHT.radius * intensity,
+        alpha: 0.3 * intensity,
+      };
+      sources.push({
+        tx: emblem.tx,
+        ty: symbolRow,
+        floor: symbolRow + 1,
+        emitter: time ? withTorchFlicker(base, { tx: emblem.tx, floor: symbolRow + 1 }, time * 0.5) : base,
+      });
+    }
   }
   return sources;
 }
