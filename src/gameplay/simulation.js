@@ -22,7 +22,7 @@ import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, createColiseumPedestal, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
+import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, createPistonPedestal, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
@@ -1122,35 +1122,60 @@ export function exitTempleSign(game) {
   return { exited: true, gateOpened: false };
 }
 
-/** Advance Water Temple gates (opening animation + proximity trigger on the Coliseum gate). */
+/** Advance Water Temple gates (opening animation + proximity triggers on the Coliseum gates). */
 export function advanceTempleGate(game, dt, reducedMotion = false) {
   const world = game.world;
   const colGate = world?.coliseumGate;
-  if (world?.zone === WATER_TEMPLE_ZONE && colGate?.status === 'closed' && !game.player?.downed) {
-    const gateCenterX = (colGate.tx + colGate.widthTiles * 0.5) * TILE;
-    const gateFloorY = colGate.floor * TILE;
-    if (
-      Math.abs(game.player.x - gateCenterX) <= 5.5 * TILE &&
-      Math.abs(game.player.y + game.player.height - gateFloorY) <= 4 * TILE
-    ) {
-      colGate.status = 'opening';
-      colGate.elapsed = 0;
-      colGate.progress = 0;
-      game.effects?.push({
-        x: gateCenterX, y: gateFloorY - 4, color: '#8ef7ea', count: 16, spread: 72,
-        shake: { intensity: 6.5, duration: TEMPLE_GATE_OPEN_SECONDS, frequency: 24 },
-      });
+  const exitGate = world?.coliseumExitGate;
+  if (world?.zone === WATER_TEMPLE_ZONE && !game.player?.downed) {
+    for (const proxGate of [colGate, exitGate]) {
+      if (!proxGate || proxGate.status !== 'closed' || proxGate.locked) continue;
+      const gateCenterX = (proxGate.tx + proxGate.widthTiles * 0.5) * TILE;
+      const gateFloorY = proxGate.floor * TILE;
+      if (
+        Math.abs(game.player.x - gateCenterX) <= 5.5 * TILE &&
+        Math.abs(game.player.y + game.player.height - gateFloorY) <= 4 * TILE
+      ) {
+        proxGate.status = 'opening';
+        proxGate.elapsed = 0;
+        proxGate.progress = 0;
+        game.effects?.push({
+          x: gateCenterX, y: gateFloorY - 4, color: '#8ef7ea', count: 16, spread: 72,
+          shake: { intensity: 6.5, duration: TEMPLE_GATE_OPEN_SECONDS, frequency: 24 },
+        });
+      }
+    }
+    if (colGate && !colGate.locked && (colGate.status === 'open' || colGate.status === 'opening')) {
+      const templePlayers = [
+        game.player,
+        ...(game.wayfarerPeers ?? []).filter((peer) => (peer.zone ?? WATER_TEMPLE_ZONE) === WATER_TEMPLE_ZONE),
+      ];
+      const coliseumLeftX = WATER_TEMPLE_INTERIOR.coliseumStartCol * TILE + 8;
+      const coliseumRightX = WATER_TEMPLE_INTERIOR.coliseumExitGateCol * TILE;
+      if (templePlayers.length > 0 && templePlayers.every((p) => p && !p.downed && p.x >= coliseumLeftX && p.x <= coliseumRightX)) {
+        colGate.locked = true;
+        colGate.status = 'closing';
+        colGate.elapsed = (1 - (colGate.progress ?? 1)) * TEMPLE_GATE_OPEN_SECONDS;
+        const gateCenterX = (colGate.tx + colGate.widthTiles * 0.5) * TILE;
+        const gateFloorY = colGate.floor * TILE;
+        game.effects?.push({
+          x: gateCenterX, y: gateFloorY - 4, material: MATERIAL.stone, color: '#8aa5a0', count: 14, spread: 68,
+          shake: { intensity: 6, duration: TEMPLE_GATE_OPEN_SECONDS, frequency: 24 },
+        });
+      }
     }
   }
   let finished = false;
-  for (const gate of [world?.templeGate, colGate]) {
-    if (!gate || gate.status !== 'opening') continue;
+  for (const gate of [world?.templeGate, colGate, exitGate]) {
+    if (!gate || (gate.status !== 'opening' && gate.status !== 'closing')) continue;
+    const closing = gate.status === 'closing';
     gate.elapsed += Math.max(0, dt) * (reducedMotion ? 100 : 1);
     const linear = clamp(gate.elapsed / TEMPLE_GATE_OPEN_SECONDS, 0, 1);
-    gate.progress = linear >= 1 ? 1 : linear * linear * (3 - 2 * linear);
+    const eased = linear >= 1 ? 1 : linear * linear * (3 - 2 * linear);
+    gate.progress = closing ? 1 - eased : eased;
     if (linear >= 1) {
-      gate.status = 'open';
-      gate.progress = 1;
+      gate.status = closing ? 'closed' : 'open';
+      gate.progress = closing ? 0 : 1;
       const gx = (gate.tx + gate.widthTiles * 0.5) * TILE;
       const gy = gate.floor * TILE - 4;
       game.effects?.push({
@@ -1185,14 +1210,14 @@ export function beginClassStatueAwakening(game, item) {
   return true;
 }
 
-/** Activate the Coliseum center pedestal to launch the rising stone piston platform. */
-export function activateColiseumPedestal(game, item) {
+/** Activate the piston-chamber pedestal to launch the rising stone monolith platform. */
+export function activatePistonPedestal(game, item) {
   const world = game.world;
   const piston = world?.coliseumPiston;
   if (world?.zone !== WATER_TEMPLE_ZONE || !piston || piston.status !== 'idle' || game.player.downed || world.statueAwakening || game.readingTempleSign) {
     return false;
   }
-  const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal' && (!item || entry.id === item.id));
+  const pedestal = world.items.find(entry => entry.kind === 'piston-pedestal' && (!item || entry.id === item.id));
   if (!pedestal || templeDoorDistance(game.player, pedestal) > INTERACTION_RANGE + 16) return false;
   const { player } = game;
   piston.status = 'rising';
@@ -1218,13 +1243,13 @@ export function activateColiseumPedestal(game, item) {
   return true;
 }
 
-/** Advance the Coliseum piston ascent, carrying both the pedestal and player up into the Upper Class Sanctuary. */
+/** Advance the piston ascent, carrying both the pedestal and player up into the Upper Class Sanctuary. */
 export function advanceColiseumPiston(game, dt, reducedMotion = false) {
   const world = game.world;
   const piston = world?.coliseumPiston;
   if (!piston || piston.status !== 'rising') return false;
   const { player } = game;
-  const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal');
+  const pedestal = world.items.find(entry => entry.kind === 'piston-pedestal');
   piston.elapsed += Math.max(0, dt) * (reducedMotion ? 100 : 1);
   const linear = clamp(piston.elapsed / COLISEUM_PISTON_SECONDS, 0, 1);
   const eased = linear >= 1 ? 1 : linear < 0.82 ? (linear / 0.82) * 0.91 : 0.91 + 0.09 * Math.sin(((linear - 0.82) / 0.18) * Math.PI * 0.5);
@@ -1269,10 +1294,10 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
   return false;
 }
 
-export function coliseumPedestalAt(game, worldX, worldY) {
+export function pistonPedestalAt(game, worldX, worldY) {
   if (game.world?.coliseumPiston?.status !== 'idle') return null;
   for (const item of game.world.items ?? []) {
-    if (item.kind !== 'coliseum-pedestal' || !item.bounds) continue;
+    if (item.kind !== 'piston-pedestal' || !item.bounds) continue;
     const b = item.bounds;
     if (worldX >= b.x && worldX <= b.x + b.width && worldY >= b.y && worldY <= b.y + b.height) {
       if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 16) return item;
@@ -1310,9 +1335,10 @@ export function transitionZone(game, targetZone) {
     nextWorld.signAwakening = null;
     nextWorld.templeGate = createTempleGate(WATER_TEMPLE_INTERIOR.gateCol, 'water-temple-right-gate');
     nextWorld.coliseumGate = createTempleGate(WATER_TEMPLE_INTERIOR.coliseumGateCol, 'water-temple-coliseum-gate');
+    nextWorld.coliseumExitGate = createTempleGate(WATER_TEMPLE_INTERIOR.coliseumExitGateCol, 'water-temple-coliseum-exit-gate');
     nextWorld.coliseumPiston = createColiseumPiston();
-    const pedestal = nextWorld.items.find(entry => entry.kind === 'coliseum-pedestal');
-    if (pedestal) Object.assign(pedestal, createColiseumPedestal());
+    const pedestal = nextWorld.items.find(entry => entry.kind === 'piston-pedestal');
+    if (pedestal) Object.assign(pedestal, createPistonPedestal());
   }
   player.hook = null;
   player.dx = 0;
@@ -1359,10 +1385,10 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal') continue;
+    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'piston-pedestal') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
-    if (item.kind === 'coliseum-pedestal' && world.coliseumPiston?.status !== 'idle') continue;
-    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' ? templeDoorDistance(player, item) : itemDistance(player, item);
+    if (item.kind === 'piston-pedestal' && world.coliseumPiston?.status !== 'idle') continue;
+    const difference = item.kind === 'temple-sign' || item.kind === 'piston-pedestal' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;

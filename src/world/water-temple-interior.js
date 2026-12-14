@@ -16,12 +16,17 @@ export const WATER_TEMPLE_INTERIOR = Object.freeze({
   coliseumGateCol: 72,
   coliseumStartCol: 74,
   coliseumCols: 54,
-  pistonLeftCol: 97,
+  coliseumExitGateCol: 128,
+  corridor2StartCol: 130,
+  corridor2Cols: 20,
+  pistonRoomStartCol: 150,
+  pistonRoomCols: 30,
+  pistonLeftCol: 161,
   pistonWidthTiles: 8,
   upperFloorRow: 20,
   lowerRowOffset: 64,
   wallCols: 4,
-  cols: 132,
+  cols: 184,
   rows: 90,
   waterRow: 90,
   lowerFloorRow: 84,
@@ -73,10 +78,17 @@ export function sanctuaryLightLevel(world) {
   return unit(((world.statueAwakening?.elapsed ?? 0) / STATUE_AWAKEN_SECONDS - .18) / .72);
 }
 export function sanctuaryBrazierLevel(world, tx) {
+  if (tx >= WATER_TEMPLE_INTERIOR.corridor2StartCol) {
+    const eGate = world?.coliseumExitGate;
+    if (!eGate || eGate.status === 'closed') return 0;
+    if (eGate.status === 'open') return 1;
+    const dist = Math.min(1, Math.max(0, (tx - WATER_TEMPLE_INTERIOR.corridor2StartCol) / Math.max(1, WATER_TEMPLE_INTERIOR.cols - WATER_TEMPLE_INTERIOR.corridor2StartCol)));
+    return unit((eGate.progress - dist * 0.35) / 0.55);
+  }
   if (tx >= WATER_TEMPLE_INTERIOR.coliseumStartCol) {
     const cGate = world?.coliseumGate;
+    if (cGate?.locked || cGate?.status === 'open') return 1;
     if (!cGate || cGate.status === 'closed') return 0;
-    if (cGate.status === 'open') return 1;
     const center = WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols / 2;
     const dist = Math.abs(tx - center) / (WATER_TEMPLE_INTERIOR.coliseumCols / 2);
     return unit((cGate.progress - (1 - dist) * 0.25) / 0.55);
@@ -132,6 +144,27 @@ export function createColiseumPedestal() {
     id: 'coliseum-pedestal',
     kind: 'coliseum-pedestal',
     name: 'Ancient Pedestal',
+    column: centerCol,
+    floor,
+    x,
+    y: floor * TILE - 16,
+    bounds: {
+      x: x - 22,
+      y: floor * TILE - 42,
+      width: 44,
+      height: 42,
+    },
+  };
+}
+
+export function createPistonPedestal() {
+  const centerCol = WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols / 2;
+  const floor = WATER_TEMPLE_INTERIOR.lowerFloorRow;
+  const x = centerCol * TILE;
+  return {
+    id: 'temple-piston-pedestal',
+    kind: 'piston-pedestal',
+    name: 'Sanctuary Lift Pedestal',
     prompt: 'Activate ancient pedestal',
     column: centerCol,
     floor,
@@ -147,7 +180,7 @@ export function createColiseumPedestal() {
 }
 
 export function isTempleGateSolidAt(world, tx, ty) {
-  for (const gate of [world?.templeGate, world?.coliseumGate]) {
+  for (const gate of [world?.templeGate, world?.coliseumGate, world?.coliseumExitGate]) {
     if (!gate || gate.status === 'open') continue;
     if (
       tx >= gate.tx && tx < gate.tx + gate.widthTiles &&
@@ -167,7 +200,8 @@ export function isTempleGateSolidAt(world, tx, ty) {
 export const CLASS_STATUE_HEIGHT = 68;
 export const CLASS_STATUE_HALF_WIDTH = 26;
 export const CLASS_STATUES = Object.freeze(STARTER_CLASS_IDS.map((classId, index) => {
-  const column = [93, 101, 109][index];
+  const centerCol = WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols / 2;
+  const column = [centerCol - 8, centerCol, centerCol + 8][index];
   const floor = WATER_TEMPLE_INTERIOR.upperFloorRow;
   const def = STARTER_CLASSES[classId];
   return Object.freeze({
@@ -199,52 +233,58 @@ export const TEMPLE_ANCIENT_SIGN = Object.freeze({
   }),
 });
 
-const COLISEUM_CENTER_COL = WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols / 2;
 export const COLISEUM_PEDESTAL = Object.freeze(createColiseumPedestal());
+export const PISTON_PEDESTAL = Object.freeze(createPistonPedestal());
 
-/** Multi-stage temple interior: first room, extended corridor, Coliseum with rising piston, and Upper Class Sanctuary. */
+/** Multi-stage temple interior: first room, corridor, Coliseum, second corridor, small piston chamber, and Upper Class Sanctuary. */
 export function createWaterTempleWorld() {
   const {
     mainRoomCols, gateCol, gateTopRow,
     coliseumGateCol, coliseumStartCol, coliseumCols,
+    coliseumExitGateCol, pistonRoomStartCol, pistonRoomCols,
     pistonLeftCol, pistonWidthTiles, upperFloorRow, lowerRowOffset,
     cols, rows, waterRow, lowerFloorRow, exitColumn,
   } = WATER_TEMPLE_INTERIOR;
-  const coliseumEndCol = coliseumStartCol + coliseumCols;
+  const pistonRoomEndCol = pistonRoomStartCol + pistonRoomCols;
   const pistonRightCol = pistonLeftCol + pistonWidthTiles - 1;
   const grid = new Uint8Array(cols * rows);
   const flooded = new Uint8Array(cols * rows);
-  // Top ceiling and solid ground floor
+  // Top ceiling and solid ground floor across the full length
   fillRect(grid, cols, 0, 0, cols - 1, 2, MATERIAL.stone);
   fillRect(grid, cols, 0, lowerFloorRow, cols - 1, rows - 1, MATERIAL.stone);
-  // Solid stone block above the lower chambers (rows 0..lowerRowOffset+2), leaving only the Upper Class Chamber & piston shaft carved out.
-  fillRect(grid, cols, 0, 0, coliseumStartCol - 1, lowerRowOffset + 2, MATERIAL.stone);
-  fillRect(grid, cols, coliseumEndCol, 0, cols - 1, rows - 1, MATERIAL.stone);
-  fillRect(grid, cols, coliseumStartCol, 0, coliseumStartCol + 3, lowerRowOffset + 2, MATERIAL.stone);
-  fillRect(grid, cols, coliseumEndCol - 4, 0, coliseumEndCol - 1, lowerRowOffset + 2, MATERIAL.stone);
+  // Solid stone ceiling mass above the lower chambers up to the Upper Class Chamber (pistonRoomStartCol..pistonRoomEndCol).
+  fillRect(grid, cols, 0, 0, pistonRoomStartCol - 1, lowerRowOffset + 2, MATERIAL.stone);
+  fillRect(grid, cols, pistonRoomEndCol, 0, cols - 1, rows - 1, MATERIAL.stone);
   // Upper Class Chamber floor slab (rows upperFloorRow..lowerRowOffset+2) with central piston shaft gap (pistonLeftCol..pistonRightCol).
-  fillRect(grid, cols, coliseumStartCol, upperFloorRow, pistonLeftCol - 1, lowerRowOffset + 2, MATERIAL.stone);
-  fillRect(grid, cols, pistonRightCol + 1, upperFloorRow, coliseumEndCol - 1, lowerRowOffset + 2, MATERIAL.stone);
-  // Shallow piston housing pit beneath the Coliseum floor (piston slab fills row lowerFloorRow when idle).
+  fillRect(grid, cols, pistonRoomStartCol, upperFloorRow, pistonLeftCol - 1, lowerRowOffset + 2, MATERIAL.stone);
+  fillRect(grid, cols, pistonRightCol + 1, upperFloorRow, pistonRoomEndCol - 1, lowerRowOffset + 2, MATERIAL.stone);
+  // Recessed piston pit beneath the small piston room floor (piston slab fills row lowerFloorRow when idle).
   fillRect(grid, cols, pistonLeftCol, lowerFloorRow, pistonRightCol, lowerFloorRow + 2, MATERIAL.air);
 
-  // Outer west wall, gate lintel, corridor ceiling, and second gate lintel.
+  // Outer west wall, first gate lintel + corridor ceiling, and second gate lintel + second corridor ceiling.
   fillRect(grid, cols, 0, 0, 3, rows - 1, MATERIAL.stone);
   fillRect(grid, cols, gateCol, lowerRowOffset, coliseumStartCol - 1, gateTopRow - 1, MATERIAL.stone);
+  fillRect(grid, cols, coliseumExitGateCol, lowerRowOffset, pistonRoomStartCol - 1, gateTopRow - 1, MATERIAL.stone);
 
-  // Lower main chamber & Coliseum vaulted stone shoulders.
+  // Lower main chamber & Coliseum vaulted stone shoulders (Coliseum roof stays fully sealed above).
   for (let i = 0; i < 5; i++) {
     fillRect(grid, cols, 4 + i * 2, lowerRowOffset + 3, 5 + i * 2, lowerRowOffset + 7 - i, MATERIAL.stone);
     fillRect(grid, cols, mainRoomCols - 6 - i * 2, lowerRowOffset + 3, mainRoomCols - 5 - i * 2, lowerRowOffset + 7 - i, MATERIAL.stone);
   }
+  const coliseumEndCol = coliseumStartCol + coliseumCols;
   for (let i = 0; i < 6; i++) {
     fillRect(grid, cols, coliseumStartCol + i * 2, lowerRowOffset + 3, coliseumStartCol + 1 + i * 2, lowerRowOffset + 8 - i, MATERIAL.stone);
     fillRect(grid, cols, coliseumEndCol - 2 - i * 2, lowerRowOffset + 3, coliseumEndCol - 1 - i * 2, lowerRowOffset + 8 - i, MATERIAL.stone);
   }
+  // Small piston chamber lower ceiling shoulders flanking the shaft opening.
+  for (let i = 0; i < 4; i++) {
+    fillRect(grid, cols, pistonRoomStartCol + i * 2, lowerRowOffset + 3, pistonRoomStartCol + 1 + i * 2, lowerRowOffset + 6 - i, MATERIAL.stone);
+    fillRect(grid, cols, pistonRoomEndCol - 2 - i * 2, lowerRowOffset + 3, pistonRoomEndCol - 1 - i * 2, lowerRowOffset + 6 - i, MATERIAL.stone);
+  }
   // Upper Class Chamber vaulted stone shoulders.
-  for (let i = 0; i < 5; i++) {
-    fillRect(grid, cols, coliseumStartCol + 4 + i * 2, 3, coliseumStartCol + 5 + i * 2, 7 - i, MATERIAL.stone);
-    fillRect(grid, cols, coliseumEndCol - 6 - i * 2, 3, coliseumEndCol - 5 - i * 2, 7 - i, MATERIAL.stone);
+  for (let i = 0; i < 4; i++) {
+    fillRect(grid, cols, pistonRoomStartCol + i * 2, 3, pistonRoomStartCol + 1 + i * 2, 6 - i, MATERIAL.stone);
+    fillRect(grid, cols, pistonRoomEndCol - 2 - i * 2, 3, pistonRoomEndCol - 1 - i * 2, 6 - i, MATERIAL.stone);
   }
 
   const width = WATER_TEMPLE_INTERIOR.exitDoorWidthTiles * TILE;
@@ -252,21 +292,23 @@ export function createWaterTempleWorld() {
   const exitX = (exitColumn + .5) * TILE;
   const exitBounds = { tx: exitColumn, floor: lowerFloorRow,
     x: exitX - width / 2, y: lowerFloorRow * TILE - height, width, height };
-  const pedestal = createColiseumPedestal();
+  const colPedestal = createColiseumPedestal();
+  const pistonPedestal = createPistonPedestal();
   return {
     zone: WATER_TEMPLE_ZONE, cols, rows, waterRow, immutableTerrain: true, grid, flooded,
-    items: [TEMPLE_ANCIENT_SIGN, pedestal, ...CLASS_STATUES],
+    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonPedestal, ...CLASS_STATUES],
     templeDoors: [{ id: 'water-temple-exit-door', kind: 'temple-door', targetZone: OVERWORLD_ZONE,
       name: 'Water Temple Exit', prompt: 'Exit Water Temple', tx: exitColumn, floor: lowerFloorRow,
       x: exitX, y: lowerFloorRow * TILE - 16, bounds: exitBounds }],
     templeGate: createTempleGate(gateCol, 'water-temple-right-gate'),
     coliseumGate: createTempleGate(coliseumGateCol, 'water-temple-coliseum-gate'),
+    coliseumExitGate: createTempleGate(coliseumExitGateCol, 'water-temple-coliseum-exit-gate'),
     coliseumPiston: createColiseumPiston(),
-    braziers: [11, 17, 32, 36, 51, 61, 79, 93, 109, 122].map(tx => ({ tx, floor: lowerFloorRow, main: true })),
+    braziers: [11, 17, 32, 36, 51, 61, 79, 93, 109, 122, 136, 144, 154, 175].map(tx => ({ tx, floor: lowerFloorRow, main: true })),
     statueAwakening: null, signAwakening: null, sanctuaryLit: false, signActivated: false,
     trees: [], caveMushrooms: [], doors: new Map(), tent: null, mobs: [],
     caveTraps: [], caveClimbs: [], caveStructures: [], mineDecks: [], projectiles: [], vents: [],
-    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, pedestal.id, ...CLASS_STATUES.map(s => s.id)]),
+    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonPedestal.id, ...CLASS_STATUES.map(s => s.id)]),
     harvested: new Set(), pendingWreckLoot: new Map(), chunks: new Map(), edits: new Map(), recentChunk: null,
     spawnPoint: { x: (exitColumn + 4) * TILE, floorY: lowerFloorRow * TILE, facing: 1 },
   };
