@@ -3662,6 +3662,75 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMotion, frontPass) {
+  const anim = reducedMotion ? 0 : time;
+  const baseY = spec.height + 2;
+  const rise = spec.height + 20;
+  const baseR = spec.width * 0.62 + 8;
+  ctx.save();
+  if (!frontPass) {
+    // Dark swirling ground mist ring and faint inner shadow aura behind the champion
+    ctx.globalAlpha = 0.38 * auraFade;
+    ctx.fillStyle = "#1a0a2e";
+    ctx.beginPath();
+    ctx.ellipse(0, baseY - 2, baseR + 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.22 * auraFade;
+    ctx.fillStyle = "#4c1d95";
+    ctx.beginPath();
+    ctx.ellipse(0, spec.centerY, baseR * 0.88, spec.height * 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Two intertwined helical strands of dark purple mist/smoke rising in a spiral
+  const strands = 2;
+  const steps = 22;
+  for (let s = 0; s < strands; s++) {
+    const strandOffset = s * Math.PI + phase;
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const angle = t * Math.PI * 3.1 - anim * 3.8 + strandOffset;
+      const depth = Math.cos(angle);
+      if (frontPass ? depth < 0 : depth >= 0) continue;
+      const taper = 1 - t * 0.42;
+      const radius = baseR * taper + Math.sin(anim * 2.4 + t * 5 + s) * 2.2;
+      const sx = Math.sin(angle) * radius;
+      const sy = baseY - t * rise;
+      const fade = Math.sin(t * Math.PI) * (0.65 + 0.35 * Math.abs(depth)) * auraFade;
+      const puffR = (4.2 + (1 - t) * 4.5 + Math.sin(t * 8 - anim * 4 + s) * 1.1);
+      ctx.globalAlpha = 0.42 * fade;
+      ctx.fillStyle = "#240d3d";
+      ctx.beginPath();
+      ctx.arc(sx, sy, puffR + 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.46 * fade;
+      ctx.fillStyle = "#5b21b6";
+      ctx.beginPath();
+      ctx.arc(sx - 0.5, sy - 0.5, puffR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      if (i % 3 === 0) {
+        ctx.globalAlpha = 0.34 * fade;
+        ctx.fillStyle = "#a855f7";
+        ctx.beginPath();
+        ctx.arc(sx, sy - 1, puffR * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  if (frontPass && !reducedMotion) {
+    // Rising dark-violet mist motes shedding off the spiral
+    for (let i = 0; i < 6; i++) {
+      const p = (time * 0.65 + i * 0.167 + phase * 0.1) % 1;
+      const angle = p * Math.PI * 3.1 - time * 3.8 + i * 1.05;
+      const mx = Math.sin(angle) * (baseR * (1 - p * 0.35) + 3);
+      const my = baseY - p * (rise + 8);
+      ctx.globalAlpha = (1 - p) * 0.58 * auraFade;
+      ctx.fillStyle = i % 2 ? "#c084fc" : "#6d28d9";
+      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+    }
+  }
+  ctx.restore();
+}
+
   function mobs(world, camera, time, targetMob, player, reducedMotion) {
     for (const mob of world.mobs ?? []) {
       if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
@@ -3685,34 +3754,9 @@ export function createRenderer(canvas) {
       if (roots) ctx.scale(1 - roots.grip * .17, 1);
       const falseSpec = falseChampion ? mobSpec(mob) : null;
       const dissolveProgress = dyingFalse ? clamp((mob.dissolveTime ?? 0) / (mob.dissolveDuration || 1.25), 0, 1) : 0;
+      const auraFade = dyingFalse ? 1 - dissolveProgress * 0.85 : 1;
       if (falseChampion && falseSpec) {
-        const auraFade = dyingFalse ? 1 - dissolveProgress * 0.85 : 1;
-        const pulse = reducedMotion ? 0 : Math.sin(time * 4.2 + (mob.phase ?? 0)) * 2.5;
-        const cy = falseSpec.centerY;
-        const rx = falseSpec.width * 0.72 + 10 + pulse;
-        const ry = falseSpec.height * 0.62 + 8 + pulse;
-        ctx.save();
-        ctx.globalAlpha = 0.22 * auraFade;
-        ctx.fillStyle = "#7b3fe4";
-        ctx.beginPath();
-        ctx.ellipse(0, cy, rx + 5, ry + 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.28 * auraFade;
-        ctx.fillStyle = "#a855f7";
-        ctx.beginPath();
-        ctx.ellipse(0, cy, rx * 0.78, ry * 0.82, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (!reducedMotion && !dyingFalse) {
-          ctx.fillStyle = "#d8b4fe";
-          for (let i = 0; i < 4; i++) {
-            const p = (time * 0.7 + i * 0.25) % 1;
-            const wx = Math.sin(time * 3.1 + i * 2.1) * (falseSpec.width * 0.5);
-            const wy = falseSpec.height - p * (falseSpec.height + 10);
-            ctx.globalAlpha = (1 - p) * 0.55;
-            ctx.fillRect(Math.round(wx), Math.round(wy), 2, 2);
-          }
-        }
-        ctx.restore();
+        drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, false);
       }
       if (dyingFalse && falseSpec) {
         const shakeX = reducedMotion ? 0 : Math.sin(time * 78) * 2.6 * (1 - dissolveProgress * 0.35);
@@ -3735,6 +3779,8 @@ export function createRenderer(canvas) {
         ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
       } else if ((mob.blind ?? 0) > 0 && "filter" in ctx) {
         ctx.filter = "brightness(0.5) saturate(0.55)";
+      } else if (falseChampion && "filter" in ctx) {
+        ctx.filter = "saturate(0.32) contrast(1.08) brightness(0.92)";
       }
 
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
@@ -4767,6 +4813,9 @@ export function createRenderer(canvas) {
       }
       ctx.restore();
 
+      if (falseChampion && falseSpec) {
+        drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, true);
+      }
       if (dyingFalse && falseSpec) {
         const topY = -20;
         const totalH = falseSpec.height + 26;
