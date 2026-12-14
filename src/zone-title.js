@@ -46,25 +46,53 @@ export function createZoneTitle(container) {
   ornament.textContent = '◆';
   const name = document.createElement('div');
   name.className = 'zone-title-name';
+  const subtitle = document.createElement('div');
+  subtitle.className = 'zone-title-subtitle';
+  subtitle.hidden = true;
   const rule = document.createElement('div');
   rule.className = 'zone-title-rule';
-  overlay.append(ornament, name, rule);
+  overlay.append(ornament, name, rule, subtitle);
   container.append(overlay);
   let timer;
   function clear() {
     clearTimeout(timer);
     overlay.hidden = true;
+    overlay.classList.remove('zone-title--persistent', 'zone-title--dramatic');
     name.textContent = '';
+    subtitle.textContent = '';
+    subtitle.hidden = true;
   }
   return {
     clear,
-    show(zone) {
+    show(zoneOrTitle, options = {}) {
       clear();
-      const { name: title, color } = ZONES[zone];
-      overlay.style.setProperty('--zone-accent', color);
-      name.textContent = title;
+      const entry = Object.hasOwn(ZONES, zoneOrTitle)
+        ? ZONES[zoneOrTitle]
+        : { name: String(zoneOrTitle ?? ''), color: options.color ?? '#8de8dc' };
+      overlay.style.setProperty('--zone-accent', entry.color);
+      overlay.classList.toggle('zone-title--persistent', Boolean(options.persistent));
+      overlay.classList.toggle('zone-title--dramatic', Boolean(options.dramatic));
+      const hasTitle = entry.name.length > 0;
+      ornament.hidden = !hasTitle;
+      name.hidden = !hasTitle;
+      rule.hidden = !hasTitle;
+      name.textContent = entry.name;
+      if (options.subtitle) {
+        subtitle.textContent = options.subtitle;
+        subtitle.hidden = false;
+      }
       overlay.hidden = false;
-      timer = setTimeout(clear, 4800);
+      if (!options.persistent) {
+        timer = setTimeout(clear, options.durationMs ?? 4800);
+      }
+    },
+    revealSubtitle(text) {
+      subtitle.textContent = String(text ?? '');
+      subtitle.hidden = !subtitle.textContent;
+      // Retrigger reveal animation cleanly
+      subtitle.classList.remove('zone-title-subtitle--reveal');
+      void subtitle.offsetWidth;
+      subtitle.classList.add('zone-title-subtitle--reveal');
     },
   };
 }

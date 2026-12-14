@@ -316,6 +316,8 @@ export function createUI(actions, version) {
   zoomIn.addEventListener('click', () => actions.zoomBy(1));
   const godMode = byId('god-mode');
   godMode.addEventListener('click', actions.toggleGodMode);
+  const resetCooldown = byId('reset-cooldown');
+  resetCooldown?.addEventListener('click', actions.toggleResetCooldown);
   const emotesButton = byId('emotes');
   const emoteBar = byId('emote-bar');
   const danceButton = byId('emote-dance');
@@ -366,6 +368,9 @@ export function createUI(actions, version) {
     godMode(enabled) {
       godMode.setAttribute('aria-pressed', String(enabled));
       flightSpeed.hidden = !enabled;
+    },
+    resetCooldown(enabled) {
+      resetCooldown?.setAttribute('aria-pressed', String(Boolean(enabled)));
     },
     toggleEmotes,
     dancing(enabled) {
@@ -536,12 +541,16 @@ export function createUI(actions, version) {
         if (label.textContent !== action) label.textContent = action;
         return;
       }
-      const focusedItem = panels.some((panel) => panel.open) || game.world.statueAwakening ? null : nearestItem(game);
+      const waitingForSignText = Boolean(game.readingTempleSign && game.world.signAwakening && !game.world.signAwakening.part2Shown);
+      const pistonRising = game.world.coliseumPiston?.status === 'rising';
+      const focusedItem = panels.some((panel) => panel.open) || game.world.statueAwakening || pistonRising || waitingForSignText ? null : nearestItem(game);
       prompt.hidden = !focusedItem;
       if (focusedItem) {
         prompt.querySelector('kbd').hidden = touch;
         const label = prompt.querySelector('span');
-        const action = focusedItem.kind === 'class-statue' ? (game.classes.active === focusedItem.classId ? 'View ' : 'Awaken ') + focusedItem.name : focusedItem.prompt ?? ((focusedItem.kind === 'coral-dial' ? 'Change ' : 'Open ') + focusedItem.name.toLowerCase());
+        const action = game.readingTempleSign && focusedItem.kind === 'temple-sign'
+          ? 'Exit sign'
+          : focusedItem.kind === 'class-statue' ? (game.classes.active === focusedItem.classId ? 'View ' : 'Awaken ') + focusedItem.name : focusedItem.prompt ?? ((focusedItem.kind === 'coral-dial' ? 'Change ' : 'Open ') + focusedItem.name.toLowerCase());
         if (label.textContent !== action) label.textContent = action;
       }
     },

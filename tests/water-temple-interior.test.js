@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 
 import { MATERIAL } from '../src/content.js';
 import { PLAYER_SIZE } from '../src/gameplay/player.js';
-import { createGame, nearestItem, stepGame, templeDoorAt, transitionZone, beginClassStatueAwakening, advanceClassStatueAwakening } from '../src/gameplay/simulation.js';
+import { activateColiseumPedestal, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
 import { connectRoom } from '../src/multiplayer/client.js';
-import { editTile, tileAt, waterTileAt } from '../src/world.js';
+import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
 import { TILE, WEST_EXTENSION, WORLD_VERSION } from '../src/world/generation.js';
 import { waterTempleDoorBounds } from '../src/world/water-temple.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, STATUE_AWAKEN_SECONDS, CLASS_STATUE_HEIGHT, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
+import { COLISEUM_PISTON_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
 
 const NO_INPUT = {
   left: false,
@@ -46,14 +46,17 @@ test('Water Temple main door is interactable and transitions into the standalone
   assert.equal(tileAt(game.world, 0, 0), MATERIAL.stone);
   assert.equal(game.world.waterRow, game.world.rows);
   const floor = WATER_TEMPLE_INTERIOR.lowerFloorRow;
-  for (let tx = 4; tx < game.world.cols - 4; tx++) {
+  for (let tx = 4; tx < WATER_TEMPLE_INTERIOR.mainRoomCols - 4; tx++) {
     assert.equal(tileAt(game.world, tx, floor), MATERIAL.stone);
     assert.equal(tileAt(game.world, tx, floor - 1), MATERIAL.air);
     assert.equal(waterTileAt(game.world, tx, floor - 1), false);
   }
   assert.equal(game.world.templeDoors.length, 1);
-  assert.ok(game.chests.has('water-temple-sanctum-chest'));
-  assert.deepEqual(game.world.items.filter(i => i.kind === 'class-statue').map(i => i.classId), ['warden','wayfarer','scholar']);
+  assert.equal(game.chests.has('water-temple-sanctum-chest'), false);
+  assert.equal(game.world.items.some(i => i.kind === 'chest'), false);
+  assert.equal(game.world.items.some(i => i.kind === 'class-statue' && i.floor === floor), false);
+  assert.equal(game.world.items.filter(i => i.kind === 'class-statue' && i.floor === WATER_TEMPLE_INTERIOR.upperFloorRow).length, 3);
+  assert.equal(game.world.items.find(i => i.kind === 'temple-sign')?.inscription, TEMPLE_SIGN_TEXT);
 
 });
 
@@ -154,41 +157,216 @@ test('Multiplayer pose broadcasts include zone so players in different maps do n
   room.close();
 });
 
-test('each nearby starter statue awakens its class only after the animation; distant and duplicate interactions are rejected', () => {
+test('Water Temple first room has no statues, few unlit torches, and an interactable glowing ancient sign', () => {
   const game = createGame();
   transitionZone(game, WATER_TEMPLE_ZONE);
-  const statues = game.world.items.filter(i => i.kind === 'class-statue');
+  assert.equal(game.world.items.some(i => i.kind === 'class-statue' && i.floor === WATER_TEMPLE_INTERIOR.lowerFloorRow), false);
+  const firstRoomBraziers = game.world.braziers.filter(b => b.tx < WATER_TEMPLE_INTERIOR.mainRoomCols);
+  assert.ok(firstRoomBraziers.length >= 2 && firstRoomBraziers.length <= 4);
   assert.equal(sanctuaryLightLevel(game.world), 0);
   assert.ok(game.world.braziers.every(b => sanctuaryBrazierLevel(game.world, b.tx) === 0));
-  assert.equal(beginClassStatueAwakening(game, statues[2]), false);
-  assert.equal(statues[1].x - statues[0].x, 7 * TILE);
-  assert.equal(statues[2].x - statues[1].x, 7 * TILE);
-  assert.ok(game.world.cols <= 50, 'compact class chamber');
-  for (const statue of statues) {
-    assert.ok(CLASS_STATUE_HEIGHT >= 2 * PLAYER_SIZE.height && CLASS_STATUE_HEIGHT <= 3 * PLAYER_SIZE.height);
-    assert.equal(statue.bounds.height, CLASS_STATUE_HEIGHT);
-    assert.equal(statue.bounds.y + statue.bounds.height, statue.floor * TILE);
-    game.player.x = statue.x;
-    game.player.y = statue.floor * TILE - game.player.height;
-    assert.equal(nearestItem(game)?.id, statue.id);
-    const old = game.classes.active;
-    assert.equal(beginClassStatueAwakening(game, statue), true);
-    assert.equal(beginClassStatueAwakening(game, statue), false);
-    assert.equal(advanceClassStatueAwakening(game, .25), null);
-    assert.equal(game.classes.active, old);
-    assert.equal(advanceClassStatueAwakening(game, STATUE_AWAKEN_SECONDS), statue.classId);
-    assert.equal(game.classes.active, statue.classId);
-    assert.equal(game.world.statueAwakening, null);
-    assert.equal(sanctuaryLightLevel(game.world), 1);
-    assert.ok(game.world.braziers.every(b => sanctuaryBrazierLevel(game.world, b.tx) === 1));
-  }
+
+  const sign = game.world.items.find(i => i.kind === 'temple-sign');
+  assert.ok(sign);
+  assert.equal(sign.inscription, TEMPLE_SIGN_TEXT);
+
+  // Distant sign interaction is rejected; nearby interaction lights torches and activates glowing text.
+  assert.equal(activateTempleSign(game, sign), null);
+  game.player.x = sign.x;
+  game.player.y = sign.floor * TILE - game.player.height;
+  assert.equal(nearestItem(game)?.id, sign.id);
+  assert.equal(templeSignAt(game, sign.x, sign.floor * TILE - 32)?.id, sign.id);
+
+  const outcome = activateTempleSign(game, sign);
+  assert.equal(outcome?.part1, TEMPLE_SIGN_PART_1);
+  assert.equal(outcome?.part2, TEMPLE_SIGN_PART_2);
+  assert.equal(outcome?.inscription, TEMPLE_SIGN_TEXT);
+  assert.equal(outcome?.alreadyLit, false);
+  assert.equal(game.readingTempleSign, true);
+  assert.equal(game.world.signActivated, true);
+
+  // Player cannot move while reading the sign.
+  stepGame(game, NO_INPUT, 0.05);
+  const lockedX = game.player.x;
+  const lockedY = game.player.y;
+  stepGame(game, { left: true, right: false, up: false, down: false, jump: true, holdingInteract: () => false }, 0.05);
+  assert.equal(game.player.x, lockedX);
+  assert.equal(game.player.y, lockedY);
+
+  // Part 1 arrives after delay while torches stay unlit until Part 2 arrives.
+  assert.equal(sanctuaryLightLevel(game.world), 0);
+  assert.equal(advanceTempleSignAwakening(game, 0.4), null);
+  assert.equal(advanceTempleSignAwakening(game, SIGN_PART_1_DELAY_SECONDS), 'part1');
+  assert.equal(sanctuaryLightLevel(game.world), 0);
+  assert.ok(game.world.braziers.every(b => sanctuaryBrazierLevel(game.world, b.tx) === 0));
+
+  // Part 2 triggers torch ignition wave and room lighting.
+  assert.equal(advanceTempleSignAwakening(game, SIGN_PART_2_DELAY_SECONDS - SIGN_PART_1_DELAY_SECONDS), 'part2');
+  assert.ok(sanctuaryLightLevel(game.world) > 0 && sanctuaryLightLevel(game.world) < 1);
+  assert.ok(game.world.braziers.some(b => sanctuaryBrazierLevel(game.world, b.tx) > 0));
+  advanceTempleSignAwakening(game, SIGN_AWAKEN_SECONDS);
+  assert.equal(sanctuaryLightLevel(game.world), 1);
+  assert.ok(firstRoomBraziers.every(b => sanctuaryBrazierLevel(game.world, b.tx) === 1));
 });
 
-test('sanctuary is dark again on entering a new visit', () => {
+test('sanctuary torches are dark again on entering a new visit', () => {
   const game = createGame();
   transitionZone(game, WATER_TEMPLE_ZONE);
-  game.world.sanctuaryLit = true;
+  const sign = game.world.items.find(i => i.kind === 'temple-sign');
+  game.player.x = sign.x;
+  game.player.y = sign.floor * TILE - game.player.height;
+  activateTempleSign(game, sign);
+  advanceTempleSignAwakening(game, SIGN_AWAKEN_SECONDS);
+  assert.equal(game.readingTempleSign, true);
+  assert.equal(sanctuaryLightLevel(game.world), 1);
   transitionZone(game, OVERWORLD_ZONE);
+  assert.equal(game.readingTempleSign, false);
   transitionZone(game, WATER_TEMPLE_ZONE);
   assert.equal(sanctuaryLightLevel(game.world), 0);
+  assert.equal(game.world.signActivated, false);
+  assert.equal(game.world.templeGate.status, 'closed');
+  assert.equal(game.world.templeGate.progress, 0);
+});
+
+test('Right wall gate opens into extended corridor with proximity gate leading into the Ancient Coliseum', () => {
+  const game = createGame();
+  transitionZone(game, WATER_TEMPLE_ZONE);
+  const { gateCol, gateWidthTiles, gateTopRow, gateHeightTiles, corridorCols, lowerFloorRow, cols } = WATER_TEMPLE_INTERIOR;
+  const deadEndCol = gateCol + gateWidthTiles + corridorCols;
+
+  // Before reading and exiting the sign, the right gate is closed and blocks entry into the corridor.
+  const gate = game.world.templeGate;
+  assert.equal(gate.status, 'closed');
+  assert.equal(gate.progress, 0);
+  assert.equal(solidAt(game.world, gateCol, lowerFloorRow - 1), true);
+  assert.equal(solidAt(game.world, gateCol, gateTopRow), true);
+  assert.equal(solidAt(game.world, gateCol, gateTopRow - 1), true);
+
+  // Walking right stops at the closed gate.
+  game.player.x = (gateCol - 1) * TILE;
+  game.player.y = lowerFloorRow * TILE - game.player.height;
+  for (let i = 0; i < 20; i++) {
+    stepGame(game, { ...NO_INPUT, right: true }, 0.05);
+  }
+  assert.ok(game.player.x < gateCol * TILE);
+  assert.equal(gate.status, 'closed');
+
+  // Reading the sign alone keeps the gate closed until the player exits the sign after part 2 arrives.
+  const sign = game.world.items.find(i => i.kind === 'temple-sign');
+  game.player.x = sign.x;
+  game.player.y = sign.floor * TILE - game.player.height;
+  activateTempleSign(game, sign);
+  assert.equal(exitTempleSign(game).exited, false);
+  assert.equal(gate.status, 'closed');
+
+  advanceTempleSignAwakening(game, SIGN_AWAKEN_SECONDS);
+  assert.equal(gate.status, 'closed');
+
+  // Exiting the sign starts the gate opening animation and emits a screen shake effect.
+  game.effects.length = 0;
+  const exited = exitTempleSign(game);
+  assert.deepEqual(exited, { exited: true, gateOpened: true });
+  assert.equal(game.readingTempleSign, false);
+  assert.equal(gate.status, 'opening');
+  assert.ok(game.effects.some(effect => effect.shake && effect.shake.intensity > 0 && effect.shake.duration >= TEMPLE_GATE_OPEN_SECONDS));
+
+  // Animation progresses smoothly over time and unlocks collision once open.
+  stepGame(game, NO_INPUT, TEMPLE_GATE_OPEN_SECONDS * 0.5);
+  assert.equal(gate.status, 'opening');
+  assert.ok(gate.progress > 0 && gate.progress < 1);
+  assert.equal(solidAt(game.world, gateCol, lowerFloorRow - 1), true);
+
+  stepGame(game, NO_INPUT, TEMPLE_GATE_OPEN_SECONDS);
+  assert.equal(gate.status, 'open');
+  assert.equal(gate.progress, 1);
+  assert.equal(solidAt(game.world, gateCol, lowerFloorRow - 1), false);
+  assert.equal(solidAt(game.world, gateCol + gateWidthTiles - 1, gateTopRow), false);
+
+  // Corridor after the first gate is longer and leads to the closed Coliseum gate.
+  const { coliseumGateCol, coliseumStartCol, coliseumCols } = WATER_TEMPLE_INTERIOR;
+  assert.ok(corridorCols >= 24);
+  assert.equal(coliseumGateCol, deadEndCol);
+  for (let tx = gateCol + gateWidthTiles; tx < coliseumGateCol; tx++) {
+    assert.equal(solidAt(game.world, tx, lowerFloorRow), true);
+    assert.equal(solidAt(game.world, tx, lowerFloorRow - 1), false);
+    assert.equal(solidAt(game.world, tx, gateTopRow), false);
+    assert.equal(solidAt(game.world, tx, gateTopRow - 1), true);
+  }
+  const cGate = game.world.coliseumGate;
+  assert.equal(cGate.status, 'closed');
+  assert.equal(solidAt(game.world, coliseumGateCol, lowerFloorRow - 1), true);
+  assert.ok(game.world.braziers.filter(b => b.tx >= coliseumStartCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 0));
+
+  // Walking down the corridor approaches the Coliseum gate, opening it automatically into the Ancient Coliseum.
+  game.player.x = (gateCol - 1) * TILE;
+  game.player.y = lowerFloorRow * TILE - game.player.height;
+  for (let i = 0; i < 160; i++) {
+    stepGame(game, { ...NO_INPUT, right: true }, 0.05);
+  }
+  assert.equal(cGate.status, 'open');
+  assert.equal(solidAt(game.world, coliseumGateCol, lowerFloorRow - 1), false);
+  assert.ok(game.player.x >= coliseumStartCol * TILE);
+  assert.ok(game.player.x < (coliseumStartCol + coliseumCols) * TILE);
+
+  // Ancient Coliseum opens to tall ceiling and solid east wall, with center pedestal instead of center torch.
+  const colCenterCol = coliseumStartCol + coliseumCols / 2;
+  assert.equal(game.world.braziers.some(b => b.tx === colCenterCol), false);
+  const pedestal = game.world.items.find(i => i.kind === 'coliseum-pedestal');
+  assert.ok(pedestal);
+  assert.equal(pedestal.column, colCenterCol);
+  assert.equal(pedestal.x, colCenterCol * TILE);
+  const { upperFloorRow, pistonLeftCol, pistonWidthTiles, lowerRowOffset } = WATER_TEMPLE_INTERIOR;
+  for (let tx = coliseumStartCol; tx < coliseumStartCol + coliseumCols; tx++) {
+    assert.equal(solidAt(game.world, tx, lowerFloorRow), true);
+    assert.equal(tileAt(game.world, tx, lowerFloorRow - 1), MATERIAL.air);
+    assert.equal(tileAt(game.world, tx, lowerRowOffset + 2), tx >= pistonLeftCol && tx < pistonLeftCol + pistonWidthTiles ? MATERIAL.air : MATERIAL.stone);
+    assert.equal(tileAt(game.world, tx, 2), MATERIAL.stone);
+  }
+  assert.equal(tileAt(game.world, coliseumStartCol + coliseumCols, lowerFloorRow - 1), MATERIAL.stone);
+  assert.ok(game.world.braziers.filter(b => b.tx >= coliseumStartCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 1));
+  assert.equal(gateHeightTiles, 6);
+  assert.equal(solidAt(game.world, cols - 1, lowerFloorRow - 1), true);
+
+  // Interacting with the pedestal shakes the screen, locks player movement, and drives the piston up to the Upper Class Sanctuary.
+  game.player.x = pedestal.x;
+  game.player.y = lowerFloorRow * TILE - game.player.height;
+  assert.equal(nearestItem(game)?.id, pedestal.id);
+  assert.equal(solidAt(game.world, colCenterCol, upperFloorRow), false);
+
+  game.effects.length = 0;
+  assert.equal(activateColiseumPedestal(game, pedestal), true);
+  const piston = game.world.coliseumPiston;
+  assert.equal(piston.status, 'rising');
+  assert.ok(game.effects.some(e => e.shake && e.shake.intensity > 0 && e.shake.duration >= COLISEUM_PISTON_SECONDS));
+
+  // Movement inputs are ignored while the piston carries the player upward.
+  const startY = game.player.y;
+  stepGame(game, { ...NO_INPUT, left: true, jump: true }, COLISEUM_PISTON_SECONDS * 0.45);
+  assert.equal(piston.status, 'rising');
+  assert.ok(piston.progress > 0 && piston.progress < 1);
+  assert.ok(game.player.y < startY - 80);
+  assert.equal(pedestal.y, piston.y - 16);
+
+  // Piston docks into the upper chamber floor gap, solidifies the floor, and enables all three class statues.
+  stepGame(game, NO_INPUT, COLISEUM_PISTON_SECONDS);
+  assert.equal(piston.status, 'raised');
+  assert.equal(piston.progress, 1);
+  assert.equal(piston.y, upperFloorRow * TILE);
+  assert.equal(game.player.y, upperFloorRow * TILE - game.player.height);
+  assert.equal(solidAt(game.world, colCenterCol, upperFloorRow), true);
+
+  const upperStatues = game.world.items.filter(i => i.kind === 'class-statue');
+  assert.equal(upperStatues.length, 3);
+  game.player.x = upperStatues[1].x;
+  assert.equal(nearestItem(game)?.id, upperStatues[1].id);
+  assert.equal(beginClassStatueAwakening(game, upperStatues[1]), true);
+  game.world.statueAwakening = null;
+
+  // Re-reading and exiting an already-open sign does not restart the opening animation.
+  assert.equal(advanceTempleGate(game, 0.05), false);
+  game.player.x = sign.x;
+  game.player.y = lowerFloorRow * TILE - game.player.height;
+  activateTempleSign(game, sign);
+  assert.deepEqual(exitTempleSign(game), { exited: true, gateOpened: false });
+  assert.equal(gate.status, 'open');
 });

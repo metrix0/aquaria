@@ -280,6 +280,7 @@ const MOTE_BRIGHT_PAIR = colorPair("#d5e8c7ac", "#d3edc0ac");
 const FISH_SILHOUETTE_BRIGHT_PAIR = colorPair("#92bba793", "#85bf8e93");
 const FISH_SILHOUETTE_DIM_PAIR = colorPair("#6da3a385", "#5b996f85");
 const LEVIATHAN_BODY_PAIR = colorPair("#0b273d", "#0d2b2a");
+const LEVIATHAN_BELLY_PAIR = colorPair("#143b57", "#153f3d");
 const WET_CAVE_PAIRS = [
   colorPair("#233644", "#203830"),
   colorPair("#1f303d", "#1b3029"),
@@ -908,7 +909,7 @@ export function createRenderer(canvas) {
         const y = Math.max(0, ridge);
         if (y < height) {
           const color = mixPair(pair, jungleMixAt(camera.x + x + 2.5));
-          rect(x, y, 5, height - y, color);
+          rect(x, y, 6, height - y, color);
         }
       }
 
@@ -988,6 +989,74 @@ export function createRenderer(canvas) {
           rect(px - w * 0.2, baseY - h, Math.round(w * 0.4), Math.round(h * 0.45), color);
         }
       }
+
+      // Draw distant gliding stingrays between band 1 and band 2 so foreground ridges pass cleanly in front.
+      if (band === 1) {
+        for (let m = 0; m < 3; m++) {
+          const span = width + 320;
+          const dir = m % 2 === 0 ? 1 : -1;
+          const mx =
+            ((((m * 347 - horizontalOffset * 0.28 + time * 15 * dir) % span) + span) %
+              span) -
+            160;
+          const glidePhase = time * 2.6 + m * 1.9;
+          const wing = Math.sin(glidePhase) * 7;
+          const wingTip = Math.sin(glidePhase - 0.7) * 9;
+          const my = surface + 70 + m * 42 + Math.sin(time * 0.7 + m * 2.1) * 10 - wing * 0.25;
+          if (my <= surface + 18 || my >= height) continue;
+          const mix = jungleMixAt(camera.x + mx);
+          const color = mixPair(BAND_COLOR_PAIRS[2], mix);
+          const wingColor = mixPair(FISH_SILHOUETTE_DIM_PAIR, mix);
+
+          // Central disc body + cephalic head lobes (opaque, no transparency bleed)
+          polygon(
+            [
+              [mx + dir * 13, my - 1],
+              [mx + dir * 16, my - 3],
+              [mx + dir * 6, my - 4],
+              [mx - dir * 11, my - 2],
+              [mx - dir * 13, my],
+              [mx - dir * 11, my + 2],
+              [mx + dir * 6, my + 4],
+              [mx + dir * 16, my + 3],
+              [mx + dir * 13, my + 1],
+            ],
+            color,
+          );
+          // Sweeping upper & lower pectoral wings with trailing tip lag
+          polygon(
+            [
+              [mx + dir * 7, my - 3],
+              [mx + dir * 1, my - 10 - wing * 0.85],
+              [mx - dir * 6, my - 12 - wingTip],
+              [mx - dir * 9, my - 2],
+            ],
+            wingColor,
+          );
+          polygon(
+            [
+              [mx + dir * 7, my + 3],
+              [mx + dir * 1, my + 10 - wing * 0.85],
+              [mx - dir * 6, my + 12 - wingTip],
+              [mx - dir * 9, my + 2],
+            ],
+            color,
+          );
+          // Connected undulating whip tail
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(mx - dir * 12, my);
+          for (let seg = 1; seg <= 4; seg++) {
+            const tx = mx - dir * (12 + seg * 4.5);
+            const ty = my + Math.sin(glidePhase - seg * 0.85) * (1.2 + seg * 0.75);
+            ctx.lineTo(tx, ty);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
     if (surface > -200) {
       const daylightAlpha =
@@ -1002,6 +1071,10 @@ export function createRenderer(canvas) {
           span;
         const x = shift + (shift < -170 ? span : 0) - 45;
         const mix = jungleMixAt(camera.x + x);
+        const wideGrad = ctx.createLinearGradient(0, surface, 0, surface + 228);
+        wideGrad.addColorStop(0, mixPair(SUNBEAM_WIDE_PAIR, mix));
+        wideGrad.addColorStop(0.65, mixPair(SUNBEAM_WIDE_PAIR, mix));
+        wideGrad.addColorStop(1, "rgba(120, 210, 200, 0)");
         polygon(
           [
             [x, surface],
@@ -1009,8 +1082,12 @@ export function createRenderer(canvas) {
             [x - 57, surface + 224],
             [x - 112, surface + 210],
           ],
-          mixPair(SUNBEAM_WIDE_PAIR, mix),
+          wideGrad,
         );
+        const thinGrad = ctx.createLinearGradient(0, surface, 0, surface + 192);
+        thinGrad.addColorStop(0, mixPair(SUNBEAM_THIN_PAIR, mix));
+        thinGrad.addColorStop(0.65, mixPair(SUNBEAM_THIN_PAIR, mix));
+        thinGrad.addColorStop(1, "rgba(160, 235, 220, 0)");
         polygon(
           [
             [x + 6, surface],
@@ -1018,7 +1095,7 @@ export function createRenderer(canvas) {
             [x - 49, surface + 182],
             [x - 73, surface + 189],
           ],
-          mixPair(SUNBEAM_THIN_PAIR, mix),
+          thinGrad,
         );
       }
       if (fadeLeft > 0) {
@@ -1055,123 +1132,6 @@ export function createRenderer(canvas) {
         rect(0, surface + 2, width, 2, fadeLeft > 0 ? SURFACE_TRIM_PAIR.blueHex : SURFACE_TRIM_PAIR.jungleHex);
       }
       ctx.globalAlpha = 1;
-    }
-    for (let i = 0; i < 85; i++) {
-      const px = noise(i, 141) * (width + 55);
-      const py = noise(i, 128) * (height + 40);
-      const x =
-        ((((px - horizontalOffset * 0.43 + time * (1 + noise(i, 55) * 4)) %
-          (width + 55)) +
-          width +
-          55) %
-          (width + 55)) -
-        15;
-      const y =
-        (((py - camera.y * 0.66 - time * (1 + noise(i, 11) * 2)) %
-          (height + 40)) +
-          height +
-          40) %
-        (height + 40);
-      const color = mixPair(i % 5 ? MOTE_DIM_PAIR : MOTE_BRIGHT_PAIR, jungleMixAt(camera.x + x));
-      rect(x, y, 1 + (i % 9 === 0), 1, color);
-    }
-
-    // Rising parallax bubble streams from deep ocean vents and reefs.
-    ctx.save();
-    for (let stream = 0; stream < 8; stream++) {
-      const span = width + 160;
-      const baseX =
-        ((((stream * 137 - horizontalOffset * 0.48) % span) + span) % span) - 80;
-      const mix = jungleMixAt(camera.x + baseX);
-      const bubbleColor = mixPair(MOTE_BRIGHT_PAIR, mix);
-      for (let b = 0; b < 5; b++) {
-        const riseSpan = Math.max(240, height + 60);
-        const rawY =
-          ((noise(stream, 601 + b) * riseSpan - time * (18 + (stream % 3) * 6) - camera.y * 0.52) %
-            riseSpan +
-            riseSpan) %
-          riseSpan;
-        const by = surface + 18 + rawY;
-        if (by <= surface + 6 || by >= height) continue;
-        const bx = baseX + Math.sin(time * 2.2 + b * 1.4 + stream) * 5;
-        ctx.globalAlpha = 0.28 + (b % 2) * 0.14;
-        const r = b % 3 === 0 ? 3 : 2;
-        rect(bx, by, r, r, bubbleColor);
-      }
-    }
-    ctx.restore();
-
-    // Coordinated schools of small fish gliding through the mid-water parallax.
-    for (let school = 0; school < 4; school++) {
-      const span = width + 260;
-      const dir = school % 2 === 0 ? 1 : -1;
-      const speed = (16 + school * 4) * dir;
-      const leadX =
-        ((((school * 211 - horizontalOffset * (0.38 + school * 0.06) + time * speed) %
-          span) +
-          span) %
-          span) -
-        130;
-      const leadY = surface + 60 + noise(school, 709) * 260 + Math.sin(time * 0.9 + school * 2) * 14;
-      if (leadY < surface + 12 || leadY > height + 30) continue;
-      const mix = jungleMixAt(camera.x + leadX);
-      const color = mixPair(
-        school % 2 === 0 ? FISH_SILHOUETTE_BRIGHT_PAIR : FISH_SILHOUETTE_DIM_PAIR,
-        mix,
-      );
-      for (let f = 0; f < 6; f++) {
-        const fx = leadX - dir * (f * 11 + (f % 2) * 4);
-        const fy = leadY + ((f % 3) - 1) * 7 + Math.sin(time * 2.4 + f * 0.9 + school) * 3;
-        if (fy <= surface + 4 || fy >= height) continue;
-        rect(fx, fy, 4, 2, color);
-        rect(fx - dir * 2, fy - 1, 2, 3, color);
-      }
-    }
-
-    // Graceful distant silhouettes: gliding manta rays and pulsing parallax jellyfish.
-    for (let m = 0; m < 3; m++) {
-      const span = width + 320;
-      const dir = m % 2 === 0 ? 1 : -1;
-      const mx =
-        ((((m * 347 - horizontalOffset * 0.28 + time * 13 * dir) % span) + span) %
-          span) -
-        160;
-      const my = surface + 110 + m * 95 + Math.sin(time * 0.65 + m * 2.1) * 12;
-      if (my <= surface + 20 || my >= height) continue;
-      const color = mixPair(FISH_SILHOUETTE_DIM_PAIR, jungleMixAt(camera.x + mx));
-      const wing = Math.sin(time * 2.4 + m * 1.7) * 5;
-      polygon(
-        [
-          [mx + dir * 14, my],
-          [mx, my - 9 - wing],
-          [mx - dir * 10, my],
-          [mx, my + 9 + wing],
-        ],
-        color,
-      );
-      rect(mx - dir * 22, my, 12, 1, color);
-    }
-
-    for (let j = 0; j < 5; j++) {
-      const span = width + 200;
-      const jx =
-        ((((j * 179 - horizontalOffset * 0.34 + Math.sin(time * 0.5 + j) * 12) % span) + span) %
-          span) -
-        100;
-      const pulse = Math.sin(time * 1.8 + j * 1.3);
-      const jy =
-        surface + 90 + ((j * 73 - time * 6) % 290 + 290) % 290 - pulse * 3;
-      if (jy <= surface + 12 || jy >= height) continue;
-      const mix = jungleMixAt(camera.x + jx);
-      const bellColor = mixPair(FISH_SILHOUETTE_BRIGHT_PAIR, mix);
-      const tentColor = mixPair(FISH_SILHOUETTE_DIM_PAIR, mix);
-      const bellW = 9 + Math.round(pulse * 1.5);
-      rect(jx - bellW / 2, jy - 4, bellW, 4, bellColor);
-      rect(jx - bellW / 2 + 2, jy - 6, Math.max(3, bellW - 4), 2, bellColor);
-      for (let t = -1; t <= 1; t++) {
-        const sway = Math.sin(time * 2.3 + j + t) * 1.5;
-        rect(jx + t * 3 + sway, jy, 1, 8, tentColor);
-      }
     }
 
     // Deep-ocean parallax (>= 15m / surface + 240px down to the abyss):
@@ -1463,35 +1423,173 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
 
-    // Distant deep-water leviathan / whale silhouettes gliding past 25m+ depth
+    for (let i = 0; i < 85; i++) {
+      const px = noise(i, 141) * (width + 55);
+      const py = noise(i, 128) * (height + 40);
+      const x =
+        ((((px - horizontalOffset * 0.43 + time * (1 + noise(i, 55) * 4)) %
+          (width + 55)) +
+          width +
+          55) %
+          (width + 55)) -
+        15;
+      const y =
+        (((py - camera.y * 0.66 - time * (1 + noise(i, 11) * 2)) %
+          (height + 40)) +
+          height +
+          40) %
+        (height + 40);
+      const color = mixPair(i % 5 ? MOTE_DIM_PAIR : MOTE_BRIGHT_PAIR, jungleMixAt(camera.x + x));
+      rect(x, y, 1 + (i % 9 === 0), 1, color);
+    }
+
+    // Rising parallax bubble streams from deep ocean vents and reefs.
+    ctx.save();
+    for (let stream = 0; stream < 8; stream++) {
+      const span = width + 160;
+      const baseX =
+        ((((stream * 137 - horizontalOffset * 0.48) % span) + span) % span) - 80;
+      const mix = jungleMixAt(camera.x + baseX);
+      const bubbleColor = mixPair(MOTE_BRIGHT_PAIR, mix);
+      for (let b = 0; b < 5; b++) {
+        const riseSpan = Math.max(240, height + 60);
+        const rawY =
+          ((noise(stream, 601 + b) * riseSpan - time * (18 + (stream % 3) * 6) - camera.y * 0.52) %
+            riseSpan +
+            riseSpan) %
+          riseSpan;
+        const by = surface + 18 + rawY;
+        if (by <= surface + 6 || by >= height) continue;
+        const bx = baseX + Math.sin(time * 2.2 + b * 1.4 + stream) * 5;
+        ctx.globalAlpha = 0.28 + (b % 2) * 0.14;
+        const r = b % 3 === 0 ? 3 : 2;
+        rect(bx, by, r, r, bubbleColor);
+      }
+    }
+    ctx.restore();
+
+    // Coordinated schools of small fish gliding through the mid-water parallax.
+    for (let school = 0; school < 4; school++) {
+      const span = width + 260;
+      const dir = school % 2 === 0 ? 1 : -1;
+      const speed = (16 + school * 4) * dir;
+      const leadX =
+        ((((school * 211 - horizontalOffset * (0.38 + school * 0.06) + time * speed) %
+          span) +
+          span) %
+          span) -
+        130;
+      const leadY = surface + 60 + noise(school, 709) * 260 + Math.sin(time * 0.9 + school * 2) * 14;
+      if (leadY < surface + 12 || leadY > height + 30) continue;
+      const mix = jungleMixAt(camera.x + leadX);
+      const color = mixPair(
+        school % 2 === 0 ? FISH_SILHOUETTE_BRIGHT_PAIR : FISH_SILHOUETTE_DIM_PAIR,
+        mix,
+      );
+      for (let f = 0; f < 6; f++) {
+        const fx = leadX - dir * (f * 11 + (f % 2) * 4);
+        const fy = leadY + ((f % 3) - 1) * 7 + Math.sin(time * 2.4 + f * 0.9 + school) * 3;
+        if (fy <= surface + 4 || fy >= height) continue;
+        rect(fx, fy, 4, 2, color);
+        rect(fx - dir * 2, fy - 1, 2, 3, color);
+      }
+    }
+
+    // Translucent shallow/mid-water jellyfish (< 30m)
+    for (let j = 0; j < 5; j++) {
+      const span = width + 200;
+      const jx =
+        ((((j * 179 - horizontalOffset * 0.34 + Math.sin(time * 0.5 + j) * 12) % span) + span) %
+          span) -
+        100;
+      const pulse = Math.sin(time * 1.8 + j * 1.3);
+      const travel = 290;
+      const cycle = (((j * 73 - time * 6) % travel + travel) % travel) / travel;
+      const jy = surface + 90 + cycle * travel - pulse * 3;
+      if (jy <= surface + 12 || jy > surface + 480 || jy >= height) continue;
+      const fade = Math.min(1, cycle / 0.16, (1 - cycle) / 0.16, clamp((surface + 480 - jy) / 24, 0, 1));
+      if (fade <= 0.01) continue;
+      const mix = jungleMixAt(camera.x + jx);
+      const bellColor = mixPair(FISH_SILHOUETTE_BRIGHT_PAIR, mix);
+      const tentColor = mixPair(FISH_SILHOUETTE_DIM_PAIR, mix);
+      const bellW = 9 + Math.round(pulse * 1.5);
+      ctx.save();
+      ctx.globalAlpha = 0.32 * fade;
+      rect(jx - bellW / 2, jy - 4, bellW, 4, bellColor);
+      rect(jx - bellW / 2 + 2, jy - 6, Math.max(3, bellW - 4), 2, bellColor);
+      ctx.globalAlpha = 0.22 * fade;
+      for (let t = -1; t <= 1; t++) {
+        const sway = Math.sin(time * 2.3 + j + t) * 1.5;
+        rect(jx + t * 3 + sway, jy, 1, 8, tentColor);
+      }
+      ctx.restore();
+    }
+
+    // Distant deep-water shark / leviathan silhouettes cruising with sinuous swimming motion
     for (let w = 0; w < 2; w++) {
       const span = width + 520;
       const dir = w === 0 ? 1 : -1;
       const wx =
-        ((((w * 461 - horizontalOffset * 0.21 + time * (8 + w * 3) * dir) % span) + span) %
+        ((((w * 461 - horizontalOffset * 0.21 + time * (12 + w * 3) * dir) % span) + span) %
           span) -
         260;
-      const wy = surface + 430 + w * 340 + Math.sin(time * 0.45 + w * 2) * 18;
+      const swimPhase = time * 2.2 + w * 2.1;
+      const wy = surface + 430 + w * 340 + Math.sin(time * 0.55 + w * 2) * 16;
       if (wy < surface + 240 || wy > height + 60 || wy < -40) continue;
       ctx.save();
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = 0.36;
       const bodyColor = mixPair(LEVIATHAN_BODY_PAIR, jungleMixAt(camera.x + wx));
-      const tailWave = Math.sin(time * 1.4 + w) * 6;
+      const bellyColor = mixPair(LEVIATHAN_BELLY_PAIR, jungleMixAt(camera.x + wx));
+      const headBob = Math.sin(swimPhase) * 2;
+      const midWave = Math.sin(swimPhase - 0.9) * 3.5;
+      const peduncleWave = Math.sin(swimPhase - 1.8) * 6;
+      const tailWave = Math.sin(swimPhase - 2.5) * 9;
+
+      // Swept-back pectoral fin (behind/under body)
       polygon(
         [
-          [wx + dir * 48, wy + 2],
-          [wx + dir * 24, wy - 12],
-          [wx - dir * 18, wy - 9],
-          [wx - dir * 48, wy - 2 + tailWave * 0.5],
-          [wx - dir * 64, wy - 12 + tailWave],
-          [wx - dir * 56, wy + 1 + tailWave],
-          [wx - dir * 64, wy + 11 + tailWave],
-          [wx - dir * 46, wy + 4 + tailWave * 0.5],
-          [wx - dir * 12, wy + 10],
-          [wx + dir * 26, wy + 11],
+          [wx + dir * 16, wy + 7 + headBob * 0.5],
+          [wx - dir * 2, wy + 22 + midWave * 0.6],
+          [wx - dir * 7, wy + 18 + midWave * 0.6],
+          [wx + dir * 4, wy + 8 + midWave * 0.5],
+        ],
+        bellyColor,
+      );
+
+      // Sinuous shark silhouette: pointed snout, curved dorsal fin, pelvic fin & crescent caudal tail
+      polygon(
+        [
+          [wx + dir * 48, wy + 1 + headBob],
+          [wx + dir * 32, wy - 7 + headBob * 0.6],
+          [wx + dir * 14, wy - 11 + midWave * 0.4],
+          // Iconic curved dorsal fin
+          [wx + dir * 4, wy - 27 + midWave * 0.5],
+          [wx - dir * 6, wy - 22 + midWave * 0.5],
+          [wx - dir * 5, wy - 10 + midWave * 0.6],
+          // Rear trunk & small second dorsal fin
+          [wx - dir * 26, wy - 7 + peduncleWave * 0.6],
+          [wx - dir * 31, wy - 13 + peduncleWave * 0.8],
+          [wx - dir * 35, wy - 5 + peduncleWave * 0.85],
+          [wx - dir * 47, wy - 3 + peduncleWave],
+          // Crescent forked shark tail
+          [wx - dir * 66, wy - 19 + tailWave],
+          [wx - dir * 56, wy - 2 + tailWave * 0.8],
+          [wx - dir * 63, wy + 13 + tailWave],
+          [wx - dir * 46, wy + 4 + peduncleWave],
+          // Pelvic fin & streamlined belly
+          [wx - dir * 22, wy + 7 + peduncleWave * 0.5],
+          [wx - dir * 27, wy + 13 + peduncleWave * 0.6],
+          [wx - dir * 15, wy + 9 + midWave * 0.5],
+          [wx + dir * 16, wy + 10 + midWave * 0.3],
+          [wx + dir * 36, wy + 7 + headBob * 0.7],
         ],
         bodyColor,
       );
+
+      // Subtle lighter underbelly & gill-slit accents
+      ctx.globalAlpha = 0.25;
+      rect(wx + dir * 20, wy + 1 + headBob * 0.5, 2, 5, bellyColor);
+      rect(wx + dir * 24, wy + 1 + headBob * 0.5, 2, 5, bellyColor);
       ctx.restore();
     }
 
@@ -1508,14 +1606,19 @@ export function createRenderer(canvas) {
         110;
       const depthBand = 248 + (b % 3) * 58;
       const pulse = Math.sin(time * 1.9 + b * 1.4);
-      const by = surface + depthBand + ((b * 41 - time * 7) % 90 + 90) % 90 - pulse * 3;
+      const travel = 90;
+      const cycle = (((b * 41 - time * 7) % travel + travel) % travel) / travel;
+      const by = surface + depthBand + cycle * travel - pulse * 3;
       if (by <= surface + 240 || by > surface + 480 || by >= height + 20 || by < -20) continue;
+      const fade = Math.min(1, cycle / 0.2, (1 - cycle) / 0.2, clamp((surface + 480 - by) / 24, 0, 1));
+      if (fade <= 0.01) continue;
       const glow = bioColors[b % bioColors.length];
-      ctx.globalAlpha = 0.24 + (pulse + 1) * 0.14;
+      ctx.globalAlpha = (0.09 + (pulse + 1) * 0.05) * fade;
       const bw = 8 + Math.round(pulse * 1.5);
       rect(bx - bw / 2 - 2, by - 6, bw + 4, 8, glow);
-      ctx.globalAlpha = 0.55 + (pulse + 1) * 0.2;
+      ctx.globalAlpha = (0.2 + (pulse + 1) * 0.08) * fade;
       rect(bx - bw / 2, by - 4, bw, 4, glow);
+      ctx.globalAlpha = (0.16 + (pulse + 1) * 0.06) * fade;
       for (let t = -1; t <= 1; t++) {
         const sway = Math.sin(time * 2.5 + b + t) * 2;
         rect(bx + t * 3 + sway, by, 1, 9, glow);

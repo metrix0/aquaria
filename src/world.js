@@ -6,7 +6,7 @@ import { jungleCaveClimbs, jungleCaveStructures, jungleCaveTraps } from './world
 import { MATERIAL, MATERIAL_IDS } from './content.js';
 import { DAY_CYCLE_SECONDS } from './environment.js';
 import { COLS, ROWS, TILE, WATER_ROW, WEST_EXTENSION, buildTree, generateCaveMushrooms, generateChunk, generateFixtures, generateMobs, generateTrees, generateVents, groundAt } from './world/generation.js';
-import { OVERWORLD_ZONE, createOverworldTempleDoors } from './world/water-temple-interior.js';
+import { OVERWORLD_ZONE, createOverworldTempleDoors, isTempleGateSolidAt } from './world/water-temple-interior.js';
 
 export const ISLAND_TENT_ID = 'island-tent';
 export const CHUNK_SIZE = 32;
@@ -209,7 +209,7 @@ export function setDoor(world, tx, ty, exists) {
 }
 
 export function solidAt(world, tx, ty, viewer) {
-  if (tileAt(world, tx, ty)) return true;
+  if (tileAt(world, tx, ty) || isTempleGateSolidAt(world, tx, ty)) return true;
   const door = doorAt(world, tx, ty);
   return Boolean(door && (!viewer || !isDoorOpen(door, viewer.x, viewer.y, viewer.height)));
 }

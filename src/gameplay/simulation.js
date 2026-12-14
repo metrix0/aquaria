@@ -22,7 +22,7 @@ import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, createWaterTempleWorld, STATUE_AWAKEN_SECONDS } from '../world/water-temple-interior.js';
+import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, createColiseumPedestal, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
@@ -89,6 +89,8 @@ export function createGame(snapshot) {
     weatherSeed: snapshot?.weatherSeed ?? Math.floor(Math.random() * 0x80000000),
     enemies: { spawnIn: 14, hitCooldown: 0 },
     attack: null,
+    autoResetWeaponCooldown: false,
+    readingTempleSign: false,
     projectiles: [],
     effects: [],
   };
@@ -227,6 +229,8 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     weatherSeed: previous.weatherSeed,
     enemies: { spawnIn: 14, hitCooldown: 0 },
     attack: null,
+    autoResetWeaponCooldown: false,
+    readingTempleSign: false,
     projectiles: [],
     effects: [],
   };
@@ -386,13 +390,26 @@ export function useFood(game, slot, random = Math.random) {
   };
 }
 
+export function resetWeaponCooldowns(game) {
+  game.attack = null;
+  game.morningstarCooldown = 0;
+  game.spellReadyAt = {};
+}
+
+export function toggleAutoResetWeaponCooldown(game, enabled = !game.autoResetWeaponCooldown) {
+  game.autoResetWeaponCooldown = Boolean(enabled);
+  if (game.autoResetWeaponCooldown) resetWeaponCooldowns(game);
+  return game.autoResetWeaponCooldown;
+}
+
 export function useSpell(game, slot, wx, wy) {
   const item = ITEMS[game.inventory.hotbar[slot]?.id];
   const spell = SPELLS[item?.spell];
   if (!spell) return null;
   const player = game.player;
-  if (player.downed || player.flightOrigin || player.stun > 0 || player.beastDrinkTime > 0 || game.attack || wardenAttackBlocked(player)) return { handled: true };
-  const remaining = spellCooldown(game, item);
+  if (game.autoResetWeaponCooldown) resetWeaponCooldowns(game);
+  if (player.downed || player.stun > 0 || player.beastDrinkTime > 0 || game.attack || wardenAttackBlocked(player)) return { handled: true };
+  const remaining = game.autoResetWeaponCooldown ? 0 : spellCooldown(game, item);
   if (!Number.isFinite(wx) || !Number.isFinite(wy)) return { handled:true };
   const healing = spell.heal ? mendTarget(game,wx,wy) : null;
   if (healing?.message) return {handled:true,message:healing.message};
@@ -419,7 +436,7 @@ export function useSpell(game, slot, wx, wy) {
     game.effects.push({x:x+dx*8,y:y+dy*8,color:spell.color,count:8,spread:48});
   }
   if (item.form === 'scroll') game.inventory.consume(game.inventory.hotbar, slot, 1);
-  else if (!payment.manaSpent) (game.spellReadyAt ??= {})[item.spell] = game.elapsed + payment.cooldown;
+  else if (!payment.manaSpent && !game.autoResetWeaponCooldown) (game.spellReadyAt ??= {})[item.spell] = game.elapsed + payment.cooldown;
   game.dirty = true;
   return { handled: true, inventoryChanged: item.form === 'scroll', message: spell.name + ' cast.' };
 }
@@ -428,6 +445,10 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   if (game.player.beastDrinkTime > 0) return { handled: true };
   const magic = useSpell(game, slot, wx, wy);
   if (magic) return magic;
+  if (game.autoResetWeaponCooldown) {
+    game.attack = null;
+    game.morningstarCooldown = 0;
+  }
   const itemId = game.inventory.hotbar[slot]?.id;
   const item = ITEMS[itemId];
   const weapon = item?.weapon;
@@ -443,7 +464,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     const duration = 0.26 + 0.24 * charge;
     const facing = Math.cos(angle) < 0 ? -1 : 1;
     game.player.facing = facing;
-    game.morningstarCooldown = weapon.cooldown;
+    game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown;
     game.attack = {
       kind: MORNINGSTAR.id, angle, facing, timer: duration, duration,
       damage: skillAttackDamage(game.player, weapon.damage * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, true),
@@ -477,11 +498,11 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   game.inventory.spend(ammo.id, 1);
   game.dirty = true;
   const buffs = game.player.skillBonuses || {};
-  const cooldown = weapon.cooldown / (1 + (buffs.bowCooldown || 0));
+  const cooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown / (1 + (buffs.bowCooldown || 0));
   const extra = Boolean(draw?.extra);
   const power = draw ? .5 + .5 * Math.min(1, draw.elapsed / BOW.drawTime) : 1;
   const arrowSpeed = ammo.speed * (1 + (buffs.arrowSpeed || 0)) * (extra ? 1.25 : 1) * power;
-  game.attack = { kind: BOW.id, angle, timer: cooldown, duration: cooldown };
+  game.attack = cooldown > 0 ? { kind: BOW.id, angle, timer: cooldown, duration: cooldown } : null;
   game.projectiles.push({
     x: ox + dirX * 10,
     y: oy + dirY * 10,
@@ -501,6 +522,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
 
 export function beginBowDraw(game, slot, wx, wy) {
   if (ITEMS[game.inventory.hotbar[slot]?.id]?.weapon?.id !== BOW.id) return false;
+  if (game.autoResetWeaponCooldown) game.attack = null;
   if (game.attack || game.bowDraw || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   if (!game.inventory.count(ARROW.id) && !game.inventory.count(POISON_ARROW.id)) return { message: 'Out of arrows. Craft more in Crafting.' };
   game.bowDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
@@ -525,6 +547,10 @@ export function releaseBowDraw(game) {
 }
 export function beginMorningstarSwing(game, slot, wx, wy) {
   if (ITEMS[game.inventory.hotbar[slot]?.id]?.weapon?.id !== MORNINGSTAR.id) return false;
+  if (game.autoResetWeaponCooldown) {
+    game.attack = null;
+    game.morningstarCooldown = 0;
+  }
   if (game.attack || game.bowDraw || game.morningstarDraw || (game.morningstarCooldown ?? 0) > 0 || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimMorningstar(game, wx, wy);
@@ -673,6 +699,10 @@ function stepDroppedChests(game, dt) {
 }
 
 export function stepGame(game, input, dt) {
+  const pistonRising = game.world?.coliseumPiston?.status === 'rising';
+  if (game.readingTempleSign || pistonRising) {
+    input = { ...input, left: false, right: false, up: false, down: false, jump: false, mining: false };
+  }
   const { player, world } = game;
   stepMendPulses(player,dt);
   if (stepKelpRegrowth(game.worlds?.[OVERWORLD_ZONE] ?? world, game.elapsed)) game.dirty = true;
@@ -705,7 +735,8 @@ export function stepGame(game, input, dt) {
   stepScholar(game,dt);
   // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
   const moveInput = stepRaft(game, input, dt);
-  const fallDamage = movePlayer(world, player, moveInput, dt);
+  const fallDamage = pistonRising ? 0 : movePlayer(world, player, moveInput, dt);
+  advanceColiseumPiston(game, dt, input.reducedMotion);
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
@@ -714,7 +745,8 @@ export function stepGame(game, input, dt) {
     player.hurt = Math.max(player.hurt, 0.85);
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
-  game.morningstarCooldown = Math.max(0, (game.morningstarCooldown ?? 0) - dt);
+  game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : Math.max(0, (game.morningstarCooldown ?? 0) - dt);
+  if (game.autoResetWeaponCooldown) game.spellReadyAt = {};
   if (game.morningstarDraw) {
     const d = game.morningstarDraw;
     if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id || game.inventory.hotbar[d.slot]?.quality !== d.quality) {
@@ -751,6 +783,7 @@ export function stepGame(game, input, dt) {
   stepClassEffects(game, dt);
   stepRootWave(game, dt);
   stepDroppedChests(game, dt);
+  advanceTempleGate(game, dt, input.reducedMotion);
   let soulMessage = null;
   for (const reward of [...(world.soulRewards ?? [])]) {
     if (game.classes.claimed.includes(reward.id)) {
@@ -1025,15 +1058,227 @@ export function templeDoorAt(game, worldX, worldY) {
   return null;
 }
 
+/** Activate the central Water Temple ancient sign, triggering the dramatic light/text sequence. */
+export function activateTempleSign(game, item) {
+  const world = game.world;
+  if (world.zone !== WATER_TEMPLE_ZONE || game.player.downed) return null;
+  const sign = world.items.find(entry => entry.kind === 'temple-sign' && (!item || entry.id === item.id));
+  if (!sign || templeDoorDistance(game.player, sign) > INTERACTION_RANGE + 24) return null;
+  const alreadyLit = Boolean(world.sanctuaryLit && !world.signAwakening);
+  world.signActivated = true;
+  game.readingTempleSign = true;
+  if (!alreadyLit && !world.signAwakening) {
+    world.signAwakening = { elapsed: 0, part1Shown: false, part2Shown: false };
+  }
+  return {
+    part1: TEMPLE_SIGN_PART_1,
+    part2: TEMPLE_SIGN_PART_2,
+    alreadyLit,
+    inscription: sign.inscription,
+  };
+}
+
+export function advanceTempleSignAwakening(game, dt, reducedMotion = false) {
+  const world = game.world;
+  const state = world.signAwakening;
+  if (!state) return null;
+  state.elapsed += Math.max(0, dt) * (reducedMotion ? 4 : 1);
+  let milestone = null;
+  if (!state.part1Shown && state.elapsed >= SIGN_PART_1_DELAY_SECONDS) {
+    state.part1Shown = true;
+    milestone = 'part1';
+  }
+  if (!state.part2Shown && state.elapsed >= SIGN_PART_2_DELAY_SECONDS) {
+    state.part2Shown = true;
+    milestone = 'part2';
+  }
+  if (state.elapsed >= SIGN_AWAKEN_SECONDS) {
+    world.signAwakening = null;
+    world.sanctuaryLit = true;
+    if (!milestone) milestone = 'complete';
+  }
+  return milestone;
+}
+
+/** Exit reading the Water Temple ancient sign and start opening the right gate if still closed. */
+export function exitTempleSign(game) {
+  if (!game.readingTempleSign) return { exited: false, gateOpened: false };
+  const world = game.world;
+  if (world.signAwakening && !world.signAwakening.part2Shown) return { exited: false, gateOpened: false };
+  game.readingTempleSign = false;
+  const gate = world.templeGate;
+  if (world.zone === WATER_TEMPLE_ZONE && gate?.status === 'closed') {
+    gate.status = 'opening';
+    gate.elapsed = 0;
+    gate.progress = 0;
+    const gx = (gate.tx + gate.widthTiles * 0.5) * TILE;
+    const gy = gate.floor * TILE - 4;
+    game.effects?.push({
+      x: gx, y: gy, color: '#8ef7ea', count: 16, spread: 70,
+      shake: { intensity: 6.5, duration: TEMPLE_GATE_OPEN_SECONDS, frequency: 24 },
+    });
+    return { exited: true, gateOpened: true };
+  }
+  return { exited: true, gateOpened: false };
+}
+
+/** Advance Water Temple gates (opening animation + proximity trigger on the Coliseum gate). */
+export function advanceTempleGate(game, dt, reducedMotion = false) {
+  const world = game.world;
+  const colGate = world?.coliseumGate;
+  if (world?.zone === WATER_TEMPLE_ZONE && colGate?.status === 'closed' && !game.player?.downed) {
+    const gateCenterX = (colGate.tx + colGate.widthTiles * 0.5) * TILE;
+    const gateFloorY = colGate.floor * TILE;
+    if (
+      Math.abs(game.player.x - gateCenterX) <= 5.5 * TILE &&
+      Math.abs(game.player.y + game.player.height - gateFloorY) <= 4 * TILE
+    ) {
+      colGate.status = 'opening';
+      colGate.elapsed = 0;
+      colGate.progress = 0;
+      game.effects?.push({
+        x: gateCenterX, y: gateFloorY - 4, color: '#8ef7ea', count: 16, spread: 72,
+        shake: { intensity: 6.5, duration: TEMPLE_GATE_OPEN_SECONDS, frequency: 24 },
+      });
+    }
+  }
+  let finished = false;
+  for (const gate of [world?.templeGate, colGate]) {
+    if (!gate || gate.status !== 'opening') continue;
+    gate.elapsed += Math.max(0, dt) * (reducedMotion ? 100 : 1);
+    const linear = clamp(gate.elapsed / TEMPLE_GATE_OPEN_SECONDS, 0, 1);
+    gate.progress = linear >= 1 ? 1 : linear * linear * (3 - 2 * linear);
+    if (linear >= 1) {
+      gate.status = 'open';
+      gate.progress = 1;
+      const gx = (gate.tx + gate.widthTiles * 0.5) * TILE;
+      const gy = gate.floor * TILE - 4;
+      game.effects?.push({
+        x: gx, y: gy, material: MATERIAL.stone, color: '#8aa5a0', count: 12, spread: 64,
+        shake: { intensity: 4, duration: 0.25, frequency: 28 },
+      });
+      finished = true;
+    }
+  }
+  return finished;
+}
+
+export function templeSignAt(game, worldX, worldY) {
+  for (const item of game.world.items ?? []) {
+    if (item.kind !== 'temple-sign' || !item.bounds) continue;
+    const b = item.bounds;
+    if (worldX >= b.x && worldX <= b.x + b.width && worldY >= b.y && worldY <= b.y + b.height) {
+      if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 24) return item;
+    }
+  }
+  return null;
+}
+
 /** Nearby statues attune a starter class after their awakening animation. */
 export function beginClassStatueAwakening(game, item) {
   const world = game.world;
-  if (world.zone !== WATER_TEMPLE_ZONE || game.player.downed || world.statueAwakening) return false;
+  if (world.zone !== WATER_TEMPLE_ZONE || game.player.downed || world.statueAwakening || world.coliseumPiston?.status === 'rising') return false;
   const statue = world.items.find(s => s.kind === 'class-statue' && s.id === item?.id);
   if (!statue || itemDistance(game.player, statue) >= INTERACTION_RANGE) return false;
   // Reopening an already attuned class never resets its combat state.
   world.statueAwakening = { id: statue.id, classId: statue.classId, elapsed: 0 };
   return true;
+}
+
+/** Activate the Coliseum center pedestal to launch the rising stone piston platform. */
+export function activateColiseumPedestal(game, item) {
+  const world = game.world;
+  const piston = world?.coliseumPiston;
+  if (world?.zone !== WATER_TEMPLE_ZONE || !piston || piston.status !== 'idle' || game.player.downed || world.statueAwakening || game.readingTempleSign) {
+    return false;
+  }
+  const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal' && (!item || entry.id === item.id));
+  if (!pedestal || templeDoorDistance(game.player, pedestal) > INTERACTION_RANGE + 16) return false;
+  const { player } = game;
+  piston.status = 'rising';
+  piston.elapsed = 0;
+  piston.progress = 0;
+  piston.y = piston.bottomFloor * TILE;
+  player.hook = null;
+  player.climb = null;
+  player.flightOrigin = null;
+  player.dx = 0;
+  player.dy = 0;
+  player.fallDistance = 0;
+  player.grounded = true;
+  player.x = clamp(player.x, piston.tx * TILE + 14, (piston.tx + piston.widthTiles) * TILE - 14);
+  player.y = piston.y - player.height;
+  game.attack = null;
+  game.bowDraw = null;
+  game.morningstarDraw = null;
+  game.effects?.push({
+    x: pedestal.x, y: piston.y - 4, color: '#8ef7ea', count: 22, spread: 96,
+    shake: { intensity: 6.5, duration: COLISEUM_PISTON_SECONDS, frequency: 24 },
+  });
+  return true;
+}
+
+/** Advance the Coliseum piston ascent, carrying both the pedestal and player up into the Upper Class Sanctuary. */
+export function advanceColiseumPiston(game, dt, reducedMotion = false) {
+  const world = game.world;
+  const piston = world?.coliseumPiston;
+  if (!piston || piston.status !== 'rising') return false;
+  const { player } = game;
+  const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal');
+  piston.elapsed += Math.max(0, dt) * (reducedMotion ? 100 : 1);
+  const linear = clamp(piston.elapsed / COLISEUM_PISTON_SECONDS, 0, 1);
+  const eased = linear >= 1 ? 1 : linear < 0.82 ? (linear / 0.82) * 0.91 : 0.91 + 0.09 * Math.sin(((linear - 0.82) / 0.18) * Math.PI * 0.5);
+  piston.progress = eased;
+  const startY = piston.bottomFloor * TILE;
+  const targetY = piston.topFloor * TILE;
+  piston.y = startY + (targetY - startY) * eased;
+
+  player.dx = 0;
+  player.dy = 0;
+  player.fallDistance = 0;
+  player.grounded = true;
+  player.x = clamp(player.x, piston.tx * TILE + 14, (piston.tx + piston.widthTiles) * TILE - 14);
+  player.y = piston.y - player.height;
+  if (pedestal) {
+    pedestal.y = piston.y - 16;
+    pedestal.floor = piston.y / TILE;
+    if (pedestal.bounds) pedestal.bounds = { ...pedestal.bounds, y: piston.y - 42 };
+  }
+
+  if (linear >= 1) {
+    piston.status = 'raised';
+    piston.progress = 1;
+    piston.y = targetY;
+    player.y = targetY - player.height;
+    if (pedestal) {
+      pedestal.floor = piston.topFloor;
+      pedestal.y = targetY - 16;
+      if (pedestal.bounds) pedestal.bounds = { ...pedestal.bounds, y: targetY - 42 };
+    }
+    game.effects?.push({
+      x: (piston.tx + piston.widthTiles * 0.5) * TILE,
+      y: targetY,
+      material: MATERIAL.stone,
+      color: '#9ef8ee',
+      count: 24,
+      spread: 110,
+      shake: { intensity: 7.5, duration: 0.45, frequency: 28 },
+    });
+    return true;
+  }
+  return false;
+}
+
+export function coliseumPedestalAt(game, worldX, worldY) {
+  if (game.world?.coliseumPiston?.status !== 'idle') return null;
+  for (const item of game.world.items ?? []) {
+    if (item.kind !== 'coliseum-pedestal' || !item.bounds) continue;
+    const b = item.bounds;
+    if (worldX >= b.x && worldX <= b.x + b.width && worldY >= b.y && worldY <= b.y + b.height) {
+      if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 16) return item;
+    }
+  }
+  return null;
 }
 
 export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
@@ -1056,9 +1301,19 @@ export function transitionZone(game, targetZone) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
   if (game.world.statueAwakening) game.world.statueAwakening = null;
+  game.readingTempleSign = false;
   game.zone = targetZone;
   game.world = nextWorld;
-  if (targetZone === WATER_TEMPLE_ZONE) nextWorld.sanctuaryLit = false;
+  if (targetZone === WATER_TEMPLE_ZONE) {
+    nextWorld.sanctuaryLit = false;
+    nextWorld.signActivated = false;
+    nextWorld.signAwakening = null;
+    nextWorld.templeGate = createTempleGate(WATER_TEMPLE_INTERIOR.gateCol, 'water-temple-right-gate');
+    nextWorld.coliseumGate = createTempleGate(WATER_TEMPLE_INTERIOR.coliseumGateCol, 'water-temple-coliseum-gate');
+    nextWorld.coliseumPiston = createColiseumPiston();
+    const pedestal = nextWorld.items.find(entry => entry.kind === 'coliseum-pedestal');
+    if (pedestal) Object.assign(pedestal, createColiseumPedestal());
+  }
   player.hook = null;
   player.dx = 0;
   player.dy = 0;
@@ -1104,9 +1359,10 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell') continue;
+    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
-    const difference = itemDistance(player, item);
+    if (item.kind === 'coliseum-pedestal' && world.coliseumPiston?.status !== 'idle') continue;
+    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;

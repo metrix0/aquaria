@@ -1,7 +1,8 @@
 import { MATERIAL } from '../content.js';
 import { HOOKS } from '../inventory.js';
-import { tileAt } from '../world.js';
-import { COLS, ROWS, TILE } from '../world/generation.js';
+import { tileAt, worldCols, worldRows } from '../world.js';
+import { isTempleGateSolidAt } from '../world/water-temple-interior.js';
+import { TILE } from '../world/generation.js';
 import { playerImmobilized } from './player.js';
 
 const RETRACT_SPEED_MULTIPLIER = 1.45;
@@ -62,7 +63,8 @@ export function useGrapplingHook(game, targetX, targetY) {
 }
 
 function isHookSolidTile(world, tx, ty) {
-  return ty >= 0 && tx >= 0 && tx < COLS && ty < ROWS && tileAt(world, tx, ty) !== MATERIAL.air;
+  return ty >= 0 && tx >= 0 && tx < worldCols(world) && ty < worldRows(world) &&
+    (tileAt(world, tx, ty) !== MATERIAL.air || isTempleGateSolidAt(world, tx, ty));
 }
 
 /**

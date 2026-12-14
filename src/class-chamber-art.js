@@ -1,5 +1,5 @@
 import { TILE } from './world/generation.js';
-import { STATUE_AWAKEN_SECONDS, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
+import { STATUE_AWAKEN_SECONDS, WATER_TEMPLE_INTERIOR, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
 
 // Player-scale sculptures with directional stone facets and recessed architectural depth.
 const C = { black:'#101922', dark:'#243543', stone:'#435962', mid:'#637d82', light:'#91a3a0',
@@ -8,7 +8,11 @@ const clamp = x => Math.max(0,Math.min(1,x));
 
 export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion) {
   const statues = world.items.filter(item => item.kind === 'class-statue');
-  const floor = statues[0].floor * TILE;
+  const signs = world.items.filter(item => item.kind === 'temple-sign');
+  const floor = WATER_TEMPLE_INTERIOR.lowerFloorRow * TILE;
+  const lowerSpanH = 20 * TILE;
+  const lowerTop = floor - lowerSpanH;
+  const upperFloor = WATER_TEMPLE_INTERIOR.upperFloorRow * TILE;
   const illumination = sanctuaryLightLevel(world);
   const left = bounds.left*TILE, right = (bounds.right+1)*TILE;
   const visible = (x,w) => x+w>=left && x<=right;
@@ -74,9 +78,9 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     rect(x-24,base-6,48,6,C.dark);rect(x-24,base-6,48,1,C.light);
   }
 
-  // Full-height vaulted stone chamber, inset mortar and constellation motifs.
-  rect(0,0,world.cols*TILE,floor,C.dark);
-  for(let y=Math.max(0,Math.floor(bounds.top*TILE/24)*24);y<floor;y+=24) {
+  // Full-height vaulted stone chamber, inset mortar and constellation motifs (extended overhead for camera lift).
+  rect(0,-120,world.cols*TILE,floor+120,C.dark);
+  for(let y=Math.max(-96,Math.floor(bounds.top*TILE/24)*24);y<floor;y+=24) {
     const offset=(y/24%2)*24;
     for(let x=Math.max(0,Math.floor((left-offset)/48)*48+offset);x<right;x+=48) {
       const shade=((Math.floor(x/48)*19+Math.floor(y/24)*7)%5+5)%5;
@@ -85,10 +89,10 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     }
   }
   // Recessed side aisles, framing the ancient triptych with structural depth.
-  for(const cx of [104,world.cols*TILE-104]){
+  for(const cx of [104, WATER_TEMPLE_INTERIOR.mainRoomCols * TILE - 104]){
     ctx.save();ctx.globalAlpha=.52;
-    arch(cx,floor-9,92,floor-88);
-    column(cx-49,floor,floor-76);column(cx+49,floor,floor-76);
+    arch(cx,floor-9,92,lowerSpanH-88);
+    column(cx-49,floor,lowerSpanH-76);column(cx+49,floor,lowerSpanH-76);
     ctx.restore();
   }
   rect(0,floor-48,world.cols*TILE,48,'#26363e');
@@ -96,15 +100,15 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
   rect(0,floor-45,world.cols*TILE,2,'#17252c');
   rect(0,floor-14,world.cols*TILE,14,C.stone);
   rect(0,floor-15,world.cols*TILE,3,C.gold);
-  rect(0,50,world.cols*TILE,5,C.gold);
-  rect(0,55,world.cols*TILE,10,C.stone);
+  rect(0,lowerTop+50,world.cols*TILE,5,C.gold);
+  rect(0,lowerTop+55,world.cols*TILE,10,C.stone);
   // One continuous sanctuary, not three unrelated display stands.
-  const center = statues[1].x;
-  const span = statues[2].x - statues[0].x;
+  const center = signs[0]?.x ?? (WATER_TEMPLE_INTERIOR.mainRoomCols * TILE) / 2;
+  const span = 14 * TILE;
   ctx.save();ctx.globalAlpha=.76;
-  arch(center,floor-7,span+114,floor-65);
-  column(center-span/2-62,floor,floor-55);
-  column(center+span/2+62,floor,floor-55);
+  arch(center,floor-7,span+114,lowerSpanH-65);
+  column(center-span/2-62,floor,lowerSpanH-55);
+  column(center+span/2+62,floor,lowerSpanH-55);
   ctx.restore();
   // Great carved celestial seal above the three oaths, with a deeply inset
   // wheel, radiating ribs, and antique bronze inlays.
@@ -122,7 +126,7 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
   if(illumination>0){
     ctx.save();ctx.globalAlpha=.14*illumination;
     disc(center,crestY,30,'#96ebdd');ctx.restore();
-    beam(center,floor-2,span*.62,floor-58,'#9abdb8',illumination*.065);
+    beam(center,floor-2,span*.62,lowerSpanH-58,'#9abdb8',illumination*.065);
   }
   // Continuous recessed frieze and stepped stone altar across all three bays.
   rect(center-span/2-46,floor-150,span+92,13,'#24363e');
@@ -139,6 +143,115 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     rect(cx+3,floor-136,2,130,'#182a30');
     rect(cx-8,floor-138,16,4,'#87978b');
     rect(cx-9,floor-7,18,7,'#546c68');
+  }
+  // Upper Class Sanctuary, colossal Ancient King statue, and the three class statues live above the Coliseum.
+  const uStartX = WATER_TEMPLE_INTERIOR.coliseumStartCol * TILE;
+  const uEndX = (WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols) * TILE;
+  const uCenter = uStartX + (uEndX - uStartX) / 2;
+  const uSpan = statues.length >= 3 ? statues[2].x - statues[0].x : 16 * TILE;
+  const kingAwake = world.coliseumPiston?.status === 'raised' || illumination > 0 || Boolean(world.statueAwakening);
+  const kingGlow = kingAwake ? (world.statueAwakening ? 1 : Math.max(0.55, illumination)) : 0;
+  if (visible(uStartX - 48, uEndX - uStartX + 96) && bounds.top * TILE <= upperFloor + 40) {
+    rect(uStartX, upperFloor - 48, uEndX - uStartX, 48, '#26363e');
+    rect(uStartX, upperFloor - 48, uEndX - uStartX, 3, '#576562');
+    rect(uStartX, upperFloor - 45, uEndX - uStartX, 2, '#17252c');
+    rect(uStartX, upperFloor - 14, uEndX - uStartX, 14, C.stone);
+    rect(uStartX, upperFloor - 15, uEndX - uStartX, 3, C.gold);
+    rect(uStartX, 50, uEndX - uStartX, 5, C.gold);
+    rect(uStartX, 55, uEndX - uStartX, 10, C.stone);
+    for (const cx of [uStartX + 104, uEndX - 104]) {
+      ctx.save(); ctx.globalAlpha = 0.52;
+      arch(cx, upperFloor - 9, 92, upperFloor - 88);
+      column(cx - 49, upperFloor, upperFloor - 76);
+      column(cx + 49, upperFloor, upperFloor - 76);
+      ctx.restore();
+    }
+    ctx.save(); ctx.globalAlpha = 0.72;
+    arch(uCenter, upperFloor - 7, uSpan + 114, upperFloor - 60);
+    column(uCenter - uSpan / 2 - 62, upperFloor, upperFloor - 55);
+    column(uCenter + uSpan / 2 + 62, upperFloor, upperFloor - 55);
+    ctx.restore();
+
+    // Colossal Ancient King of the Temple sculpture looming behind the three class statues.
+    if (visible(uCenter - 170, 340)) {
+      const ky = upperFloor;
+      // Monumental carved stone halo disk & outer throne stele
+      disc(uCenter, ky - 188, 92, '#172630');
+      ring(uCenter, ky - 188, 88, '#4f6468', 3);
+      ring(uCenter, ky - 188, 76, '#394c52', 1.5);
+      for (let j = 0; j < 16; j++) {
+        const q = (j * Math.PI) / 8;
+        line([[uCenter + Math.cos(q) * 76, ky - 188 + Math.sin(q) * 76], [uCenter + Math.cos(q) * 86, ky - 188 + Math.sin(q) * 86]], C.gold, 2);
+      }
+      if (kingGlow > 0) {
+        beam(uCenter, ky - 4, 210, upperFloor - 52, '#8ef7ea', 0.065 * kingGlow);
+      }
+      // Broad royal stone shoulders & armored mantle sweeping behind all three niches
+      poly([[uCenter - 134, ky - 14], [uCenter - 118, ky - 118], [uCenter - 58, ky - 154], [uCenter + 58, ky - 154], [uCenter + 118, ky - 118], [uCenter + 134, ky - 14]], '#1e2e38');
+      poly([[uCenter - 118, ky - 118], [uCenter - 58, ky - 154], [uCenter - 16, ky - 146], [uCenter - 82, ky - 48], [uCenter - 122, ky - 24]], '#344952');
+      poly([[uCenter + 118, ky - 118], [uCenter + 58, ky - 154], [uCenter + 16, ky - 146], [uCenter + 82, ky - 48], [uCenter + 122, ky - 24]], '#273943');
+      // Layered bronze & stone royal collar / gorget
+      poly([[uCenter - 66, ky - 146], [uCenter + 66, ky - 146], [uCenter + 44, ky - 118], [uCenter - 44, ky - 118]], '#465d62');
+      poly([[uCenter - 66, ky - 146], [uCenter + 66, ky - 146], [uCenter + 58, ky - 140], [uCenter - 58, ky - 140]], C.gold);
+      diamond(uCenter, ky - 132, 11, kingGlow > 0 ? '#7df2e4' : C.gold);
+      // Towering royal crag-beard braids descending beneath the jaw
+      for (const bx of [-20, -10, 0, 10, 20]) {
+        const bh = bx === 0 ? 44 : Math.abs(bx) === 10 ? 38 : 30;
+        rect(uCenter + bx - 3, ky - 166, 6, bh, bx < 0 ? '#50686c' : '#2a3d46');
+        rect(uCenter + bx - 1, ky - 164, 2, bh - 4, C.gold);
+      }
+      // Sculpted granite jaw, cheekbones, brow & ancient sea-king visage
+      poly([[uCenter - 32, ky - 178], [uCenter - 28, ky - 224], [uCenter, ky - 232], [uCenter + 28, ky - 224], [uCenter + 32, ky - 178], [uCenter + 18, ky - 156], [uCenter - 18, ky - 156]], '#2f444c');
+      poly([[uCenter - 28, ky - 222], [uCenter, ky - 230], [uCenter - 2, ky - 158], [uCenter - 17, ky - 160], [uCenter - 29, ky - 180]], '#566f73');
+      poly([[uCenter - 26, ky - 210], [uCenter + 26, ky - 210], [uCenter + 22, ky - 196], [uCenter - 22, ky - 196]], '#1a2b34');
+      // Heavy chiseled brow ridge & flared temple helm cheek-guards
+      poly([[uCenter - 38, ky - 226], [uCenter - 27, ky - 224], [uCenter - 24, ky - 172], [uCenter - 34, ky - 164]], '#3f575d');
+      poly([[uCenter + 38, ky - 226], [uCenter + 27, ky - 224], [uCenter + 24, ky - 172], [uCenter + 34, ky - 164]], '#20323b');
+      rect(uCenter - 26, ky - 212, 52, 5, C.mid);
+      rect(uCenter - 24, ky - 213, 48, 2, C.pale);
+      // Stern nose bridge & carved upper lip crease
+      poly([[uCenter - 4, ky - 208], [uCenter + 4, ky - 208], [uCenter + 6, ky - 182], [uCenter - 6, ky - 182]], '#7c948c');
+      rect(uCenter, ky - 207, 4, 24, '#364d54');
+      rect(uCenter - 12, ky - 174, 24, 3, C.black);
+      rect(uCenter - 10, ky - 177, 20, 2, '#627a7b');
+      // Deep-set eye sockets & luminous turquoise eyes when awakened
+      for (const sx of [-14, 14]) {
+        rect(uCenter + sx - 7, ky - 204, 14, 7, C.black);
+        if (kingGlow > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.35 * kingGlow;
+          disc(uCenter + sx, ky - 201, 10, '#6ef4e6');
+          ctx.globalAlpha = 0.9 * kingGlow;
+          rect(uCenter + sx - 5, ky - 203, 10, 4, '#8ef7ea');
+          rect(uCenter + sx - 2, ky - 202, 4, 2, '#e6fffb');
+          ctx.restore();
+        } else {
+          rect(uCenter + sx - 4, ky - 202, 8, 3, '#30494f');
+        }
+      }
+      // Five-spired Sea-King Crown & glowing trident crest jewel
+      poly([[uCenter - 34, ky - 224], [uCenter - 40, ky - 246], [uCenter - 24, ky - 236], [uCenter - 16, ky - 254], [uCenter - 8, ky - 238], [uCenter, ky - 262], [uCenter + 8, ky - 238], [uCenter + 16, ky - 254], [uCenter + 24, ky - 236], [uCenter + 40, ky - 246], [uCenter + 34, ky - 224]], '#475e63');
+      poly([[uCenter - 32, ky - 224], [uCenter - 37, ky - 243], [uCenter - 22, ky - 234], [uCenter - 15, ky - 250], [uCenter - 7, ky - 236], [uCenter, ky - 258], [uCenter, ky - 224]], '#81978d');
+      rect(uCenter - 34, ky - 226, 68, 5, C.gold);
+      rect(uCenter - 32, ky - 226, 64, 2, C.gilt);
+      gem(uCenter, ky - 235, 8, kingGlow > 0 ? '#9ef8ee' : C.gold);
+    }
+
+    // Continuous recessed frieze and stepped stone altar behind the three upper class bays.
+    rect(uCenter - uSpan / 2 - 46, upperFloor - 150, uSpan + 92, 13, '#24363e');
+    rect(uCenter - uSpan / 2 - 46, upperFloor - 150, uSpan + 92, 2, '#7b8c85');
+    for (let x = uCenter - uSpan / 2 - 40; x < uCenter + uSpan / 2 + 42; x += 16) {
+      poly([[x, upperFloor - 145], [x + 6, upperFloor - 141], [x + 12, upperFloor - 145], [x + 6, upperFloor - 148]], '#667a75');
+    }
+    rect(uCenter - uSpan / 2 - 42, upperFloor - 5, uSpan + 84, 5, '#425b60');
+    rect(uCenter - uSpan / 2 - 42, upperFloor - 6, uSpan + 84, 1, '#85958a');
+    for (const cx of [uCenter - uSpan / 4, uCenter + uSpan / 4]) {
+      rect(cx - 5, upperFloor - 136, 10, 130, '#263e44');
+      rect(cx - 5, upperFloor - 136, 2, 130, '#819389');
+      rect(cx + 3, upperFloor - 136, 2, 130, '#182a30');
+      rect(cx - 8, upperFloor - 138, 16, 4, '#87978b');
+      rect(cx - 9, upperFloor - 7, 18, 7, '#546c68');
+    }
   }
   for(const item of statues) {
     if(!visible(item.x-60,120))continue;
@@ -342,6 +455,132 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     }
     // No nameplates: the silhouette and carved equipment identify the class.
   }
+  for(const sign of signs) {
+    if (!visible(sign.x - 96, 192)) continue;
+    const x = sign.x;
+    const base = sign.floor * TILE;
+    const lit = Boolean(world.signActivated);
+    const awakening = world.signAwakening;
+    const elapsed = awakening ? awakening.elapsed : (lit ? 99 : 0);
+    const pulse = reducedMotion ? 1 : 0.84 + Math.sin(time * 2.8) * 0.16;
+    const runeLight = lit ? clamp(elapsed / 1.4) : 0;
+
+    // Stepped stone plinth matching the sanctuary floor
+    rect(x - 84, base - 7, 168, 7, C.dark);
+    rect(x - 84, base - 7, 168, 2, C.light);
+    rect(x - 78, base - 13, 156, 6, C.stone);
+    rect(x - 78, base - 13, 156, 2, C.gilt);
+
+    // Monumental carved stone stele body
+    poly([
+      [x - 74, base - 13],
+      [x - 74, base - 78],
+      [x - 60, base - 90],
+      [x + 60, base - 90],
+      [x + 74, base - 78],
+      [x + 74, base - 13],
+    ], C.stone);
+    // Bevelled stone rim & side shading
+    rect(x - 74, base - 78, 4, 65, C.light);
+    rect(x + 70, base - 78, 4, 65, C.dark);
+    rect(x - 58, base - 90, 116, 3, C.pale);
+
+    // Recessed dark tablet face for carved ancient lettering
+    rect(x - 66, base - 76, 132, 56, C.recess);
+    rect(x - 66, base - 76, 132, 2, C.black);
+    rect(x - 66, base - 22, 132, 2, C.mid);
+
+    // Gold corner studs & top diamond crest
+    for (const [cx, cy] of [[x - 66, base - 76], [x + 62, base - 76], [x - 66, base - 24], [x + 62, base - 24]]) {
+      rect(cx, cy, 4, 4, C.gold);
+      rect(cx + 1, cy + 1, 2, 2, C.gilt);
+    }
+    gem(x, base - 84, 7, lit ? '#8ef7ea' : C.gold);
+
+    // Engraved ancient runic symbols across 3 centered lines on the stone tablet
+    const drawGlyph = (gx, gy, idx, color) => {
+      const pattern = idx % 8;
+      if (pattern === 0) {
+        rect(gx - 3, gy - 4, 2, 9, color);
+        rect(gx - 3, gy - 4, 6, 2, color);
+        rect(gx + 1, gy - 1, 2, 6, color);
+      } else if (pattern === 1) {
+        diamond(gx, gy, 4, color);
+        if (lit) diamond(gx, gy, 2, C.recess);
+      } else if (pattern === 2) {
+        rect(gx - 3, gy - 4, 2, 9, color);
+        rect(gx + 1, gy - 4, 2, 9, color);
+        rect(gx - 3, gy, 6, 2, color);
+      } else if (pattern === 3) {
+        line([[gx - 3, gy - 4], [gx + 3, gy], [gx - 3, gy + 4]], color, 2);
+        rect(gx + 1, gy - 4, 2, 2, color);
+      } else if (pattern === 4) {
+        rect(gx - 1, gy - 5, 2, 10, color);
+        rect(gx - 4, gy - 2, 8, 2, color);
+        rect(gx - 3, gy + 3, 6, 2, color);
+      } else if (pattern === 5) {
+        line([[gx - 3, gy + 4], [gx, gy - 4], [gx + 3, gy + 4]], color, 2);
+        rect(gx - 2, gy + 1, 4, 1, color);
+      } else if (pattern === 6) {
+        rect(gx - 3, gy - 4, 6, 2, color);
+        rect(gx - 1, gy - 4, 2, 9, color);
+        rect(gx - 3, gy + 3, 6, 2, color);
+      } else {
+        line([[gx - 3, gy - 4], [gx + 3, gy + 4]], color, 2);
+        line([[gx + 3, gy - 4], [gx - 3, gy + 4]], color, 2);
+      }
+    };
+    ctx.save();
+    if (runeLight > 0) {
+      ctx.globalAlpha = 0.22 * runeLight * pulse;
+      ctx.fillStyle = '#7ef5e7';
+      ctx.fillRect(x - 64, base - 74, 128, 52);
+    }
+    const glyphRows = [
+      { y: base - 63, count: 9, step: 12 },
+      { y: base - 48, count: 11, step: 11 },
+      { y: base - 33, count: 9, step: 12 },
+    ];
+    let glyphSerial = 0;
+    const totalGlyphs = 29;
+    glyphRows.forEach((row, rIdx) => {
+      const startX = x - ((row.count - 1) * row.step) / 2;
+      for (let g = 0; g < row.count; g++) {
+        const gx = startX + g * row.step;
+        const glyphId = rIdx * 13 + g * 5 + (rIdx % 2);
+        const igniteAt = 0.08 + (glyphSerial / totalGlyphs) * 1.15;
+        glyphSerial++;
+        const igniteProgress = lit ? clamp((elapsed - igniteAt) / 0.35) : 0;
+        if (igniteProgress <= 0) {
+          ctx.globalAlpha = 1;
+          ctx.shadowBlur = 0;
+          drawGlyph(gx, row.y + 1, glyphId, '#101b22');
+          drawGlyph(gx, row.y, glyphId, '#587478');
+        } else {
+          const flash = Math.sin(Math.PI * Math.min(1, igniteProgress));
+          ctx.globalAlpha = 0.28 * flash;
+          ctx.fillStyle = '#d8fffb';
+          ctx.fillRect(gx - 5, row.y - 6, 10, 12);
+          ctx.globalAlpha = clamp(0.45 + 0.55 * igniteProgress) * pulse;
+          ctx.shadowColor = '#6ef4e6';
+          ctx.shadowBlur = (6 + flash * 8) * pulse;
+          drawGlyph(gx, row.y, glyphId, flash > 0.35 ? '#e2fffc' : '#98f8ec');
+          ctx.shadowBlur = 0;
+        }
+      }
+    });
+    if (lit && !reducedMotion) {
+      for (let m = 0; m < 6; m++) {
+        const p = (time * 0.42 + m * 0.17) % 1;
+        const mx = x - 52 + ((m * 23) % 104) + Math.sin(time * 2 + m) * 3;
+        const my = base - 24 - p * 54;
+        ctx.globalAlpha = Math.sin(Math.PI * p) * 0.55 * runeLight;
+        ctx.fillStyle = m % 2 === 0 ? '#9ef8ee' : '#f4d69c';
+        ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+      }
+    }
+    ctx.restore();
+  }
   for(const door of world.templeDoors){
     const {x,y,width,height}=door.bounds;
     arch(x+width/2,y+height,width+26,height+24);
@@ -349,6 +588,363 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     rect(x+width/2-1,y,2,height,C.black);
     rect(x,y+22,width,4,C.gold);rect(x,y+height-26,width,4,C.gold);
     gem(x+width/2,y+height/2,10,C.gilt);
+  }
+  const coliseumStartX = WATER_TEMPLE_INTERIOR.coliseumStartCol * TILE;
+  const coliseumEndX = (WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols) * TILE;
+  const drawGateSlab = (gate) => {
+    if (!gate) return;
+    const gx = gate.tx * TILE;
+    const gw = gate.widthTiles * TILE;
+    const gh = gate.heightTiles * TILE;
+    const gy = gate.topRow * TILE;
+    if (!visible(gx - 16, gw + 32)) return;
+    const lift = clamp(gate.progress ?? 0) * gh;
+    const jitter = gate.status === 'opening' && !reducedMotion ? Math.sin(time * 48) * 0.9 : 0;
+    rect(gx - 4, gy, 4, gh, C.dark);
+    rect(gx + gw, gy, 4, gh, C.dark);
+    rect(gx - 3, gy, 2, gh, C.mid);
+    rect(gx + gw + 1, gy, 2, gh, C.mid);
+    rect(gx, gy, gw, 3, C.black);
+    rect(gx, gy, 3, gh, C.recess);
+    rect(gx + gw - 3, gy, 3, gh, C.recess);
+    const slabY = gy - lift;
+    if (slabY < gy + gh) {
+      const drawY = slabY + jitter;
+      const rx = gx + jitter * 0.5;
+      rect(rx, drawY, gw, gh, C.dark);
+      rect(rx + 2, drawY + 2, gw - 4, gh - 2, C.stone);
+      rect(rx + 6, drawY + 4, 3, gh - 6, C.mid);
+      rect(rx + gw - 9, drawY + 4, 3, gh - 6, C.mid);
+      rect(rx + gw / 2 - 1, drawY + 2, 2, gh - 2, C.black);
+      rect(rx, drawY + 18, gw, 4, C.gold);
+      rect(rx, drawY + gh / 2 - 2, gw, 4, C.gold);
+      rect(rx, drawY + gh - 22, gw, 4, C.gold);
+      const sealColor = gate.status === 'closed' ? C.gold : '#8ef7ea';
+      gem(rx + gw / 2, drawY + gh / 2, 7, sealColor);
+      if (gate.status !== 'closed') {
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.2 * (1 - clamp(gate.progress ?? 0));
+        disc(rx + gw / 2, drawY + gh / 2, 13, '#6ef4e6');
+        ctx.restore();
+      }
+      rect(rx + 1, drawY + gh - 4, gw - 2, 4, C.mid);
+      rect(rx + 1, drawY + gh - 2, gw - 2, 2, C.gilt);
+    }
+  };
+
+  const gate = world.templeGate;
+  const cGate = world.coliseumGate;
+  if (gate) {
+    const gx = gate.tx * TILE;
+    const gw = gate.widthTiles * TILE;
+    const gh = gate.heightTiles * TILE;
+    const gy = gate.topRow * TILE;
+    const corridorStartX = gx + gw;
+    const corridorEndX = (cGate?.tx ?? WATER_TEMPLE_INTERIOR.coliseumGateCol) * TILE;
+    // Extended corridor stone pilasters and glowing rune sconces leading to the Coliseum gate.
+    for (let px = corridorStartX + 4 * TILE; px <= corridorEndX - 3 * TILE; px += 4 * TILE) {
+      if (!visible(px - 18, 36)) continue;
+      rect(px - 10, gy, 20, gh, C.recess);
+      rect(px - 8, gy + 4, 4, gh - 18, C.stone);
+      rect(px + 4, gy + 4, 4, gh - 18, C.dark);
+      rect(px - 2, gy + 18, 4, 6, world.sanctuaryLit ? '#7df2e4' : C.gold);
+    }
+    drawGateSlab(gate);
+  }
+
+  // Ancient Coliseum chamber after the second gate.
+  if (visible(coliseumStartX - 48, coliseumEndX - coliseumStartX + 96)) {
+    const colW = coliseumEndX - coliseumStartX;
+    const colCenter = coliseumStartX + colW / 2;
+    const colLit = cGate && cGate.status !== 'closed' ? (cGate.status === 'open' ? 1 : clamp(cGate.progress)) : 0;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(coliseumStartX, lowerTop + 46, colW, lowerSpanH - 46);
+    ctx.clip();
+
+    // Deep recessed amphitheater upper backdrop
+    rect(coliseumStartX, lowerTop + 46, colW, lowerSpanH - 46, '#13202b');
+
+    // Upper Coliseum arcade (stepped stone colonnade along the high gallery)
+    for (let bx = coliseumStartX + 96; bx < coliseumEndX - 64; bx += 96) {
+      if (!visible(bx - 52, 104)) continue;
+      arch(bx, floor - 134, 72, 112);
+      rect(bx - 42, floor - 246, 8, 112, C.stone);
+      rect(bx + 34, floor - 246, 8, 112, C.stone);
+    }
+
+    // Multi-tiered stone spectator bleachers receding upward behind the arena wall
+    for (let tier = 0; tier < 6; tier++) {
+      const ty = floor - 60 - tier * 12;
+      const tierShade = ['#2c3f49', '#273943', '#22333d', '#1e2d37', '#1a2832', '#17232d'][tier];
+      rect(coliseumStartX, ty, colW, 12, tierShade);
+      rect(coliseumStartX, ty, colW, 2, tier % 2 === 0 ? C.stone : C.mid);
+    }
+    // Vertical stone aisle steps across the bleachers
+    for (let sx = coliseumStartX + 144; sx < coliseumEndX - 96; sx += 192) {
+      if (!visible(sx - 12, 24)) continue;
+      for (let st = 0; st < 6; st++) {
+        rect(sx - 10, floor - 58 - st * 12, 20, 4, C.light);
+      }
+    }
+
+    // Lower arena colonnade arches, fluted columns & iron beast-cage portcullises
+    let bayIdx = 0;
+    for (let ax = coliseumStartX + 96; ax < coliseumEndX - 64; ax += 96, bayIdx++) {
+      if (!visible(ax - 60, 120)) continue;
+      arch(ax, floor - 14, 72, 116);
+      // Recessed beast-cage iron bars in alternating arches
+      if (bayIdx % 2 === 1 && Math.abs(ax - colCenter) > 80) {
+        rect(ax - 22, floor - 72, 44, 58, C.black);
+        rect(ax - 22, floor - 72, 44, 3, C.gold);
+        for (let bar = -16; bar <= 16; bar += 8) {
+          rect(ax + bar, floor - 69, 2, 55, '#4c6268');
+        }
+        rect(ax - 22, floor - 44, 44, 2, '#3a4f55');
+      }
+      // Fluted Coliseum columns flanking each bay
+      column(ax - 48, floor, floor - 54);
+      // Hanging weathered crimson/teal arena banners between bays
+      const sway = reducedMotion ? 0 : Math.sin(time * 1.4 + bayIdx * 1.3) * 1.6;
+      const crimson = bayIdx % 2 === 0;
+      const bannerBase = crimson ? '#632832' : '#24525a';
+      const bannerHi = crimson ? '#8f3f4b' : '#3a7a82';
+      poly([
+        [ax - 54, floor - 178],
+        [ax - 42, floor - 178],
+        [ax - 42 + sway, floor - 138],
+        [ax - 48 + sway, floor - 128],
+        [ax - 54 + sway, floor - 138],
+      ], bannerBase);
+      rect(ax - 52, floor - 176, 3, 32, bannerHi);
+      rect(ax - 55, floor - 179, 14, 3, C.gilt);
+    }
+
+    // Arena perimeter parapet wall aligned with the corridor dado (floor - 48)
+    rect(coliseumStartX, floor - 48, colW, 34, '#263842');
+    rect(coliseumStartX, floor - 49, colW, 3, C.gold);
+    rect(coliseumStartX, floor - 46, colW, 2, C.black);
+    for (let px = coliseumStartX + 48; px < coliseumEndX - 32; px += 24) {
+      if (!visible(px - 4, 8)) continue;
+      rect(px - 2, floor - 44, 4, 28, C.stone);
+      rect(px - 2, floor - 44, 4, 2, C.gold);
+    }
+
+    // Grand Central Imperial / Champion Box & Ancient Trident Pediment
+    if (visible(colCenter - 96, 192)) {
+      rect(colCenter - 78, floor - 178, 156, 130, '#1b2c36');
+      rect(colCenter - 74, floor - 174, 148, 4, C.gilt);
+      arch(colCenter, floor - 49, 118, 119);
+      column(colCenter - 66, floor - 14, floor - 56);
+      column(colCenter + 66, floor - 14, floor - 56);
+      // Trident crest crowning the Imperial Box
+      poly([
+        [colCenter - 58, floor - 180],
+        [colCenter, floor - 216],
+        [colCenter + 58, floor - 180],
+      ], C.stone);
+      poly([
+        [colCenter - 46, floor - 182],
+        [colCenter, floor - 208],
+        [colCenter + 46, floor - 182],
+      ], C.dark);
+      rect(colCenter - 2, floor - 228, 4, 32, C.gilt);
+      rect(colCenter - 12, floor - 222, 3, 14, C.gilt);
+      rect(colCenter + 9, floor - 222, 3, 14, C.gilt);
+      rect(colCenter - 12, floor - 209, 24, 3, C.gilt);
+      diamond(colCenter, floor - 193, 9, colLit > 0 ? '#8ef7ea' : C.gold);
+      if (colLit > 0) {
+        beam(colCenter, floor - 2, 185, floor - 48, '#92d8d2', 0.08 * colLit);
+      }
+    }
+
+    // Arena floor combat pit trim & central bronze medallion inlay
+    rect(coliseumStartX, floor - 14, colW, 14, '#2d4147');
+    rect(coliseumStartX, floor - 15, colW, 3, C.gold);
+    rect(colCenter - 92, floor - 6, 184, 6, C.gold);
+    rect(colCenter - 68, floor - 4, 136, 4, '#24363c');
+    diamond(colCenter, floor - 8, 7, colLit > 0 ? '#8ef7ea' : C.gilt);
+
+    ctx.restore();
+
+    // Framed Coliseum West Entrance Portal & East Terminus Pier bridging the corridor threshold cleanly
+    if (cGate && visible(coliseumStartX - 48, 96)) {
+      const gy = cGate.topRow * TILE;
+      const gh = cGate.heightTiles * TILE;
+      rect(coliseumStartX - 2, gy - 18, 22, gh + 18, C.dark);
+      rect(coliseumStartX, gy - 14, 18, gh + 14, C.stone);
+      rect(coliseumStartX + 4, gy - 10, 10, gh - 2, C.mid);
+      rect(coliseumStartX - 4, gy - 18, 26, 4, C.pale);
+      rect(coliseumStartX - 2, floor - 52, 22, 4, C.gold);
+      // Threshold arch lintel over the gate opening
+      rect(cGate.tx * TILE - 6, gy - 16, cGate.widthTiles * TILE + 26, 16, C.stone);
+      rect(cGate.tx * TILE - 8, gy - 18, cGate.widthTiles * TILE + 30, 3, C.gilt);
+      diamond(cGate.tx * TILE + cGate.widthTiles * TILE * 0.5, gy - 8, 5, colLit > 0 ? '#8ef7ea' : C.gold);
+    }
+    if (visible(coliseumEndX - 36, 48)) {
+      rect(coliseumEndX - 20, floor - 170, 20, 170, C.dark);
+      rect(coliseumEndX - 18, floor - 166, 14, 166, C.stone);
+      rect(coliseumEndX - 22, floor - 172, 22, 4, C.gilt);
+    }
+  }
+  drawGateSlab(cGate);
+  // Ancient carved vertical elevator shaft, colossal monolith piston column, and stone dais platform.
+  const piston = world.coliseumPiston;
+  if (piston && visible(piston.tx * TILE - 32, piston.widthTiles * TILE + 64)) {
+    const px = piston.tx * TILE;
+    const pw = piston.widthTiles * TILE; // 128px
+    const pcx = px + pw / 2;
+    const topY = piston.topFloor * TILE;
+    const bottomY = piston.bottomFloor * TILE;
+    const bottomPitY = (piston.bottomFloor + 3) * TILE;
+    const shaftTop = topY + TILE;
+    const ceilingBottom = lowerTop + 46;
+    const visTop = Math.max(shaftTop, (bounds.top - 2) * TILE);
+    const visBottom = Math.min(bottomPitY, (bounds.bottom + 2) * TILE);
+    const activeGlow = piston.status !== 'idle';
+    // Ancient stone elevator chasm carved through the temple roof above the Coliseum
+    if (ceilingBottom > shaftTop && visBottom > shaftTop && visTop < ceilingBottom) {
+      const sTop = Math.max(shaftTop, visTop);
+      const sBot = Math.min(ceilingBottom, visBottom);
+      rect(px, sTop, pw, sBot - sTop, '#0f1b24');
+      // Chiseled ashlar shaft walls, moss crevices & bronze counterweight grooves
+      rect(px, sTop, 8, sBot - sTop, C.dark);
+      rect(px, sTop, 3, sBot - sTop, C.stone);
+      rect(px + pw - 8, sTop, 8, sBot - sTop, '#142029');
+      rect(px + pw - 3, sTop, 3, sBot - sTop, C.dark);
+      rect(px + 8, sTop, 2, sBot - sTop, '#6e5b42');
+      rect(px + pw - 10, sTop, 2, sBot - sTop, '#6e5b42');
+      const firstBand = Math.floor(sTop / 24) * 24;
+      for (let ry = firstBand; ry < sBot; ry += 24) {
+        rect(px + 10, ry, pw - 20, 2, '#182732');
+        // Weathered stone cog-teeth / counterweight notches along the shaft walls
+        rect(px + 2, ry - 4, 6, 8, C.stone);
+        rect(px + 2, ry - 4, 5, 2, C.mid);
+        rect(px + pw - 8, ry - 4, 6, 8, '#2b3e48');
+        rect(px + pw - 7, ry - 4, 5, 2, C.stone);
+        if (ry % 96 === 0) {
+          // Carved stone cross-lintel relief & sunken bronze lantern niches down the deep shaft
+          rect(px + 10, ry - 6, pw - 20, 10, '#182630');
+          rect(px + 10, ry - 6, pw - 20, 2, '#3a4e55');
+          diamond(px + 20, ry - 1, 3, activeGlow ? '#76d9ce' : '#5e523d');
+          diamond(px + pw - 20, ry - 1, 3, activeGlow ? '#76d9ce' : '#5e523d');
+        }
+      }
+    }
+    // Recessed ancient stone pit housing beneath the Coliseum floor
+    if (visBottom > bottomY) {
+      rect(px, bottomY, pw, 3 * TILE, '#0d1820');
+      rect(px, bottomY, 6, 3 * TILE, C.dark);
+      rect(px + pw - 6, bottomY, 6, 3 * TILE, C.dark);
+      rect(pcx - 38, bottomPitY - 14, 76, 14, '#1b2b34');
+      rect(pcx - 36, bottomPitY - 14, 72, 4, '#6e5b42');
+    }
+    // Massive carved stone-and-tarnished-bronze temple monolith piston column
+    const platBottom = piston.y + TILE;
+    const colH = Math.max(0, bottomPitY - platBottom);
+    if (colH > 0) {
+      const colDrawTop = Math.max(platBottom, (bounds.top - 2) * TILE);
+      const colDrawBot = Math.min(bottomPitY, (bounds.bottom + 2) * TILE);
+      if (colDrawBot > colDrawTop) {
+        // Heavy stepped ancient masonry outer housing drum at the base
+        const sleeveH = Math.min(colH, 112);
+        const sleeveTop = bottomPitY - sleeveH;
+        if (colDrawBot > sleeveTop) {
+          const st = Math.max(sleeveTop, colDrawTop);
+          rect(pcx - 28, st, 56, colDrawBot - st, '#1f303a');
+          rect(pcx - 26, st, 12, colDrawBot - st, C.stone);
+          rect(pcx + 14, st, 14, colDrawBot - st, '#142029');
+          if (st === sleeveTop) {
+            rect(pcx - 30, sleeveTop, 60, 5, '#7a6648');
+            rect(pcx - 28, sleeveTop, 56, 2, C.gold);
+          }
+        }
+        // Broad carved stone monolith shaft built of weathered stacked temple drums (42px wide)
+        const shaftDrawH = colDrawBot - colDrawTop;
+        rect(pcx - 21, colDrawTop, 42, shaftDrawH, '#31464f');
+        rect(pcx - 21, colDrawTop, 8, shaftDrawH, '#51696e');
+        rect(pcx - 19, colDrawTop, 2, shaftDrawH, C.light);
+        rect(pcx + 10, colDrawTop, 11, shaftDrawH, '#1d2d37');
+        // Deep vertical chisel flutes etched down the stone monolith
+        for (const fx of [-10, -4, 4, 10]) {
+          rect(pcx + fx - 1, colDrawTop, 2, shaftDrawH, fx < 0 ? '#23353e' : '#16242d');
+        }
+        // Stacked stone drum joints, eroded stone chips, tarnished bronze clamps, and carved glyphs
+        const drumStart = Math.max(platBottom + 16, Math.floor(colDrawTop / 24) * 24);
+        for (let cy = drumStart; cy < colDrawBot - 8; cy += 24) {
+          const idx = Math.round(cy / 24);
+          rect(pcx - 21, cy, 42, 2, '#16232b');
+          rect(pcx - 20, cy + 2, 18, 1, '#6a827d');
+          // Subtle weathered stone notches alternating sides
+          if (idx % 3 === 0) rect(pcx - 16, cy + 7, 3, 2, '#1e2e37');
+          if (idx % 3 === 1) rect(pcx + 12, cy + 12, 3, 2, '#142129');
+          if (idx % 2 === 0) {
+            // Heavy tarnished bronze clamping band with corner rivets & central carved rune diamond
+            rect(pcx - 23, cy - 3, 46, 5, '#6d5b42');
+            rect(pcx - 22, cy - 2, 44, 2, C.gold);
+            rect(pcx - 19, cy - 2, 2, 2, C.gilt);
+            rect(pcx + 17, cy - 2, 2, 2, C.gilt);
+            diamond(pcx, cy + 11, 4, activeGlow ? '#6fdad0' : '#243640');
+            if (activeGlow) diamond(pcx, cy + 11, 2, '#b8fbf2');
+          }
+        }
+      }
+      // Carved stepped stone corbel capital & ancient bronze collar under the platform slab
+      if (platBottom >= (bounds.top - 4) * TILE && platBottom <= (bounds.bottom + 4) * TILE) {
+        rect(pcx - 32, platBottom, 64, 7, '#273a43');
+        rect(pcx - 32, platBottom, 64, 2, C.gold);
+        rect(pcx - 26, platBottom + 7, 52, 5, '#1d2d37');
+        poly([[pcx - 56, platBottom], [pcx - 22, platBottom], [pcx - 22, platBottom + 16], [pcx - 38, platBottom + 8]], C.stone);
+        poly([[pcx + 56, platBottom], [pcx + 22, platBottom], [pcx + 22, platBottom + 16], [pcx + 38, platBottom + 8]], '#21323b');
+        rect(pcx - 54, platBottom + 1, 30, 2, C.mid);
+        rect(pcx - 42, platBottom + 6, 16, 2, '#6d5b42');
+        rect(pcx + 26, platBottom + 6, 16, 2, '#544632');
+      }
+    }
+    // Weathered carved ancient stone platform slab (128x16px) matching the sanctuary floor
+    const py = piston.y;
+    rect(px, py, pw, TILE, C.stone);
+    rect(px, py, pw, 3, C.light);
+    rect(px, py + 3, pw, 2, '#8b7352');
+    rect(px, py + TILE - 4, pw, 4, C.dark);
+    for (let sx = px + 16; sx < px + pw; sx += 16) {
+      rect(sx - 1, py + 5, 2, TILE - 9, C.recess);
+      rect(sx - 4, py + 7, 2, 2, '#2d414a');
+    }
+  }
+  const colLit = cGate && cGate.status !== 'closed' ? (cGate.status === 'open' ? 1 : clamp(cGate.progress)) : 0;
+  const pedLit = colLit > 0 || world.coliseumPiston?.status !== 'idle';
+  for (const pedestal of world.items.filter(item => item.kind === 'coliseum-pedestal')) {
+    if (!visible(pedestal.x - 32, 64)) continue;
+    const x = pedestal.x;
+    const y = pedestal.floor * TILE;
+    // Two-step carved stone plinth
+    rect(x - 22, y - 5, 44, 5, C.dark);
+    rect(x - 22, y - 5, 44, 1, C.light);
+    rect(x - 18, y - 10, 36, 5, C.stone);
+    rect(x - 18, y - 10, 36, 2, C.gold);
+    // Fluted central pedestal pillar with vertical stone ribs & recessed rune inlay
+    rect(x - 12, y - 32, 24, 22, C.stone);
+    rect(x - 12, y - 32, 4, 22, C.light);
+    rect(x + 8, y - 32, 4, 22, C.dark);
+    rect(x - 5, y - 29, 2, 16, C.mid);
+    rect(x + 3, y - 29, 2, 16, C.mid);
+    rect(x - 3, y - 27, 6, 12, C.recess);
+    diamond(x, y - 21, 3, pedLit ? '#8ef7ea' : C.gold);
+    // Beveled stone & bronze altar cap with dormant socket on top
+    poly([[x - 18, y - 37], [x + 18, y - 37], [x + 13, y - 32], [x - 13, y - 32]], C.mid);
+    rect(x - 19, y - 40, 38, 3, C.pale);
+    rect(x - 15, y - 37, 30, 2, C.gold);
+    rect(x - 10, y - 42, 20, 2, C.gilt);
+    rect(x - 6, y - 43, 12, 2, C.dark);
+    diamond(x, y - 42, 4, pedLit ? '#9ef8ee' : C.gold);
+    if (pedLit) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      disc(x, y - 42, 12, '#6ef4e6');
+      ctx.restore();
+    }
   }
   for(const {tx,floor:row} of world.braziers??[]){
     const x=(tx+.5)*TILE,y=row*TILE;
@@ -364,12 +960,13 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     diamond(x,y-23,3,'#a4ae95');rect(x-8,y-7,16,1,'#a8ac8e');
     const strength=sanctuaryBrazierLevel(world,tx);
     if(strength<=0)continue;
+    const ignitionFlare = strength < 1 ? Math.sin(Math.PI * strength) : 0;
     const sway=reducedMotion?0:Math.sin(time*3.1+x)*2.5;
-    const h=(18+(reducedMotion?0:Math.sin(time*5.1+x)*3))*strength;
+    const h=(18+(reducedMotion?0:Math.sin(time*5.1+x)*3)+ignitionFlare*12)*strength;
     const fy=y-30;
-    ctx.save();ctx.globalAlpha=strength*.23;
-    disc(x,fy-7,17+4*strength,'#57b4bc');ctx.restore();
-    ctx.save();ctx.globalAlpha=strength;
+    ctx.save();ctx.globalAlpha=(strength*.23 + ignitionFlare*.28);
+    disc(x,fy-7,17+4*strength+ignitionFlare*14,'#6ef4e6');ctx.restore();
+    ctx.save();ctx.globalAlpha=Math.min(1, strength*1.15);
     // Layered branching tongues, curved silhouettes and white-hot cores.
     poly([[x-12,fy],[x-10,fy-h*.30],[x-13+sway,fy-h*.60],[x-6,fy-h*.48],[x-3+sway,fy-h*.94],[x+1,fy-h*.58],[x+6+sway,fy-h],[x+7,fy-h*.40],[x+12,fy-h*.54],[x+11,fy]],'#43868f');
     poly([[x-9,fy],[x-7,fy-h*.28],[x-3+sway,fy-h*.67],[x,fy-h*.35],[x+4+sway,fy-h*.82],[x+6,fy-h*.26],[x+10,fy]],'#79cbd1');

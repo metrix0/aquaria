@@ -5,7 +5,7 @@ import { recipes } from './crafting-recipes.js';
 import { generateFixtures } from './world/generation.js';
 import { shipwreckCaches } from './world/shipwreck.js';
 import { DROP_TYPES, RARITIES, WILD_CHEST_LOOT_TABLES, MOB_LOOT, SOUL_LOOT,
-  WRECK_RARE_DROP, KRAKEN_CHEST_LOOT, TEMPLE_SANCTUM_LOOT, fixedDrop } from './loot.js';
+  WRECK_RARE_DROP, KRAKEN_CHEST_LOOT, fixedDrop } from './loot.js';
 
 const catalogItems = { ...ITEMS, ...EQUIPMENT_ITEMS };
 const source = (kind, name, area, entries, note = '') => ({ kind, name, area, entries, note });
@@ -30,7 +30,6 @@ export function createLootCatalog() {
       [chest.loot, ...(chest.bonusLoot ?? [])].map(fixedDrop).concat(wreckIds.has(chest.id) ? [WRECK_RARE_DROP] : [])));
   }
   result.push(source('Boss chest', 'Kraken chest', 'Kraken', [fixedDrop(KRAKEN_CHEST_LOOT)]));
-  result.push(source('Chest', 'Sanctum Chest', 'Water Temple', [fixedDrop(TEMPLE_SANCTUM_LOOT)], 'Pearl is not currently an obtainable inventory item.'));
   const mobs = new Map();
   for (const [kind, rule] of Object.entries(MOB_LOOT)) {
     mobs.set(kind, source('Mob', rule.name, rule.area, [rule.entry]));

@@ -19,7 +19,7 @@ import { createScreenShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
-import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, planTileAction, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, planTileAction, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, templeSignAt, toggleAutoResetWeaponCooldown, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -36,7 +36,7 @@ import { createZoneTitle, createZoneTracker } from './zone-title.js';
 import { zoneAt } from './world/zones.js';
 import { version } from './build-info.js';
 import { inWater, worldCols, worldRows } from './world.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
+import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
 import { TILE, clamp } from './world/generation.js';
 
 const canvas = document.getElementById('scene');
@@ -397,6 +397,7 @@ const ui = createUI({
   zoomBy,
   hideCaveShadows: (hidden) => { caveShadowsHidden = hidden; },
   toggleGodMode: toggleGodModeState,
+  toggleResetCooldown: toggleResetCooldownState,
   emitEmoji,
   dance: toggleDance,
   adjustFlightSpeed,
@@ -445,16 +446,59 @@ const ui = createUI({
   },
 }, version);
 
+function flushEffects() {
+  for (const effect of game.effects) {
+    emitEffect(effect);
+    if (effect.inventoryChanged) inventoryChanged();
+  }
+  game.effects.length = 0;
+}
+
+function dismissTempleSign() {
+  const { exited } = exitTempleSign(game);
+  if (!exited) return false;
+  zoneTitle.clear();
+  flushEffects();
+  return true;
+}
+
 const input = bindInput(canvas, camera, {
   blocked: ui.activePanel,
   chestOpen: ui.openChestId,
   interact() {
-    if (editPending || game.player.downed || game.world.statueAwakening || nearestDowned(game.player, game.wayfarerPeers)) return;
+    if (editPending || game.player.downed || game.world.statueAwakening || game.world.coliseumPiston?.status === 'rising' || nearestDowned(game.player, game.wayfarerPeers)) return;
+    if (game.readingTempleSign) {
+      if (dismissTempleSign()) input.stopMining();
+      return;
+    }
     const item = nearestItem(game);
     if (item?.kind === 'raft-helm') {
       const outcome = toggleRaftHelm(game);
       if (outcome) ui.notify(outcome);
       input.stopMining();
+      return;
+    }
+    if (item?.kind === 'temple-sign') {
+      const outcome = activateTempleSign(game, item);
+      if (outcome) {
+        if (outcome.alreadyLit) {
+          zoneTitle.show(outcome.part1, { color: '#9ef2e4', persistent: true, dramatic: true, subtitle: outcome.part2 });
+        } else {
+          // Dim into dramatic atmosphere and start lifting camera before Part 1 arrives.
+          zoneTitle.show('', { color: '#9ef2e4', persistent: true, dramatic: true });
+          screenShake.trigger({ intensity: 3.5, duration: 0.75, frequency: 20 });
+        }
+        input.clear();
+        input.stopMining();
+      }
+      return;
+    }
+    if (item?.kind === 'coliseum-pedestal') {
+      if (activateColiseumPedestal(game, item)) {
+        input.clear();
+        input.stopMining();
+        flushEffects();
+      }
       return;
     }
     if (item?.kind === 'class-statue') {
@@ -495,7 +539,7 @@ const input = bindInput(canvas, camera, {
     else this.useHook();
   },
   useHook() {
-    if (editPending) return;
+    if (editPending || game.world.coliseumPiston?.status === 'rising') return;
     const { pointer } = input;
     const shot = pointer.active
       ? useGrapplingHook(game, pointer.x + camera.x, pointer.y + camera.y)
@@ -503,10 +547,33 @@ const input = bindInput(canvas, camera, {
     if (shot) game.dirty = true;
   },
   interactAtPointer() {
-    if (game.player.downed || game.world.statueAwakening) return true;
+    if (game.player.downed || game.world.statueAwakening || game.world.coliseumPiston?.status === 'rising') return true;
     const { pointer } = input;
     const worldX = pointer.x + camera.x;
     const worldY = pointer.y + camera.y;
+    const sign = templeSignAt(game, worldX, worldY);
+    if (sign && !editPending) {
+      if (game.readingTempleSign) {
+        dismissTempleSign();
+      } else {
+        const outcome = activateTempleSign(game, sign);
+        if (outcome) {
+          if (outcome.alreadyLit) {
+            zoneTitle.show(outcome.part1, { color: '#9ef2e4', persistent: true, dramatic: true, subtitle: outcome.part2 });
+          } else {
+            zoneTitle.show('', { color: '#9ef2e4', persistent: true, dramatic: true });
+            screenShake.trigger({ intensity: 3.5, duration: 0.75, frequency: 20 });
+          }
+          input.clear();
+        }
+      }
+      input.stopMining();
+      return true;
+    }
+    const pedestal = coliseumPedestalAt(game, worldX, worldY);
+    if (pedestal && !editPending && activateColiseumPedestal(game, pedestal)) {
+      input.clear(); input.stopMining(); flushEffects(); return true;
+    }
     const statue = game.world.items.find(item => {
       if (item.kind !== 'class-statue' || !item.bounds) return false;
       const b = item.bounds;
@@ -525,7 +592,7 @@ const input = bindInput(canvas, camera, {
     return false;
   },
   castSkill(slot) {
-    if (game.player.downed || editPending) return;
+    if (game.player.downed || game.readingTempleSign || game.world.coliseumPiston?.status === 'rising' || editPending) return;
     const skill = equippedSkill(game.classes, slot);
     if (!skill) return;
     const resolved = skill.ability;
@@ -540,7 +607,7 @@ const input = bindInput(canvas, camera, {
     else input.stopMining();
   },
   castRing() {
-    if (editPending || wardenAttackBlocked(game.player)) return;
+    if (editPending || game.readingTempleSign || game.world.coliseumPiston?.status === 'rising' || wardenAttackBlocked(game.player)) return;
     const { pointer } = input;
     const cast = pointer.active
       ? useRootRing(game, pointer.x + camera.x, pointer.y + camera.y)
@@ -548,6 +615,7 @@ const input = bindInput(canvas, camera, {
     if (cast) storeProgress();
   },
   beginBow() {
+    if (game.readingTempleSign || game.world.coliseumPiston?.status === 'rising') return true;
     const weaponId = ITEMS[game.inventory.hotbar[selected]?.id]?.weapon?.id;
     if (weaponId !== BOW.id && weaponId !== MORNINGSTAR.id) return false;
     if (editPending || playerImmobilized(game.player)) return true;
@@ -574,6 +642,7 @@ const input = bindInput(canvas, camera, {
   },
   cancelBow: () => { game.bowDraw = null; game.morningstarDraw = null; },
   fend() {
+    if (game.readingTempleSign || game.world.coliseumPiston?.status === 'rising') return true;
     if (wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
     if (editPending || playerImmobilized(game.player)) return false;
     const { pointer } = input;
@@ -716,6 +785,12 @@ function toggleGodModeState() {
   }
 }
 
+function toggleResetCooldownState() {
+  const enabled = toggleAutoResetWeaponCooldown(game);
+  ui.resetCooldown(enabled);
+  ui.notify('Auto weapon cooldown reset: ' + (enabled ? 'ON' : 'OFF'));
+}
+
 function emitEmoji(symbol) {
   if (!symbol || game.player.downed) return;
   game.player.emoji = { symbol, timer: 2.6, duration: 2.6 };
@@ -736,7 +811,14 @@ function resetCameraFraming() {
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
   const horizontalAnchor = camera.width / camera.height < 0.8 ? 0.36 : 0.42;
-  const x = clamp(player.x - camera.width * horizontalAnchor, 0, Math.max(0, worldCols(world) * TILE - camera.width));
+  const pistonRising = world.zone === WATER_TEMPLE_ZONE && world.coliseumPiston?.status === 'rising';
+  const pistonCenterX = pistonRising
+    ? (world.coliseumPiston.tx + world.coliseumPiston.widthTiles * 0.5) * TILE - camera.width / 2
+    : null;
+  const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
+    ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
+    : pistonCenterX ?? (player.x - camera.width * horizontalAnchor);
+  const x = clamp(focusX, 0, Math.max(0, worldCols(world) * TILE - camera.width));
   const swimming = !player.flightOrigin && !player.climb && playerInWater(world, player);
   const transitionDelay = 2;
   const transitionDuration = 1.5;
@@ -755,8 +837,15 @@ function updateCamera(dt, snap = false) {
     !player.downed && !player.flightOrigin && !player.climb && !swimming;
   camera.crawlSeconds = crawling ? Math.min(1, camera.crawlSeconds + dt) : 0;
   const crawlOffset = camera.crawlSeconds >= 1 ? camera.height * 0.25 : 0;
-  const targetY = centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
-  const y = clamp(targetY, 0, Math.max(0, worldRows(world) * TILE - camera.height));
+  const inUpperChamber = world.zone === WATER_TEMPLE_ZONE && standingY + PLAYER_SIZE.height <= WATER_TEMPLE_INTERIOR.upperFloorRow * TILE + 28;
+  const maxY = inUpperChamber
+    ? Math.max(0, (WATER_TEMPLE_INTERIOR.upperFloorRow + 6) * TILE - camera.height)
+    : Math.max(0, worldRows(world) * TILE - camera.height);
+  const minY = game.readingTempleSign ? -78 : 0;
+  const baseY = clamp(centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset, 0, maxY);
+  const signOffset = game.readingTempleSign ? -68 : 0;
+  const targetY = baseY + signOffset;
+  const y = clamp(targetY, minY, maxY);
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   camera.x += (x - camera.x) * factor;
   camera.y += (y - camera.y) * factor;
@@ -865,6 +954,21 @@ function frame(now) {
       ui.open('skilltree-panel');
     }
   }
+  if (!document.hidden && !ui.activePanel() && game.world.signAwakening) {
+    const signMilestone = advanceTempleSignAwakening(game, dt, reducedMotion);
+    if (signMilestone === 'part1') {
+      if (game.readingTempleSign) {
+        zoneTitle.show(TEMPLE_SIGN_PART_1, { color: '#9ef2e4', persistent: true, dramatic: true });
+      }
+      screenShake.trigger({ intensity: 2.5, duration: 0.45, frequency: 22 });
+    } else if (signMilestone === 'part2') {
+      if (game.readingTempleSign) {
+        zoneTitle.show(TEMPLE_SIGN_PART_1, { color: '#9ef2e4', persistent: true, dramatic: true });
+        zoneTitle.revealSubtitle(TEMPLE_SIGN_PART_2);
+      }
+      screenShake.trigger({ intensity: 5.5, duration: 0.75, frequency: 24 });
+    }
+  }
   const skyProgress = ui.updateSky(dt);
   const playing = !document.hidden && !game.world.statueAwakening && (game.player.downed || !ui.activePanel()) && !arrival?.active;
   if (playing && !room) {
@@ -903,13 +1007,10 @@ function frame(now) {
         mining: input.holdingMine(),
         night: conditions.night,
         flightSpeedMultiplier: flightSpeedLevels[flightSpeedIndex],
+        reducedMotion,
         camera,
       }, timestep);
-      for (const effect of game.effects) {
-        emitEffect(effect);
-        if (effect.inventoryChanged) inventoryChanged();
-      }
-      game.effects.length = 0;
+      flushEffects();
       if (game.player.downed && !previousPlayer.wasDowned) {
         input.clear();
         miningSwing = null;
@@ -937,7 +1038,7 @@ function frame(now) {
       if (miningSwing.phase >= 1) miningSwing = null;
     }
     const heldItem = game.inventory.hotbar[selected]?.id;
-    if (playerImmobilized(game.player) || wardenAttackBlocked(game.player) || game.player.counterTime>0) {
+    if (playerImmobilized(game.player) || game.world.coliseumPiston?.status === 'rising' || wardenAttackBlocked(game.player) || game.player.counterTime>0) {
       input.stopMining();
       miningSwing = null;
     } else if (game.attack) {

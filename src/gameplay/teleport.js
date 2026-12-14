@@ -31,9 +31,9 @@ export function teleportPlayer(game, id) {
   if (!destination || game.player.downed || game.world.statueAwakening) return false;
   const world = game.worlds[destination.zone];
   if (!world) return false;
-  const statue = destination.zone === WATER_TEMPLE_ZONE && world.items.find(item => item.kind === 'class-statue');
-  const x = statue ? statue.x - 2 * TILE : (destination.column + WEST_EXTENSION + .5) * TILE;
-  const y = statue ? statue.floor * TILE - PLAYER_SIZE.height
+  const focal = destination.zone === WATER_TEMPLE_ZONE && world.items.find(item => item.kind === 'temple-sign' || item.kind === 'class-statue');
+  const x = focal ? focal.x - 2 * TILE : (destination.column + WEST_EXTENSION + .5) * TILE;
+  const y = focal ? focal.floor * TILE - PLAYER_SIZE.height
     : destination.floor != null ? destination.floor * TILE - PLAYER_SIZE.height
     : (destination.row + .5) * TILE - PLAYER_SIZE.height / 2;
   const position = safePosition(world, x, y);
