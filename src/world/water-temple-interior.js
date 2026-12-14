@@ -68,7 +68,42 @@ export const SIGN_PART_2_DELAY_SECONDS = 3.8;
 export const SIGN_AWAKEN_SECONDS = 5.4;
 export const TEMPLE_GATE_OPEN_SECONDS = 1.4;
 export const COLISEUM_PISTON_SECONDS = 4.6;
+export const COLISEUM_TRIAL_TORCH_SECONDS = 1.1;
+export const COLISEUM_TRIAL_WARDEN_DELAY = 1.35;
+export const COLISEUM_TRIAL_AWAKEN_SECONDS = 2.2;
 const unit = value => Math.max(0, Math.min(1, value));
+export function createColiseumTrial() {
+  return {
+    status: 'idle',
+    elapsed: 0,
+    torchesLit: false,
+    wardenLit: false,
+    wardenSpawned: false,
+    wardenDefeated: false,
+    wayfarerLit: false,
+    wayfarerSpawned: false,
+    wayfarerDefeated: false,
+    scholarLit: false,
+    scholarSpawned: false,
+    scholarDefeated: false,
+  };
+}
+export function coliseumLightLevel(world) {
+  const trial = world?.coliseumTrial;
+  if (!trial || trial.status === 'idle') return 0;
+  if (trial.torchesLit || trial.status === 'active') return 1;
+  return unit(trial.elapsed / COLISEUM_TRIAL_TORCH_SECONDS);
+}
+export function coliseumSymbolLevel(world, symbolId) {
+  const trial = world?.coliseumTrial;
+  if (!trial || trial.status === 'idle') return 0;
+  if (symbolId === 'wayfarer') return trial.wayfarerLit || trial.wardenDefeated ? 1 : 0;
+  if (symbolId === 'scholar') return trial.scholarLit || trial.wayfarerDefeated ? 1 : 0;
+  if (symbolId !== 'warden') return 0;
+  if (trial.wardenLit || trial.status === 'active') return 1;
+  if (trial.elapsed < COLISEUM_TRIAL_WARDEN_DELAY) return 0;
+  return unit((trial.elapsed - COLISEUM_TRIAL_WARDEN_DELAY) / (COLISEUM_TRIAL_AWAKEN_SECONDS - COLISEUM_TRIAL_WARDEN_DELAY));
+}
 // All fixtures ignite outward from the central ancient sign or chosen statue during awakening.
 export function sanctuaryLightLevel(world) {
   if (world.sanctuaryLit) return 1;
@@ -86,12 +121,12 @@ export function sanctuaryBrazierLevel(world, tx) {
     return unit((eGate.progress - dist * 0.35) / 0.55);
   }
   if (tx >= WATER_TEMPLE_INTERIOR.coliseumStartCol) {
-    const cGate = world?.coliseumGate;
-    if (cGate?.locked || cGate?.status === 'open') return 1;
-    if (!cGate || cGate.status === 'closed') return 0;
+    const trial = world?.coliseumTrial;
+    if (!trial || trial.status === 'idle') return 0;
+    if (trial.torchesLit || trial.status === 'active') return 1;
     const center = WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols / 2;
     const dist = Math.abs(tx - center) / (WATER_TEMPLE_INTERIOR.coliseumCols / 2);
-    return unit((cGate.progress - (1 - dist) * 0.25) / 0.55);
+    return unit((trial.elapsed - dist * 0.4) / 0.65);
   }
   if (world.sanctuaryLit) return 1;
   if (world.signAwakening) {
@@ -131,7 +166,9 @@ export function createColiseumPiston() {
     topFloor: WATER_TEMPLE_INTERIOR.upperFloorRow,
     status: 'idle',
     elapsed: 0,
+    windup: 0,
     progress: 0,
+    riding: false,
     y: WATER_TEMPLE_INTERIOR.lowerFloorRow * TILE,
   };
 }
@@ -144,37 +181,40 @@ export function createColiseumPedestal() {
     id: 'coliseum-pedestal',
     kind: 'coliseum-pedestal',
     name: 'Ancient Pedestal',
+    prompt: 'Begin trial',
     column: centerCol,
     floor,
     x,
-    y: floor * TILE - 16,
+    y: floor * TILE - 20,
     bounds: {
       x: x - 22,
-      y: floor * TILE - 42,
+      y: floor * TILE - 44,
       width: 44,
-      height: 42,
+      height: 44,
     },
   };
 }
 
-export function createPistonPedestal() {
-  const centerCol = WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols / 2;
+export function createPistonHelm() {
   const floor = WATER_TEMPLE_INTERIOR.lowerFloorRow;
-  const x = centerCol * TILE;
+  const column = WATER_TEMPLE_INTERIOR.pistonLeftCol + WATER_TEMPLE_INTERIOR.pistonWidthTiles * 0.5;
+  const x = column * TILE;
   return {
-    id: 'temple-piston-pedestal',
-    kind: 'piston-pedestal',
-    name: 'Sanctuary Lift Pedestal',
-    prompt: 'Activate ancient pedestal',
-    column: centerCol,
+    id: 'temple-piston-helm',
+    kind: 'piston-helm',
+    name: 'Ancient Stone Helm',
+    prompt: 'Spin ancient helm',
+    column,
     floor,
     x,
-    y: floor * TILE - 16,
+    y: floor * TILE - 38,
+    angle: 0,
+    spinSpeed: 0,
     bounds: {
-      x: x - 22,
-      y: floor * TILE - 42,
-      width: 44,
-      height: 42,
+      x: x - 28,
+      y: floor * TILE - 66,
+      width: 56,
+      height: 56,
     },
   };
 }
@@ -234,7 +274,7 @@ export const TEMPLE_ANCIENT_SIGN = Object.freeze({
 });
 
 export const COLISEUM_PEDESTAL = Object.freeze(createColiseumPedestal());
-export const PISTON_PEDESTAL = Object.freeze(createPistonPedestal());
+export const PISTON_HELM = Object.freeze(createPistonHelm());
 
 /** Multi-stage temple interior: first room, corridor, Coliseum, second corridor, small piston chamber, and Upper Class Sanctuary. */
 export function createWaterTempleWorld() {
@@ -293,10 +333,10 @@ export function createWaterTempleWorld() {
   const exitBounds = { tx: exitColumn, floor: lowerFloorRow,
     x: exitX - width / 2, y: lowerFloorRow * TILE - height, width, height };
   const colPedestal = createColiseumPedestal();
-  const pistonPedestal = createPistonPedestal();
+  const pistonHelm = createPistonHelm();
   return {
     zone: WATER_TEMPLE_ZONE, cols, rows, waterRow, immutableTerrain: true, grid, flooded,
-    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonPedestal, ...CLASS_STATUES],
+    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonHelm, ...CLASS_STATUES],
     templeDoors: [{ id: 'water-temple-exit-door', kind: 'temple-door', targetZone: OVERWORLD_ZONE,
       name: 'Water Temple Exit', prompt: 'Exit Water Temple', tx: exitColumn, floor: lowerFloorRow,
       x: exitX, y: lowerFloorRow * TILE - 16, bounds: exitBounds }],
@@ -304,11 +344,12 @@ export function createWaterTempleWorld() {
     coliseumGate: createTempleGate(coliseumGateCol, 'water-temple-coliseum-gate'),
     coliseumExitGate: createTempleGate(coliseumExitGateCol, 'water-temple-coliseum-exit-gate'),
     coliseumPiston: createColiseumPiston(),
+    coliseumTrial: createColiseumTrial(),
     braziers: [11, 17, 32, 36, 51, 61, 79, 93, 109, 122, 136, 144, 154, 175].map(tx => ({ tx, floor: lowerFloorRow, main: true })),
     statueAwakening: null, signAwakening: null, sanctuaryLit: false, signActivated: false,
     trees: [], caveMushrooms: [], doors: new Map(), tent: null, mobs: [],
     caveTraps: [], caveClimbs: [], caveStructures: [], mineDecks: [], projectiles: [], vents: [],
-    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonPedestal.id, ...CLASS_STATUES.map(s => s.id)]),
+    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonHelm.id, ...CLASS_STATUES.map(s => s.id)]),
     harvested: new Set(), pendingWreckLoot: new Map(), chunks: new Map(), edits: new Map(), recentChunk: null,
     spawnPoint: { x: (exitColumn + 4) * TILE, floorY: lowerFloorRow * TILE, facing: 1 },
   };

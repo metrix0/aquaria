@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 
 import { MATERIAL } from '../src/content.js';
 import { PLAYER_SIZE } from '../src/gameplay/player.js';
-import { activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
+import { activateColiseumPedestal, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, coliseumPedestalAt, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
+import { damageMob } from '../src/gameplay/mobs.js';
 import { connectRoom } from '../src/multiplayer/client.js';
 import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
 import { TILE, WEST_EXTENSION, WORLD_VERSION } from '../src/world/generation.js';
 import { waterTempleDoorBounds } from '../src/world/water-temple.js';
-import { COLISEUM_PISTON_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
+import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
 
 const NO_INPUT = {
   left: false,
@@ -312,23 +313,59 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.ok(game.player.x >= coliseumStartCol * TILE);
   assert.ok(game.player.x < (coliseumStartCol + coliseumCols) * TILE);
 
-  // Ancient Coliseum keeps its solid ceiling and center pedestal (dormant), and has a right gate leading to a second corridor and small piston chamber.
+  // Entering the Ancient Coliseum keeps all Coliseum torches and hanging class symbols unlit until the middle pedestal ("Begin trial") is activated.
   const colCenterCol = coliseumStartCol + coliseumCols / 2;
   assert.equal(game.world.braziers.some(b => b.tx === colCenterCol), false);
+  const { upperFloorRow, coliseumExitGateCol, corridor2StartCol, pistonRoomStartCol, pistonRoomCols, pistonLeftCol, pistonWidthTiles, lowerRowOffset } = WATER_TEMPLE_INTERIOR;
+  assert.ok(game.world.braziers.filter(b => b.tx >= coliseumStartCol && b.tx < coliseumExitGateCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 0));
+  assert.equal(coliseumLightLevel(game.world), 0);
+  assert.equal(coliseumSymbolLevel(game.world, 'warden'), 0);
+  assert.equal(coliseumSymbolLevel(game.world, 'wayfarer'), 0);
+  assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 0);
+
   const colPedestal = game.world.items.find(i => i.kind === 'coliseum-pedestal');
   assert.ok(colPedestal);
   assert.equal(colPedestal.column, colCenterCol);
   assert.equal(colPedestal.x, colCenterCol * TILE);
+  assert.equal(colPedestal.prompt, 'Begin trial');
   game.player.x = colPedestal.x;
+  assert.equal(nearestItem(game)?.id, colPedestal.id);
+  assert.equal(coliseumPedestalAt(game, colPedestal.x, colPedestal.y)?.id, colPedestal.id);
+
+  // Activating the center pedestal lights the Coliseum torches, shakes the chamber, and then lights the leftmost hanging Warden symbol.
+  game.effects.length = 0;
+  assert.equal(activateColiseumPedestal(game, colPedestal), true);
+  assert.equal(activateColiseumPedestal(game, colPedestal), false);
   assert.equal(nearestItem(game)?.id === colPedestal.id, false);
-  const { upperFloorRow, coliseumExitGateCol, corridor2StartCol, pistonRoomStartCol, pistonRoomCols, pistonLeftCol, pistonWidthTiles, lowerRowOffset } = WATER_TEMPLE_INTERIOR;
+  assert.equal(coliseumPedestalAt(game, colPedestal.x, colPedestal.y), null);
+  assert.ok(game.effects.some(e => e.shake && e.shake.intensity > 0 && e.shake.duration >= COLISEUM_TRIAL_TORCH_SECONDS));
+
+  stepGame(game, NO_INPUT, COLISEUM_TRIAL_TORCH_SECONDS);
+  assert.ok(game.world.braziers.filter(b => b.tx >= coliseumStartCol && b.tx < coliseumExitGateCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 1));
+  assert.equal(coliseumLightLevel(game.world), 1);
+  assert.equal(coliseumSymbolLevel(game.world, 'warden'), 0);
+
+  game.effects.length = 0;
+  stepGame(game, NO_INPUT, COLISEUM_TRIAL_AWAKEN_SECONDS - COLISEUM_TRIAL_TORCH_SECONDS);
+  assert.equal(game.world.coliseumTrial.status, 'active');
+  assert.equal(coliseumSymbolLevel(game.world, 'warden'), 1);
+  assert.equal(coliseumSymbolLevel(game.world, 'wayfarer'), 0);
+  assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 0);
+  assert.ok(COLISEUM_TRIAL_WARDEN_DELAY > COLISEUM_TRIAL_TORCH_SECONDS);
+  assert.ok(game.effects.some(e => e.color === '#e8ae88' && e.shake));
+  assert.equal(game.world.coliseumTrial.wardenSpawned, true);
+  const falseWarden = game.world.mobs.find(m => m.kind === 'false-warden');
+  assert.ok(falseWarden);
+  assert.equal(falseWarden.x, (colCenterCol - 12) * TILE);
+  assert.equal(falseWarden.y, lowerFloorRow * TILE);
+  assert.equal(falseWarden.health, 42);
+
   for (let tx = coliseumStartCol; tx < coliseumStartCol + coliseumCols; tx++) {
     assert.equal(solidAt(game.world, tx, lowerFloorRow), true);
     assert.equal(tileAt(game.world, tx, lowerFloorRow - 1), MATERIAL.air);
     assert.equal(tileAt(game.world, tx, lowerRowOffset + 2), MATERIAL.stone);
     assert.equal(tileAt(game.world, tx, 2), MATERIAL.stone);
   }
-  assert.ok(game.world.braziers.filter(b => b.tx >= coliseumStartCol && b.tx < coliseumExitGateCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 1));
   const eGate = game.world.coliseumExitGate;
   assert.equal(eGate.status, 'closed');
   assert.equal(solidAt(game.world, coliseumExitGateCol, lowerFloorRow - 1), true);
@@ -359,8 +396,8 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(game.world.items.some(i => i.kind === 'piston-pedestal'), false);
   const helm = game.world.items.find(i => i.kind === 'piston-helm');
   assert.ok(helm);
-  assert.equal(helm.column, pistonLeftCol - 1.25);
-  assert.equal(helm.x, (pistonLeftCol - 1.25) * TILE);
+  assert.equal(helm.column, pistonLeftCol + pistonWidthTiles * 0.5);
+  assert.equal(helm.x, (pistonLeftCol + pistonWidthTiles * 0.5) * TILE);
   const wallHelmY = helm.y;
   game.player.x = helm.x + 12;
   game.player.y = lowerFloorRow * TILE - game.player.height;
@@ -444,4 +481,38 @@ test('Left coliseum gate stays open until all players inside the Water Temple pa
   assert.equal(cGate.status, 'closed');
   assert.equal(cGate.locked, true);
   assert.equal(solidAt(game.world, coliseumGateCol, lowerFloorRow - 1), true);
+});
+
+test('Coliseum trial chains False Warden -> Wayfarer symbol & False Wayfarer -> Scholar symbol & False Scholar', () => {
+  const game = createGame();
+  assert.ok(transitionZone(game, WATER_TEMPLE_ZONE));
+  const pedestal = game.world.items.find(i => i.kind === 'coliseum-pedestal');
+  game.player.x = pedestal.x;
+  game.player.y = WATER_TEMPLE_INTERIOR.lowerFloorRow * TILE - game.player.height;
+  assert.equal(activateColiseumPedestal(game, pedestal), true);
+
+  // Advance until False Warden spawns; Wayfarer and Scholar must still be dark and unspawned.
+  for (let i = 0; i < 60; i++) stepGame(game, NO_INPUT, 0.1);
+  assert.equal(coliseumSymbolLevel(game.world, 'warden'), 1);
+  assert.equal(coliseumSymbolLevel(game.world, 'wayfarer'), 0);
+  assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 0);
+  const warden = game.world.mobs.find(m => m.kind === 'false-warden');
+  assert.ok(warden);
+  assert.equal(game.world.mobs.some(m => m.kind === 'false-wayfarer'), false);
+  assert.equal(game.world.mobs.some(m => m.kind === 'false-scholar'), false);
+
+  // Defeat False Warden -> Wayfarer symbol glows and False Wayfarer spawns.
+  damageMob(game.world, warden, warden.health + 10, game.player.x, game.effects);
+  stepGame(game, NO_INPUT, 0.05);
+  assert.equal(coliseumSymbolLevel(game.world, 'wayfarer'), 1);
+  assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 0);
+  const wayfarer = game.world.mobs.find(m => m.kind === 'false-wayfarer');
+  assert.ok(wayfarer);
+  assert.equal(game.world.mobs.some(m => m.kind === 'false-scholar'), false);
+
+  // Defeat False Wayfarer -> Scholar symbol glows and False Scholar spawns.
+  damageMob(game.world, wayfarer, wayfarer.health + 10, game.player.x, game.effects);
+  stepGame(game, NO_INPUT, 0.05);
+  assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 1);
+  assert.ok(game.world.mobs.some(m => m.kind === 'false-scholar'));
 });

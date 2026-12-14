@@ -22,13 +22,16 @@ import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
+import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
+import { createFalseWarden } from './enemies/false-warden.js';
+import { createFalseWayfarer } from './enemies/false-wayfarer.js';
+import { createFalseScholar, FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
 
 export function equippedSnorkel(game) {
   return SNORKELS[game.progress.snorkel] ?? null;
@@ -784,6 +787,7 @@ export function stepGame(game, input, dt) {
   stepRootWave(game, dt);
   stepDroppedChests(game, dt);
   advanceTempleGate(game, dt, input.reducedMotion);
+  advanceColiseumTrial(game, dt, input.reducedMotion);
   let soulMessage = null;
   for (const reward of [...(world.soulRewards ?? [])]) {
     if (game.classes.claimed.includes(reward.id)) {
@@ -1362,6 +1366,123 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
   return false;
 }
 
+/** Activate the middle pedestal inside the Ancient Coliseum to begin the trial. */
+export function activateColiseumPedestal(game, item) {
+  const world = game.world;
+  if (world?.zone !== WATER_TEMPLE_ZONE || game.player?.downed || world.statueAwakening || game.readingTempleSign) return false;
+  if (world.coliseumTrial && world.coliseumTrial.status !== 'idle') return false;
+  const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal' && (!item || entry.id === item.id));
+  if (!pedestal || templeDoorDistance(game.player, pedestal) > INTERACTION_RANGE + 16) return false;
+  world.coliseumTrial = {
+    ...createColiseumTrial(),
+    status: 'awakening',
+  };
+  game.effects?.push({
+    x: pedestal.x,
+    y: pedestal.y - 16,
+    color: '#8ef7ea',
+    count: 24,
+    spread: 96,
+    shake: { intensity: 7, duration: COLISEUM_TRIAL_TORCH_SECONDS + 0.35, frequency: 24 },
+  });
+  return true;
+}
+
+export function advanceColiseumTrial(game, dt, reducedMotion = false) {
+  const world = game.world;
+  const trial = world?.coliseumTrial;
+  if (world?.zone !== WATER_TEMPLE_ZONE || !trial || trial.status === 'idle') return null;
+  const colCenter = (WATER_TEMPLE_INTERIOR.coliseumStartCol + WATER_TEMPLE_INTERIOR.coliseumCols / 2) * TILE;
+  const ceilingY = WATER_TEMPLE_INTERIOR.lowerRowOffset * TILE + 48;
+  const floorY = WATER_TEMPLE_INTERIOR.lowerFloorRow * TILE;
+  if (trial.status === 'active') {
+    if (trial.wardenDefeated && !trial.wayfarerSpawned && !world.mobs.some(m => m.id === 'coliseum-false-wayfarer')) {
+      trial.wayfarerLit = true;
+      trial.wayfarerSpawned = true;
+      const spawnY = ceilingY + 54;
+      const facing = (game.player?.x ?? colCenter + 1) >= colCenter ? 1 : -1;
+      world.mobs.push(createFalseWayfarer(colCenter, spawnY, { facing, grounded: false }));
+      game.effects?.push({
+        x: colCenter, y: ceilingY + 76, color: '#b4dda1', count: 24, spread: 72,
+        shake: { intensity: 5, duration: 0.45, frequency: 24 },
+        message: 'False Wayfarer enters the Coliseum!',
+      });
+      return 'wayfarer-spawned';
+    }
+    if (trial.wayfarerDefeated && !trial.scholarSpawned && !world.mobs.some(m => m.id === 'coliseum-false-scholar')) {
+      trial.scholarLit = true;
+      trial.scholarSpawned = true;
+      const scholarX = colCenter + 12 * TILE;
+      const facing = (game.player?.x ?? scholarX - 1) >= scholarX ? 1 : -1;
+      world.mobs.push(createFalseScholar(scholarX, floorY, { facing, scholarSpawn: FALSE_SCHOLAR_SPAWN_DURATION }));
+      game.effects?.push({
+        x: scholarX, y: ceilingY + 76, color: '#ceaff2', count: 24, spread: 72,
+        shake: { intensity: 5, duration: 0.45, frequency: 24 },
+        message: 'False Scholar enters the Coliseum!',
+      });
+      return 'scholar-spawned';
+    }
+    return null;
+  }
+  if (trial.status !== 'awakening') return null;
+  trial.elapsed += Math.max(0, dt) * (reducedMotion ? 8 : 1);
+  let milestone = null;
+  if (!trial.torchesLit && trial.elapsed >= COLISEUM_TRIAL_TORCH_SECONDS) {
+    trial.torchesLit = true;
+    milestone = 'torches-lit';
+  }
+  if (!trial.wardenLit && trial.elapsed >= COLISEUM_TRIAL_WARDEN_DELAY) {
+    trial.wardenLit = true;
+    milestone = 'warden-lit';
+    const wardenX = colCenter - 12 * TILE;
+    game.effects?.push({
+      x: wardenX,
+      y: ceilingY + 76,
+      color: '#e8ae88',
+      count: 20,
+      spread: 64,
+      shake: { intensity: 4.5, duration: 0.45, frequency: 24 },
+    });
+  }
+  if (trial.elapsed >= COLISEUM_TRIAL_AWAKEN_SECONDS) {
+    trial.status = 'active';
+    trial.torchesLit = true;
+    trial.wardenLit = true;
+    if (!trial.wardenSpawned) {
+      trial.wardenSpawned = true;
+      const wardenX = colCenter - 12 * TILE;
+      const facing = (game.player?.x ?? wardenX + 1) >= wardenX ? 1 : -1;
+      world.mobs.push(createFalseWarden(wardenX, floorY, { facing }));
+      game.effects?.push({
+        x: wardenX,
+        y: floorY - 26,
+        color: '#e8ae88',
+        count: 30,
+        spread: 112,
+        shake: { intensity: 6.5, duration: 0.5, frequency: 24 },
+        message: 'False Warden enters the Coliseum!',
+      });
+      milestone = 'warden-spawned';
+    } else if (!milestone) {
+      milestone = 'complete';
+    }
+  }
+  return milestone;
+}
+
+export function coliseumPedestalAt(game, worldX, worldY) {
+  const trial = game.world?.coliseumTrial;
+  if (trial && trial.status !== 'idle') return null;
+  for (const item of game.world.items ?? []) {
+    if (item.kind !== 'coliseum-pedestal' || !item.bounds) continue;
+    const b = item.bounds;
+    if (worldX >= b.x && worldX <= b.x + b.width && worldY >= b.y && worldY <= b.y + b.height) {
+      if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 16) return item;
+    }
+  }
+  return null;
+}
+
 export function pistonHelmAt(game, worldX, worldY) {
   const status = game.world?.coliseumPiston?.status;
   if (status !== 'idle' && status !== 'raised') return null;
@@ -1406,6 +1527,10 @@ export function transitionZone(game, targetZone) {
     nextWorld.coliseumGate = createTempleGate(WATER_TEMPLE_INTERIOR.coliseumGateCol, 'water-temple-coliseum-gate');
     nextWorld.coliseumExitGate = createTempleGate(WATER_TEMPLE_INTERIOR.coliseumExitGateCol, 'water-temple-coliseum-exit-gate');
     nextWorld.coliseumPiston = createColiseumPiston();
+    nextWorld.coliseumTrial = createColiseumTrial();
+    nextWorld.mobs = (nextWorld.mobs ?? []).filter(m => m.testSpawn);
+    const pedestal = nextWorld.items.find(entry => entry.kind === 'coliseum-pedestal');
+    if (pedestal) Object.assign(pedestal, createColiseumPedestal());
     const helm = nextWorld.items.find(entry => entry.kind === 'piston-helm');
     if (helm) Object.assign(helm, createPistonHelm());
   }
@@ -1454,10 +1579,11 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'piston-helm') continue;
+    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
+    if (item.kind === 'coliseum-pedestal' && world.coliseumTrial && world.coliseumTrial.status !== 'idle') continue;
     if (item.kind === 'piston-helm' && world.coliseumPiston?.status !== 'idle' && world.coliseumPiston?.status !== 'raised') continue;
-    const difference = item.kind === 'temple-sign' || item.kind === 'piston-helm' ? templeDoorDistance(player, item) : itemDistance(player, item);
+    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;

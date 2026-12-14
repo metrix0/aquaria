@@ -27,6 +27,10 @@ import { caveScorpionSpec, stepCaveScorpion, stepScorpionVenom } from './enemies
 import { hammerSkeletonSpec, stepHammerSkeleton } from './enemies/hammer-skeleton.js';
 import { greatswordSkeletonSpec, stepGreatswordSkeleton } from './enemies/greatsword-skeleton.js';
 import { armoredSkeletonSpec, stepArmoredSkeleton } from './enemies/armored-skeleton.js';
+import { falseWayfarerSpec, stepFalseWayfarer } from './enemies/false-wayfarer.js';
+import { falseWardenSpec, stepFalseWarden } from './enemies/false-warden.js';
+import { falseScholarSpec, stepFalseScholar, stepScholarProjectile } from './enemies/false-scholar.js';
+import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { mimicSpec, stepMimic, wakeMimic } from './enemies/mimic.js';
 import { bloodBatSpec, stepBloodBat } from './enemies/blood-bat.js';
 import { cannibalBowSpec, cannibalSpearSpec, stepCannibalBow, stepCannibalSpear } from './enemies/cannibal.js';
@@ -63,6 +67,9 @@ const caveEnemyModules = {
   hammer: { spec: hammerSkeletonSpec, step: stepHammerSkeleton },
   greatsword: { spec: greatswordSkeletonSpec, step: stepGreatswordSkeleton },
   'armored-skeleton': { spec: armoredSkeletonSpec, step: stepArmoredSkeleton },
+  'false-warden': { spec: falseWardenSpec, step: stepFalseWarden },
+  'false-wayfarer': { spec: falseWayfarerSpec, step: stepFalseWayfarer },
+  'false-scholar': { spec: falseScholarSpec, step: stepFalseScholar },
   mimic: { spec: mimicSpec, step: stepMimic },
   'blood-bat': { spec: bloodBatSpec, step: stepBloodBat },
 };
@@ -142,6 +149,9 @@ export function stepCaveHazard(world, player, hazard, dt, effects) {
   if (hazard.kind === 'shaman-skull') {
     return stepShamanSkull(world, player, hazard, dt, effects);
   }
+  if (hazard.kind === 'scholar-bolt' || hazard.kind === 'scholar-orb') {
+    return stepScholarProjectile(world, player, hazard, dt, effects);
+  }
   return stepScorpionVenom(world, player, hazard, dt, effects);
 }
 
@@ -151,7 +161,7 @@ function stepProjectiles(world, player, dt, time, effects) {
   for (let i = world.projectiles.length - 1; i >= 0; i--) {
     const projectile = world.projectiles[i];
     const target = combatTarget(world, player, projectile.x, projectile.y);
-    if (projectile.kind === 'cave-arrow' || projectile.kind === 'venom' || projectile.kind === 'shaman-skull') {
+    if (projectile.kind === 'cave-arrow' || projectile.kind === 'venom' || projectile.kind === 'shaman-skull' || projectile.kind === 'scholar-bolt' || projectile.kind === 'scholar-orb') {
       if (atPeace(target.x, target.y + 11) && Math.abs(projectile.x - target.x) < 350) {
         world.projectiles.splice(i, 1);
         continue;
@@ -242,14 +252,18 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
   if (world.combatReplica) return;
   const targets = world.combatTargets?.length ? world.combatTargets : [localPlayer];
   const hidden = (x,y) => targets.every(p=>naturalSpawnHidden(p,x,y,p===localPlayer?camera:undefined));
-  for(const player of targets) spawnCaveFaunaNear(world, player, hidden);
+  if (world.zone !== WATER_TEMPLE_ZONE) {
+    for(const player of targets) spawnCaveFaunaNear(world, player, hidden);
+  }
   const active=targets.filter(p=>!p.downed&&p.health>0&&!p.godMode&&!p.flightOrigin);
   const player=active.length>1 ? active[Math.floor(time/16)%active.length] : active[0]??localPlayer;
   syncCannibalForms(world, night, effects);
-  updateEnemySpawns(enemies, world.mobs, player, night, dt, (x, y) =>
-    atPeace(x, y) || fishCollides(world, player, x, y),
-    player===localPlayer?camera:undefined,targets,
-  );
+  if (world.zone !== WATER_TEMPLE_ZONE) {
+    updateEnemySpawns(enemies, world.mobs, player, night, dt, (x, y) =>
+      atPeace(x, y) || fishCollides(world, player, x, y),
+      player===localPlayer?camera:undefined,targets,
+    );
+  }
   for (let i = world.mobs.length - 1; i >= 0; i--) {
     const mob = world.mobs[i];
     if (mob.krakenMinion || mob.ghostMinion) {
@@ -570,8 +584,35 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       effects?.push({ x: mob.x, y: cy, color: '#eac78b', count: 65, spread: 240,
         shake: { intensity: 13, duration: 1.15 }, message: 'The Gatekeeper has fallen. The Undergrounds are open.' });
     }
+    if (mob.kind === 'false-warden' && !mob.testSpawn) {
+      if (world.coliseumTrial) {
+        world.coliseumTrial.wardenDefeated = true;
+        world.coliseumTrial.wayfarerLit = true;
+      }
+      effects?.push({
+        x: mob.x, y: cy, color: '#e8ae88', count: 32, spread: 130,
+        shake: { intensity: 7, duration: 0.55 }, message: 'False Warden has fallen!',
+      });
+    }
+    if (mob.kind === 'false-wayfarer' && !mob.testSpawn) {
+      if (world.coliseumTrial) {
+        world.coliseumTrial.wayfarerDefeated = true;
+        world.coliseumTrial.scholarLit = true;
+      }
+      effects?.push({
+        x: mob.x, y: cy, color: '#b4dda1', count: 32, spread: 130,
+        shake: { intensity: 7, duration: 0.55 }, message: 'False Wayfarer has fallen!',
+      });
+    }
+    if (mob.kind === 'false-scholar' && !mob.testSpawn) {
+      if (world.coliseumTrial) world.coliseumTrial.scholarDefeated = true;
+      effects?.push({
+        x: mob.x, y: cy, color: '#ceaff2', count: 32, spread: 130,
+        shake: { intensity: 7, duration: 0.55 }, message: 'False Scholar has fallen!',
+      });
+    }
     if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
-    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
+    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.kind === 'false-warden' || mob.kind === 'false-wayfarer' || mob.kind === 'false-scholar' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {
