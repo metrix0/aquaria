@@ -3668,19 +3668,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   const rise = spec.height + 18;
   const baseR = spec.width * 0.62 + 8;
   ctx.save();
-  if (!frontPass) {
-    // Dark swirling ground mist ring and faint inner shadow aura behind the champion
-    ctx.globalAlpha = 0.38 * auraFade;
-    ctx.fillStyle = "#1a0a2e";
-    ctx.beginPath();
-    ctx.ellipse(0, baseY - 2, baseR + 5, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.22 * auraFade;
-    ctx.fillStyle = "#4c1d95";
-    ctx.beginPath();
-    ctx.ellipse(0, -spec.height * 0.5, baseR * 0.88, spec.height * 0.56, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
   // Two intertwined helical strands of dark purple mist/smoke rising in a spiral
   const strands = 2;
   const steps = 22;
