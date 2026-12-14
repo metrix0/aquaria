@@ -786,11 +786,6 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
 
       // Bronze suspension ring & outer carved stone/gold medallion plaque
       const symLit = coliseumSymbolLevel(world, id);
-      rect(cx - 3, chainBottom - 1, 6, 4, C.gilt);
-      disc(cx, cy, 17, C.black);
-      disc(cx, cy, 15, C.stone);
-      ring(cx, cy, 14, symLit > 0 ? C.gilt : C.gold, 2);
-      disc(cx, cy, 11, C.recess);
       if (symLit > 0) {
         const pulse = reducedMotion ? 0 : Math.sin(time * 3.4) * 2.4;
         ctx.save();
@@ -799,10 +794,15 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
         ctx.globalAlpha = 0.42 * symLit;
         disc(cx, cy, 24, accent);
         ctx.globalAlpha = 0.25 * symLit;
-        disc(cx, cy, 14, '#fff7ea');
+        disc(cx, cy, 18, '#fff7ea');
         ctx.restore();
-        ring(cx, cy, 16.5, accent, 2);
       }
+      rect(cx - 3, chainBottom - 1, 6, 4, C.gilt);
+      disc(cx, cy, 17, C.black);
+      disc(cx, cy, 15, C.stone);
+      ring(cx, cy, 14, symLit > 0 ? C.gilt : C.gold, 2);
+      disc(cx, cy, 11, C.recess);
+      if (symLit > 0) ring(cx, cy, 16.5, accent, 2);
       const glow = symLit > 0 ? accent : '#6e807b';
       if (id === 'warden') {
         // Warden hexagonal ward shield emblem (⬡)
@@ -827,28 +827,43 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
         rect(cx - 1, cy - 5, 2, 10, crossColor);
         rect(cx - 4, cy - 2, 8, 2, crossColor);
       } else if (id === 'wayfarer') {
-        // Wayfarer curved bow & arrow emblem (➶)
-        line([[cx - 4, cy - 7], [cx - 7, cy], [cx - 4, cy + 7]], glow, 2);
-        line([[cx - 4, cy - 7], [cx - 4, cy + 7]], '#8fa39d', 1);
-        line([[cx - 6, cy + 4], [cx + 6, cy - 6]], glow, 2);
+        // Wayfarer dark-backed bow & arrow crest matching Warden contrast
+        disc(cx, cy, 9, C.dark);
+        const arrowColor = symLit > 0.4 ? '#ebffe3' : glow;
+        line([[cx - 2, cy - 7], [cx - 7, cy], [cx - 2, cy + 7]], glow, 2);
+        line([[cx - 2, cy - 7], [cx - 2, cy + 7]], '#9cb89f', 1);
+        line([[cx - 6, cy + 5], [cx + 5, cy - 5]], arrowColor, 2);
         poly([
-          [cx + 8, cy - 8],
+          [cx + 8, cy - 7],
           [cx + 2, cy - 7],
-          [cx + 7, cy - 2],
-        ], glow);
+          [cx + 6, cy - 2],
+        ], arrowColor);
+        rect(cx - 7, cy + 5, 2, 2, glow);
       } else {
-        // Scholar four-point arcane star emblem (✥)
+        // Scholar dark-backed arcane star crest matching Warden contrast
+        disc(cx, cy, 9, C.dark);
+        const starColor = symLit > 0.4 ? '#f6ebff' : glow;
         poly([
           [cx, cy - 9],
-          [cx + 3, cy - 3],
+          [cx + 2.5, cy - 2.5],
           [cx + 9, cy],
-          [cx + 3, cy + 3],
+          [cx + 2.5, cy + 2.5],
           [cx, cy + 9],
-          [cx - 3, cy + 3],
+          [cx - 2.5, cy + 2.5],
           [cx - 9, cy],
-          [cx - 3, cy - 3],
+          [cx - 2.5, cy - 2.5],
         ], glow);
-        diamond(cx, cy, 3, symLit > 0 ? '#f4ebff' : C.pale);
+        poly([
+          [cx, cy - 6],
+          [cx + 1.5, cy - 1.5],
+          [cx + 6, cy],
+          [cx + 1.5, cy + 1.5],
+          [cx, cy + 6],
+          [cx - 1.5, cy + 1.5],
+          [cx - 6, cy],
+          [cx - 1.5, cy - 1.5],
+        ], starColor);
+        diamond(cx, cy, 2, '#ffffff');
       }
     });
 
