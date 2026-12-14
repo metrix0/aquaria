@@ -3664,8 +3664,8 @@ export function createRenderer(canvas) {
 
 function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMotion, frontPass) {
   const anim = reducedMotion ? 0 : time;
-  const baseY = spec.height + 2;
-  const rise = spec.height + 20;
+  const baseY = 2;
+  const rise = spec.height + 18;
   const baseR = spec.width * 0.62 + 8;
   ctx.save();
   if (!frontPass) {
@@ -3678,7 +3678,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.globalAlpha = 0.22 * auraFade;
     ctx.fillStyle = "#4c1d95";
     ctx.beginPath();
-    ctx.ellipse(0, spec.centerY, baseR * 0.88, spec.height * 0.56, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -spec.height * 0.5, baseR * 0.88, spec.height * 0.56, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // Two intertwined helical strands of dark purple mist/smoke rising in a spiral
@@ -3763,11 +3763,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         const shakeY = reducedMotion ? 0 : Math.cos(time * 64) * 1.2;
         ctx.translate(shakeX, shakeY);
         const tilt = -(mob.facing || 1) * (0.28 + 0.14 * Math.sin(dissolveProgress * Math.PI));
-        ctx.translate(0, falseSpec.height);
         ctx.rotate(tilt);
-        ctx.translate(0, -falseSpec.height);
-        const topY = -20;
-        const totalH = falseSpec.height + 26;
+        const topY = -(falseSpec.height + 18);
+        const totalH = falseSpec.height + 24;
         const cutY = topY + totalH * dissolveProgress;
         ctx.beginPath();
         ctx.rect(-52, cutY, 104, totalH - totalH * dissolveProgress + 12);
