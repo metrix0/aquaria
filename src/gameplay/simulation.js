@@ -1063,10 +1063,10 @@ export function transitionZone(game, targetZone) {
   player.dx = 0;
   player.dy = 0;
   player.climb = null;
+  const wasFlying = Boolean(player.flightOrigin);
   player.parrotFlutterReady = false;
   player.parrotFlutterTime = 0;
   player.parrotFlutterUsed = false;
-  player.flightOrigin = null;
   game.attack = null;
   game.bowDraw = null;
   game.projectiles.length = 0;
@@ -1083,6 +1083,7 @@ export function transitionZone(game, targetZone) {
     player.y = restore.y;
     if (restore.facing) player.facing = restore.facing;
   }
+  if (wasFlying) player.flightOrigin = { x: player.x, y: player.y };
   syncMobs(nextWorld, player);
   game.dirty = true;
   return true;
