@@ -4815,8 +4815,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, true);
       }
       if (dyingFalse && falseSpec) {
-        const topY = -20;
-        const totalH = falseSpec.height + 26;
+        const topY = -(falseSpec.height + 18);
+        const totalH = falseSpec.height + 24;
         const cutY = topY + totalH * dissolveProgress;
         ctx.save();
         ctx.globalAlpha = 0.85 * (1 - dissolveProgress * 0.5);
