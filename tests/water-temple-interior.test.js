@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { MATERIAL } from '../src/content.js';
 import { PLAYER_SIZE } from '../src/gameplay/player.js';
-import { activatePistonPedestal, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
+import { activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
 import { connectRoom } from '../src/multiplayer/client.js';
 import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
 import { TILE, WEST_EXTENSION, WORLD_VERSION } from '../src/world/generation.js';
@@ -303,6 +303,9 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   for (let i = 0; i < 160; i++) {
     stepGame(game, { ...NO_INPUT, right: true }, 0.05);
   }
+  for (let i = 0; i < 15; i++) {
+    stepGame(game, NO_INPUT, 0.05);
+  }
   assert.equal(cGate.status, 'closed');
   assert.equal(cGate.locked, true);
   assert.equal(solidAt(game.world, coliseumGateCol, lowerFloorRow - 1), true);
@@ -352,32 +355,42 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(gateHeightTiles, 6);
   assert.equal(solidAt(game.world, cols - 1, lowerFloorRow - 1), true);
 
-  // Interacting with the piston-chamber pedestal shakes the screen, locks movement, and drives the piston up to the Upper Class Sanctuary.
-  const pedestal = game.world.items.find(i => i.kind === 'piston-pedestal');
-  assert.ok(pedestal);
-  assert.equal(pedestal.column, pistonRoomCenterCol);
-  game.player.x = pedestal.x;
+  // No pedestal on the piston; a fixed ancient helm on the wall spins to raise/lower the piston.
+  assert.equal(game.world.items.some(i => i.kind === 'piston-pedestal'), false);
+  const helm = game.world.items.find(i => i.kind === 'piston-helm');
+  assert.ok(helm);
+  assert.equal(helm.column, pistonLeftCol - 1.25);
+  assert.equal(helm.x, (pistonLeftCol - 1.25) * TILE);
+  const wallHelmY = helm.y;
+  game.player.x = helm.x + 12;
   game.player.y = lowerFloorRow * TILE - game.player.height;
-  assert.equal(nearestItem(game)?.id, pedestal.id);
+  assert.equal(nearestItem(game)?.id, helm.id);
   assert.equal(solidAt(game.world, pistonRoomCenterCol, upperFloorRow), false);
 
   game.effects.length = 0;
-  assert.equal(activatePistonPedestal(game, pedestal), true);
+  assert.equal(activatePistonHelm(game, helm), true);
   const piston = game.world.coliseumPiston;
   assert.equal(piston.status, 'rising');
   assert.ok(game.effects.some(e => e.shake && e.shake.intensity > 0 && e.shake.duration >= COLISEUM_PISTON_SECONDS));
 
-  // Movement inputs are ignored while the piston carries the player upward.
+  // Stepping onto the rising piston during windup locks movement and carries the player upward; helm spins on the wall without rising.
+  for (let i = 0; i < 6; i++) {
+    stepGame(game, { ...NO_INPUT, right: true }, 0.05);
+  }
+  assert.equal(piston.riding, true);
   const startY = game.player.y;
   stepGame(game, { ...NO_INPUT, left: true, jump: true }, COLISEUM_PISTON_SECONDS * 0.45);
   assert.equal(piston.status, 'rising');
+  assert.equal(piston.riding, true);
   assert.ok(piston.progress > 0 && piston.progress < 1);
   assert.ok(game.player.y < startY - 200);
-  assert.equal(pedestal.y, piston.y - 16);
+  assert.equal(helm.y, wallHelmY);
+  assert.ok(Math.abs(helm.angle) > 1);
 
   // Piston docks into the upper chamber floor gap, solidifies the floor, and enables all three class statues.
   stepGame(game, NO_INPUT, COLISEUM_PISTON_SECONDS);
   assert.equal(piston.status, 'raised');
+  assert.equal(piston.riding, false);
   assert.equal(piston.progress, 1);
   assert.equal(piston.y, upperFloorRow * TILE);
   assert.equal(game.player.y, upperFloorRow * TILE - game.player.height);
@@ -390,6 +403,16 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(beginClassStatueAwakening(game, upperStatues[1]), true);
   game.world.statueAwakening = null;
 
+  // Lowering the piston again from the wall helm spins the helm in reverse and reopens the upper floor shaft.
+  game.player.x = helm.x;
+  game.player.y = lowerFloorRow * TILE - game.player.height;
+  assert.equal(activatePistonHelm(game, helm), true);
+  assert.equal(piston.status, 'lowering');
+  assert.ok(helm.spinSpeed < 0);
+  stepGame(game, NO_INPUT, COLISEUM_PISTON_SECONDS);
+  assert.equal(piston.status, 'idle');
+  assert.equal(piston.y, lowerFloorRow * TILE);
+
   // Re-reading and exiting an already-open sign does not restart the opening animation.
   assert.equal(advanceTempleGate(game, 0.05), false);
   game.player.x = sign.x;
@@ -399,7 +422,7 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(gate.status, 'open');
 });
 
-test('Left coliseum gate stays open until all players inside the Water Temple enter the coliseum', () => {
+test('Left coliseum gate stays open until all players inside the Water Temple pass the middle of the first two torches', () => {
   const game = createGame();
   assert.ok(transitionZone(game, WATER_TEMPLE_ZONE));
   const { coliseumGateCol, coliseumStartCol, lowerFloorRow } = WATER_TEMPLE_INTERIOR;
@@ -407,16 +430,16 @@ test('Left coliseum gate stays open until all players inside the Water Temple en
   cGate.status = 'open';
   cGate.progress = 1;
 
-  // Local player is inside the coliseum, but a teammate in the Water Temple is still in the corridor.
-  game.player.x = (coliseumStartCol + 4) * TILE;
+  // Local player is past the first two torches' midpoint (86.5), but a teammate is still before it.
+  game.player.x = (coliseumStartCol + 14) * TILE;
   game.player.y = lowerFloorRow * TILE - game.player.height;
-  game.wayfarerPeers = [{ id: 'ally-1', zone: WATER_TEMPLE_ZONE, x: (coliseumGateCol - 4) * TILE, y: game.player.y, downed: false }];
+  game.wayfarerPeers = [{ id: 'ally-1', zone: WATER_TEMPLE_ZONE, x: (coliseumStartCol + 6) * TILE, y: game.player.y, downed: false }];
   stepGame(game, NO_INPUT, 0.05);
   assert.equal(cGate.status, 'open');
   assert.notEqual(cGate.locked, true);
 
-  // Once the teammate also enters the coliseum, the left coliseum gate closes and locks.
-  game.wayfarerPeers[0].x = (coliseumStartCol + 2) * TILE;
+  // Once the teammate also passes the midpoint of the first two torches, the left coliseum gate closes and locks.
+  game.wayfarerPeers[0].x = (coliseumStartCol + 14) * TILE;
   for (let i = 0; i < 40; i++) stepGame(game, NO_INPUT, 0.05);
   assert.equal(cGate.status, 'closed');
   assert.equal(cGate.locked, true);
