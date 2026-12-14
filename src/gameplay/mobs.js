@@ -248,6 +248,9 @@ function syncCannibalForms(world, night, effects) {
   }
 }
 
+const FALSE_CHAMPION_KINDS = new Set(['false-warden', 'false-wayfarer', 'false-scholar']);
+const FALSE_CHAMPION_DISSOLVE_SECONDS = 1.25;
+
 export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, effects, camera) {
   if (world.combatReplica) return;
   const targets = world.combatTargets?.length ? world.combatTargets : [localPlayer];
@@ -266,6 +269,11 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
   }
   for (let i = world.mobs.length - 1; i >= 0; i--) {
     const mob = world.mobs[i];
+    if (mob.dying) {
+      mob.dissolveTime = (mob.dissolveTime ?? 0) + dt;
+      if (mob.dissolveTime >= (mob.dissolveDuration ?? FALSE_CHAMPION_DISSOLVE_SECONDS)) world.mobs.splice(i, 1);
+      continue;
+    }
     if (mob.krakenMinion || mob.ghostMinion) {
       mob.remainingLife -= dt;
       if (mob.remainingLife <= 0 || mob.health <= 0 || (mob.ghostMinion && !world.mobs.some(parent => parent.id === mob.ghostParent && parent.health > 0))) world.mobs.splice(i, 1);
@@ -277,6 +285,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
   let hit;
 
   for (const mob of [...world.mobs]) {
+    if (mob.dying) continue;
     let player = combatTarget(world,localPlayer,mob.x,mob.y,
       mob.devour || (mob.kind==='gatekeeper' && world.gatekeeperGrab) || mob.grabbing ? mob.netTarget : null);
     if(world.combatTargets) {
@@ -612,7 +621,20 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       });
     }
     if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
-    if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.kind === 'false-warden' || mob.kind === 'false-wayfarer' || mob.kind === 'false-scholar' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
+    if (FALSE_CHAMPION_KINDS.has(mob.kind)) {
+      mob.dying = true;
+      mob.dissolveTime = 0;
+      mob.dissolveDuration = FALSE_CHAMPION_DISSOLVE_SECONDS;
+      mob.dx = 0;
+      mob.dy = 0;
+      mob.windup = 0;
+      mob.cleave = 0;
+      mob.slash = 0;
+      mob.bowWindup = 0;
+      mob.strike = 0;
+      mob.scepterWindup = 0;
+      mob.codexWindup = 0;
+    } else if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {

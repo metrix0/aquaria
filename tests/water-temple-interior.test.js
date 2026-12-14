@@ -501,14 +501,19 @@ test('Coliseum trial chains False Warden -> Wayfarer symbol & False Wayfarer -> 
   assert.equal(game.world.mobs.some(m => m.kind === 'false-wayfarer'), false);
   assert.equal(game.world.mobs.some(m => m.kind === 'false-scholar'), false);
 
-  // Defeat False Warden -> Wayfarer symbol glows and False Wayfarer spawns.
+  // Defeat False Warden -> enters dissolve agony state, Wayfarer symbol glows and False Wayfarer spawns.
   damageMob(game.world, warden, warden.health + 10, game.player.x, game.effects);
+  assert.equal(warden.dying, true);
   stepGame(game, NO_INPUT, 0.05);
   assert.equal(coliseumSymbolLevel(game.world, 'wayfarer'), 1);
   assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 0);
   const wayfarer = game.world.mobs.find(m => m.kind === 'false-wayfarer');
   assert.ok(wayfarer);
   assert.equal(game.world.mobs.some(m => m.kind === 'false-scholar'), false);
+
+  // After dissolve duration, defeated False Warden is removed from world.mobs.
+  for (let i = 0; i < 30; i++) stepGame(game, NO_INPUT, 0.05);
+  assert.equal(game.world.mobs.some(m => m.kind === 'false-warden'), false);
 
   // Defeat False Wayfarer -> Scholar symbol glows and False Scholar spawns.
   damageMob(game.world, wayfarer, wayfarer.health + 10, game.player.x, game.effects);

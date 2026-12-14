@@ -26,6 +26,8 @@ import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
+import { drawFalseWarden } from "./false-warden-art.js";
+import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, krakenTerritoryX } from "./gameplay/enemies/kraken.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
@@ -3664,10 +3666,12 @@ export function createRenderer(canvas) {
     for (const mob of world.mobs ?? []) {
       if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
       const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
+      const falseChampion = mob.kind === "false-warden" || mob.kind === "false-wayfarer" || mob.kind === "false-scholar";
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
-      if (!dyingKraken && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "greatsword" ? 64 : 32;
-      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : 32;
+      const dyingFalse = falseChampion && mob.dying;
+      if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "greatsword" || mob.kind === "false-warden" ? 64 : 32;
+      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -3679,6 +3683,52 @@ export function createRenderer(canvas) {
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,false);
       ctx.save();
       if (roots) ctx.scale(1 - roots.grip * .17, 1);
+      const falseSpec = falseChampion ? mobSpec(mob) : null;
+      const dissolveProgress = dyingFalse ? clamp((mob.dissolveTime ?? 0) / (mob.dissolveDuration || 1.25), 0, 1) : 0;
+      if (falseChampion && falseSpec) {
+        const auraFade = dyingFalse ? 1 - dissolveProgress * 0.85 : 1;
+        const pulse = reducedMotion ? 0 : Math.sin(time * 4.2 + (mob.phase ?? 0)) * 2.5;
+        const cy = falseSpec.centerY;
+        const rx = falseSpec.width * 0.72 + 10 + pulse;
+        const ry = falseSpec.height * 0.62 + 8 + pulse;
+        ctx.save();
+        ctx.globalAlpha = 0.22 * auraFade;
+        ctx.fillStyle = "#7b3fe4";
+        ctx.beginPath();
+        ctx.ellipse(0, cy, rx + 5, ry + 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.28 * auraFade;
+        ctx.fillStyle = "#a855f7";
+        ctx.beginPath();
+        ctx.ellipse(0, cy, rx * 0.78, ry * 0.82, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (!reducedMotion && !dyingFalse) {
+          ctx.fillStyle = "#d8b4fe";
+          for (let i = 0; i < 4; i++) {
+            const p = (time * 0.7 + i * 0.25) % 1;
+            const wx = Math.sin(time * 3.1 + i * 2.1) * (falseSpec.width * 0.5);
+            const wy = falseSpec.height - p * (falseSpec.height + 10);
+            ctx.globalAlpha = (1 - p) * 0.55;
+            ctx.fillRect(Math.round(wx), Math.round(wy), 2, 2);
+          }
+        }
+        ctx.restore();
+      }
+      if (dyingFalse && falseSpec) {
+        const shakeX = reducedMotion ? 0 : Math.sin(time * 78) * 2.6 * (1 - dissolveProgress * 0.35);
+        const shakeY = reducedMotion ? 0 : Math.cos(time * 64) * 1.2;
+        ctx.translate(shakeX, shakeY);
+        const tilt = -(mob.facing || 1) * (0.28 + 0.14 * Math.sin(dissolveProgress * Math.PI));
+        ctx.translate(0, falseSpec.height);
+        ctx.rotate(tilt);
+        ctx.translate(0, -falseSpec.height);
+        const topY = -20;
+        const totalH = falseSpec.height + 26;
+        const cutY = topY + totalH * dissolveProgress;
+        ctx.beginPath();
+        ctx.rect(-52, cutY, 104, totalH - totalH * dissolveProgress + 12);
+        ctx.clip();
+      }
       if (mob.hurt > 0 && Math.floor(mob.hurt * 18) % 2 === 0)
         ctx.globalAlpha = 0.6;
       if ((mob.poison ?? 0) > 0 && mob.kind !== "kraken" && "filter" in ctx) {
@@ -3930,6 +3980,10 @@ export function createRenderer(canvas) {
           rect(3, -2, 1, 1, "#192b3e");
         }
         ctx.restore();
+      } else if (mob.kind === "false-warden") {
+        drawFalseWarden(ctx, rect, polygon, mob, time);
+      } else if (mob.kind === "false-scholar") {
+        drawFalseScholar(ctx, rect, polygon, mob, time);
       } else if (caveEnemy) {
         drawCaveEnemy(ctx, rect, polygon, mob, time);
       } else if (mob.kind === "mermaid") {
@@ -4713,6 +4767,26 @@ export function createRenderer(canvas) {
       }
       ctx.restore();
 
+      if (dyingFalse && falseSpec) {
+        const topY = -20;
+        const totalH = falseSpec.height + 26;
+        const cutY = topY + totalH * dissolveProgress;
+        ctx.save();
+        ctx.globalAlpha = 0.85 * (1 - dissolveProgress * 0.5);
+        ctx.fillStyle = "#c084fc";
+        ctx.fillRect(-falseSpec.width * 0.55, Math.round(cutY) - 1, falseSpec.width * 1.1, 2);
+        if (!reducedMotion) {
+          for (let i = 0; i < 6; i++) {
+            const p = (time * 2.2 + i * 0.17) % 1;
+            const px = Math.sin(i * 2.3 + time * 5) * (falseSpec.width * 0.55);
+            const py = cutY - p * 16;
+            ctx.globalAlpha = (1 - p) * 0.8;
+            ctx.fillStyle = i % 2 ? "#e9d5ff" : "#a855f7";
+            ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+          }
+        }
+        ctx.restore();
+      }
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
       const barY = mob.kind === "kraken"
@@ -4739,7 +4813,7 @@ export function createRenderer(canvas) {
         !dyingKraken &&
         !(mob.kind === "mimic" && !mob.awakened) &&
         mob.maxHealth &&
-        (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
+        !mob.dying && (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
       );
       if (showHealthBar) {
         const barWidth = mob.kind === "kraken" ? 64 : mob.maxHealth >= 7 ? 20 : mob.maxHealth >= 4 ? 14 : 10;
@@ -4841,6 +4915,36 @@ export function createRenderer(canvas) {
         rect(-7, -1, 7, 2, "#3a142d");
         rect(-6, -1, 3, 2, "#f0dec2");
         rect(-3, -1, 3, 2, "#c85cff");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "scholar-bolt") {
+        const x = Math.round(bubble.x);
+        const y = Math.round(bubble.y);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(bubble.angle ?? Math.atan2(bubble.dy ?? 0, bubble.dx ?? 1));
+        ctx.globalAlpha *= 0.32;
+        rect(-10, -4, 16, 8, "#7f4ec9");
+        ctx.globalAlpha = 1;
+        polygon([[-8, 0], [0, -4], [9, 0], [0, 4]], "#ceaff2");
+        polygon([[-4, 0], [1, -2], [7, 0], [1, 2]], "#f6ebff");
+        rect(-9, -1, 4, 2, "#d6af6e");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "scholar-orb") {
+        const x = Math.round(bubble.x);
+        const y = Math.round(bubble.y);
+        const pulse = Math.round(Math.sin(time * 14 + x * 0.1) * 1);
+        ctx.save();
+        ctx.globalAlpha *= 0.34;
+        rect(x - 6 - pulse, y - 6 - pulse, 12 + pulse * 2, 12 + pulse * 2, "#965fe0");
+        ctx.globalAlpha = 1;
+        polygon([[x, y - 5], [x + 5, y], [x, y + 5], [x - 5, y]], "#ceaff2");
+        rect(x - 2, y - 2, 4, 4, "#f6ebff");
+        rect(x - 4, y - 4, 2, 2, "#d6af6e");
+        rect(x + 2, y + 2, 2, 2, "#d6af6e");
         ctx.restore();
         continue;
       }
