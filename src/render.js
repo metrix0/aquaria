@@ -3662,6 +3662,78 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+function drawFalseChampionHealthBar(ctx, rect, polygon, mob, spec, time, reducedMotion) {
+  const barWidth = 44;
+  const barX = -Math.floor(barWidth / 2);
+  const barY = -(spec.height + 14);
+  const ratio = clamp((mob.health ?? 0) / Math.max(1, mob.maxHealth ?? 1), 0, 1);
+  const fillW = Math.ceil(barWidth * ratio);
+  const pulse = reducedMotion ? 0 : Math.sin(time * 4.5) * 0.15;
+
+  const themes = {
+    'false-warden': { trim: '#9e703f', rim: '#d1a05f', fill: '#c85a48', sheen: '#e8ae88', crest: '#ffe7cf' },
+    'false-wayfarer': { trim: '#537a65', rim: '#8fb89d', fill: '#4ea86d', sheen: '#b4dda1', crest: '#ebffe3' },
+    'false-scholar': { trim: '#7c5aa6', rim: '#d6af6e', fill: '#8b5cf6', sheen: '#ceaff2', crest: '#ffffff' },
+  };
+  const theme = themes[mob.kind] ?? themes['false-warden'];
+
+  // Subtle corrupted purple backing glow behind the boss bar
+  ctx.save();
+  ctx.globalAlpha = 0.28 + pulse * 0.3;
+  rect(barX - 4, barY - 2, barWidth + 8, 9, '#5b21b6');
+  ctx.restore();
+
+  // Ornate dark border and inner purple-void track
+  rect(barX - 2, barY - 2, barWidth + 4, 8, '#0f0a1a');
+  rect(barX - 1, barY - 1, barWidth + 2, 6, theme.trim);
+  rect(barX, barY, barWidth, 4, '#241038');
+
+  // Health fill + top highlight + hurt flash
+  if (fillW > 0) {
+    rect(barX, barY, fillW, 4, mob.hurt > 0 ? '#f3e8ff' : theme.fill);
+    rect(barX, barY, fillW, 1, mob.hurt > 0 ? '#ffffff' : theme.sheen);
+    // Corrupted purple spark at the active edge
+    if (fillW < barWidth) {
+      rect(barX + fillW - 1, barY - 1, 2, 6, '#c084fc');
+    }
+  }
+
+  // Quarter-segment ticks across the bar
+  for (let q = 1; q <= 3; q++) {
+    const tx = barX + Math.round((barWidth * q) / 4);
+    rect(tx, barY, 1, 4, '#140b24');
+  }
+
+  // Class-specific end-caps and left crest emblem
+  const cx = barX - 6;
+  const cy = barY + 2;
+  if (mob.kind === 'false-warden') {
+    // Battlement iron fortress caps + hexagonal ward shield crest
+    rect(barX - 3, barY - 3, 3, 2, theme.rim);
+    rect(barX + barWidth, barY - 3, 3, 2, theme.rim);
+    rect(barX + barWidth, barY - 1, 2, 6, theme.rim);
+    polygon([[cx, cy - 6], [cx + 5, cy - 3], [cx + 5, cy + 3], [cx, cy + 6], [cx - 5, cy + 3], [cx - 5, cy - 3]], '#140b24');
+    polygon([[cx, cy - 5], [cx + 4, cy - 2], [cx + 4, cy + 2], [cx, cy + 5], [cx - 4, cy + 2], [cx - 4, cy - 2]], theme.rim);
+    rect(cx - 1, cy - 3, 2, 6, theme.crest);
+    rect(cx - 3, cy - 1, 6, 2, theme.crest);
+  } else if (mob.kind === 'false-wayfarer') {
+    // Winged silver-emerald fletching & right arrowhead tip
+    polygon([[barX + barWidth + 1, cy - 3], [barX + barWidth + 6, cy], [barX + barWidth + 1, cy + 3]], theme.rim);
+    polygon([[cx, cy - 6], [cx + 4, cy], [cx, cy + 6], [cx - 5, cy]], '#140b24');
+    polygon([[cx - 1, cy - 5], [cx - 4, cy], [cx - 1, cy + 5], [cx - 2, cy]], theme.sheen);
+    rect(cx - 1, cy - 4, 1, 8, '#9cb89f');
+    rect(cx - 2, cy, 6, 1, theme.crest);
+    rect(cx + 2, cy - 1, 2, 3, theme.sheen);
+  } else {
+    // Arcane gold crystal finial & floating 4-point star crest
+    const bob = reducedMotion ? 0 : Math.round(Math.sin(time * 3.8) * 1);
+    polygon([[barX + barWidth + 1, cy - 3], [barX + barWidth + 5, cy], [barX + barWidth + 1, cy + 3]], theme.rim);
+    polygon([[cx, cy - 6 + bob], [cx + 2, cy - 2 + bob], [cx + 6, cy + bob], [cx + 2, cy + 2 + bob], [cx, cy + 6 + bob], [cx - 2, cy + 2 + bob], [cx - 6, cy + bob], [cx - 2, cy - 2 + bob]], '#140b24');
+    polygon([[cx, cy - 5 + bob], [cx + 1.5, cy - 1.5 + bob], [cx + 5, cy + bob], [cx + 1.5, cy + 1.5 + bob], [cx, cy + 5 + bob], [cx - 1.5, cy + 1.5 + bob], [cx - 5, cy + bob], [cx - 1.5, cy - 1.5 + bob]], theme.sheen);
+    rect(cx, cy + bob, 1, 1, theme.crest);
+  }
+}
+
 function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMotion, frontPass) {
   const anim = reducedMotion ? 0 : time;
   const baseY = 2;
@@ -3726,7 +3798,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "greatsword" || mob.kind === "false-warden" ? 64 : 32;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" ? 64 : 32;
       const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
@@ -4845,10 +4917,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
                     : mob.schoolId ? Math.round(-10 * (mob.fishScale ?? 1)) : -10;
       const showHealthBar = Boolean(
         !dyingKraken &&
+        !falseChampion &&
         !(mob.kind === "mimic" && !mob.awakened) &&
         mob.maxHealth &&
         !mob.dying && (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
       );
+      if (falseChampion && !mob.dying && falseSpec && mob.maxHealth) {
+        drawFalseChampionHealthBar(ctx, rect, polygon, mob, falseSpec, time, reducedMotion);
+      }
       if (showHealthBar) {
         const barWidth = mob.kind === "kraken" ? 64 : mob.maxHealth >= 7 ? 20 : mob.maxHealth >= 4 ? 14 : 10;
         const barX = -Math.floor(barWidth / 2);
