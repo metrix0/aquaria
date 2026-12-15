@@ -1,5 +1,5 @@
 import { TILE } from './world/generation.js';
-import { STATUE_AWAKEN_SECONDS, WATER_TEMPLE_INTERIOR, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
+import { DOME_ORB_TELEPORT_SECONDS, STATUE_AWAKEN_SECONDS, WATER_TEMPLE_INTERIOR, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
 
 // Player-scale sculptures with directional stone facets and recessed architectural depth.
 const C = { black:'#101922', dark:'#243543', stone:'#435962', mid:'#637d82', light:'#91a3a0',
@@ -78,9 +78,36 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     rect(x-24,base-6,48,6,C.dark);rect(x-24,base-6,48,1,C.light);
   }
 
-  // Full-height vaulted stone chamber, inset mortar and constellation motifs (extended overhead for camera lift).
-  rect(0,-120,world.cols*TILE,floor+120,C.dark);
-  for(let y=Math.max(-96,Math.floor(bounds.top*TILE/24)*24);y<floor;y+=24) {
+  const uStartX = WATER_TEMPLE_INTERIOR.pistonRoomStartCol * TILE;
+  const uEndX = (WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols) * TILE;
+  const uCenter = uStartX + (uEndX - uStartX) / 2;
+  const uSpan = statues.length >= 3 ? statues[2].x - statues[0].x : 16 * TILE;
+  const domeHalf = 236;
+  const domeBase = upperFloor - 14;
+  const domeHeight = 258;
+  const domeTop = domeBase - domeHeight;
+  const domeOutline = [
+    [uCenter - domeHalf, domeBase],
+    [uCenter - domeHalf, domeBase - domeHeight * 0.17],
+    [uCenter - domeHalf * 0.82, domeBase - domeHeight * 0.47],
+    [uCenter - domeHalf * 0.48, domeBase - domeHeight * 0.73],
+    [uCenter - domeHalf * 0.18, domeBase - domeHeight * 0.91],
+    [uCenter, domeTop],
+    [uCenter + domeHalf * 0.18, domeBase - domeHeight * 0.91],
+    [uCenter + domeHalf * 0.48, domeBase - domeHeight * 0.73],
+    [uCenter + domeHalf * 0.82, domeBase - domeHeight * 0.47],
+    [uCenter + domeHalf, domeBase - domeHeight * 0.17],
+    [uCenter + domeHalf, domeBase],
+  ];
+
+  // Underground vaulted chamber backdrop only beneath the sunken temple roof (and below the glass dome inside the tower).
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, lowerTop, world.cols * TILE, floor + 240 - lowerTop);
+  ctx.rect(uStartX, upperFloor, uEndX - uStartX, floor + 240 - upperFloor);
+  ctx.clip();
+  rect(0, upperFloor, world.cols * TILE, floor + 120 - upperFloor, C.dark);
+  for(let y=Math.max(upperFloor,Math.floor(bounds.top*TILE/24)*24);y<floor;y+=24) {
     const offset=(y/24%2)*24;
     for(let x=Math.max(0,Math.floor((left-offset)/48)*48+offset);x<right;x+=48) {
       const shade=((Math.floor(x/48)*19+Math.floor(y/24)*7)%5+5)%5;
@@ -88,6 +115,7 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       if(shade===4)rect(x+3,y+2,40,1,'#485b62');
     }
   }
+  ctx.restore();
   // Recessed side aisles, framing the ancient triptych with structural depth.
   for(const cx of [104, WATER_TEMPLE_INTERIOR.mainRoomCols * TILE - 104]){
     ctx.save();ctx.globalAlpha=.52;
@@ -144,106 +172,123 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     rect(cx-8,floor-138,16,4,'#87978b');
     rect(cx-9,floor-7,18,7,'#546c68');
   }
-  // Upper Class Sanctuary, colossal Ancient King statue, and the three class statues live above the Small Piston Chamber.
-  const uStartX = WATER_TEMPLE_INTERIOR.pistonRoomStartCol * TILE;
-  const uEndX = (WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols) * TILE;
-  const uCenter = uStartX + (uEndX - uStartX) / 2;
-  const uSpan = statues.length >= 3 ? statues[2].x - statues[0].x : 16 * TILE;
-  const kingAwake = world.coliseumPiston?.status === 'raised' || illumination > 0 || Boolean(world.statueAwakening);
-  const kingGlow = kingAwake ? (world.statueAwakening ? 1 : Math.max(0.55, illumination)) : 0;
+  // Upper Class Sanctuary: inside the exterior Glass Dome overlooking the live sky, sun/stars, and ocean horizon.
+  const domeAwake = world.coliseumPiston?.status === 'raised' || illumination > 0 || Boolean(world.statueAwakening);
+  const domeGlow = domeAwake ? (world.statueAwakening ? 1 : Math.max(0.65, illumination)) : 0.35;
   if (visible(uStartX - 48, uEndX - uStartX + 96) && bounds.top * TILE <= upperFloor + 40) {
-    rect(uStartX, upperFloor - 48, uEndX - uStartX, 48, '#26363e');
-    rect(uStartX, upperFloor - 48, uEndX - uStartX, 3, '#576562');
-    rect(uStartX, upperFloor - 45, uEndX - uStartX, 2, '#17252c');
-    rect(uStartX, upperFloor - 14, uEndX - uStartX, 14, C.stone);
-    rect(uStartX, upperFloor - 15, uEndX - uStartX, 3, C.gold);
-    rect(uStartX, 50, uEndX - uStartX, 5, C.gold);
-    rect(uStartX, 55, uEndX - uStartX, 10, C.stone);
-    ctx.save(); ctx.globalAlpha = 0.72;
-    arch(uCenter, upperFloor - 7, uSpan + 114, upperFloor - 60);
-    column(uCenter - uSpan / 2 - 62, upperFloor, upperFloor - 55);
-    column(uCenter + uSpan / 2 + 62, upperFloor, upperFloor - 55);
-    ctx.restore();
-
-    // Colossal Ancient King of the Temple sculpture looming behind the three class statues.
-    if (visible(uCenter - 170, 340)) {
-      const ky = upperFloor;
-      // Monumental carved stone halo disk & outer throne stele
-      disc(uCenter, ky - 188, 92, '#172630');
-      ring(uCenter, ky - 188, 88, '#4f6468', 3);
-      ring(uCenter, ky - 188, 76, '#394c52', 1.5);
-      for (let j = 0; j < 16; j++) {
-        const q = (j * Math.PI) / 8;
-        line([[uCenter + Math.cos(q) * 76, ky - 188 + Math.sin(q) * 76], [uCenter + Math.cos(q) * 86, ky - 188 + Math.sin(q) * 86]], C.gold, 2);
-      }
-      if (kingGlow > 0) {
-        beam(uCenter, ky - 4, 210, upperFloor - 52, '#8ef7ea', 0.065 * kingGlow);
-      }
-      // Broad royal stone shoulders & armored mantle sweeping behind all three niches
-      poly([[uCenter - 134, ky - 14], [uCenter - 118, ky - 118], [uCenter - 58, ky - 154], [uCenter + 58, ky - 154], [uCenter + 118, ky - 118], [uCenter + 134, ky - 14]], '#1e2e38');
-      poly([[uCenter - 118, ky - 118], [uCenter - 58, ky - 154], [uCenter - 16, ky - 146], [uCenter - 82, ky - 48], [uCenter - 122, ky - 24]], '#344952');
-      poly([[uCenter + 118, ky - 118], [uCenter + 58, ky - 154], [uCenter + 16, ky - 146], [uCenter + 82, ky - 48], [uCenter + 122, ky - 24]], '#273943');
-      // Layered bronze & stone royal collar / gorget
-      poly([[uCenter - 66, ky - 146], [uCenter + 66, ky - 146], [uCenter + 44, ky - 118], [uCenter - 44, ky - 118]], '#465d62');
-      poly([[uCenter - 66, ky - 146], [uCenter + 66, ky - 146], [uCenter + 58, ky - 140], [uCenter - 58, ky - 140]], C.gold);
-      diamond(uCenter, ky - 132, 11, kingGlow > 0 ? '#7df2e4' : C.gold);
-      // Towering royal crag-beard braids descending beneath the jaw
-      for (const bx of [-20, -10, 0, 10, 20]) {
-        const bh = bx === 0 ? 44 : Math.abs(bx) === 10 ? 38 : 30;
-        rect(uCenter + bx - 3, ky - 166, 6, bh, bx < 0 ? '#50686c' : '#2a3d46');
-        rect(uCenter + bx - 1, ky - 164, 2, bh - 4, C.gold);
-      }
-      // Sculpted granite jaw, cheekbones, brow & ancient sea-king visage
-      poly([[uCenter - 32, ky - 178], [uCenter - 28, ky - 224], [uCenter, ky - 232], [uCenter + 28, ky - 224], [uCenter + 32, ky - 178], [uCenter + 18, ky - 156], [uCenter - 18, ky - 156]], '#2f444c');
-      poly([[uCenter - 28, ky - 222], [uCenter, ky - 230], [uCenter - 2, ky - 158], [uCenter - 17, ky - 160], [uCenter - 29, ky - 180]], '#566f73');
-      poly([[uCenter - 26, ky - 210], [uCenter + 26, ky - 210], [uCenter + 22, ky - 196], [uCenter - 22, ky - 196]], '#1a2b34');
-      // Heavy chiseled brow ridge & flared temple helm cheek-guards
-      poly([[uCenter - 38, ky - 226], [uCenter - 27, ky - 224], [uCenter - 24, ky - 172], [uCenter - 34, ky - 164]], '#3f575d');
-      poly([[uCenter + 38, ky - 226], [uCenter + 27, ky - 224], [uCenter + 24, ky - 172], [uCenter + 34, ky - 164]], '#20323b');
-      rect(uCenter - 26, ky - 212, 52, 5, C.mid);
-      rect(uCenter - 24, ky - 213, 48, 2, C.pale);
-      // Stern nose bridge & carved upper lip crease
-      poly([[uCenter - 4, ky - 208], [uCenter + 4, ky - 208], [uCenter + 6, ky - 182], [uCenter - 6, ky - 182]], '#7c948c');
-      rect(uCenter, ky - 207, 4, 24, '#364d54');
-      rect(uCenter - 12, ky - 174, 24, 3, C.black);
-      rect(uCenter - 10, ky - 177, 20, 2, '#627a7b');
-      // Deep-set eye sockets & luminous turquoise eyes when awakened
-      for (const sx of [-14, 14]) {
-        rect(uCenter + sx - 7, ky - 204, 14, 7, C.black);
-        if (kingGlow > 0) {
-          ctx.save();
-          ctx.globalAlpha = 0.35 * kingGlow;
-          disc(uCenter + sx, ky - 201, 10, '#6ef4e6');
-          ctx.globalAlpha = 0.9 * kingGlow;
-          rect(uCenter + sx - 5, ky - 203, 10, 4, '#8ef7ea');
-          rect(uCenter + sx - 2, ky - 202, 4, 2, '#e6fffb');
-          ctx.restore();
-        } else {
-          rect(uCenter + sx - 4, ky - 202, 8, 3, '#30494f');
+    // 1. Semi-transparent frosted sea-glass panes, condensation bands, and diagonal glass sheen
+    ctx.save();
+    ctx.beginPath();
+    domeOutline.forEach(([dx, dy], i) => (i ? ctx.lineTo(Math.round(dx), Math.round(dy)) : ctx.moveTo(Math.round(dx), Math.round(dy))));
+    ctx.closePath();
+    ctx.clip();
+    // Base translucent frosted glass haze (softly blurs/mists sky behind the glass at both day and night)
+    ctx.fillStyle = 'rgba(136, 206, 216, 0.23)';
+    ctx.fillRect(uCenter - domeHalf, domeTop, domeHalf * 2, domeHeight);
+    // Frosted mist thickening gently near the apex crown and lower sill balustrade
+    ctx.fillStyle = 'rgba(186, 236, 242, 0.12)';
+    ctx.fillRect(uCenter - domeHalf, domeTop, domeHalf * 2, Math.round(domeHeight * 0.28));
+    ctx.fillRect(uCenter - domeHalf, domeBase - 42, domeHalf * 2, 42);
+    ctx.fillStyle = 'rgba(208, 246, 250, 0.10)';
+    ctx.fillRect(uCenter - domeHalf, domeBase - 18, domeHalf * 2, 18);
+    // Crisp frosted rim mist hugging the inside of the glass arch perimeter
+    line(domeOutline, 'rgba(196, 244, 248, 0.22)', 12);
+    // Angled frosted specular reflection bands + bright edge glints
+    for (const [gx, gw] of [[-155, 30], [-68, 16], [-18, 34], [74, 24], [150, 28]]) {
+      ctx.fillStyle = 'rgba(224, 252, 252, 0.15)';
+      ctx.beginPath();
+      ctx.moveTo(uCenter + gx, domeTop);
+      ctx.lineTo(uCenter + gx + gw, domeTop);
+      ctx.lineTo(uCenter + gx + gw - 74, domeBase);
+      ctx.lineTo(uCenter + gx - 74, domeBase);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(244, 255, 255, 0.20)';
+      ctx.beginPath();
+      ctx.moveTo(uCenter + gx + 2, domeTop);
+      ctx.lineTo(uCenter + gx + 6, domeTop);
+      ctx.lineTo(uCenter + gx - 68, domeBase);
+      ctx.lineTo(uCenter + gx - 72, domeBase);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Subtle pixel frost stipples & horizontal pane glaze catching light near seams
+    for (let fy = domeTop + 26; fy < domeBase - 12; fy += 22) {
+      const frac = clamp((fy - domeTop) / Math.max(1, domeHeight));
+      const rowHalf = Math.round(domeHalf * Math.min(0.96, 0.16 + frac * 0.92));
+      for (let fx = -rowHalf + 18; fx < rowHalf - 18; fx += 28) {
+        if (((fx + fy * 3) & 7) === 0) {
+          rect(uCenter + fx, fy, 4, 2, 'rgba(220, 250, 252, 0.18)');
         }
       }
-      // Five-spired Sea-King Crown & glowing trident crest jewel
-      poly([[uCenter - 34, ky - 224], [uCenter - 40, ky - 246], [uCenter - 24, ky - 236], [uCenter - 16, ky - 254], [uCenter - 8, ky - 238], [uCenter, ky - 262], [uCenter + 8, ky - 238], [uCenter + 16, ky - 254], [uCenter + 24, ky - 236], [uCenter + 40, ky - 246], [uCenter + 34, ky - 224]], '#475e63');
-      poly([[uCenter - 32, ky - 224], [uCenter - 37, ky - 243], [uCenter - 22, ky - 234], [uCenter - 15, ky - 250], [uCenter - 7, ky - 236], [uCenter, ky - 258], [uCenter, ky - 224]], '#81978d');
-      rect(uCenter - 34, ky - 226, 68, 5, C.gold);
-      rect(uCenter - 32, ky - 226, 64, 2, C.gilt);
-      gem(uCenter, ky - 235, 8, kingGlow > 0 ? '#9ef8ee' : C.gold);
     }
 
-    // Continuous recessed frieze and stepped stone altar behind the three upper class bays.
-    rect(uCenter - uSpan / 2 - 46, upperFloor - 150, uSpan + 92, 13, '#24363e');
-    rect(uCenter - uSpan / 2 - 46, upperFloor - 150, uSpan + 92, 2, '#7b8c85');
-    for (let x = uCenter - uSpan / 2 - 40; x < uCenter + uSpan / 2 + 42; x += 16) {
-      poly([[x, upperFloor - 145], [x + 6, upperFloor - 141], [x + 12, upperFloor - 145], [x + 6, upperFloor - 148]], '#667a75');
+    // 2. Curved exterior-matching slate & tarnished-gold dome ribs + horizontal bronze mullions
+    for (const frac of [0.26, 0.54, 0.78]) {
+      const spanFrac = frac < 0.3 ? 0.94 : frac < 0.6 ? 0.78 : 0.44;
+      const py = Math.round(domeBase - domeHeight * frac);
+      const pw = Math.round(domeHalf * spanFrac * 2);
+      rect(uCenter - pw / 2, py - 2, pw, 4, '#1b3542');
+      rect(uCenter - pw / 2, py - 1, pw, 2, '#ad9272');
     }
-    rect(uCenter - uSpan / 2 - 42, upperFloor - 5, uSpan + 84, 5, '#425b60');
-    rect(uCenter - uSpan / 2 - 42, upperFloor - 6, uSpan + 84, 1, '#85958a');
-    for (const cx of [uCenter - uSpan / 4, uCenter + uSpan / 4]) {
-      rect(cx - 5, upperFloor - 136, 10, 130, '#263e44');
-      rect(cx - 5, upperFloor - 136, 2, 130, '#819389');
-      rect(cx + 3, upperFloor - 136, 2, 130, '#182a30');
-      rect(cx - 8, upperFloor - 138, 16, 4, '#87978b');
-      rect(cx - 9, upperFloor - 7, 18, 7, '#546c68');
+    for (const f of [-0.78, -0.52, -0.26, 0, 0.26, 0.52, 0.78]) {
+      const rib = f * domeHalf;
+      poly([
+        [uCenter + rib - 4, domeBase],
+        [uCenter + rib * 0.94 - 4, domeBase - domeHeight * 0.26],
+        [uCenter + rib * 0.61 - 3, domeBase - domeHeight * 0.58],
+        [uCenter + rib * 0.24 - 2, domeBase - domeHeight * 0.83],
+        [uCenter - 2, domeTop + 2],
+        [uCenter + 3, domeTop + 2],
+        [uCenter + rib * 0.24 + 3, domeBase - domeHeight * 0.83],
+        [uCenter + rib * 0.61 + 4, domeBase - domeHeight * 0.58],
+        [uCenter + rib * 0.94 + 5, domeBase - domeHeight * 0.26],
+        [uCenter + rib + 5, domeBase],
+      ], '#244656');
+      poly([
+        [uCenter + rib - 2, domeBase],
+        [uCenter + rib * 0.94 - 2, domeBase - domeHeight * 0.26],
+        [uCenter + rib * 0.61 - 1, domeBase - domeHeight * 0.58],
+        [uCenter + rib * 0.24, domeBase - domeHeight * 0.83],
+        [uCenter, domeTop + 4],
+        [uCenter + rib * 0.24 + 2, domeBase - domeHeight * 0.83],
+        [uCenter + rib * 0.61 + 2, domeBase - domeHeight * 0.58],
+        [uCenter + rib * 0.94 + 2, domeBase - domeHeight * 0.26],
+        [uCenter + rib + 2, domeBase],
+      ], f === 0 ? '#dfc59a' : '#ad9272');
+    }
+    ctx.restore();
+
+    // 3. Outer sculpted dome arch border, apex jewel crest, and flanking stone piers
+    line(domeOutline, '#132732', 8);
+    line(domeOutline, '#4f8996', 4);
+    line(domeOutline, '#ad9272', 1.5);
+    rect(uCenter - 10, domeTop - 8, 20, 12, '#244656');
+    rect(uCenter - 8, domeTop - 6, 16, 4, '#dfc59a');
+    gem(uCenter, domeTop + 2, 9, domeGlow > 0.5 ? '#8ef7ea' : '#dfc59a');
+
+    // 4. Exterior-matched stone cornice base wall & glass dome balustrade along upperFloor
+    rect(uStartX, upperFloor - 16, uEndX - uStartX, 16, '#244656');
+    rect(uStartX, upperFloor - 18, uEndX - uStartX, 4, '#7cb5bc');
+    rect(uStartX, upperFloor - 14, uEndX - uStartX, 3, '#ad9272');
+    for (let bx = uStartX + 24; bx < uEndX - 16; bx += 24) {
+      if (Math.abs(bx - uCenter) < 68) continue;
+      rect(bx - 2, upperFloor - 11, 4, 9, '#315d6e');
+      rect(bx - 1, upperFloor - 11, 2, 9, '#4f8996');
+    }
+    // Exterior-style sculpted cornice shoulder blocks anchoring the dome base to the open sky
+    for (const px of [uStartX + 6, uEndX - 6]) {
+      rect(px - 8, upperFloor - 20, 16, 20, '#132732');
+      rect(px - 6, upperFloor - 18, 12, 16, '#315d6e');
+      rect(px - 9, upperFloor - 21, 18, 4, '#7cb5bc');
+      rect(px - 7, upperFloor - 17, 14, 3, '#ad9272');
+    }
+    // Exterior temple wall shoulders descending beneath the open roof terrace on left and right
+    for (const [sx, sw] of [[uStartX - 18, 18], [uEndX, 18]]) {
+      rect(sx, upperFloor - 12, sw, 180, '#1b3542');
+      rect(sx + (sx < uCenter ? 12 : 0), upperFloor - 12, 6, 180, '#315d6e');
+      rect(sx - 2, upperFloor - 14, sw + 4, 4, '#7cb5bc');
+      rect(sx, upperFloor - 10, sw, 3, '#ad9272');
     }
   }
   for(const item of statues) {
@@ -258,27 +303,48 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     const bronze='#6a837a', gold='#a2b1a0', glow=attuned||awakening?accent:dark;
     const P0=(pts,c)=>poly(pts.map(([dx,dy])=>[x+dx,base+dy]),c);
     const R0=(dx,dy,w,h,c)=>rect(x+dx,base+dy,w,h,c);
-    P0([[-49,-4],[-49,-91],[-32,-115],[0,-136],[32,-115],[49,-91],[49,-4]],'#50636a');
-    P0([[-44,-4],[-44,-89],[-28,-111],[0,-128],[28,-111],[44,-89],[44,-4]],shadow);
-    P0([[-44,-89],[-40,-85],[-40,-5],[-44,-4]],'#607b75');
-    P0([[44,-89],[40,-85],[40,-5],[44,-4]],dark);
-    for(let j=-80;j<-8;j+=14){R0(-40,j,80,1,'#293941');R0(-40,j+1,80,1,'#35484a');}
-    disc(x,base-84,22,'#253d43');ring(x,base-84,21,'#536d66',1);
-    ring(x,base-84,16,'#405553',1);
-    for(let i=0;i<8;i++){
-      const q=i*Math.PI/4;
-      R0(Math.cos(q)*20-1,-84+Math.sin(q)*20-1,2,2,bronze);
-    }
-    // Carved wedge blocks and fine chisel lines around the apses.
-    for(let i=0;i<4;i++){
-      const d=i*8;
-      line([[x-42+d,base-94-d],[x-47+d,base-97-d]],'#80968a');
-      line([[x+42-d,base-94-d],[x+47-d,base-97-d]],'#344b4e');
-    }
-    for(const s of [-1,1]){
-      R0(s*34-2,-78,4,58,'#3b5152');
-      R0(s*34-2,-78,1,58,'#71877e');
-      R0(s*34-4,-80,8,3,bronze);
+    if (item.floor === WATER_TEMPLE_INTERIOR.upperFloorRow) {
+      // Open glass-backed lancet arch frame inside the Glass Dome so the sky remains visible behind the statue.
+      const archFrame = [[x - 46, base - 4], [x - 46, base - 89], [x - 30, base - 113], [x, base - 132], [x + 30, base - 113], [x + 46, base - 89], [x + 46, base - 4]];
+      ctx.save();
+      ctx.beginPath();
+      archFrame.forEach(([px, py], idx) => (idx ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(156, 224, 234, 0.12)';
+      ctx.fill();
+      ctx.restore();
+      line(archFrame, '#132732', 6);
+      line(archFrame, '#4f8996', 3);
+      line(archFrame, '#ad9272', 1.2);
+      ring(x, base - 84, 21, '#4f8996', 2);
+      ring(x, base - 84, 15, '#ad9272', 1);
+      for (let i = 0; i < 8; i++) {
+        const q = (i * Math.PI) / 4;
+        R0(Math.cos(q) * 20 - 1, -84 + Math.sin(q) * 20 - 1, 2, 2, '#ad9272');
+      }
+      gem(x, base - 130, 6, attuned || awakening ? accent : '#dfc59a');
+    } else {
+      P0([[-49,-4],[-49,-91],[-32,-115],[0,-136],[32,-115],[49,-91],[49,-4]],'#50636a');
+      P0([[-44,-4],[-44,-89],[-28,-111],[0,-128],[28,-111],[44,-89],[44,-4]],shadow);
+      P0([[-44,-89],[-40,-85],[-40,-5],[-44,-4]],'#607b75');
+      P0([[44,-89],[40,-85],[40,-5],[44,-4]],dark);
+      for(let j=-80;j<-8;j+=14){R0(-40,j,80,1,'#293941');R0(-40,j+1,80,1,'#35484a');}
+      disc(x,base-84,22,'#253d43');ring(x,base-84,21,'#536d66',1);
+      ring(x,base-84,16,'#405553',1);
+      for(let i=0;i<8;i++){
+        const q=i*Math.PI/4;
+        R0(Math.cos(q)*20-1,-84+Math.sin(q)*20-1,2,2,bronze);
+      }
+      for(let i=0;i<4;i++){
+        const d=i*8;
+        line([[x-42+d,base-94-d],[x-47+d,base-97-d]],'#80968a');
+        line([[x+42-d,base-94-d],[x+47-d,base-97-d]],'#344b4e');
+      }
+      for(const s of [-1,1]){
+        R0(s*34-2,-78,4,58,'#3b5152');
+        R0(s*34-2,-78,1,58,'#71877e');
+        R0(s*34-4,-80,8,3,bronze);
+      }
     }
     // Three-dimensional plinth: top, front, side and contact shadow.
     P0([[-25,-3],[18,-3],[27,0],[-17,0]],'#111b20');
@@ -944,33 +1010,87 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
     const ceilingBottom = lowerTop + 46;
     const visTop = Math.max(shaftTop, (bounds.top - 2) * TILE);
     const visBottom = Math.min(bottomPitY, (bounds.bottom + 2) * TILE);
-    // Ancient stone elevator chasm carved through the temple roof above the Coliseum
+    // Exterior-matched Water Temple shaft ascending from the lower chamber up into the Glass Dome
     if (ceilingBottom > shaftTop && visBottom > shaftTop && visTop < ceilingBottom) {
       const sTop = Math.max(shaftTop, visTop);
       const sBot = Math.min(ceilingBottom, visBottom);
-      rect(px, sTop, pw, sBot - sTop, '#0f1b24');
-      // Chiseled ashlar shaft walls, moss crevices & bronze counterweight grooves
-      rect(px, sTop, 8, sBot - sTop, C.dark);
-      rect(px, sTop, 3, sBot - sTop, C.stone);
-      rect(px + pw - 8, sTop, 8, sBot - sTop, '#142029');
-      rect(px + pw - 3, sTop, 3, sBot - sTop, C.dark);
-      rect(px + 8, sTop, 2, sBot - sTop, '#6e5b42');
-      rect(px + pw - 10, sTop, 2, sBot - sTop, '#6e5b42');
-      const firstBand = Math.floor(sTop / 24) * 24;
-      for (let ry = firstBand; ry < sBot; ry += 24) {
-        rect(px + 10, ry, pw - 20, 2, '#182732');
-        // Weathered stone cog-teeth / counterweight notches along the shaft walls
-        rect(px + 2, ry - 4, 6, 8, C.stone);
-        rect(px + 2, ry - 4, 5, 2, C.mid);
-        rect(px + pw - 8, ry - 4, 6, 8, '#2b3e48');
-        rect(px + pw - 7, ry - 4, 5, 2, C.stone);
-        if (ry % 96 === 0) {
-          // Carved stone cross-lintel relief & sunken bronze lantern niches down the deep shaft
-          rect(px + 10, ry - 6, pw - 20, 10, '#182630');
-          rect(px + 10, ry - 6, pw - 20, 2, '#3a4e55');
-          diamond(px + 20, ry - 1, 3, activeGlow ? '#76d9ce' : '#5e523d');
-          diamond(px + pw - 20, ry - 1, 3, activeGlow ? '#76d9ce' : '#5e523d');
+      rect(px, sTop, pw, sBot - sTop, '#1b3542');
+      // Exterior-style teal ashlar block courses inside the shaft wall
+      const firstCourse = Math.floor(sTop / 12) * 12;
+      for (let cy = firstCourse; cy < sBot; cy += 12) {
+        const ch = Math.min(12, sBot - cy);
+        const rowIdx = Math.round(cy / 12);
+        const offset = rowIdx % 2 ? 14 : 0;
+        for (let bx = px - offset; bx < px + pw; bx += 28) {
+          const lx = Math.max(px + 10, bx);
+          const rx = Math.min(px + pw - 10, bx + 27);
+          if (rx <= lx) continue;
+          const tone = ((rowIdx * 17 + Math.round(bx / 14) * 31) % 7 + 7) % 7;
+          rect(lx, cy, rx - lx, Math.max(1, ch - 1), tone > 4 ? '#315d6e' : tone > 1 ? '#244656' : '#1b3542');
+          if (rx < px + pw - 10) rect(rx, cy, 1, ch, '#132732');
         }
+        rect(px + 10, cy + ch - 1, pw - 20, 1, '#132732');
+      }
+
+      // Vertical fluted teal-stone temple pilasters framing both edges of the shaft
+      for (const sx of [px, px + pw - 12]) {
+        rect(sx, sTop, 12, sBot - sTop, '#244656');
+        rect(sx + 2, sTop, 8, sBot - sTop, '#315d6e');
+        rect(sx + 4, sTop, 2, sBot - sTop, '#4f8996');
+        rect(sx + 8, sTop, 2, sBot - sTop, '#132732');
+      }
+      rect(px + 11, sTop, 2, sBot - sTop, '#ad9272');
+      rect(px + pw - 13, sTop, 2, sBot - sTop, '#ad9272');
+
+      // Helper matching exterior pointed lancet arch & aqua diamond jewel
+      const drawShaftArch = (baseY, archW, archH) => {
+        if (baseY < sTop || baseY - archH > sBot) return;
+        const half = archW / 2;
+        const top = baseY - archH;
+        const spring = top + archW * 0.54;
+        for (const [inset, fill] of [[0, '#4f8996'], [7, '#132732'], [11, '#0c202b']]) {
+          const l = pcx - half + inset;
+          const r = pcx + half - inset;
+          const t = top + inset * 1.4;
+          poly([[l, baseY], [l, spring + inset], [l + archW * 0.13, t + archW * 0.26], [pcx, t], [r - archW * 0.13, t + archW * 0.26], [r, spring + inset], [r, baseY]], fill);
+        }
+        rect(pcx - 3, top + 6, 6, 10, '#dfc59a');
+        diamond(pcx, top + 14, 7, activeGlow ? '#6df5e5' : '#39bfb4');
+        diamond(pcx, top + 14, 3, '#c8fff8');
+      };
+
+      // 1. Lower approach pointed sanctuary portal arch
+      drawShaftArch(1056, 86, 175);
+
+      // 2. Mid-climb Grand Circular Ocean Seal & Golden Trident matching the exterior facade centerpiece
+      const sealY = 720;
+      if (sealY + 60 >= sTop && sealY - 60 <= sBot) {
+        for (const [r, col] of [[48, '#132732'], [44, '#ad9272'], [40, '#315d6e'], [33, '#0c202b'], [28, '#4f8996'], [24, '#132732']]) {
+          disc(pcx, sealY, r, col);
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6;
+          diamond(pcx + Math.cos(a) * 37, sealY + Math.sin(a) * 37, 2.5, activeGlow ? '#6df5e5' : '#39bfb4');
+        }
+        poly([
+          [pcx - 16, sealY - 12], [pcx - 11, sealY - 12], [pcx - 11, sealY + 1],
+          [pcx - 2, sealY + 7], [pcx - 2, sealY - 19], [pcx + 2, sealY - 19], [pcx + 2, sealY + 7],
+          [pcx + 11, sealY + 1], [pcx + 11, sealY - 12], [pcx + 16, sealY - 12],
+          [pcx + 16, sealY + 5], [pcx + 2, sealY + 13], [pcx + 2, sealY + 21],
+          [pcx - 2, sealY + 21], [pcx - 2, sealY + 13], [pcx - 16, sealY + 5],
+        ], '#dfc59a');
+      }
+
+      // 3. Upper approach lancet arch rising beneath the dome sill
+      drawShaftArch(616, 86, 210);
+
+      // Horizontal exterior-style gold cornices separating tiers along the climb
+      for (const cy of [846, 626, 356]) {
+        if (cy + 14 < sTop || cy > sBot) continue;
+        rect(px + 2, cy, pw - 4, 12, '#132732');
+        rect(px, cy, pw, 4, '#7cb5bc');
+        rect(px + 4, cy + 4, pw - 8, 5, '#315d6e');
+        rect(px + 6, cy + 9, pw - 12, 3, '#ad9272');
       }
     }
     // Recessed ancient stone pit housing beneath the Coliseum floor
@@ -1164,6 +1284,52 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       ctx.save();
       ctx.globalAlpha = 0.28;
       disc(x, y - 42, 12, '#6ef4e6');
+      ctx.restore();
+    }
+  }
+  for (const orb of world.items.filter(item => item.kind === 'dome-orb')) {
+    if (!visible(orb.x - 40, 80)) continue;
+    const x = orb.x;
+    const floorY = orb.floor * TILE;
+    const active = world.domeTeleport?.orbId === orb.id ? world.domeTeleport : null;
+    const p = active ? clamp(active.elapsed / DOME_ORB_TELEPORT_SECONDS, 0, 1) : 0;
+    const bob = reducedMotion ? 0 : Math.sin(time * (active ? 5.6 : 2.5)) * (active ? 2 : 3.5);
+    const oy = orb.y + bob - (active ? p * 8 : 0);
+    // Low carved slate and gilded-bronze focus dish resting on the dome terrace beneath the orb.
+    rect(x - 18, floorY - 3, 36, 3, '#172d38');
+    rect(x - 16, floorY - 4, 32, 1, '#587e85');
+    rect(x - 13, floorY - 6, 26, 3, '#9f875c');
+    rect(x - 11, floorY - 7, 22, 1, '#c9ab78');
+    rect(x - 7, floorY - 7, 14, 2, '#3ea8b5');
+    rect(x - 4, floorY - 7, 8, 1, active ? '#e2fffc' : '#9ef8ee');
+    // Vertical astral tether beam from focus dish into the hovering orb.
+    ctx.save();
+    ctx.globalAlpha = active ? 0.34 + p * 0.3 : 0.16;
+    const beamHalf = active ? 5 + Math.round(p * 3) : 3;
+    rect(x - beamHalf, oy, beamHalf * 2, floorY - 7 - oy, '#7af5eb');
+    ctx.globalAlpha = active ? 0.35 + p * 0.35 : 0.2;
+    disc(x, oy, active ? 22 + p * 9 : 17, '#6ef4e6');
+    ctx.restore();
+    // Celestial rune ring & orbiting diamond motes around the floating orb.
+    ring(x, oy, active ? 14 + p * 3 : 12.5, active ? '#c4fff8' : '#7fd8d4', 1.5);
+    const orbitSpeed = reducedMotion ? 0 : time * (active ? 5.4 : 1.9);
+    const orbitRadius = active ? 15 + p * 3 : 13.5;
+    for (let i = 0; i < 4; i++) {
+      const a = orbitSpeed + i * Math.PI * 0.5;
+      const mx = Math.round(x + Math.cos(a) * orbitRadius);
+      const my = Math.round(oy + Math.sin(a) * (orbitRadius * 0.72));
+      diamond(mx, my, 2, i % 2 === 0 ? '#8af7eb' : '#e5c887');
+    }
+    // Luminous faceted magic sphere core.
+    disc(x, oy, 9, '#194957');
+    disc(x, oy, 7.5, '#2b8e9c');
+    disc(x - 1, oy - 1, 5.5, '#6df0e4');
+    disc(x - 1.5, oy - 1.5, 2.5, '#e8fffd');
+    rect(x - 3, oy - 4, 2, 2, '#ffffff');
+    if (active && !reducedMotion) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.15, (1 - p) * 0.55);
+      ring(x, oy, 10 + p * 26, '#e8fffd', 2);
       ctx.restore();
     }
   }

@@ -91,7 +91,7 @@ test('Spawned enemies actually paint sprites, not just exist in the world', () =
         fill() { if (track && active) marks++; },
         stroke() { if (track && active) marks++; },
         scale: noop, rotate: noop, setTransform: noop, beginPath: noop,
-        closePath: noop, moveTo: noop, lineTo: noop, arc: noop,
+        closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
         quadraticCurveTo: noop, rect: noop, strokeRect: noop,
         clip: noop, drawImage: noop,
         createLinearGradient: () => grad, createRadialGradient: () => grad,

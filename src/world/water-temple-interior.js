@@ -252,6 +252,31 @@ export const CLASS_STATUES = Object.freeze(STARTER_CLASS_IDS.map((classId, index
   });
 }));
 
+export const DOME_ORB_TELEPORT_SECONDS = 1.65;
+
+export function createDomeTeleportOrb() {
+  const column = WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols - 2.5;
+  const floor = WATER_TEMPLE_INTERIOR.upperFloorRow;
+  const x = column * TILE;
+  const floorY = floor * TILE;
+  return {
+    id: 'dome-teleport-orb',
+    kind: 'dome-orb',
+    name: 'Return Orb',
+    prompt: 'Return to spawn',
+    column,
+    floor,
+    x,
+    y: floorY - 34,
+    bounds: {
+      x: x - 20,
+      y: floorY - 56,
+      width: 40,
+      height: 56,
+    },
+  };
+}
+
 export const TEMPLE_SIGN_PART_1 = 'THOSE WHO DENY THE ANCIENT POWER';
 export const TEMPLE_SIGN_PART_2 = 'ARE FATED TO OBLIVION';
 export const TEMPLE_SIGN_TEXT = `${TEMPLE_SIGN_PART_1} ${TEMPLE_SIGN_PART_2}`;
@@ -334,9 +359,10 @@ export function createWaterTempleWorld() {
     x: exitX - width / 2, y: lowerFloorRow * TILE - height, width, height };
   const colPedestal = createColiseumPedestal();
   const pistonHelm = createPistonHelm();
+  const domeOrb = createDomeTeleportOrb();
   return {
     zone: WATER_TEMPLE_ZONE, cols, rows, waterRow, immutableTerrain: true, grid, flooded,
-    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonHelm, ...CLASS_STATUES],
+    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonHelm, domeOrb, ...CLASS_STATUES],
     templeDoors: [{ id: 'water-temple-exit-door', kind: 'temple-door', targetZone: OVERWORLD_ZONE,
       name: 'Water Temple Exit', prompt: 'Exit Water Temple', tx: exitColumn, floor: lowerFloorRow,
       x: exitX, y: lowerFloorRow * TILE - 16, bounds: exitBounds }],
@@ -349,7 +375,7 @@ export function createWaterTempleWorld() {
     statueAwakening: null, signAwakening: null, sanctuaryLit: false, signActivated: false,
     trees: [], caveMushrooms: [], doors: new Map(), tent: null, mobs: [],
     caveTraps: [], caveClimbs: [], caveStructures: [], mineDecks: [], projectiles: [], vents: [],
-    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonHelm.id, ...CLASS_STATUES.map(s => s.id)]),
+    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonHelm.id, domeOrb.id, ...CLASS_STATUES.map(s => s.id)]),
     harvested: new Set(), pendingWreckLoot: new Map(), chunks: new Map(), edits: new Map(), recentChunk: null,
     spawnPoint: { x: (exitColumn + 4) * TILE, floorY: lowerFloorRow * TILE, facing: 1 },
   };

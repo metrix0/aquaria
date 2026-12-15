@@ -53,6 +53,14 @@ export function playerStatusEffects(player) {
       detail: 'Losing health over time.',
     });
   }
+  if ((player.markedTime ?? 0) > 0) {
+    effects.push({
+      id: 'hunter-mark',
+      title: 'Hunter Mark',
+      seconds: Math.ceil(player.markedTime),
+      detail: 'Marked by a hunter: take 10% more damage from all sources.',
+    });
+  }
   if ((player.blindness ?? 0) > 0) {
     effects.push({
       id: 'blindness',
@@ -156,7 +164,7 @@ export function takeDamage(player, damage, fractional = false) {
   const standingGuard = player.grounded && Math.abs(player.dx || 0) < 10 ? bonuses.guard || 0 : 0;
   const desperate = player.health < MAX_HEALTH * .5 ? bonuses.desperateResist || 0 : 0;
   const brace = player.bracing && player.braceTime >= 1.5 ? .5 : 0;
-  const rawLoss = damage * (1 - protection) * (1 - Math.min(.9, (bonuses.resist || 0) + standingGuard + desperate)) * (1 - brace) * (player.allyAegis ? .7 : 1) * (player.beastTime > 0 ? 1-beneficial(player,.4) : 1);
+  const rawLoss = damage * (1 - protection) * (1 - Math.min(.9, (bonuses.resist || 0) + standingGuard + desperate)) * (1 - brace) * (player.allyAegis ? .7 : 1) * (player.beastTime > 0 ? 1-beneficial(player,.4) : 1) * ((player.markedTime ?? 0) > 0 ? 1.1 : 1);
   let loss = Math.max(0, fractional ? rawLoss : Math.round(rawLoss));
   if (loss > 0) {
     const shield = Math.min(loss, player.wardShield || 0);

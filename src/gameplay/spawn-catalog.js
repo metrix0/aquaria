@@ -18,6 +18,7 @@ export const SPAWN_CATEGORIES = Object.freeze([
     ['frog', 'Frog cultist'], ['worm', 'Jungle worm'],
   ] },
   { name: 'Shipwreck', entries: [['ghost', 'Wreck ghost']] },
+  { name: 'Water Temple', entries: [['false-warden', 'False Warden'], ['false-wayfarer', 'False Wayfarer'], ['false-scholar', 'False Scholar']] },
   { name: 'Passive cave wildlife', entries: [
     ['ambient-ant', 'Ant'], ['ambient-spider', 'Tiny spider'], ['ambient-bat', 'Bat'],
   ] },

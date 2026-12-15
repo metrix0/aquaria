@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { MATERIAL } from '../src/content.js';
-import { PLAYER_SIZE } from '../src/gameplay/player.js';
-import { activateColiseumPedestal, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, coliseumPedestalAt, createGame, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
+import { PLAYER_SIZE, respawnPoint } from '../src/gameplay/player.js';
+import { activateColiseumPedestal, activateDomeOrb, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, coliseumPedestalAt, createGame, domeOrbAt, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
 import { damageMob } from '../src/gameplay/mobs.js';
 import { connectRoom } from '../src/multiplayer/client.js';
 import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
-import { TILE, WEST_EXTENSION, WORLD_VERSION } from '../src/world/generation.js';
+import { TILE, WEST_EXTENSION, WORLD_VERSION, groundAt } from '../src/world/generation.js';
 import { waterTempleDoorBounds } from '../src/world/water-temple.js';
-import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
+import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, DOME_ORB_TELEPORT_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
 
 const NO_INPUT = {
   left: false,
@@ -538,4 +538,62 @@ test('Coliseum trial chains False Warden -> Wayfarer symbol & False Wayfarer -> 
   damageMob(game.world, scholar, scholar.health + 10, game.player.x, game.effects);
   for (let i = 0; i < 40; i++) stepGame(game, NO_INPUT, 0.05);
   assert.equal(game.world.coliseumExitGate.status, 'open');
+});
+
+test('Glass dome floating magic orb levitates the player and teleports them to their Overworld spawnpoint', () => {
+  const game = createGame();
+  const overworld = game.worlds[OVERWORLD_ZONE];
+  const expectedSpawn = respawnPoint(overworld);
+
+  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
+  const orb = game.world.items.find(i => i.kind === 'dome-orb');
+  const statues = game.world.items.filter(i => i.kind === 'class-statue');
+  assert.ok(orb);
+  assert.equal(orb.floor, WATER_TEMPLE_INTERIOR.upperFloorRow);
+  assert.ok(orb.x > statues[2].x);
+  assert.ok(orb.y < orb.floor * TILE - 16);
+
+  const startY = orb.floor * TILE - game.player.height;
+  game.player.x = orb.x - 10;
+  game.player.y = startY;
+  const focused = nearestItem(game);
+  assert.equal(focused?.kind, 'dome-orb');
+  assert.equal(focused?.prompt, 'Return to spawn');
+  assert.equal(domeOrbAt(game, orb.x, orb.y)?.id, orb.id);
+
+  game.effects.length = 0;
+  assert.equal(activateDomeOrb(game, orb), true);
+  assert.ok(game.domeTeleport);
+  assert.equal(game.world.domeTeleport, game.domeTeleport);
+  assert.ok(game.effects.some(e => e.color === '#7af5eb' && e.shake));
+
+  // Mid-animation: movement input is locked and the player levitates smoothly above the floor toward the orb.
+  stepGame(game, { ...NO_INPUT, left: true, jump: true }, DOME_ORB_TELEPORT_SECONDS * 0.45);
+  assert.equal(game.zone, WATER_TEMPLE_ZONE);
+  assert.ok(game.domeTeleport);
+  assert.ok(game.player.y < startY - 15);
+  assert.ok(game.player.x > orb.x - 10);
+
+  // Completing the levitation teleports the player back to Overworld spawnpoint instead of overworldReturn (temple door).
+  const note = stepGame(game, NO_INPUT, DOME_ORB_TELEPORT_SECONDS * 0.7);
+  assert.equal(note, 'Teleported to spawn.');
+  assert.equal(game.zone, OVERWORLD_ZONE);
+  assert.equal(game.domeTeleport, null);
+  assert.equal(game.player.x, expectedSpawn.x);
+  assert.ok(game.player.y <= expectedSpawn.y);
+
+  // When a tent is placed as spawnpoint, the dome orb teleports directly to the tent spawnpoint.
+  const tentCol = Math.floor(expectedSpawn.x / TILE) + 4;
+  const tentRow = groundAt(tentCol) - 1;
+  overworld.tent = { placed: true, tx: tentCol, ty: tentRow };
+  const tentSpawn = respawnPoint(overworld);
+  assert.equal(tentSpawn.atTent, true);
+  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
+  game.player.x = orb.x;
+  game.player.y = startY;
+  assert.equal(activateDomeOrb(game, orb), true);
+  const campNote = stepGame(game, { ...NO_INPUT, reducedMotion: true }, DOME_ORB_TELEPORT_SECONDS);
+  assert.equal(campNote, 'Teleported to camp.');
+  assert.equal(game.zone, OVERWORLD_ZONE);
+  assert.equal(game.player.x, tentSpawn.x);
 });

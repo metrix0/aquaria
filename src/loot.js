@@ -39,8 +39,10 @@ export const SOUL_LOOT = Object.freeze({
   hammer: { name: 'Hammer skeleton', type: 'lesser' },
   greatsword: { name: 'Greatsword skeleton', type: 'lesser' },
   'armored-skeleton': { name: 'Armored skeleton', type: 'lesser' },
+  'false-warden': { name: 'False Warden', type: 'lesser' },
   shaman: { name: 'Native shaman', type: 'lesser' },
   worm: { name: 'Jungle worm', type: 'lesser' },
+  'false-scholar': { name: 'False Scholar', type: 'lesser' },
 });
 export function mobSoulReward(mob) {
   return mob.krakenMinion ? null : SOUL_LOOT[mob.kind]?.type ?? null;

@@ -493,5 +493,39 @@ export function createWaterTempleArt(ctx) {
     return true;
   }
 
-  return { backdrop, masonry };
+  /** Exterior-matching teal-slate ashlar & gold cornice cladding for the vertical piston shaft & dome piers. */
+  function pistonMasonry(world, tx, ty, overview) {
+    const x = tx * TILE;
+    const y = ty * TILE;
+    const tone = waterTempleTone(tx, ty);
+    rect(x, y, TILE, TILE, tone > 0.68 ? PALETTE.wallLight : tone > 0.34 ? PALETTE.wallMid : PALETTE.wallDark);
+    if (overview) return true;
+    rect(x, y + TILE - 1, TILE, 1, PALETTE.deepSlate);
+    rect(x + ((tx + ty) % 2 ? 15 : 7), y, 1, TILE, PALETTE.deepSlate);
+    if (tone > 0.74) rect(x + 2, y + 2, TILE - 5, 1, PALETTE.carvedHi);
+    // Gold-and-carved cornice courses matching the exterior temple bands
+    if (ty === 20 || ty === 45 || ty === 65) {
+      rect(x, y, TILE, 4, PALETTE.carvedPale);
+      rect(x, y + 4, TILE, 4, PALETTE.wallLight);
+      rect(x, y + 8, TILE, 3, PALETTE.gold);
+    } else if (ty % 8 === 0) {
+      rect(x, y, TILE, 2, PALETTE.gold);
+    }
+    // Highlight vertical edges framing the open piston shaft & upper dome floor
+    if (!tileAt(world, tx, ty - 1)) {
+      rect(x, y, TILE, 4, PALETTE.carvedHi);
+      rect(x, y, TILE, 2, PALETTE.goldLight);
+    }
+    if (!tileAt(world, tx - 1, ty)) {
+      rect(x, y, 3, TILE, PALETTE.carvedHi);
+      rect(x, y, 1, TILE, PALETTE.carvedPale);
+    }
+    if (!tileAt(world, tx + 1, ty)) {
+      rect(x + TILE - 3, y, 3, TILE, PALETTE.deepSlate);
+      rect(x + TILE - 4, y, 1, TILE, PALETTE.gold);
+    }
+    return true;
+  }
+
+  return { backdrop, masonry, pistonMasonry };
 }

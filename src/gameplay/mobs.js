@@ -29,7 +29,7 @@ import { greatswordSkeletonSpec, stepGreatswordSkeleton } from './enemies/greats
 import { armoredSkeletonSpec, stepArmoredSkeleton } from './enemies/armored-skeleton.js';
 import { falseWayfarerSpec, stepFalseWayfarer } from './enemies/false-wayfarer.js';
 import { falseWardenSpec, stepFalseWarden } from './enemies/false-warden.js';
-import { falseScholarSpec, stepFalseScholar, stepScholarProjectile } from './enemies/false-scholar.js';
+import { falseScholarDamageResistance, falseScholarSpec, stepFalseScholar, stepScholarProjectile } from './enemies/false-scholar.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { mimicSpec, stepMimic, wakeMimic } from './enemies/mimic.js';
 import { bloodBatSpec, stepBloodBat } from './enemies/blood-bat.js';
@@ -527,7 +527,26 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   if(world.combatTargets && options.attacker?.netPeerId && !options.poisonTick) mob.combatLastHitter=options.attacker.netPeerId;
   const dir = Math.cos(angle) >= 0 ? 1 : -1;
   if (mob.markedTime > 0) damage *= 1.1;
+  const hadTemper = mob.kind === 'false-warden' && mob.health < spec.maxHealth * 0.5;
+  if (hadTemper) damage *= 0.8;
+  if (mob.kind === 'false-scholar') {
+    damage *= 1 - falseScholarDamageResistance(mob);
+  }
   mob.health = Math.max(0, (mob.health ?? spec.maxHealth) - damage);
+  if (mob.kind === 'false-warden' && mob.health > 0) {
+    const nowTemper = mob.health < spec.maxHealth * 0.5;
+    mob.battleTemper = nowTemper;
+    if (!hadTemper && nowTemper) {
+      effects?.push({
+        x: mob.x,
+        y: cy,
+        color: '#e8ae88',
+        count: 14,
+        spread: 64,
+        message: 'False Warden activates Battle Temper!',
+      });
+    }
+  }
   if (!options.poisonTick) {
     mob.hurt = 0.32;
   }
@@ -634,6 +653,12 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       mob.strike = 0;
       mob.scepterWindup = 0;
       mob.codexWindup = 0;
+      mob.slamWave = null;
+      mob.wardenAttack = null;
+      mob.battleTemper = false;
+      mob.rageTime = 0;
+      mob.rageCast = 0;
+      mob.rageHealFlash = 0;
     } else if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
@@ -766,6 +791,17 @@ export function resetHostiles(world) {
         shock: 0,
         shockHit: false,
         burstCount: 0,
+        falseScholarAttack: null,
+        hyperBeamTime: 0,
+        hyperBeam: null,
+        beastDrinkTime: 0,
+        beastTime: 0,
+        feastSelecting: 0,
+        feastCycle: 0,
+        feastTarget: null,
+        feastPulse: null,
+        spinachTime: 0,
+        carrotTime: 0,
       });
       if (mob.kind === 'kraken') clearKrakenState(mob);
       if (mob.kind === 'gatekeeper') resetGatekeeper(mob);

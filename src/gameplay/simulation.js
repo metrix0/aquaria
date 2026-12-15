@@ -22,11 +22,11 @@ import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
+import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
 import { createFalseWarden } from './enemies/false-warden.js';
@@ -94,6 +94,7 @@ export function createGame(snapshot) {
     attack: null,
     autoResetWeaponCooldown: false,
     readingTempleSign: false,
+    domeTeleport: null,
     projectiles: [],
     effects: [],
   };
@@ -234,6 +235,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     attack: null,
     autoResetWeaponCooldown: false,
     readingTempleSign: false,
+    domeTeleport: null,
     projectiles: [],
     effects: [],
   };
@@ -703,7 +705,8 @@ function stepDroppedChests(game, dt) {
 
 export function stepGame(game, input, dt) {
   const pistonRiding = Boolean(game.world?.coliseumPiston?.status === 'rising' && game.world?.coliseumPiston?.riding);
-  if (game.readingTempleSign || pistonRiding) {
+  const domeTeleporting = Boolean(game.domeTeleport);
+  if (game.readingTempleSign || pistonRiding || domeTeleporting) {
     input = { ...input, left: false, right: false, up: false, down: false, jump: false, mining: false };
   }
   const { player, world } = game;
@@ -738,8 +741,14 @@ export function stepGame(game, input, dt) {
   stepScholar(game,dt);
   // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
   const moveInput = stepRaft(game, input, dt);
-  const fallDamage = pistonRiding ? 0 : movePlayer(world, player, moveInput, dt);
+  const fallDamage = (pistonRiding || domeTeleporting) ? 0 : movePlayer(world, player, moveInput, dt);
   advanceColiseumPiston(game, dt, input.reducedMotion);
+  const teleportNote = advanceDomeTeleport(game, dt, input.reducedMotion);
+  if (teleportNote) {
+    game.elapsed += dt;
+    finishWardenStep(player, dt);
+    return teleportNote;
+  }
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
@@ -1499,6 +1508,106 @@ export function pistonHelmAt(game, worldX, worldY) {
   return null;
 }
 
+/** Interact with the Glass Dome's floating magic orb to levitate and teleport back to spawnpoint. */
+export function activateDomeOrb(game, item) {
+  const world = game.world;
+  if (world?.zone !== WATER_TEMPLE_ZONE || game.player?.downed || game.domeTeleport || world.statueAwakening || world.coliseumPiston?.riding || game.readingTempleSign) {
+    return false;
+  }
+  const orb = world.items.find(entry => entry.kind === 'dome-orb' && (!item || entry.id === item.id));
+  if (!orb || templeDoorDistance(game.player, orb) > INTERACTION_RANGE + 16) return false;
+  const { player } = game;
+  player.hook = null;
+  player.climb = null;
+  player.dx = 0;
+  player.dy = 0;
+  player.fallDistance = 0;
+  player.grounded = false;
+  game.attack = null;
+  game.bowDraw = null;
+  game.morningstarDraw = null;
+  game.domeTeleport = {
+    orbId: orb.id,
+    orbX: orb.x,
+    orbY: orb.y,
+    startX: player.x,
+    startY: player.y,
+    elapsed: 0,
+  };
+  world.domeTeleport = game.domeTeleport;
+  game.effects?.push({
+    x: orb.x,
+    y: orb.y,
+    color: '#7af5eb',
+    count: 18,
+    spread: 76,
+    shake: { intensity: 3.5, duration: DOME_ORB_TELEPORT_SECONDS, frequency: 20 },
+  });
+  return true;
+}
+
+export function domeOrbAt(game, worldX, worldY) {
+  if (game.zone !== WATER_TEMPLE_ZONE || game.domeTeleport || game.world?.statueAwakening || game.world?.coliseumPiston?.riding) {
+    return null;
+  }
+  for (const item of game.world.items ?? []) {
+    if (item.kind !== 'dome-orb' || !item.bounds) continue;
+    const b = item.bounds;
+    if (worldX >= b.x - 4 && worldX <= b.x + b.width + 4 && worldY >= b.y - 4 && worldY <= b.y + b.height + 4) {
+      if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 16) return item;
+    }
+  }
+  return null;
+}
+
+export function advanceDomeTeleport(game, dt, reducedMotion = false) {
+  const state = game.domeTeleport;
+  if (!state) return null;
+  state.elapsed += Math.max(0, dt) * (reducedMotion ? 4 : 1);
+  if (game.world) game.world.domeTeleport = state;
+  const progress = clamp(state.elapsed / DOME_ORB_TELEPORT_SECONDS, 0, 1);
+  const { player } = game;
+  const pull = 1 - (1 - Math.min(1, progress * 1.4)) ** 2;
+  const lift = 38 * (1 - (1 - progress) ** 3);
+  const wobble = reducedMotion ? 0 : Math.sin(progress * Math.PI * 3) * (1 - progress * 0.4) * 2.5;
+  player.x = state.startX + (state.orbX - state.startX) * pull;
+  player.y = Math.max(TILE, state.startY - lift - wobble);
+  player.dx = 0;
+  player.dy = 0;
+  player.fallDistance = 0;
+  player.grounded = false;
+  if (state.elapsed < DOME_ORB_TELEPORT_SECONDS) return null;
+  game.domeTeleport = null;
+  if (game.world) game.world.domeTeleport = null;
+  transitionZone(game, OVERWORLD_ZONE);
+  const overworld = game.worlds[OVERWORLD_ZONE];
+  const target = respawnPoint(overworld);
+  let ry = target.y;
+  while (ry > TILE && collides(overworld, target.x, ry, player.width, player.height)) ry -= TILE;
+  player.x = target.x;
+  player.y = ry;
+  player.dx = 0;
+  player.dy = 0;
+  player.fallDistance = 0;
+  player.grounded = false;
+  player.facing = 1;
+  if (player.flightOrigin) player.flightOrigin = { x: player.x, y: player.y };
+  game.morningstarDraw = null;
+  game.rootWave = null;
+  game.inkCloud = null;
+  syncMobs(overworld, player);
+  game.dirty = true;
+  game.effects?.push({
+    x: player.x,
+    y: player.y + player.height * 0.5,
+    color: '#88f7ec',
+    count: 26,
+    spread: 96,
+    shake: { intensity: 4.5, duration: 0.35, frequency: 24 },
+  });
+  return target.atTent ? 'Teleported to camp.' : 'Teleported to spawn.';
+}
+
 export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
   const state = game.world.statueAwakening;
   if (!state) return null;
@@ -1519,6 +1628,8 @@ export function transitionZone(game, targetZone) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
   if (game.world.statueAwakening) game.world.statueAwakening = null;
+  if (game.world) game.world.domeTeleport = null;
+  game.domeTeleport = null;
   game.readingTempleSign = false;
   game.zone = targetZone;
   game.world = nextWorld;
@@ -1582,11 +1693,12 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm') continue;
+    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'dome-orb') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
     if (item.kind === 'coliseum-pedestal' && world.coliseumTrial && world.coliseumTrial.status !== 'idle') continue;
     if (item.kind === 'piston-helm' && world.coliseumPiston?.status !== 'idle' && world.coliseumPiston?.status !== 'raised') continue;
-    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' ? templeDoorDistance(player, item) : itemDistance(player, item);
+    if (item.kind === 'dome-orb' && game.domeTeleport) continue;
+    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' || item.kind === 'dome-orb' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;

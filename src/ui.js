@@ -542,8 +542,8 @@ export function createUI(actions, version) {
         return;
       }
       const waitingForSignText = Boolean(game.readingTempleSign && game.world.signAwakening && !game.world.signAwakening.part2Shown);
-      const pistonRising = game.world.coliseumPiston?.status === 'rising';
-      const focusedItem = panels.some((panel) => panel.open) || game.world.statueAwakening || pistonRising || waitingForSignText ? null : nearestItem(game);
+      const pistonBusy = Boolean(game.world.coliseumPiston && (game.world.coliseumPiston.status === 'rising' || game.world.coliseumPiston.status === 'lowering'));
+      const focusedItem = panels.some((panel) => panel.open) || game.world.statueAwakening || pistonBusy || waitingForSignText ? null : nearestItem(game);
       prompt.hidden = !focusedItem;
       if (focusedItem) {
         prompt.querySelector('kbd').hidden = touch;

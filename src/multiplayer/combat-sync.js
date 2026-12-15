@@ -57,7 +57,8 @@ export function createCombatSync(room, hosting, game) {
       enqueue({ type:'hit', mob:mob.id, damage, angle, knockback:knockback ?? null, melee:!!options.melee });
       // Predict the hit flash and nonlethal health loss for responsive class effects.
       // Only the authority is allowed to declare a death or grant rewards.
-      mob.health = Math.max(1, mob.health - damage * (mob.markedTime > 0 ? 1.1 : 1));
+      const temperFactor = mob.kind === 'false-warden' && mob.health < (mob.maxHealth ?? 42) * 0.5 ? 0.8 : 1;
+      mob.health = Math.max(1, mob.health - damage * (mob.markedTime > 0 ? 1.1 : 1) * temperFactor);
       mob.hurt = .32;
       return { killed:false, pending:true };
     };

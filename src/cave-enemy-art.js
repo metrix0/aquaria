@@ -1,6 +1,7 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
 import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
 import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
+import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP } from './gameplay/enemies/false-wayfarer.js';
 import { pickaxePose } from './gameplay/melee.js';
 import { drawPickaxe } from './pickaxe-art.js';
 
@@ -315,6 +316,349 @@ function drawMimic(ctx, rect, mob, time) {
   ctx.restore();
 }
 
+function drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving) {
+  const atk = mob.wayfarerAttack;
+  const slashing = atk?.kind === 'slash';
+  const drawingBow = atk?.kind === 'bow';
+  const horizonAiming = atk?.kind === 'horizon';
+  const countering = (mob.counterTime ?? 0) > 0;
+  const counterStriking = (mob.counterFlash ?? 0) > 0;
+  const heatLevel = Math.min(1, (mob.heatBonus ?? 0) / 0.3);
+  const flutter = Math.round(Math.sin(time * (moving ? 11 : 5) + mob.phase) * 1.6);
+  const bob = moving ? Math.abs(stride) * -0.5 : 0;
+
+  const cloakDark = '#172b24';
+  const cloakMid = '#284a3b';
+  const cloakLit = '#3c6e56';
+  const cloakEdge = '#5e9676';
+  const tunicDark = '#1b282e';
+  const tunicMid = '#293d45';
+  const tunicLit = '#3a545d';
+  const bootDark = '#1f1816';
+  const leather = '#593d2b';
+  const leatherLit = '#855c3e';
+  const bronze = '#9e7543';
+  const bronzeLit = '#cfa365';
+  const gold = '#ebd094';
+  const rune = '#b4dda1';
+  const runeBright = '#e6ffdb';
+  const steelDark = '#566873';
+  const steelMid = '#93aab8';
+  const steelLit = '#d7e9f2';
+
+  // Wind-worn billowing mantle trailing behind in side profile
+  polygon([
+    [-3, -36 + bob],
+    [-11, -34 + bob],
+    [-16 - flutter, -21 + bob],
+    [-18 - flutter, -7],
+    [-13 - flutter, -4],
+    [-9, -11],
+    [-5, -23 + bob],
+  ], cloakDark);
+  polygon([
+    [-4, -34 + bob],
+    [-10, -32 + bob],
+    [-14 - flutter, -19 + bob],
+    [-15 - flutter, -8],
+    [-10, -14],
+    [-6, -25 + bob],
+  ], cloakMid);
+  polygon([
+    [-5, -32 + bob],
+    [-9, -30 + bob],
+    [-12 - flutter, -18 + bob],
+    [-10, -21 + bob],
+  ], cloakLit);
+  rect(-16 - flutter, -10, 2, 2, cloakEdge);
+
+  // Back leg & boot
+  rect(-4 - stride, -14, 5, 9, tunicDark);
+  rect(-5 - stride, -6, 6, 4, bootDark);
+  rect(-5 - stride, -2, 7, 2, leather);
+  rect(-4 - stride, -6, 4, 1, leatherLit);
+
+  // Front leg & boot
+  rect(1 + stride, -14, 5, 9, tunicMid);
+  rect(1 + stride, -6, 6, 4, bootDark);
+  rect(1 + stride, -2, 8, 2, leather);
+  rect(2 + stride, -6, 4, 1, leatherLit);
+
+  // Pilgrim tunic & layered robe hem
+  polygon([
+    [-6, -36 + bob],
+    [5, -36 + bob],
+    [7, -21 + bob],
+    [8, -11 + bob],
+    [-7, -11 + bob],
+    [-8, -21 + bob],
+  ], tunicDark);
+  polygon([
+    [-4, -35 + bob],
+    [4, -35 + bob],
+    [6, -21 + bob],
+    [6, -12 + bob],
+    [-4, -12 + bob],
+  ], tunicMid);
+  rect(1, -34 + bob, 3, 13, tunicLit);
+  rect(-1, -18 + bob, 1, 6, tunicDark);
+
+  // Bronze belt, gold buckle & diagonal baldric
+  rect(-7, -22 + bob, 14, 3, bronze);
+  rect(2, -22 + bob, 3, 3, gold);
+  polygon([
+    [-5, -35 + bob],
+    [-2, -36 + bob],
+    [6, -23 + bob],
+    [3, -22 + bob],
+  ], leather);
+  polygon([
+    [-4, -35 + bob],
+    [-3, -35 + bob],
+    [5, -23 + bob],
+    [4, -23 + bob],
+  ], bronzeLit);
+
+  // Shoulder mantle cowl & glowing Wayfarer rune clasp
+  polygon([
+    [-6, -37 + bob],
+    [4, -37 + bob],
+    [6, -31 + bob],
+    [-3, -29 + bob],
+    [-9, -32 + bob],
+  ], cloakMid);
+  rect(-7, -36 + bob, 9, 2, cloakLit);
+  rect(1, -34 + bob, 3, 3, rune);
+  rect(2, -33 + bob, 1, 1, runeBright);
+
+  // Side-profile hooded head with shadowed face & glowing rune eye
+  polygon([
+    [-6, -45 + bob],
+    [-1, -48 + bob],
+    [5, -47 + bob],
+    [7, -42 + bob],
+    [5, -36 + bob],
+    [-7, -36 + bob],
+    [-9, -40 + bob],
+  ], cloakDark);
+  polygon([
+    [-5, -44 + bob],
+    [0, -47 + bob],
+    [4, -46 + bob],
+    [5, -43 + bob],
+    [-2, -41 + bob],
+    [-8, -40 + bob],
+  ], cloakMid);
+  rect(-2, -46 + bob, 5, 2, cloakLit);
+  rect(-9, -41 + bob, 3, 2, cloakEdge);
+  // Shadowed face profile under the hood brim
+  polygon([
+    [1, -43 + bob],
+    [6, -42 + bob],
+    [6, -37 + bob],
+    [1, -37 + bob],
+  ], '#11181c');
+  rect(3, -41 + bob, 2, 2, rune);
+  rect(4, -41 + bob, 1, 1, runeBright);
+
+  if (slashing) {
+    // Recurved bow slung behind shoulder while swinging the long sword
+    polygon([
+      [-8, -42 + bob],
+      [-12, -37 + bob],
+      [-13, -27 + bob],
+      [-10, -20 + bob],
+      [-8, -22 + bob],
+      [-11, -28 + bob],
+      [-10, -36 + bob],
+    ], leather);
+    rect(-9, -41 + bob, 1, 20, '#b5c4b8');
+
+    if (atk.windup > 0) {
+      const charge = 1 - atk.windup / FALSE_WAYFARER_SLASH_WINDUP;
+      // Sword coiled overhead/back during windup
+      rect(-2, -37 + bob, 4, 6, cloakLit);
+      rect(-4, -41 + bob, 4, 4, leatherLit);
+      polygon([
+        [-3, -40 + bob],
+        [-13 - Math.round(charge * 2), -56 + bob],
+        [-10 - Math.round(charge * 2), -58 + bob],
+        [0, -42 + bob],
+      ], steelDark);
+      polygon([
+        [-2, -41 + bob],
+        [-12 - Math.round(charge * 2), -56 + bob],
+        [-10 - Math.round(charge * 2), -57 + bob],
+        [0, -42 + bob],
+      ], steelLit);
+      rect(-5, -42 + bob, 6, 2, gold);
+    } else {
+      const t = Math.min(1, atk.elapsed / FALSE_WAYFARER_SLASH_DURATION);
+      // Forward long-sword slash + glowing emerald-steel arc
+      rect(3, -33 + bob, 7, 3, cloakLit);
+      rect(8, -33 + bob, 4, 3, leatherLit);
+      rect(10, -36 + bob, 2, 8, gold);
+      const tipY = Math.round(-40 + t * 24);
+      polygon([
+        [11, -34 + bob],
+        [33, tipY - 2 + bob],
+        [35, tipY + 1 + bob],
+        [11, -31 + bob],
+      ], steelMid);
+      polygon([
+        [12, -34 + bob],
+        [33, tipY - 2 + bob],
+        [34, tipY - 1 + bob],
+        [12, -33 + bob],
+      ], steelLit);
+      ctx.save();
+      ctx.globalAlpha = 0.65 * (1 - t * 0.5);
+      polygon([
+        [18, -45 + bob],
+        [36, -34 + bob],
+        [38, -20 + bob],
+        [28, -10 + bob],
+        [24, -13 + bob],
+        [32, -22 + bob],
+        [31, -32 + bob],
+        [16, -42 + bob],
+      ], rune);
+      ctx.restore();
+    }
+    return;
+  }
+
+  // Long sword sheathed at the hip when wielding the recurved bow
+  polygon([
+    [-12, -16 + bob],
+    [-1, -24 + bob],
+    [1, -22 + bob],
+    [-10, -14 + bob],
+  ], '#253136');
+  rect(-12, -16 + bob, 2, 2, bronzeLit);
+  rect(0, -25 + bob, 3, 4, gold);
+  rect(2, -26 + bob, 2, 2, leatherLit);
+
+  // Tall recurved bow held forward in side profile
+  if (mob.markArmed > 0) {
+    rect(8, -48 + bob, 5, 1, '#c5ed99');
+    rect(10, -50 + bob, 1, 5, '#c5ed99');
+  }
+  if (heatLevel > 0) {
+    const pulse = Math.round(Math.sin(time * 12) * 1.5);
+    rect(-4, -36 + bob, 2, 2, '#f5c663');
+    rect(2, -31 + bob + pulse, 2, 2, '#e5bb85');
+  }
+
+  if (countering || counterStriking) {
+    // Recurved bow slung behind shoulder during Counterstance / Counterstrike
+    polygon([
+      [-8, -42 + bob],
+      [-12, -37 + bob],
+      [-13, -27 + bob],
+      [-10, -20 + bob],
+      [-8, -22 + bob],
+      [-11, -28 + bob],
+      [-10, -36 + bob],
+    ], leather);
+    rect(-9, -41 + bob, 1, 20, '#b5c4b8');
+
+    if (counterStriking) {
+      const t = 1 - Math.min(1, (mob.counterFlash ?? 0) / 0.45);
+      rect(4, -32 + bob, 8, 3, cloakLit);
+      rect(10, -32 + bob, 4, 3, leatherLit);
+      rect(12, -35 + bob, 2, 8, gold);
+      polygon([[13, -34 + bob], [38, -26 + bob], [40, -23 + bob], [13, -30 + bob]], steelLit);
+      ctx.save();
+      ctx.globalAlpha = 0.78 * (1 - t * 0.6);
+      polygon([[18, -46 + bob], [40, -32 + bob], [42, -16 + bob], [28, -8 + bob], [24, -12 + bob], [34, -20 + bob], [32, -32 + bob], [16, -42 + bob]], '#e5bb85');
+      ctx.restore();
+    } else {
+      // Defensive parry guard: sword angled upright in front of chest
+      rect(3, -30 + bob, 6, 3, cloakLit);
+      rect(7, -30 + bob, 3, 3, leatherLit);
+      rect(8, -32 + bob, 2, 7, gold);
+      polygon([[9, -31 + bob], [19, -51 + bob], [21, -50 + bob], [11, -29 + bob]], steelDark);
+      polygon([[10, -31 + bob], [19, -51 + bob], [20, -50 + bob], [11, -30 + bob]], '#f3d39a');
+    }
+    return;
+  }
+
+  // Tall recurved bow held forward in side profile
+  const usingBow = drawingBow || horizonAiming;
+  const bowX = usingBow ? 13 : 10;
+  const pull = horizonAiming
+    ? Math.round((1 - atk.windup / FALSE_WAYFARER_HORIZON_WINDUP) * 7)
+    : drawingBow
+      ? Math.round(Math.min(1, Math.max(0, 1 - Math.max(0, atk.windup - (atk.overdraw ? FALSE_WAYFARER_OVERDRAW_HOLD : 0)) / FALSE_WAYFARER_BOW_WINDUP)) * 6)
+      : 0;
+  // Front arm holding bow riser
+  rect(3, -33 + bob, 8, 3, cloakLit);
+  rect(9, -33 + bob, 3, 3, leatherLit);
+  // Recurved bow limbs (upper & lower)
+  polygon([
+    [bowX - 3, -44 + bob],
+    [bowX + 1, -41 + bob],
+    [bowX + 3, -34 + bob],
+    [bowX + 2, -27 + bob],
+    [bowX + 1, -20 + bob],
+    [bowX - 3, -17 + bob],
+    [bowX - 1, -21 + bob],
+    [bowX + 1, -27 + bob],
+    [bowX + 1, -34 + bob],
+    [bowX - 1, -40 + bob],
+  ], leather);
+  polygon([
+    [bowX - 2, -43 + bob],
+    [bowX + 1, -40 + bob],
+    [bowX + 2, -34 + bob],
+    [bowX + 1, -27 + bob],
+    [bowX, -21 + bob],
+    [bowX - 2, -18 + bob],
+    [bowX, -22 + bob],
+    [bowX + 1, -27 + bob],
+    [bowX + 1, -34 + bob],
+  ], leatherLit);
+  rect(bowX + 1, -34 + bob, 2, 6, horizonAiming || atk?.extra ? '#9affcc' : bronzeLit);
+  // Bowstring (pulled back during draw / overdraw / horizon telegraph)
+  if (usingBow) {
+    ctx.strokeStyle = horizonAiming ? '#f5ffe2' : atk?.extra ? '#9affcc' : '#d4e3d8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bowX - 2, -43 + bob);
+    ctx.lineTo(bowX - 2 - pull, -31 + bob);
+    ctx.lineTo(bowX - 2, -18 + bob);
+    ctx.stroke();
+    // Back drawing arm & nocked glowing arrow
+    rect(2 - Math.round(pull * 0.5), -32 + bob, 6, 3, cloakMid);
+    rect(bowX - 2 - pull, -31 + bob, 14 + pull, 1, horizonAiming ? '#f5ffe2' : atk?.extra ? '#9affcc' : '#e6ceaa');
+    rect(bowX + 11, -32 + bob, 3, 3, horizonAiming || atk?.extra ? '#9affcc' : rune);
+    rect(bowX + 12, -31 + bob, 2, 1, runeBright);
+    if (atk?.extra) {
+      ctx.save();
+      ctx.strokeStyle = '#9affcc';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(bowX + 12, -31 + bob, 5 + Math.sin(time * 16) * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (horizonAiming) {
+      ctx.save();
+      ctx.globalAlpha = 0.45 + 0.35 * Math.sin(time * 24);
+      ctx.strokeStyle = '#b4dda1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bowX + 13, -31 + bob);
+      ctx.lineTo(bowX + 68, -31 + bob);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else {
+    rect(bowX - 2, -43 + bob, 1, 25, '#c8d6cc');
+  }
+}
+
 export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   if (mob.kind === 'worm') {
     drawJungleWorm(ctx, rect, polygon, mob, time);
@@ -372,6 +716,10 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   const greatsword = mob.kind === 'greatsword';
   if (greatsword) {
     drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving);
+    return;
+  }
+  if (mob.kind === 'false-wayfarer') {
+    drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving);
     return;
   }
   const bone = heavy ? '#b5ae9e' : '#e3cfaf';

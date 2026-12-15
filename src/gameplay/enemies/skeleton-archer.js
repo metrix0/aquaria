@@ -61,10 +61,12 @@ export function stepCaveArrow(world, player, hazard, dt, effects) {
     }
     if (
       !player.flightOrigin &&
+      !hazard.hitTargets?.has(player) &&
       Math.abs(player.x - hazard.x) < player.width / 2 + 2 &&
       hazard.y >= player.y &&
       hazard.y < player.y + player.height
     ) {
+      const prevHealth = player.health;
       hurtPlayer(
         player,
         hazard.damage ?? 12,
@@ -73,6 +75,13 @@ export function stepCaveArrow(world, player, hazard, dt, effects) {
         hazard.color ?? '#e6ceaa',
         effects,
       );
+      if (player.health < prevHealth) hazard.onHitPlayer?.(player, prevHealth - player.health);
+      if ((hazard.pierce ?? 0) > 0) {
+        hazard.hitTargets ??= new Set();
+        hazard.hitTargets.add(player);
+        hazard.pierce -= 1;
+        continue;
+      }
       return false;
     }
   }

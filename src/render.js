@@ -47,7 +47,7 @@ import {
   worldRows,
   worldWaterRow,
 } from "./world.js";
-import { WATER_TEMPLE_ZONE } from "./world/water-temple-interior.js";
+import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from "./world/water-temple-interior.js";
 import { drawClassChamber } from "./class-chamber-art.js";
 import {
   COLS,
@@ -2452,7 +2452,20 @@ export function createRenderer(canvas) {
           const depth = y - waterTempleFoundationTop(x - WEST_EXTENSION);
           if (depth < 12) ambient = Math.max(ambient, .63 - depth * .025);
         }
-        if (world?.zone === WATER_TEMPLE_ZONE && !tileAt(world, x, y)) ambient = .08;
+        if (world?.zone === WATER_TEMPLE_ZONE) {
+          const inDomeCols = x >= WATER_TEMPLE_INTERIOR.pistonRoomStartCol &&
+            x < WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols;
+          if ((!inDomeCols && y < WATER_TEMPLE_INTERIOR.lowerRowOffset) || (inDomeCols && y <= WATER_TEMPLE_INTERIOR.upperFloorRow + 1)) {
+            ambient = 1;
+          } else if (inDomeCols && y <= WATER_TEMPLE_INTERIOR.lowerFloorRow) {
+            const center = WATER_TEMPLE_INTERIOR.pistonLeftCol + WATER_TEMPLE_INTERIOR.pistonWidthTiles * 0.5;
+            const radial = clamp(1 - Math.max(0, Math.abs(x + 0.5 - center) - 3) / 9, 0, 1);
+            const depthFrac = (y - WATER_TEMPLE_INTERIOR.upperFloorRow) / (WATER_TEMPLE_INTERIOR.lowerFloorRow - WATER_TEMPLE_INTERIOR.upperFloorRow);
+            ambient = Math.max(ambient, (0.72 - depthFrac * 0.34) * radial);
+          } else if (!tileAt(world, x, y)) {
+            ambient = .08;
+          }
+        }
         const color = caveLight.colorAt(x, y);
         lightPixels.data[pixel + 3] = (1 - light) * (1 - ambient) * 218;
         // Pale overlay colors brighten every channel without painting over texture.
@@ -2896,6 +2909,15 @@ export function createRenderer(canvas) {
           continue;
         }
         if (!inTemple && material === MATERIAL.stone && waterTempleArt.masonry(world, x, y, material, overview)) continue;
+        if (inTemple && material === MATERIAL.stone) {
+          const inTower = x >= WATER_TEMPLE_INTERIOR.pistonRoomStartCol &&
+            x < WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols;
+          if (!inTower && y < WATER_TEMPLE_INTERIOR.lowerRowOffset) continue;
+          if (inTower) {
+            if (y < WATER_TEMPLE_INTERIOR.upperFloorRow) continue;
+            if (y <= WATER_TEMPLE_INTERIOR.lowerRowOffset + 2 && waterTempleArt.pistonMasonry(world, x, y, overview)) continue;
+          }
+        }
         if (overview && material && !ore && material !== MATERIAL.workbench && material !== MATERIAL.fireplace && material !== MATERIAL.cauldron) {
           // At this scale each tile is only a few pixels wide. Paint continuous rock in one pass.
           const start = y;
@@ -5343,10 +5365,25 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.translate(shake.x, shake.y);
     const lightning = inTemple ? null : lightningAt(worldTime, weatherSeed, conditions, reducedMotion);
     const distantThunder = inTemple ? null : distantThunderAt(worldTime, weatherSeed, conditions, reducedMotion);
-    if (!inTemple) {
-      sky(camera, surface, time, conditions, reducedMotion);
+    const domeStartX = WATER_TEMPLE_INTERIOR.pistonRoomStartCol * TILE;
+    const domeEndX = (WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols) * TILE;
+    const domeFloorY = WATER_TEMPLE_INTERIOR.upperFloorRow * TILE;
+    const lowerCeilY = WATER_TEMPLE_INTERIOR.lowerRowOffset * TILE;
+    const showingGlassDome = inTemple &&
+      camera.x + camera.width > domeStartX - camera.width &&
+      camera.x < domeEndX + camera.width &&
+      camera.y < lowerCeilY;
+    if (!inTemple || showingGlassDome) {
+      const skySurface = inTemple ? (domeFloorY - 16) - Math.round(camera.y) : surface;
+      if (showingGlassDome) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-32, -32, camera.width + 64, Math.max(0, lowerCeilY - Math.round(camera.y) + 32));
+        ctx.clip();
+      }
+      sky(camera, skySurface, time, conditions, reducedMotion);
       // Keep star halos behind every world layer so they cannot shine through blocks.
-      starlight(camera, surface, time, conditions, reducedMotion);
+      starlight(camera, skySurface, time, conditions, reducedMotion);
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
         if (lightning) {
@@ -5362,7 +5399,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       }
       if (
         !reducedMotion &&
-        surface > 0 &&
+        skySurface > 0 &&
         !conditions.night &&
         conditions.rain < 1
       ) {
@@ -5372,7 +5409,19 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           (1 - conditions.darkness) * (1 - conditions.rain),
         );
       }
-      ocean(camera, surface, time, conditions, backdrop);
+      if (inTemple) {
+        const horizonPath = typeof Path2D !== "undefined" ? new Path2D() : null;
+        if (horizonPath) {
+          horizonPath.rect(0, Math.max(0, skySurface), camera.width, Math.max(1, camera.height - skySurface));
+          ocean(camera, skySurface, time, conditions, horizonPath);
+        }
+        if (skySurface > -5 && skySurface < camera.height + 5) {
+          surfaceLine(world, camera, skySurface, time);
+        }
+        ctx.restore();
+      } else {
+        ocean(camera, surface, time, conditions, backdrop);
+      }
     }
     tintWater(camera, surface, inTemple ? water : shore);
     if (surface > -5 && surface < camera.height + 5)
@@ -5532,6 +5581,20 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const y=mob.y+spec.centerY-spec.height/2-6;
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
+    const domeTeleport = world.domeTeleport;
+    const teleportProgress = domeTeleport ? Math.max(0, Math.min(1, domeTeleport.elapsed / DOME_ORB_TELEPORT_SECONDS)) : 0;
+    if (domeTeleport) {
+      const px = Math.round(player.x);
+      const beamTop = Math.round(player.y - 36 - teleportProgress * 26);
+      const beamBottom = Math.round(Math.max(player.y + player.height + 10, domeTeleport.startY + player.height));
+      const beamHalf = 9 + Math.round(teleportProgress * 5);
+      ctx.save();
+      ctx.globalAlpha = 0.16 + teleportProgress * 0.24;
+      rect(px - beamHalf, beamTop, beamHalf * 2, beamBottom - beamTop, '#7af5eb');
+      ctx.globalAlpha = 0.22 + teleportProgress * 0.26;
+      rect(px - 4, beamTop + 4, 8, beamBottom - beamTop - 4, '#d8fffb');
+      ctx.restore();
+    }
     drawCharacter(player, player.appearance, {
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
@@ -5543,6 +5606,36 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       reducedMotion,
       swimming: playerInWater(world, player),
     });
+    if (domeTeleport) {
+      const px = Math.round(player.x);
+      const py = Math.round(player.y + player.height * 0.55);
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const phase = ((reducedMotion ? 0.3 : time * 1.9) + i * 0.33) % 1;
+        const ry = Math.round(player.y + player.height - phase * (player.height + 16));
+        const rx = 11 + Math.round(Math.sin(phase * Math.PI) * 5);
+        ctx.globalAlpha = (1 - Math.abs(phase - 0.5) * 1.4) * (0.45 + teleportProgress * 0.45);
+        rect(px - rx, ry, rx * 2, 1, i === 1 ? '#e5c887' : '#8ef7ea');
+      }
+      if (!reducedMotion) {
+        for (let i = 0; i < 4; i++) {
+          const angle = time * 4.8 + i * Math.PI * 0.5;
+          const sx = Math.round(px + Math.cos(angle) * 13);
+          const sy = Math.round(py + Math.sin(angle) * 6 - i * 2);
+          ctx.globalAlpha = 0.75;
+          rect(sx - 1, sy - 1, 2, 2, i % 2 === 0 ? '#ffffff' : '#7af5eb');
+        }
+      }
+      if (teleportProgress > 0.65) {
+        const burst = (teleportProgress - 0.65) / 0.35;
+        ctx.globalAlpha = burst * 0.72;
+        ctx.fillStyle = '#d8fffb';
+        ctx.beginPath();
+        ctx.arc(px, py, 12 + burst * 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     if (!inTemple) drawKrakenCapture(world, player);
     drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {

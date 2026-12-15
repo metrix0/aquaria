@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN_DEPTH_METERS, hudVisibility } from '../src/hud-state.js';
+import { areaDepth, createGame, transitionZone } from '../src/gameplay/simulation.js';
+import { WATER_TEMPLE_ZONE } from '../src/world/water-temple-interior.js';
 
 test('full oxygen stays hidden while health remains independent', () => {
   assert.deepEqual(hudVisibility(100, 100, 0), { oxygenPercent: 100, showOxygen: false, showDepth: false });
@@ -17,4 +19,13 @@ test('depth only appears after descending sufficiently', () => {
   assert.equal(hudVisibility(100, 100, MIN_DEPTH_METERS - 1).showDepth, false);
   assert.equal(hudVisibility(100, 100, MIN_DEPTH_METERS).showDepth, true);
   assert.equal(hudVisibility(100, 100, MIN_DEPTH_METERS + 50).showDepth, true);
+});
+
+test('depth stays hidden inside the water temple', () => {
+  const game = createGame();
+  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
+  game.player.y = 5000;
+  const depth = areaDepth(game);
+  assert.equal(depth, 0);
+  assert.equal(hudVisibility(100, 100, depth).showDepth, false);
 });

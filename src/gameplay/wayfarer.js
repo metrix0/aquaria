@@ -83,7 +83,7 @@ export function stepWayfarer(game,input,dt) {
     else {d.elapsed=Math.min(BOW.drawTime+(p.skillBonuses?.extraDraw?1:0),d.elapsed+dt);d.extra=Boolean(p.skillBonuses?.extraDraw&&d.elapsed>=BOW.drawTime+1-1e-6);}
   }
   if(p.heatHits?.length){p.heatHits=p.heatHits.filter(h=>game.elapsed-h.time<5);p.heatBonus=Math.min(.30,p.heatHits.reduce((s,h)=>s+h.damage,0)*.01);}
-  for(const timer of ['beamTime','counterFlash','catchFlash'])if(p[timer]>0)p[timer]=Math.max(0,p[timer]-dt);
+  for(const timer of ['beamTime','counterFlash','catchFlash','markedTime'])if(p[timer]>0)p[timer]=Math.max(0,p[timer]-dt);
   if(p.counterTime>0&&(!p.skillBonuses?.counter||game.inventory.hotbar[p.counterSlot]?.id!==p.counterWeapon||game.inventory.hotbar[p.counterSlot]?.quality!==p.counterQuality||(input.selectedSlot!==undefined&&input.selectedSlot!==p.counterSlot)))p.counterTime=0;
   p.catching=Boolean(p.skillBonuses?.catchAlly&&input.down&&p.grounded&&!p.flightOrigin&&!playerInWater(game.world,p)&&!playerImmobilized(p));
 }

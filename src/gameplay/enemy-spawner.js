@@ -2,13 +2,14 @@ import { solidAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, generateMobs } from '../world/generation.js';
 import { mobSpec } from './mobs.js';
 import { pickEnemyType } from './enemies/enemy-fish.js';
+import { FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
 import { SPAWN_CATEGORIES } from './spawn-catalog.js';
 
 export { SPAWN_CATEGORIES };
 
 const allowed = new Map(SPAWN_CATEGORIES.flatMap(category => category.entries));
 const groundedKinds = new Set([
-  'spider', 'archer', 'miner', 'scorpion', 'hammer', 'greatsword', 'armored-skeleton', 'mimic',
+  'spider', 'archer', 'miner', 'scorpion', 'hammer', 'greatsword', 'armored-skeleton', 'false-warden', 'false-wayfarer', 'false-scholar', 'mimic',
   'cannibal-spear', 'cannibal-bow', 'shaman', 'cave-frog', 'frog',
   'ambient-ant', 'ambient-spider',
 ]);
@@ -99,6 +100,12 @@ function spawnMobFromMap(world, player, kind, registry) {
   if (kind === 'frog') {
     mob.praying = false;
     mob.cultAggro = true;
+  }
+  if (kind === 'false-scholar') {
+    mob.scholarSpawn = FALSE_SCHOLAR_SPAWN_DURATION;
+    mob.hyperBeamCooldown = 3.5;
+    mob.beastCooldown = 0;
+    mob.feastCooldown = 2.5;
   }
   // Test spawns are ephemeral and won't silently respawn or pollute saved games.
   mob.testSpawn = true;
