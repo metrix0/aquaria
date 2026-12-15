@@ -28,7 +28,7 @@ import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
 import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
-import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, krakenTerritoryX } from "./gameplay/enemies/kraken.js";
+import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT } from "./gameplay/enemies/kraken.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
