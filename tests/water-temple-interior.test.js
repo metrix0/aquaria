@@ -9,7 +9,8 @@ import { connectRoom } from '../src/multiplayer/client.js';
 import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
 import { TILE, WEST_EXTENSION, WORLD_VERSION, groundAt } from '../src/world/generation.js';
 import { waterTempleDoorBounds } from '../src/world/water-temple.js';
-import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, DOME_ORB_TELEPORT_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from '../src/world/water-temple-interior.js';
+import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, DOME_ORB_TELEPORT_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel, templeVictoryLightLevel } from '../src/world/water-temple-interior.js';
+import { drawClassChamber } from '../src/class-chamber-art.js';
 
 const NO_INPUT = {
   left: false,
@@ -596,4 +597,67 @@ test('Glass dome floating magic orb levitates the player and teleports them to t
   assert.equal(campNote, 'Teleported to camp.');
   assert.equal(game.zone, OVERWORLD_ZONE);
   assert.equal(game.player.x, tentSpawn.x);
+});
+
+test('Upper Class Chamber does not draw dangling exterior pillars outside tower walls around y = 33', () => {
+  const game = createGame();
+  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
+  const world = game.world;
+  const uStartX = WATER_TEMPLE_INTERIOR.pistonRoomStartCol * TILE;
+  const uEndX = (WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols) * TILE;
+  const upperFloorY = WATER_TEMPLE_INTERIOR.upperFloorRow * TILE;
+  const rects = [];
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    globalAlpha: 1,
+    lineWidth: 1,
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    rect() {},
+    clip() {},
+    fill() {},
+    stroke() {},
+    fillRect(x, y, w, h) {
+      rects.push({ x, y, w, h });
+    },
+  };
+  const bounds = { left: 130, right: 200, top: 21, bottom: 48 };
+  drawClassChamber(ctx, world, bounds, 0, null, true);
+
+  const outsideTowerBelowTerrace = rects.filter(r =>
+    r.y >= upperFloorY - 14 &&
+    r.y < WATER_TEMPLE_INTERIOR.lowerRowOffset * TILE &&
+    ((r.x <= uStartX && r.x + r.w <= uStartX + 2 && r.h >= 100) ||
+      (r.x >= uEndX && r.h >= 100))
+  );
+  assert.deepEqual(outsideTowerBelowTerrace, []);
+});
+
+test('Water Temple full-temple lighting remains dark until False Scholar is defeated and right coliseum gate opens', () => {
+  const game = createGame();
+  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
+  const world = game.world;
+
+  // Reading the first sign lights sanctuary torches, but does not brighten the whole temple.
+  world.sanctuaryLit = true;
+  assert.equal(templeVictoryLightLevel(world), 0);
+
+  // Defeating False Scholar alone keeps full-temple lighting off while the right coliseum gate is closed.
+  world.coliseumTrial.scholarDefeated = true;
+  assert.equal(templeVictoryLightLevel(world), 0);
+
+  // As the right coliseum gate opens, full-temple lighting ramps smoothly to 1.
+  world.coliseumExitGate.status = 'opening';
+  world.coliseumExitGate.progress = 0.5;
+  assert.equal(templeVictoryLightLevel(world), 0.5);
+
+  world.coliseumExitGate.status = 'open';
+  world.coliseumExitGate.progress = 1;
+  assert.equal(templeVictoryLightLevel(world), 1);
 });

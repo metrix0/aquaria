@@ -18,6 +18,8 @@ import {
   FALSE_WAYFARER_OVERDRAW_HOLD,
   FALSE_WAYFARER_SLASH_DURATION,
   FALSE_WAYFARER_SLASH_WINDUP,
+  FALSE_WAYFARER_SPAWN_DURATION,
+  FALSE_WAYFARER_SPAWN_HOVER,
 } from '../src/gameplay/enemies/false-wayfarer.js';
 import { caveEnemySpecs, damageMob } from '../src/gameplay/mobs.js';
 import { playerStatusEffects, takeDamage } from '../src/gameplay/player.js';
@@ -60,6 +62,23 @@ test('False Wayfarer appears above the Wayfarer symbol when the Coliseum trial b
   assert.ok(wayfarer, 'False Wayfarer should spawn above the Wayfarer symbol after False Warden falls');
   assert.equal(wayfarer.x, colCenter);
   assert.ok(wayfarer.y < wayfarerSymbolY, 'False Wayfarer spawns above the Wayfarer symbol');
+  assert.ok(wayfarer.wayfarerSpawn > FALSE_WAYFARER_SPAWN_DURATION - 0.1, 'False Wayfarer enters his spawn animation');
+
+  // Remains suspended above the Wayfarer symbol during the materialize hover phase
+  const initialY = wayfarer.y;
+  for (let i = 0; i < Math.floor((FALSE_WAYFARER_SPAWN_HOVER - 0.1) * 60); i++) {
+    stepGame(game, NO_INPUT, 1 / 60);
+  }
+  assert.equal(wayfarer.y, initialY);
+  assert.equal(wayfarer.wayfarerAttack, null);
+
+  // After hover completes, descends onto the Coliseum floor and emits a landing shockwave
+  for (let i = 0; i < 120; i++) {
+    stepGame(game, NO_INPUT, 1 / 60);
+    if (wayfarer.grounded && wayfarer.wayfarerSpawn === 0) break;
+  }
+  assert.equal(wayfarer.grounded, true);
+  assert.ok(wayfarer.y > wayfarerSymbolY, 'False Wayfarer descends onto the Coliseum arena floor');
 });
 
 test('False Wayfarer uses Quickdraw, Overdraw piercing arrows, Weapon Mastery, and Heat', () => {
@@ -270,11 +289,14 @@ test('False Wayfarer renders side view and all skill animations cleanly', () => 
   let rects = 0;
   let polys = 0;
   let arcs = 0;
+  let clips = 0;
   const ctx = {
     save() {},
     restore() {},
     scale() {},
     beginPath() {},
+    rect() {},
+    clip() { clips += 1; },
     moveTo() {},
     lineTo() {},
     arc() { arcs += 1; },
@@ -286,10 +308,17 @@ test('False Wayfarer renders side view and all skill animations cleanly', () => 
   const rect = () => { rects += 1; };
   const polygon = () => { polys += 1; };
 
-  const mob = createFalseWayfarer(1600, 1344, { facing: -1 });
+  const mob = createFalseWayfarer(1600, 1344, { facing: -1, wayfarerSpawn: FALSE_WAYFARER_SPAWN_DURATION * 0.85, grounded: false });
+  drawCaveEnemy(ctx, rect, polygon, mob, 0.2);
+  mob.wayfarerSpawn = FALSE_WAYFARER_SPAWN_DURATION * 0.3;
+  drawCaveEnemy(ctx, rect, polygon, mob, 0.8);
+  mob.wayfarerSpawn = 0;
+  mob.grounded = true;
+  mob.landFlash = 0.25;
   mob.markArmed = 1;
   mob.heatBonus = 0.25;
   drawCaveEnemy(ctx, rect, polygon, mob, 1.2);
+  mob.landFlash = 0;
   mob.wayfarerAttack = { kind: 'bow', facing: -1, windup: 0.4, elapsed: 0, hit: false, overdraw: true, extra: true };
   drawCaveEnemy(ctx, rect, polygon, mob, 1.5);
   mob.wayfarerAttack = { kind: 'horizon', facing: 1, windup: 0.3, elapsed: 0, hit: false, angle: 0 };
@@ -303,5 +332,5 @@ test('False Wayfarer renders side view and all skill animations cleanly', () => 
   mob.counterFlash = 0.3;
   drawCaveEnemy(ctx, rect, polygon, mob, 2.2);
 
-  assert.ok(rects > 30 && polys > 20 && arcs >= 1);
+  assert.ok(rects > 40 && polys > 25 && arcs >= 2 && clips >= 1);
 });

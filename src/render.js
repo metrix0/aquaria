@@ -47,7 +47,7 @@ import {
   worldRows,
   worldWaterRow,
 } from "./world.js";
-import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from "./world/water-temple-interior.js";
+import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, templeVictoryLightLevel } from "./world/water-temple-interior.js";
 import { drawClassChamber } from "./class-chamber-art.js";
 import {
   COLS,
@@ -2463,7 +2463,7 @@ export function createRenderer(canvas) {
             const depthFrac = (y - WATER_TEMPLE_INTERIOR.upperFloorRow) / (WATER_TEMPLE_INTERIOR.lowerFloorRow - WATER_TEMPLE_INTERIOR.upperFloorRow);
             ambient = Math.max(ambient, (0.72 - depthFrac * 0.34) * radial);
           } else if (!tileAt(world, x, y)) {
-            ambient = .08;
+            ambient = .08 + .82 * templeVictoryLightLevel(world);
           }
         }
         const color = caveLight.colorAt(x, y);

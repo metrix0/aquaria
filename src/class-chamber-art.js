@@ -283,13 +283,6 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       rect(px - 9, upperFloor - 21, 18, 4, '#7cb5bc');
       rect(px - 7, upperFloor - 17, 14, 3, '#ad9272');
     }
-    // Exterior temple wall shoulders descending beneath the open roof terrace on left and right
-    for (const [sx, sw] of [[uStartX - 18, 18], [uEndX, 18]]) {
-      rect(sx, upperFloor - 12, sw, 180, '#1b3542');
-      rect(sx + (sx < uCenter ? 12 : 0), upperFloor - 12, 6, 180, '#315d6e');
-      rect(sx - 2, upperFloor - 14, sw + 4, 4, '#7cb5bc');
-      rect(sx, upperFloor - 10, sw, 3, '#ad9272');
-    }
   }
   for(const item of statues) {
     if(!visible(item.x-60,120))continue;

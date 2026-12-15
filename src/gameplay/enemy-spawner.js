@@ -3,6 +3,7 @@ import { COLS, ROWS, TILE, generateMobs } from '../world/generation.js';
 import { mobSpec } from './mobs.js';
 import { pickEnemyType } from './enemies/enemy-fish.js';
 import { FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
+import { FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
 import { SPAWN_CATEGORIES } from './spawn-catalog.js';
 
 export { SPAWN_CATEGORIES };
@@ -100,6 +101,9 @@ function spawnMobFromMap(world, player, kind, registry) {
   if (kind === 'frog') {
     mob.praying = false;
     mob.cultAggro = true;
+  }
+  if (kind === 'false-warden') {
+    mob.wardenSpawn = FALSE_WARDEN_SPAWN_DURATION;
   }
   if (kind === 'false-scholar') {
     mob.scholarSpawn = FALSE_SCHOLAR_SPAWN_DURATION;

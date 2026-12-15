@@ -2,7 +2,10 @@ import {
   FALSE_WARDEN_CLEAVE_DURATION,
   FALSE_WARDEN_RAGE_CAST_DURATION,
   FALSE_WARDEN_SLAM_DURATION,
+  FALSE_WARDEN_SPAWN_DURATION,
 } from './gameplay/enemies/false-warden.js';
+
+const clamp = (x, min = 0, max = 1) => Math.max(min, Math.min(max, x));
 
 // Colored, detailed side-view of the Water Temple Warden Statue sentinel.
 const PAL = {
@@ -87,6 +90,32 @@ function drawWardShield(rect, polygon, hx, hy, braced, powered) {
   rect(x - 5, y - 2, 3, 1, PAL.steelLit);
 }
 
+function drawWardenForgePortal(ctx, rect, polygon, progress) {
+  const expand = Math.sin(clamp(progress, 0, 1) * Math.PI);
+  const rx = Math.round(22 * clamp(progress * 1.55, 0.25, 1));
+  ctx.save();
+  // Forged bronze-and-ember floor seal beneath False Warden's boots
+  ctx.globalAlpha = 0.35 + 0.55 * expand;
+  rect(-rx, -3, rx * 2, 4, PAL.outline);
+  rect(-rx + 2, -2, Math.max(4, rx * 2 - 4), 3, PAL.bronze);
+  rect(-Math.round(rx * 0.72), -2, Math.round(rx * 1.44), 2, PAL.rune);
+  rect(-Math.round(rx * 0.42), -1, Math.round(rx * 0.84), 1, PAL.runeGlow);
+  // Warm molten forge light column rising from the Coliseum floor
+  ctx.globalAlpha = 0.24 * expand;
+  const beamW = Math.max(10, Math.round(28 * expand));
+  rect(-Math.round(beamW / 2), -64, beamW, 64, PAL.rune);
+  rect(-Math.round(beamW / 4), -60, Math.round(beamW / 2), 60, PAL.runeGlow);
+  // Floating ancient forge sparks inside the pillar
+  ctx.globalAlpha = 0.78 * expand;
+  for (let i = 0; i < 8; i++) {
+    const t = (progress * 1.7 + i * 0.13) % 1;
+    const fx = Math.round(Math.sin(progress * 8 + i * 1.9) * (rx * 0.72));
+    const fy = -4 - Math.round(t * 54);
+    rect(fx, fy, 2, 2, i % 2 === 0 ? PAL.runeGlow : PAL.gilt);
+  }
+  ctx.restore();
+}
+
 function drawMiniRedSkull(ctx, rect, sx, sy) {
   // Subtle crimson glow halo behind crisp 6x6 red skull with eye hollows and teeth
   ctx.save();
@@ -124,13 +153,56 @@ function drawBattleTemperShields(ctx, rect, polygon, time, phase, frontPass) {
   }
 }
 
-/** Render foreground Rage particles (vivid embers alternating with red skulls) & Battle Temper orbiting shields. */
+/** Render foreground Rage particles, Battle Temper shields, and Warden spawn crest burst. */
 export function drawFalseWardenOverlay(ctx, rect, polygon, mob, time) {
   const phase = mob.phase ?? 0;
   const atk = mob.wardenAttack;
+  const emerging = (mob.wardenSpawn ?? 0) > 0;
+  const spawnProgress = emerging ? clamp(1 - mob.wardenSpawn / FALSE_WARDEN_SPAWN_DURATION) : 1;
   const rageActive = (mob.rageTime ?? 0) > 0;
   const rageCasting = (mob.rageCast ?? 0) > 0 && !atk;
   const battleTemper = Boolean(mob.battleTemper || (mob.health > 0 && mob.health < (mob.maxHealth ?? 42) * 0.5));
+
+  if (emerging) {
+    ctx.save();
+    if (spawnProgress >= 0.68) {
+      // Expanding hexagonal Warden emblem wave + floor sparks as axe plants at entrance climax
+      const t = clamp((spawnProgress - 0.68) / 0.32);
+      const r = 13 + t * 24;
+      const hw = r * 0.866;
+      const hh = r * 0.5;
+      ctx.globalAlpha = (1 - t * 0.75) * 0.85;
+      if (ctx.stroke) {
+        ctx.strokeStyle = t < 0.45 ? PAL.runeGlow : PAL.rune;
+        ctx.lineWidth = t < 0.4 ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -26 - r);
+        ctx.lineTo(hw, -26 - hh);
+        ctx.lineTo(hw, -26 + hh);
+        ctx.lineTo(0, -26 + r);
+        ctx.lineTo(-hw, -26 + hh);
+        ctx.lineTo(-hw, -26 - hh);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      const impactX = mob.facing * 24;
+      const spread = Math.round(t * 14);
+      rect(impactX - 7 - spread, -2, 8, 2, PAL.runeGlow);
+      rect(impactX + spread, -2, 8, 2, PAL.runeGlow);
+      rect(impactX - 2 - Math.round(spread * 0.5), -6 - Math.round((1 - t) * 4), 2, 2, PAL.gilt);
+      rect(impactX + 3 + Math.round(spread * 0.5), -5 - Math.round((1 - t) * 4), 2, 2, PAL.rune);
+    } else {
+      // Foreground forge ember motes rising around the ascending sentinel
+      const fade = Math.sin(clamp(spawnProgress / 0.68) * Math.PI);
+      ctx.globalAlpha = 0.82 * fade;
+      for (let i = 0; i < 4; i++) {
+        const rx = Math.round(Math.sin(spawnProgress * 7 + i * 1.8) * 18);
+        const ry = Math.round(-6 - ((spawnProgress * 1.9 + i * 0.25) % 1) * 48);
+        rect(rx, ry, 2, 2, i % 2 === 0 ? PAL.runeGlow : PAL.gold);
+      }
+    }
+    ctx.restore();
+  }
 
   if (rageCasting) {
     const castProgress = 1 - Math.max(0, Math.min(1, (mob.rageCast ?? 0) / FALSE_WARDEN_RAGE_CAST_DURATION));
@@ -183,6 +255,8 @@ export function drawFalseWardenOverlay(ctx, rect, polygon, mob, time) {
 
 /** Render the False Warden in detailed colored side view matching the Warden statue's armor and weapons. */
 export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = false } = {}) {
+  const emerging = (mob.wardenSpawn ?? 0) > 0;
+  const spawnProgress = emerging ? clamp(1 - mob.wardenSpawn / FALSE_WARDEN_SPAWN_DURATION) : 1;
   const atk = mob.wardenAttack;
   const cleaveWind = atk?.kind === 'cleave' && atk.windup > 0;
   const cleaveSwing = atk?.kind === 'cleave' && atk.windup === 0;
@@ -192,16 +266,18 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
   const rageActive = (mob.rageTime ?? 0) > 0;
   const rageCasting = (mob.rageCast ?? 0) > 0 && !atk;
   const battleTemper = Boolean(mob.battleTemper || (mob.health > 0 && mob.health < (mob.maxHealth ?? 42) * 0.5));
-  const powered = Boolean(atk || mob.windup > 0 || mob.dash > 0 || rageActive || rageCasting || (mob.leaping && mob.grounded === false));
+  const powered = Boolean(atk || mob.windup > 0 || mob.dash > 0 || emerging || rageActive || rageCasting || (mob.leaping && mob.grounded === false));
 
-  const airborne = mob.grounded === false;
-  const skidding = !airborne && !atk && Math.abs(mob.dx) > 65;
-  const moving = !airborne && !skidding && !cleaveWind && !cleaveSwing && !slamStrike && !bashWind && !bashDash && !rageCasting && Math.abs(mob.dx) > 2;
+  const airborne = !emerging && mob.grounded === false;
+  const skidding = !emerging && !airborne && !atk && Math.abs(mob.dx) > 65;
+  const moving = !emerging && !airborne && !skidding && !cleaveWind && !cleaveSwing && !slamStrike && !bashWind && !bashDash && !rageCasting && Math.abs(mob.dx) > 2;
   const phase = mob.phase ?? 0;
   const stride = airborne ? (mob.dy < 0 ? 3 : 2) : skidding || slamStrike ? 3 : bashDash ? 4 : moving ? Math.round(Math.sin(time * 8.5 + phase) * 3.5) : 0;
-  const bob = slamStrike ? 3 : airborne ? (mob.dy < 0 ? -1 : 1) : skidding ? 1 : bashWind ? 2 : bashDash ? 1 : cleaveSwing ? 1 : rageCasting ? -1 : moving ? Math.abs(Math.round(Math.sin(time * 8.5 + phase))) : Math.round(Math.sin(time * 2.2 + phase) * 0.5);
-  const lean = slamStrike || bashDash ? 4 : airborne ? (mob.dy < 0 ? 2 : 3) : skidding ? 2.5 : bashWind ? 2 : cleaveSwing ? 2 : cleaveWind || rageCasting ? -1 : moving ? 1 : 0;
-  const capeSway = airborne ? (mob.dy < 0 ? -5 : -7) : bashDash || skidding || slamStrike ? -6 : moving ? -stride * 0.5 - 2 : Math.round(Math.sin(time * 2.5 + phase));
+  const spawnPlant = emerging && spawnProgress >= 0.66 && spawnProgress <= 0.88;
+  const bob = slamStrike ? 3 : spawnPlant ? 2 : airborne ? (mob.dy < 0 ? -1 : 1) : skidding ? 1 : bashWind ? 2 : bashDash ? 1 : cleaveSwing ? 1 : rageCasting ? -1 : moving ? Math.abs(Math.round(Math.sin(time * 8.5 + phase))) : Math.round(Math.sin(time * 2.2 + phase) * 0.5);
+  const lean = slamStrike || bashDash ? 4 : spawnPlant ? 3 : airborne ? (mob.dy < 0 ? 2 : 3) : skidding ? 2.5 : bashWind ? 2 : cleaveSwing ? 2 : cleaveWind || rageCasting ? -1 : moving ? 1 : 0;
+  const capeSway = airborne ? (mob.dy < 0 ? -5 : -7) : bashDash || skidding || slamStrike || spawnPlant ? -6 : emerging ? -3 : moving ? -stride * 0.5 - 2 : Math.round(Math.sin(time * 2.5 + phase));
+  const emergeSink = emerging ? Math.round((1 - clamp(spawnProgress / 0.56)) * 26) : 0;
 
   // Gatekeeper-style traveling ground shockwave surging outward from the axe impact spot.
   if (mob.slamWave) {
@@ -240,6 +316,20 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
 
   ctx.save();
   ctx.scale(mob.facing, 1);
+
+  if (emerging) {
+    drawWardenForgePortal(ctx, rect, polygon, spawnProgress);
+    if (ctx.rect && ctx.clip) {
+      const revealH = Math.round(68 * clamp(spawnProgress / 0.6, 0.1, 1));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-48, -revealH, 96, revealH + 4);
+      ctx.clip();
+    }
+  }
+
+  ctx.save();
+  if (emergeSink > 0) ctx.translate(0, emergeSink);
 
   if (rageActive) {
     // Blazing crimson-amber bloodlust aura flickering behind False Warden
@@ -296,7 +386,27 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
   let axeAngle = moving ? -0.62 + Math.sin(time * 8.5 + phase) * 0.08 : -0.58 + Math.sin(time * 2.2 + phase) * 0.03;
   let cleaveProgress = 0;
   let slamProgress = 0;
-  if (slamStrike) {
+  if (emerging) {
+    if (spawnProgress < 0.55) {
+      axeX = -3;
+      axeY = -28 + bob;
+      axeAngle = -0.82;
+    } else if (spawnProgress < 0.72) {
+      const strikeT = clamp((spawnProgress - 0.55) / 0.17);
+      axeX = Math.round(-3 + strikeT * 9);
+      axeY = Math.round(-28 + strikeT * 2) + bob;
+      axeAngle = -0.82 + strikeT * (1.88 + 0.82);
+    } else if (spawnProgress < 0.84) {
+      axeX = 6;
+      axeY = -26 + bob;
+      axeAngle = 1.88;
+    } else {
+      const recoverT = clamp((spawnProgress - 0.84) / 0.16);
+      axeX = Math.round(6 - recoverT * 9);
+      axeY = Math.round(-26 + recoverT * 4) + bob;
+      axeAngle = 1.88 - recoverT * (1.88 + 0.58);
+    }
+  } else if (slamStrike) {
     slamProgress = Math.min(1, atk.elapsed / FALSE_WARDEN_SLAM_DURATION);
     const snap = Math.min(1, slamProgress / 0.22);
     axeX = 6;
@@ -334,7 +444,7 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
     rect(Math.round(axeX) - 2, Math.round(axeY) - 2, 5, 4, PAL.steelDark);
     rect(Math.round(axeX) - 1, Math.round(axeY) - 2, 3, 2, PAL.gold);
   };
-  const axeInFront = slamStrike || (cleaveSwing && axeAngle > 0.15);
+  const axeInFront = slamStrike || (emerging && axeAngle > 0.15) || (cleaveSwing && axeAngle > 0.15);
   if (!axeInFront) drawAxeNow();
 
   // 4. Crimson battle tunic skirt & side-profile sculpted steel cuirass
@@ -484,7 +594,27 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
     ctx.restore();
   }
 
-  if (slamStrike) {
+  if (emerging) {
+    if (spawnProgress < 0.55) {
+      axeX = -3;
+      axeY = -28 + bob;
+      axeAngle = -0.82;
+    } else if (spawnProgress < 0.72) {
+      const strikeT = clamp((spawnProgress - 0.55) / 0.17);
+      axeX = Math.round(-3 + strikeT * 9);
+      axeY = Math.round(-28 + strikeT * 2) + bob;
+      axeAngle = -0.82 + strikeT * (1.88 + 0.82);
+    } else if (spawnProgress < 0.84) {
+      axeX = 6;
+      axeY = -26 + bob;
+      axeAngle = 1.88;
+    } else {
+      const recoverT = clamp((spawnProgress - 0.84) / 0.16);
+      axeX = Math.round(6 - recoverT * 9);
+      axeY = Math.round(-26 + recoverT * 4) + bob;
+      axeAngle = 1.88 - recoverT * (1.88 + 0.58);
+    }
+  } else if (slamStrike) {
     const fade = 1 - slamProgress;
     ctx.save();
     if (slamProgress < 0.35) {
@@ -516,6 +646,11 @@ export function drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay = f
     ctx.restore();
   }
 
+  ctx.restore();
+
+  if (emerging && ctx.rect && ctx.clip) {
+    ctx.restore();
+  }
   ctx.restore();
 
   if (!skipOverlay) {

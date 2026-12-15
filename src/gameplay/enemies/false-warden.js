@@ -5,6 +5,7 @@ import { isCaveRefuge } from '../../world/island-cave.js';
 import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 export const FALSE_WARDEN_CLEAVE_WINDUP = 0.52;
+export const FALSE_WARDEN_SPAWN_DURATION = 1.25;
 export const FALSE_WARDEN_CLEAVE_DURATION = 0.28;
 export const FALSE_WARDEN_SLAM_DURATION = 0.28;
 export const FALSE_WARDEN_SLAM_AXE_OFFSET = 28;
@@ -70,6 +71,7 @@ export function createFalseWarden(x, y, options = {}) {
     phase: options.phase ?? 0.4,
     momentumDx: options.momentumDx ?? 0,
     leaping: false,
+    wardenSpawn: options.wardenSpawn ?? 0,
     battleTemper: false,
     rageTime: 0,
     rageCooldown: 0,
@@ -159,6 +161,23 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
     windupDuration: FALSE_WARDEN_CLEAVE_WINDUP,
     attackCooldown: FALSE_WARDEN_COOLDOWN,
     stepActive({ deltaX, deltaY, distance, active }) {
+      if ((mob.wardenSpawn ?? 0) > 0) {
+        mob.wardenSpawn = Math.max(0, mob.wardenSpawn - dt);
+        mob.windup = 0;
+        mob.wardenAttack = null;
+        if (mob.wardenSpawn === 0) {
+          effects?.push({
+            x: mob.x + mob.facing * 24,
+            y: mob.y - 4,
+            color: '#e8ae88',
+            count: 24,
+            spread: 96,
+            shake: { intensity: 5.5, duration: 0.35, frequency: 24 },
+          });
+        }
+        return 0;
+      }
+
       const atk = mob.wardenAttack;
       if ((mob.rageCast ?? 0) > 0 && !atk) {
         return mob.grounded === false ? (mob.momentumDx ?? 0) : 0;

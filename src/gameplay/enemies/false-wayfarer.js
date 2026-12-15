@@ -15,6 +15,8 @@ export const FALSE_WAYFARER_OVERDRAW_COOLDOWN = 9;
 export const FALSE_WAYFARER_HEAT_WINDOW = 5;
 export const FALSE_WAYFARER_HEAT_MAX = 0.3;
 
+export const FALSE_WAYFARER_SPAWN_DURATION = 1.15;
+export const FALSE_WAYFARER_SPAWN_HOVER = 0.45;
 export const FALSE_WAYFARER_SLASH_WINDUP = 0.36;
 export const FALSE_WAYFARER_SLASH_DURATION = 0.26;
 export const FALSE_WAYFARER_BOW_WINDUP = 0.5;
@@ -78,6 +80,10 @@ export function createFalseWayfarer(x, y, options = {}) {
     dashDy: 0,
     phase: options.phase ?? 0.3,
     combatElapsed: 0,
+    wayfarerSpawn: options.wayfarerSpawn ?? 0,
+    spawnAnchorY: y,
+    landFlash: 0,
+    wasGrounded: options.grounded ?? true,
     wayfarerAttack: null,
     heatHits: [],
     heatBonus: 0,
@@ -133,7 +139,7 @@ function strikePlayerWithWayfarer(mob, player, damage, direction, message, color
 
 function tickWayfarerAbilities(mob, dt) {
   mob.combatElapsed = (mob.combatElapsed ?? 0) + dt;
-  for (const key of ['overdrawCooldown', 'horizonCooldown', 'counterCooldown', 'hunterMarkCooldown', 'beamTime', 'counterFlash']) {
+  for (const key of ['overdrawCooldown', 'horizonCooldown', 'counterCooldown', 'hunterMarkCooldown', 'beamTime', 'counterFlash', 'landFlash']) {
     mob[key] = Math.max(0, (mob[key] ?? 0) - dt);
   }
   if ((mob.beamTime ?? 0) === 0) mob.horizonBeam = null;
@@ -255,6 +261,23 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
     attackCooldown: FALSE_WAYFARER_COOLDOWN,
     stepActive({ deltaX, deltaY, distance, active }) {
       const playerMidY = player.y + player.height / 2;
+
+      if ((mob.wayfarerSpawn ?? 0) > 0) {
+        mob.wayfarerSpawn = Math.max(0, mob.wayfarerSpawn - dt);
+        mob.facing = deltaX >= 0 ? 1 : -1;
+        mob.windup = 0;
+        mob.wayfarerAttack = null;
+        if (mob.wayfarerSpawn === 0) {
+          effects?.push({
+            x: mob.x,
+            y: mob.y - 24,
+            color: '#b4dda1',
+            count: 16,
+            spread: 70,
+          });
+        }
+        return 0;
+      }
 
       // Counterstance: active 3s parry window triggers a lethal counterstrike upon taking damage.
       if ((mob.counterTime ?? 0) > 0) {
@@ -428,6 +451,24 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
       }
 
       return undefined;
+    },
+    onPostMove() {
+      if ((mob.wayfarerSpawn ?? 0) > FALSE_WAYFARER_SPAWN_DURATION - FALSE_WAYFARER_SPAWN_HOVER) {
+        mob.y = mob.spawnAnchorY ?? mob.homeY;
+        mob.dy = 0;
+        mob.grounded = false;
+      }
+      if (!mob.wasGrounded && mob.grounded) {
+        mob.landFlash = 0.35;
+        effects?.push({
+          x: mob.x,
+          y: mob.y - 4,
+          color: '#b4dda1',
+          count: 18,
+          spread: 76,
+        });
+      }
+      mob.wasGrounded = Boolean(mob.grounded);
     },
   });
 }

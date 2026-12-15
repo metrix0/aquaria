@@ -30,6 +30,7 @@ import { armoredSkeletonSpec, stepArmoredSkeleton } from './enemies/armored-skel
 import { falseWayfarerSpec, stepFalseWayfarer } from './enemies/false-wayfarer.js';
 import { falseWardenSpec, stepFalseWarden } from './enemies/false-warden.js';
 import { falseScholarDamageResistance, falseScholarSpec, stepFalseScholar, stepScholarProjectile } from './enemies/false-scholar.js';
+import { advanceFalseChampionTargeting, recordFalseChampionThreat, selectFalseChampionTarget } from './enemies/false-champion-targeting.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { mimicSpec, stepMimic, wakeMimic } from './enemies/mimic.js';
 import { bloodBatSpec, stepBloodBat } from './enemies/blood-bat.js';
@@ -286,8 +287,12 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
 
   for (const mob of [...world.mobs]) {
     if (mob.dying) continue;
-    let player = combatTarget(world,localPlayer,mob.x,mob.y,
-      mob.devour || (mob.kind==='gatekeeper' && world.gatekeeperGrab) || mob.grabbing ? mob.netTarget : null);
+    const isFalseChampion = FALSE_CHAMPION_KINDS.has(mob.kind);
+    if (isFalseChampion) advanceFalseChampionTargeting(mob, dt);
+    let player = isFalseChampion
+      ? selectFalseChampionTarget(world, mob, localPlayer)
+      : combatTarget(world,localPlayer,mob.x,mob.y,
+        mob.devour || (mob.kind==='gatekeeper' && world.gatekeeperGrab) || mob.grabbing ? mob.netTarget : null);
     if(world.combatTargets) {
       if(mob.kind==='gatekeeper'&&!world.gatekeeperGrab&&!mob.testSpawn)
         player=targets.find(p=>!p.downed&&!p.godMode&&!p.flightOrigin&&p.health>0&&gatekeeperBypass(p))??player;
@@ -300,7 +305,11 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
     const playerMoving=Math.hypot(player.dx||0,player.dy||0)>14 || (player===localPlayer&&mining);
     mob.hurt = Math.max(0, (mob.hurt ?? 0) - dt);
     if (mob.markedTime > 0) mob.markedTime = Math.max(0, mob.markedTime - dt);
-    if (mob.wardenTaunt > 0) { mob.wardenTaunt = Math.max(0, mob.wardenTaunt - dt); mob.flee = 0; }
+    if (mob.wardenTaunt > 0) {
+      mob.wardenTaunt = Math.max(0, mob.wardenTaunt - dt);
+      if (mob.wardenTaunt === 0) mob.wardenTauntBy = null;
+      mob.flee = 0;
+    }
     if (mob.kind === 'gatekeeper') {
       if (mob.health > 0) stepGatekeeper(world, player, mob, dt, effects);
       continue;
@@ -496,6 +505,10 @@ export function mobSpec(mob) {
   return spec;
 }
 
+function formatMobHp(value) {
+  return Number(value).toFixed(1).replace(/\.0$/, '');
+}
+
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
   const spec = mobSpec(mob);
   if (!spec || mob.health <= 0 || mob.respawn > 0) return null;
@@ -532,7 +545,11 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   if (mob.kind === 'false-scholar') {
     damage *= 1 - falseScholarDamageResistance(mob);
   }
-  mob.health = Math.max(0, (mob.health ?? spec.maxHealth) - damage);
+  const previousHealth = mob.health ?? spec.maxHealth;
+  mob.health = Math.max(0, previousHealth - damage);
+  if (FALSE_CHAMPION_KINDS.has(mob.kind) && options.attacker && !options.poisonTick) {
+    recordFalseChampionThreat(mob, options.attacker, Math.max(0, previousHealth - mob.health));
+  }
   if (mob.kind === 'false-warden' && mob.health > 0) {
     const nowTemper = mob.health < spec.maxHealth * 0.5;
     mob.battleTemper = nowTemper;
@@ -712,7 +729,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       color: spec.color,
       count: ambientMobSpecs[mob.kind] ? 3 : mob.kind === 'squid' ? 12 : 7,
       spread: ambientMobSpecs[mob.kind] ? 22 : 58,
-      message: 'Hit ' + label + ' (' + mob.health + '/' + mob.maxHealth + ' HP)',
+      message: 'Hit ' + label + ' (' + formatMobHp(mob.health) + '/' + formatMobHp(mob.maxHealth) + ' HP)',
     };
   }
   effects?.push(effect);

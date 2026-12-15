@@ -18,6 +18,7 @@ import {
   FALSE_WARDEN_RAGE_LIFESTEAL,
   FALSE_WARDEN_SLAM_AXE_OFFSET,
   FALSE_WARDEN_SLAM_WAVE_DAMAGE,
+  FALSE_WARDEN_SPAWN_DURATION,
   createFalseWarden,
   falseWardenSpec,
   stepFalseWarden,
@@ -121,7 +122,19 @@ test('False Warden summons into the Coliseum on trial start, marks trial cleared
 
   const warden = game.world.mobs.find((m) => m.kind === 'false-warden');
   assert.ok(warden);
+  assert.equal(warden.wardenSpawn, FALSE_WARDEN_SPAWN_DURATION);
   assert.equal(game.world.coliseumTrial.wardenDefeated, false);
+
+  // While False Warden emerges from the forged seal, he holds still before slamming down at spawn end.
+  const spawnX = warden.x;
+  const spawnEffects = [];
+  stepFalseWarden(game.world, game.player, warden, FALSE_WARDEN_SPAWN_DURATION * 0.5, spawnEffects);
+  assert.ok(warden.wardenSpawn > 0);
+  assert.equal(warden.x, spawnX);
+  assert.equal(warden.wardenAttack, null);
+  stepFalseWarden(game.world, game.player, warden, FALSE_WARDEN_SPAWN_DURATION * 0.6, spawnEffects);
+  assert.equal(warden.wardenSpawn, 0);
+  assert.ok(spawnEffects.some((e) => e.shake && e.color === '#e8ae88'));
 
   // Defeating False Warden starts dissolve and marks trial warden defeated, then removes him cleanly.
   damageMob(game.world, warden, warden.maxHealth, 0, 0, game.effects);
@@ -130,17 +143,20 @@ test('False Warden summons into the Coliseum on trial start, marks trial cleared
   stepGame(game, NO_INPUT, 1.4);
   assert.equal(game.world.mobs.some((m) => m.kind === 'false-warden'), false);
 
-  // Renderer test across idle, cleave, and bash poses with both facings
+  // Renderer test across idle, emerging spawn phases, cleave, slam, and bash poses with both facings
   const calls = [];
   const ctx = {
     save() {}, restore() {}, scale() {}, translate() {}, rotate() {},
-    beginPath() {}, arc() {}, ellipse() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
+    beginPath() {}, arc() {}, ellipse() {}, rect() {}, clip() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
     fillRect() { calls.push('r'); },
     set fillStyle(_) {}, set strokeStyle(_) {}, set lineWidth(_) {}, set globalAlpha(_) {},
   };
   const rect = (...args) => calls.push(args);
   const poly = (...args) => calls.push(args);
   for (const facing of [1, -1]) {
+    for (const spawnRem of [FALSE_WARDEN_SPAWN_DURATION * 0.75, FALSE_WARDEN_SPAWN_DURATION * 0.25]) {
+      drawFalseWarden(ctx, rect, poly, { ...warden, facing, dx: 0, wardenSpawn: spawnRem }, 0.8);
+    }
     for (const wardenAttack of [
       null,
       { kind: 'cleave', windup: 0.2, elapsed: 0, hit: false },
@@ -372,4 +388,18 @@ test('False Warden Rage triggers when injured, heals 30% of weapon damage for 8s
   stepFalseWarden(game.world, game.player, warden, 0.05, effects);
   assert.ok(warden.rageTime > 7.9);
   assert.ok(warden.rageCooldown > 24.9);
+});
+
+test('enemy hit feedback formats health to at most one decimal place', () => {
+  const game = createGame();
+  const warden = createFalseWarden(game.player.x + 24, game.player.y);
+  warden.health = 14.400000000000002;
+  game.world.mobs = [warden];
+
+  const decimalHit = damageMob(game.world, warden, 1, 0, 0, game.effects);
+  assert.equal(decimalHit.message, 'Hit False Warden (13.6/42 HP)');
+
+  warden.health = 41;
+  const integerHit = damageMob(game.world, warden, 1, 0, 0, game.effects);
+  assert.equal(integerHit.message, 'Hit False Warden (40/42 HP)');
 });

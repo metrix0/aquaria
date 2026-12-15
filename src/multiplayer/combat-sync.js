@@ -199,6 +199,7 @@ export function createCombatSync(room, hosting, game) {
     } else if(msg.type==='status' && mob && Math.hypot(peer.x-mob.x,peer.y-mob.y)<MAX_RANGE) {
       status(mob,msg.fields);
       if(msg.fields?.poison>0||msg.fields?.skillVenom)mob.combatLastHitter=sender;
+      if(msg.fields?.wardenTaunt>0)mob.wardenTauntBy=sender;
     } else if(msg.type==='action') {
       if(msg.action==='mimic') {
         const target=world.mobs.find(m=>m.id===msg.value);

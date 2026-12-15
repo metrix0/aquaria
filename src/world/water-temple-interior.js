@@ -112,6 +112,15 @@ export function sanctuaryLightLevel(world) {
   }
   return unit(((world.statueAwakening?.elapsed ?? 0) / STATUE_AWAKEN_SECONDS - .18) / .72);
 }
+
+/** Full-temple ambient illumination once False Scholar is defeated and the right coliseum gate opens. */
+export function templeVictoryLightLevel(world) {
+  if (!world?.coliseumTrial?.scholarDefeated) return 0;
+  const gate = world.coliseumExitGate;
+  if (!gate || gate.status === 'closed') return 0;
+  if (gate.status === 'open') return 1;
+  return unit(gate.progress ?? 0);
+}
 export function sanctuaryBrazierLevel(world, tx) {
   if (tx >= WATER_TEMPLE_INTERIOR.corridor2StartCol) {
     const eGate = world?.coliseumExitGate;
