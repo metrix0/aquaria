@@ -877,7 +877,7 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     if (mob.flail) {
       const t = Math.min(1, mob.flail.progress);
       const reach = Math.sin(t * Math.PI) * MORNINGSTAR_MAX_RANGE;
-      const lx = (Math.cos(mob.flail.angle) * mob.facing * reach) / 1.77;
+      const lx = (Math.cos(mob.flail.angle) * reach) / 1.77;
       const ly = (Math.sin(mob.flail.angle) * reach) / 1.71;
       const tipX = handX + 4;
       const tipY = handY - 1;
