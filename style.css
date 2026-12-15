@@ -659,6 +659,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 .status-icon-beastTime::before { content:"\2697"; color:#c49c76; font-size:17px; }
 .status-icon-spinachTime::before { content:"\2663"; color:#83cb72; font-size:19px; }
 .status-icon-carrotTime::before { content:"\2191"; color:#f4ae63; font-size:19px; }
+.status-icon-hunter-mark::before { content:"\25CE"; color:#c5ed99; font-size:18px; }
 
 /* Cinematic discovery title, independent of the HUD and never intercepting input. */
 .zone-title {
@@ -671,10 +672,6 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   top: 15%;
   animation: none;
   opacity: 1;
-}
-.zone-title--dramatic::before {
-  inset: -45vh 0 -65vh;
-  background: radial-gradient(ellipse at center 28%, #030a11eb 0%, #02080ec4 52%, #01050985 100%);
 }
 .zone-title--persistent .zone-title-name {
   font-size: clamp(19px, 2.7vw, 34px);
@@ -709,6 +706,10 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 .zone-title::before {
   content: ''; position: absolute; inset: -32px 0; z-index: -1;
   background: radial-gradient(ellipse at center, #040b13cf 0%, #040b136b 40%, transparent 72%);
+}
+.zone-title--dramatic::before {
+  inset: -45vh 0 -65vh;
+  background: radial-gradient(ellipse at center 28%, #030a11eb 0%, #02080ec4 52%, #01050985 100%);
 }
 .zone-title-name {
   font-family: Georgia, 'Times New Roman', serif;

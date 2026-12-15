@@ -81,8 +81,8 @@ export function createZoneTitle(container) {
         subtitle.textContent = options.subtitle;
         subtitle.hidden = false;
       }
-      overlay.hidden = false;
-      if (!options.persistent) {
+      overlay.hidden = !hasTitle && !options.subtitle;
+      if (!overlay.hidden && !options.persistent) {
         timer = setTimeout(clear, options.durationMs ?? 4800);
       }
     },
