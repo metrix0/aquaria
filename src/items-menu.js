@@ -62,15 +62,34 @@ export function createItemsMenu(panel, giveItem) {
       status.textContent = error ?? (equipment ? item.name + ' equipped.' : 'Added ' + amount + ' × ' + item.name + '.');
     });
     grid.append(button);
-    return { button, category, name: (item.name + ' ' + origin.textContent).toLowerCase() };
+    return {
+      button,
+      category,
+      itemName: item.name.toLowerCase(),
+      sourceText: origin.textContent.toLowerCase(),
+    };
   });
+
+  function matchRank(itemName, sourceText, query) {
+    if (!query) return 0;
+    if (itemName.startsWith(query)) return 0;
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wordStart = new RegExp(`(?:^|[\\s·/\\-])${escaped}`);
+    if (wordStart.test(itemName)) return 1;
+    if (itemName.includes(query)) return 2;
+    if (wordStart.test(sourceText)) return 3;
+    return -1;
+  }
 
   function applyFilter() {
     const query = search.value.trim().toLowerCase();
-    for (const { button, category, name } of buttons) {
+    for (const { button, category, itemName, sourceText } of buttons) {
       const matchesTab = activeTab === 'all' || category === activeTab;
-      button.hidden = !matchesTab || !name.includes(query);
+      const rank = matchesTab ? matchRank(itemName, sourceText, query) : -1;
+      button.hidden = rank < 0;
+      if (button.style && rank >= 0) button.style.order = String(rank);
     }
+    grid.scrollTop = 0;
     empty.hidden = buttons.some(({ button }) => !button.hidden);
   }
 
