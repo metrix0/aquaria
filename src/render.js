@@ -26,7 +26,7 @@ import { createCharacterRenderer } from "./character.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
-import { drawFalseWarden } from "./false-warden-art.js";
+import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, krakenTerritoryX } from "./gameplay/enemies/kraken.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
@@ -47,7 +47,7 @@ import {
   worldRows,
   worldWaterRow,
 } from "./world.js";
-import { WATER_TEMPLE_ZONE, sanctuaryLightLevel } from "./world/water-temple-interior.js";
+import { WATER_TEMPLE_ZONE } from "./world/water-temple-interior.js";
 import { drawClassChamber } from "./class-chamber-art.js";
 import {
   COLS,
@@ -2452,7 +2452,7 @@ export function createRenderer(canvas) {
           const depth = y - waterTempleFoundationTop(x - WEST_EXTENSION);
           if (depth < 12) ambient = Math.max(ambient, .63 - depth * .025);
         }
-        if (world?.zone === WATER_TEMPLE_ZONE && !tileAt(world, x, y)) ambient = .08 + .82 * sanctuaryLightLevel(world);
+        if (world?.zone === WATER_TEMPLE_ZONE && !tileAt(world, x, y)) ambient = .08;
         const color = caveLight.colorAt(x, y);
         lightPixels.data[pixel + 3] = (1 - light) * (1 - ambient) * 218;
         // Pale overlay colors brighten every channel without painting over texture.
@@ -3320,18 +3320,19 @@ export function createRenderer(canvas) {
         drawElementalProjectile(ctx,rect,polygon,arrow);
         ctx.restore();continue;
       }
-      rect(-6, -1, 10, 2, "#85604c");
-      rect(-5, -1, 8, 1, "#d29c65");
+      rect(-6, -1, 10, 2, arrow.extra ? "#55b88c" : "#85604c");
+      rect(-5, -1, 8, 1, arrow.extra ? "#b8ffe0" : "#d29c65");
+      if (arrow.extra) rect(-14, -1, 7, 1, "#9affcc88");
       const poisoned = (arrow.poisonDuration ?? 0) > 0;
-      rect(-7, -2, 3, 1, poisoned ? "#9be667" : "#bed8ba");
-      rect(-7, 1, 3, 1, poisoned ? "#59ab46" : "#7ebcb0");
+      rect(-7, -2, 3, 1, arrow.extra ? "#9affcc" : poisoned ? "#9be667" : "#bed8ba");
+      rect(-7, 1, 3, 1, arrow.extra ? "#6be0ad" : poisoned ? "#59ab46" : "#7ebcb0");
       polygon(
         [
           [3, -3],
           [8, 0],
           [3, 3],
         ],
-        poisoned ? "#3f8c30" : "#6e888a",
+        arrow.extra ? "#5ad69e" : poisoned ? "#3f8c30" : "#6e888a",
       );
       polygon(
         [
@@ -3339,7 +3340,7 @@ export function createRenderer(canvas) {
           [7, 0],
           [4, 1],
         ],
-        poisoned ? "#9be667" : "#d9e1cf",
+        arrow.extra ? "#e8fff4" : poisoned ? "#9be667" : "#d9e1cf",
       );
       ctx.restore();
     }
@@ -4084,7 +4085,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         ctx.restore();
       } else if (mob.kind === "false-warden") {
-        drawFalseWarden(ctx, rect, polygon, mob, time);
+        drawFalseWarden(ctx, rect, polygon, mob, time, { skipOverlay: true });
       } else if (mob.kind === "false-scholar") {
         drawFalseScholar(ctx, rect, polygon, mob, time);
       } else if (caveEnemy) {
@@ -4873,6 +4874,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (falseChampion && falseSpec) {
         drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, true);
       }
+      if (mob.kind === "false-warden" && !mob.dying) {
+        drawFalseWardenOverlay(ctx, rect, polygon, mob, time);
+      }
       if (dyingFalse && falseSpec) {
         const topY = -(falseSpec.height + 18);
         const totalH = falseSpec.height + 24;
@@ -5438,30 +5442,68 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (player.cryTime > 0) {
       ctx.save(); ctx.strokeStyle = '#f3d39a99'; ctx.beginPath(); ctx.arc(player.x, player.y + 8, (1 - player.cryTime / .8) * 12 * TILE, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
-    if (player.hyperBeamTime > 0 && player.hyperBeam) {
-      const beam=player.hyperBeam;
-      ctx.save(); ctx.globalAlpha=Math.min(1,player.hyperBeamTime/.22);
-      for(const [width,color] of [[30,'#9a65e044'],[15,'#c2a0ffaa'],[5,'#e6d5ff'],[2,'#fffaff']]) {
-        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(beam.x,beam.y);ctx.lineTo(beam.endX,beam.endY);ctx.stroke();
+    for (const caster of [player, ...(world.mobs ?? [])]) {
+      if (caster !== player && (caster.health <= 0 || caster.respawn > 0)) continue;
+      if (caster.hyperBeamTime > 0 && caster.hyperBeam) {
+        const beam = caster.hyperBeam;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, caster.hyperBeamTime / .22);
+        for (const [width, color] of [[30, '#9a65e044'], [15, '#c2a0ffaa'], [5, '#e6d5ff'], [2, '#fffaff']]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(beam.x, beam.y);
+          ctx.lineTo(beam.endX, beam.endY);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
-      ctx.restore();
+      if (caster.feastSelecting) {
+        const choice = Math.floor((caster.feastCycle || 0) / .45) % 3;
+        const headY = caster === player ? Math.round(caster.y) : Math.round(caster.y - (mobSpec(caster)?.height ?? 48));
+        const x = Math.round(caster.x), y = headY - 13;
+        rect(x - 8, y - 8, 16, 16, '#172a36');
+        rect(x - 7, y - 7, 14, 14, '#b8a77b');
+        if (choice === 0) {
+          rect(x - 4, y - 5, 4, 7, '#397b4b'); rect(x, y - 3, 4, 6, '#63a85c'); rect(x - 1, y + 1, 2, 5, '#2f704c');
+        } else if (choice === 1) {
+          rect(x - 4, y - 1, 8, 5, '#eee1bc'); rect(x - 2, y - 4, 4, 9, '#fff2cc'); rect(x, y - 6, 1, 3, '#94ae71');
+        } else {
+          rect(x - 2, y - 3, 5, 7, '#d67d35'); rect(x - 1, y + 3, 2, 3, '#d67d35'); rect(x - 2, y - 6, 5, 3, '#6eae66');
+        }
+      }
+      if (caster.feastPulse) {
+        const radius = caster === player ? 6 * TILE : (1.5 - caster.feastPulse.remaining) / 1.5 * 3.5 * TILE + 12;
+        ctx.save();
+        ctx.strokeStyle = '#b4dda1aa';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(caster.feastPulse.x, caster.feastPulse.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
-    if (player.feastSelecting) {
-      const choice=Math.floor((player.feastCycle||0)/.45)%3, x=Math.round(player.x),y=Math.round(player.y)-13;
-      rect(x-8,y-8,16,16,'#172a36');rect(x-7,y-7,14,14,'#b8a77b');
-      if(choice===0) {rect(x-4,y-5,4,7,'#397b4b');rect(x,y-3,4,6,'#63a85c');rect(x-1,y+1,2,5,'#2f704c');}
-      else if(choice===1) {rect(x-4,y-1,8,5,'#eee1bc');rect(x-2,y-4,4,9,'#fff2cc');rect(x,y-6,1,3,'#94ae71');}
-      else {rect(x-2,y-3,5,7,'#d67d35');rect(x-1,y+3,2,3,'#d67d35');rect(x-2,y-6,5,3,'#6eae66');}
-    }
-    if(player.feastPulse) {
-      ctx.save();ctx.strokeStyle='#b4dda1aa';ctx.lineWidth=1;ctx.beginPath();ctx.arc(player.feastPulse.x,player.feastPulse.y,6*TILE,0,Math.PI*2);ctx.stroke();ctx.restore();
-    }
-    if (player.beamTime > 0 && player.horizonBeam) {
-      const beam=player.horizonBeam;
-      ctx.save(); ctx.globalAlpha=Math.min(1,player.beamTime/.18);
-      for (const [width,color] of [[22,'#b4dda144'],[8,'#b4dda1aa'],[2,'#f5ffe2']]) {
-        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(beam.x,beam.y);ctx.lineTo(beam.endX,beam.endY);ctx.stroke();
-      } ctx.restore();
+    for (const caster of [player, ...(world.mobs ?? [])]) {
+      if (caster !== player && (caster.health <= 0 || caster.respawn > 0)) continue;
+      if (caster.beamTime > 0 && caster.horizonBeam) {
+        const beam = caster.horizonBeam;
+        ctx.save(); ctx.globalAlpha = Math.min(1, caster.beamTime / .18);
+        for (const [width, color] of [[22, '#b4dda144'], [8, '#b4dda1aa'], [2, '#f5ffe2']]) {
+          ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(beam.x, beam.y); ctx.lineTo(beam.endX, beam.endY); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (caster !== player && (caster.counterTime > 0 || caster.counterFlash > 0)) {
+        const spec = mobSpec(caster);
+        const cy = caster.y + (spec?.centerY ?? -24);
+        ctx.save();
+        ctx.strokeStyle = '#e5bb85';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(caster.x, cy, caster.counterFlash > 0 ? 68 * (1 - caster.counterFlash / .45) : 22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     if (player.counterTime>0 || player.catching || player.counterFlash>0 || player.catchFlash>0) {
       ctx.save();ctx.strokeStyle=player.counterTime>0?'#e5bb85':'#b4dda1';ctx.lineWidth=2;
@@ -5479,6 +5521,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const spec=mobSpec(mob);if(!spec)continue;
       const y=mob.y+spec.centerY-spec.height/2-6;
       for(let i=0;i<3;i++) {const a=time*4+i*2.094;rect(mob.x+Math.cos(a)*7,y+Math.sin(a)*2,2,2,'#b2e97b');}
+    }
+    if (player.markedTime > 0 && player.health > 0) {
+      const y = player.y - 6;
+      rect(player.x - 3, y, 7, 1, '#c5ed99');
+      rect(player.x, y - 3, 1, 7, '#c5ed99');
     }
     for (const mob of world.mobs) if (mob.markedTime>0 && mob.health>0 && mob.x>camera.x-20 && mob.x<camera.x+camera.width+20 && mob.y>camera.y-20 && mob.y<camera.y+camera.height+20) {
       const spec=mobSpec(mob);if(!spec)continue;
