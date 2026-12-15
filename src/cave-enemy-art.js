@@ -1,7 +1,8 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
 import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
+import { HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
 import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
-import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP } from './gameplay/enemies/false-wayfarer.js';
+import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP, FALSE_WAYFARER_SPAWN_DURATION } from './gameplay/enemies/false-wayfarer.js';
 import { pickaxePose } from './gameplay/melee.js';
 import { drawPickaxe } from './pickaxe-art.js';
 
@@ -316,16 +317,95 @@ function drawMimic(ctx, rect, mob, time) {
   ctx.restore();
 }
 
+function drawWayfarerSpawnAura(ctx, rect, polygon, progress, time) {
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const expand = Math.sin(clamp01(progress) * Math.PI);
+  const beamW = Math.max(6, Math.round(22 * expand));
+  const rx = Math.round(18 * clamp01(progress * 1.6));
+
+  ctx.save();
+  // Vertical emerald wind shaft descending from above the Wayfarer symbol
+  ctx.globalAlpha = 0.24 * expand;
+  rect(-Math.round(beamW / 2), -64, beamW, 66, '#3c6e56');
+  rect(-Math.round(beamW / 4), -62, Math.max(2, Math.round(beamW / 2)), 62, '#b4dda1');
+
+  // Overhead glowing horizon sigil ring
+  if (ctx.arc) {
+    ctx.globalAlpha = 0.7 * expand;
+    ctx.strokeStyle = '#9affcc';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, -56, Math.max(4, Math.round(rx * 0.72)), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Sweeping emerald-and-gold wind ribbons + converging motes
+  ctx.globalAlpha = 0.78 * expand;
+  rect(-rx, -56, rx * 2, 2, '#b4dda1');
+  rect(-Math.round(rx * 0.6), -55, Math.round(rx * 1.2), 1, '#f5ffe2');
+  for (let i = 0; i < 6; i++) {
+    const t = (progress * 1.8 + i * 0.17) % 1;
+    const mx = Math.round(Math.sin(time * 9 + i * 2.1) * 14);
+    const my = -54 + Math.round(t * 54);
+    rect(mx, my, 2, 3, i % 2 === 0 ? '#f5ffe2' : '#ebd094');
+  }
+  // Upward wind shear streaks while dropping into the arena
+  if (progress > 0.35) {
+    ctx.globalAlpha = 0.55 * expand;
+    for (const sx of [-10, -3, 5, 11]) {
+      const sy = -4 - ((Math.round(time * 40) + Math.abs(sx) * 3) % 18);
+      polygon([[sx, sy], [sx + 1, sy - 8], [sx + 2, sy - 6]], '#9affcc');
+    }
+  }
+  ctx.restore();
+}
+
 function drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving) {
+  const spawning = (mob.wayfarerSpawn ?? 0) > 0;
+  const spawnProgress = spawning ? Math.max(0, Math.min(1, 1 - mob.wayfarerSpawn / FALSE_WAYFARER_SPAWN_DURATION)) : 1;
+  const landing = (mob.landFlash ?? 0) > 0;
+
+  if (spawning) {
+    drawWayfarerSpawnAura(ctx, rect, polygon, spawnProgress, time);
+    if (ctx.rect && ctx.clip && spawnProgress < 0.55) {
+      const revealH = Math.round(62 * Math.max(0.12, Math.min(1, spawnProgress / 0.5)));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-36, -54, 72, revealH);
+      ctx.clip();
+      drawFalseWayfarerBody(ctx, rect, polygon, mob, time, stride, moving, spawning);
+      ctx.restore();
+      return;
+    }
+  }
+
+  drawFalseWayfarerBody(ctx, rect, polygon, mob, time, stride, moving, spawning);
+
+  if (landing) {
+    const t = 1 - Math.max(0, Math.min(1, mob.landFlash / 0.35));
+    const spread = Math.round(8 + t * 22);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.85;
+    rect(-spread, -2, spread * 2, 2, '#b4dda1');
+    rect(-spread - 3, -4, 4, 2, '#f5ffe2');
+    rect(spread - 1, -4, 4, 2, '#f5ffe2');
+    ctx.restore();
+  }
+}
+
+function drawFalseWayfarerBody(ctx, rect, polygon, mob, time, stride, moving, spawning = false) {
   const atk = mob.wayfarerAttack;
   const slashing = atk?.kind === 'slash';
   const drawingBow = atk?.kind === 'bow';
   const horizonAiming = atk?.kind === 'horizon';
   const countering = (mob.counterTime ?? 0) > 0;
   const counterStriking = (mob.counterFlash ?? 0) > 0;
+  const airborne = mob.grounded === false || spawning;
   const heatLevel = Math.min(1, (mob.heatBonus ?? 0) / 0.3);
-  const flutter = Math.round(Math.sin(time * (moving ? 11 : 5) + mob.phase) * 1.6);
-  const bob = moving ? Math.abs(stride) * -0.5 : 0;
+  const flutter = airborne
+    ? Math.round(4 + Math.sin(time * 18 + mob.phase) * 2.4)
+    : Math.round(Math.sin(time * (moving ? 11 : 5) + mob.phase) * 1.6);
+  const bob = airborne ? -2 : moving ? Math.abs(stride) * -0.5 : 0;
 
   const cloakDark = '#172b24';
   const cloakMid = '#284a3b';
@@ -718,6 +798,10 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving);
     return;
   }
+  if (mob.kind === 'hammer') {
+    drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving);
+    return;
+  }
   if (mob.kind === 'false-wayfarer') {
     drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving);
     return;
@@ -834,6 +918,124 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
       rect(2, -1, 5, 3, bone);
       drawPickaxe(rect, 1);
     }
+  }
+}
+
+function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
+  const bone = '#cbc2ad';
+  const boneHi = '#e4dcc9';
+  const shade = '#8a7f72';
+  const cavity = '#231c24';
+  const ironDark = '#3a424f';
+  const ironMid = '#586373';
+  const ironLit = '#8d99a8';
+  const ironEdge = '#c4cfd9';
+  const cloth = '#393446';
+  const clothLit = '#554d66';
+  const bronze = '#a67b46';
+
+  const winding = (mob.windup ?? 0) > 0;
+  const slamming = (mob.hammerSlam ?? 0) > 0;
+  const windupT = winding ? Math.min(1, Math.max(0, 1 - mob.windup / HAMMER_WINDUP_SECONDS)) : 0;
+  const slamT = slamming ? Math.min(1, Math.max(0, 1 - mob.hammerSlam / HAMMER_SLAM_SECONDS)) : 0;
+  const idleBob = moving || winding || slamming ? 0 : Math.round(Math.sin(time * 2.4 + (mob.phase ?? 0)) * 0.7);
+  const torsoOffset = winding ? -1 : slamming && slamT < 0.45 ? 1 : idleBob;
+
+  ctx.scale(1.77, 1.71);
+
+  // Heavy iron-greaved skeletal legs & stomping boots
+  rect(-5 - stride, -8, 4, 6, shade);
+  rect(-6 - stride, -5, 5, 3, ironDark);
+  rect(-6 - stride, -2, 6, 2, ironMid);
+  rect(2 + stride, -8, 4, 6, bone);
+  rect(1 + stride, -5, 5, 3, ironMid);
+  rect(1 + stride, -2, 6, 2, ironLit);
+
+  // Tattered dungeon tabard, pelvis & bronze-buckled belt
+  rect(-5, -10 + torsoOffset, 10, 3, cloth);
+  rect(-2, -9 + torsoOffset, 4, 4, clothLit);
+  rect(-5, -11 + torsoOffset, 10, 2, '#5a4332');
+  rect(-1, -11 + torsoOffset, 2, 2, bronze);
+
+  // Broad hunched ribcage & heavy shoulder frame
+  rect(-6, -18 + torsoOffset, 12, 7, cloth);
+  rect(-1, -18 + torsoOffset, 2, 7, shade);
+  for (const ry of [-17, -15, -13]) {
+    rect(-4, ry + torsoOffset, 3, 1, bone);
+    rect(1, ry + torsoOffset, 3, 1, boneHi);
+    rect(-3, ry + 1 + torsoOffset, 2, 1, cavity);
+    rect(1, ry + 1 + torsoOffset, 2, 1, cavity);
+  }
+  // Spiked iron pauldron on lead shoulder
+  polygon([[-7, -19 + torsoOffset], [-2, -19 + torsoOffset], [-1, -15 + torsoOffset], [-7, -15 + torsoOffset]], ironDark);
+  polygon([[1, -19 + torsoOffset], [7, -19 + torsoOffset], [7, -14 + torsoOffset], [2, -15 + torsoOffset]], ironMid);
+  rect(2, -19 + torsoOffset, 5, 1, ironEdge);
+  polygon([[4, -19 + torsoOffset], [6, -22 + torsoOffset], [7, -19 + torsoOffset]], ironLit);
+
+  // Heavy skull & horned iron war-helm with glowing ember eyes
+  const headY = torsoOffset;
+  rect(-5, -25 + headY, 10, 7, shade);
+  rect(-4, -26 + headY, 8, 7, bone);
+  // Jaw & teeth
+  rect(-2, -19 + headY, 6, 2, boneHi);
+  rect(0, -19 + headY, 1, 1, cavity);
+  rect(2, -19 + headY, 1, 1, cavity);
+  // Riveted iron brow-helm & short curved horns
+  rect(-6, -26 + headY, 12, 3, ironDark);
+  rect(-5, -27 + headY, 10, 2, ironMid);
+  rect(-4, -27 + headY, 8, 1, ironEdge);
+  polygon([[-5, -25 + headY], [-8, -28 + headY], [-6, -29 + headY], [-4, -26 + headY]], bone);
+  polygon([[4, -25 + headY], [7, -28 + headY], [5, -29 + headY], [3, -26 + headY]], boneHi);
+  // Glowing eyes (flare gold-amber during windup/slam)
+  const eyeColor = winding || slamming ? '#ffd089' : '#ff6b4a';
+  rect(0, -23 + headY, 2, 2, eyeColor);
+  rect(4, -23 + headY, 2, 2, eyeColor);
+  rect(4, -23 + headY, 1, 1, '#fff2cf');
+
+  // Massive two-handed dungeon warhammer with overhead windup & ground-slam arc
+  let handX = 4;
+  let handY = -14 + torsoOffset;
+  let angle = 0.42 + (moving ? Math.sin(time * 8 + (mob.phase ?? 0)) * 0.08 : 0);
+  if (winding) {
+    const ease = windupT * windupT;
+    handX = 2 - Math.round(ease * 3);
+    handY = -16 + torsoOffset - Math.round(ease * 5);
+    angle = 0.42 - ease * 2.05;
+  } else if (slamming) {
+    const snap = Math.min(1, slamT * 2.6);
+    const recover = slamT > 0.55 ? (slamT - 0.55) / 0.45 : 0;
+    handX = 3 + Math.round(snap * 3 - recover * 2);
+    handY = -20 + torsoOffset + Math.round(snap * 8 - recover * 2);
+    angle = -1.63 + snap * 2.95 - recover * 0.65;
+  }
+
+  // Front skeletal arm reaching to hammer grip
+  rect(2, -16 + torsoOffset, handX - 1, 3, bone);
+  rect(handX - 1, handY - 1, 3, 3, boneHi);
+
+  ctx.save();
+  ctx.translate(handX + 1, handY);
+  ctx.rotate(angle);
+  // Long oak-and-iron haft
+  rect(-1, -15, 2, 22, '#69442c');
+  rect(-1, -15, 1, 22, '#9c6e4b');
+  rect(-1, -2, 2, 2, bronze);
+  rect(-1, 5, 2, 2, bronze);
+  // Heavy beveled iron-and-stone maul head
+  rect(-6, -21, 12, 7, ironDark);
+  rect(-5, -20, 10, 5, ironMid);
+  rect(-5, -20, 10, 2, ironEdge);
+  // Rear armor spike & bronze collar
+  polygon([[-6, -20], [-9, -18], [-6, -15]], ironLit);
+  rect(-2, -15, 4, 2, bronze);
+  ctx.restore();
+
+  // Ground-slam shockwave arc on early slam impact frames
+  if (slamming && slamT < 0.5) {
+    ctx.save();
+    ctx.globalAlpha = (1 - slamT * 2) * 0.72;
+    polygon([[8, -2], [18, -7], [22, -3], [16, 0], [8, 0]], '#d8d5dd');
+    ctx.restore();
   }
 }
 
