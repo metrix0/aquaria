@@ -371,8 +371,17 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(solidAt(game.world, coliseumExitGateCol, lowerFloorRow - 1), true);
   assert.ok(game.world.braziers.filter(b => b.tx >= corridor2StartCol).every(b => sanctuaryBrazierLevel(game.world, b.tx) === 0));
 
-  // Approaching the Coliseum east gate opens it by proximity, leading through the second corridor into the small piston room.
+  // Approaching the Coliseum east gate before defeating all three False Champions keeps it closed.
   game.player.x = (coliseumExitGateCol - 2) * TILE;
+  for (let i = 0; i < 20; i++) stepGame(game, NO_INPUT, 0.05);
+  assert.equal(eGate.status, 'closed');
+  assert.equal(solidAt(game.world, coliseumExitGateCol, lowerFloorRow - 1), true);
+
+  // Once all three False Champions are defeated, approaching the Coliseum east gate opens it by proximity.
+  game.world.mobs = game.world.mobs.filter(m => !m.kind?.startsWith('false-'));
+  Object.assign(game.world.coliseumTrial, {
+    wardenDefeated: true, wayfarerSpawned: true, wayfarerDefeated: true, scholarSpawned: true, scholarDefeated: true,
+  });
   for (let i = 0; i < 160; i++) {
     stepGame(game, { ...NO_INPUT, right: true }, 0.05);
   }
@@ -515,9 +524,18 @@ test('Coliseum trial chains False Warden -> Wayfarer symbol & False Wayfarer -> 
   for (let i = 0; i < 30; i++) stepGame(game, NO_INPUT, 0.05);
   assert.equal(game.world.mobs.some(m => m.kind === 'false-warden'), false);
 
-  // Defeat False Wayfarer -> Scholar symbol glows and False Scholar spawns.
+  // Defeat False Wayfarer -> Scholar symbol glows and False Scholar spawns; right gate still closed.
   damageMob(game.world, wayfarer, wayfarer.health + 10, game.player.x, game.effects);
   stepGame(game, NO_INPUT, 0.05);
   assert.equal(coliseumSymbolLevel(game.world, 'scholar'), 1);
-  assert.ok(game.world.mobs.some(m => m.kind === 'false-scholar'));
+  const scholar = game.world.mobs.find(m => m.kind === 'false-scholar');
+  assert.ok(scholar);
+  game.player.x = (WATER_TEMPLE_INTERIOR.coliseumExitGateCol - 2) * TILE;
+  stepGame(game, NO_INPUT, 0.05);
+  assert.equal(game.world.coliseumExitGate.status, 'closed');
+
+  // Defeat False Scholar -> all three False Champions defeated, right gate can now open on proximity.
+  damageMob(game.world, scholar, scholar.health + 10, game.player.x, game.effects);
+  for (let i = 0; i < 40; i++) stepGame(game, NO_INPUT, 0.05);
+  assert.equal(game.world.coliseumExitGate.status, 'open');
 });

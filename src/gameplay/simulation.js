@@ -833,7 +833,7 @@ export function stepGame(game, input, dt) {
   if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
     player.downed = { id: globalThis.crypto.randomUUID(), remaining: input.multiplayer ? MULTIPLAYER_DEATH_SECONDS : SOLO_DEATH_SECONDS, progress: 0, reviver: null };
-    Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, catching: false, bracing: false });
+    Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, markedTime: 0, catching: false, bracing: false });
     game.attack = null;
     game.bowDraw = null;
     game.morningstarDraw = null;
@@ -1132,8 +1132,11 @@ export function advanceTempleGate(game, dt, reducedMotion = false) {
   const colGate = world?.coliseumGate;
   const exitGate = world?.coliseumExitGate;
   if (world?.zone === WATER_TEMPLE_ZONE && !game.player?.downed) {
+    const trial = world.coliseumTrial;
+    const trialCleared = Boolean(trial?.wardenDefeated && trial?.wayfarerDefeated && trial?.scholarDefeated);
     for (const proxGate of [colGate, exitGate]) {
       if (!proxGate || proxGate.status !== 'closed' || proxGate.locked) continue;
+      if (proxGate === exitGate && !trialCleared) continue;
       const gateCenterX = (proxGate.tx + proxGate.widthTiles * 0.5) * TILE;
       const gateFloorY = proxGate.floor * TILE;
       if (
