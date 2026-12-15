@@ -3515,6 +3515,35 @@ export function createRenderer(canvas) {
       ctx.restore();
       rect(left, raft.waterY, right - left, 1, "#9fd6dd");
     }
+    if (raft.sail) {
+      const sx = Math.round(raft.x + (raft.sail.c + 0.5) * TILE);
+      const sy = Math.round(raft.y);
+      const billow = Math.abs(raft.vx) > 4
+        ? Math.sign(raft.vx) * Math.min(6, Math.abs(raft.vx) / 28)
+        : (reducedMotion ? 1.5 : Math.sin(time * 2.2 + raft.x * 0.05) * 1.5 + 1.5);
+      // Tall lashed timber mast and yardarm
+      rect(sx - 2, sy - 36, 4, 36, "#4a3022");
+      rect(sx - 1, sy - 36, 2, 36, "#7a5236");
+      rect(sx - 10, sy - 33, 20, 2, "#8f6241");
+      rect(sx - 2, sy - 38, 4, 2, "#c6a05c");
+      // Billowing stitched canvas sail
+      polygon([
+        [sx - 9, sy - 31],
+        [sx + 9, sy - 31],
+        [sx + 10 + billow, sy - 19],
+        [sx + 8 + billow * 0.5, sy - 7],
+        [sx - 9 + billow * 0.4, sy - 7],
+        [sx - 8 + billow * 0.8, sy - 19],
+      ], "#e7dcc4");
+      polygon([
+        [sx - 7, sy - 29],
+        [sx + 7, sy - 29],
+        [sx + 8 + billow, sy - 19],
+        [sx + 6 + billow * 0.5, sy - 9],
+        [sx - 7 + billow * 0.4, sy - 9],
+      ], "#f6efe0");
+      rect(sx - 8 + Math.round(billow * 0.6), sy - 19, 16, 1, "#c7b693");
+    }
     if (raft.helm) {
       const hx = Math.round(raft.x + (raft.helm.c + 0.5) * TILE);
       const hy = Math.round(raft.y - 10);

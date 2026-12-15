@@ -19,7 +19,7 @@ import { stepWardenBefore, stepWardenAfter, finishWardenStep, wardenAttackBlocke
 import { beneficial, harmful, foodYield, confuseOnHit, stepScholar, tomeEffect, spendTomeCooldown } from './scholar.js';
 import { stepWayfarer, finishWayfarer, catchFallMultiplier } from './wayfarer.js';
 import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
-import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
@@ -29,8 +29,8 @@ import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, move
 import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
-import { createFalseWarden } from './enemies/false-warden.js';
-import { createFalseWayfarer } from './enemies/false-wayfarer.js';
+import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
+import { createFalseWayfarer, FALSE_WAYFARER_SPAWN_DURATION } from './enemies/false-wayfarer.js';
 import { createFalseScholar, FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
 
 export function equippedSnorkel(game) {
@@ -1413,7 +1413,7 @@ export function advanceColiseumTrial(game, dt, reducedMotion = false) {
       trial.wayfarerSpawned = true;
       const spawnY = ceilingY + 54;
       const facing = (game.player?.x ?? colCenter + 1) >= colCenter ? 1 : -1;
-      world.mobs.push(createFalseWayfarer(colCenter, spawnY, { facing, grounded: false }));
+      world.mobs.push(createFalseWayfarer(colCenter, spawnY, { facing, grounded: false, wayfarerSpawn: FALSE_WAYFARER_SPAWN_DURATION }));
       game.effects?.push({
         x: colCenter, y: ceilingY + 76, color: '#b4dda1', count: 24, spread: 72,
         shake: { intensity: 5, duration: 0.45, frequency: 24 },
@@ -1464,7 +1464,7 @@ export function advanceColiseumTrial(game, dt, reducedMotion = false) {
       trial.wardenSpawned = true;
       const wardenX = colCenter - 12 * TILE;
       const facing = (game.player?.x ?? wardenX + 1) >= wardenX ? 1 : -1;
-      world.mobs.push(createFalseWarden(wardenX, floorY, { facing }));
+      world.mobs.push(createFalseWarden(wardenX, floorY, { facing, wardenSpawn: FALSE_WARDEN_SPAWN_DURATION }));
       game.effects?.push({
         x: wardenX,
         y: floorY - 26,
@@ -1844,6 +1844,7 @@ export function useUtilityItem(game, slot, target) {
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
   if (held === RAFT_LOG.id) return { message: 'Right-click open water to lay a raft log.' };
   if (held === RAFT_HELM.id) return { message: "Right-click a raft log to place the Ship's Wheel." };
+  if (held === RAFT_SAIL.id) return { message: 'Right-click a raft log to hoist the Raft Sail.' };
   if (held === BREATH_FLASK.id) {
     const remaining = breathFlaskCooldown(game);
     if (remaining > 0) return { message: 'Breath Flask recharging: ' + breathFlaskTimeLabel(remaining) };

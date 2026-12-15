@@ -111,6 +111,7 @@ function itemStats(id, item, stack) {
   if (id === 'explorers-map') return 'Opens while held';
   if (id === 'raft-log') return 'Right-click open water · up to 15 per raft';
   if (id === 'raft-helm') return 'Right-click a raft log · E to steer';
+  if (id === 'raft-sail') return 'Right-click a raft log · +50% raft speed (max 1)';
   return '';
 }
 

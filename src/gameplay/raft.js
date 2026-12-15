@@ -1,12 +1,12 @@
-import { MATERIAL, RAFT_HELM, RAFT_LOG } from '../content.js';
+import { MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL } from '../content.js';
 import { ITEMS } from '../inventory.js';
 import { solidAt, waterTileAt } from '../world.js';
 import { COLS, TILE, clamp } from '../world/generation.js';
 import { collides, collidesTerrain } from './player.js';
-import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList } from './raft-body.js';
+import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList, raftSpeedProfile } from './raft-body.js';
 import { shipBlocksRaft } from './pirate-body.js';
 
-export { RAFT_TUNING, raftList };
+export { RAFT_TUNING, raftList, raftSpeedProfile };
 
 const BUILD_REACH = 5 * TILE;
 // Stations look up world tiles, so only plain building blocks can go on a raft.
@@ -70,6 +70,8 @@ export function raftStatus(game) {
     raftId: raft?.id ?? null,
     logs: raft ? deckCount(raft) : 0,
     hasHelm: Boolean(raft?.helm),
+    hasSail: Boolean(raft?.sail),
+    maxSpeed: raft ? raftSpeedProfile(raft).maxSpeed : 0,
     speed: Math.abs(raft?.vx ?? 0),
   };
 }
@@ -86,6 +88,7 @@ export function createRaft(x, waterY, { id = newRaftId(), owner = LOCAL, logs = 
     x, y: raftRestY(waterY), vx: 0, vy: 0, waterY, bob: 0, wheel: 0,
     cells: Array.from({ length: logs }, (_, c) => ({ c, r: 0, m: MATERIAL.wood, item: RAFT_LOG.id, deck: true })),
     helm: null,
+    sail: null,
   };
 }
 
@@ -312,15 +315,16 @@ function lockToHelm(raft, player) {
 
 function simulate(world, raft, steer, dt) {
   const t = RAFT_TUNING;
+  const { maxSpeed, acceleration } = raftSpeedProfile(raft);
   if (steer) {
     const against = Math.sign(raft.vx) !== 0 && Math.sign(raft.vx) !== steer;
-    raft.vx += steer * t.acceleration * (against ? t.reverseBoost : 1) * dt;
+    raft.vx += steer * acceleration * (against ? t.reverseBoost : 1) * dt;
     raft.vx *= Math.max(0, 1 - t.drag * dt);
   } else {
     raft.vx *= Math.max(0, 1 - t.idleDrag * dt);
     if (Math.abs(raft.vx) < 0.5) raft.vx = 0;
   }
-  raft.vx = clamp(raft.vx, -t.maxSpeed, t.maxSpeed);
+  raft.vx = clamp(raft.vx, -maxSpeed, maxSpeed);
   // Slow and unsteered: glide onto the next tile column so blocks on board line up with the world grid.
   const docking = !steer && Math.abs(raft.vx) <= t.dockSpeed;
   if (docking) raft.dockX ??= dockTarget(world, raft);
@@ -486,7 +490,9 @@ export function placeOnRaft(game, slot, wx, wy) {
     if (deckCount(raft) < RAFT_TUNING.minLogsForHelm) {
       return { message: `A raft needs at least ${RAFT_TUNING.minLogsForHelm} logs before it can take a wheel.` };
     }
-    if (r !== -1 || !cellAt(raft, c, 0) || cellAt(raft, c, -1)) return { message: 'Place the wheel on top of a log.' };
+    if (r !== -1 || !cellAt(raft, c, 0) || cellAt(raft, c, -1) || (raft.sail && raft.sail.c === c)) {
+      return { message: 'Place the wheel on top of a log.' };
+    }
     raft.helm = { c };
     touch(raft);
     inventory.consume(inventory.hotbar, slot, 1);
@@ -494,10 +500,28 @@ export function placeOnRaft(game, slot, wx, wy) {
     return { ok: true, inventoryChanged: true, message: "Ship's Wheel placed. Press E beside it to sail." };
   }
 
+  if (id === RAFT_SAIL.id) {
+    // At most one sail per raft.
+    if (raft.sail) return { message: 'This raft already has a sail.' };
+    if (deckCount(raft) < RAFT_TUNING.minLogsForHelm) {
+      return { message: `A raft needs at least ${RAFT_TUNING.minLogsForHelm} logs before it can take a sail.` };
+    }
+    if (r !== -1 || !cellAt(raft, c, 0) || cellAt(raft, c, -1) || cellAt(raft, c, -2) || (raft.helm && raft.helm.c === c)) {
+      return { message: 'Place the sail on an open raft log with 2 blocks of clearance.' };
+    }
+    raft.sail = { c };
+    touch(raft);
+    inventory.consume(inventory.hotbar, slot, 1);
+    game.dirty = true;
+    return { ok: true, inventoryChanged: true, message: 'Raft Sail hoisted!' };
+  }
+
   const block = ITEMS[id]?.block;
   if (!block) return { message: 'Hold a building block to build on the raft.' };
   if (!RAFT_BLOCKS.has(block)) return { message: 'Only plain blocks can be built on a raft.' };
-  if (cellAt(raft, c, r) || (raft.helm && raft.helm.c === c && r === -1)) return { message: 'That spot is taken.' };
+  if (cellAt(raft, c, r) || (raft.helm && raft.helm.c === c && r === -1) || (raft.sail && raft.sail.c === c && (r === -1 || r === -2))) {
+    return { message: 'That spot is taken.' };
+  }
   if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => cellAt(raft, c + dc, r + dr))) return { message: 'Raft blocks must touch the raft.' };
   if (builtCount(raft) >= RAFT_TUNING.maxBlocks) return { message: `A raft holds at most ${RAFT_TUNING.maxBlocks} built blocks.` };
   if (playerOverlaps(player, x, y)) return { message: 'You are standing there.' };
@@ -538,6 +562,7 @@ function raftPartAt(world, wx, wy) {
   for (const raft of raftList(world)) {
     const { c, r } = localCell(raft, wx, wy);
     if (raft.helm && raft.helm.c === c && r === -1) return { raft, c, r, helm: true };
+    if (raft.sail && raft.sail.c === c && (r === -1 || r === -2)) return { raft, c, r, sail: true };
     const cell = cellAt(raft, c, r);
     if (cell) return { raft, c, r, cell };
   }
@@ -566,9 +591,20 @@ export function removeFromRaft(game, wx, wy) {
     game.dirty = true;
     return { inventoryChanged: true, message: "Ship's Wheel removed." };
   }
+  if (part.sail) {
+    if (!inventory.add(RAFT_SAIL.id, 1, { preferHotbar: true })) return { message: 'Inventory is full.' };
+    raft.sail = null;
+    touch(raft);
+    game.dirty = true;
+    return { inventoryChanged: true, message: 'Raft Sail removed.' };
+  }
   if (cell.deck && raft.helm?.c === c) return { message: 'The wheel stands on this log.' };
+  if (cell.deck && raft.sail?.c === c) return { message: 'The sail stands on this log.' };
   if (cell.deck && raft.helm && deckCount(raft) <= RAFT_TUNING.minLogsForHelm) {
     return { message: `A raft with a wheel needs at least ${RAFT_TUNING.minLogsForHelm} logs. Take the wheel off first.` };
+  }
+  if (cell.deck && raft.sail && deckCount(raft) <= RAFT_TUNING.minLogsForHelm) {
+    return { message: `A raft with a sail needs at least ${RAFT_TUNING.minLogsForHelm} logs. Take the sail off first.` };
   }
   if (cell.deck && deckCount(raft) === 1) {
     if (builtCount(raft)) return { message: 'Clear the raft before taking its last log.' };
@@ -596,6 +632,7 @@ export function encodeRaft(raft, offsetX) {
     id: raft.id, x: raft.x - offsetX, waterY: raft.waterY,
     cells: raft.cells.map(({ c, r, item, deck }) => [c, r, item, deck ? 1 : 0]),
     helm: raft.helm ? raft.helm.c : null,
+    sail: raft.sail ? raft.sail.c : null,
   };
 }
 
@@ -614,6 +651,7 @@ export function decodeRaft(data, offsetX) {
   const raft = createRaft(data.x + offsetX, data.waterY, { id });
   raft.cells = cells;
   raft.helm = Number.isInteger(data.helm) && cells.some((cell) => cell.deck && cell.c === data.helm) ? { c: data.helm } : null;
+  raft.sail = Number.isInteger(data.sail) && cells.some((cell) => cell.deck && cell.c === data.sail) ? { c: data.sail } : null;
   return raft;
 }
 

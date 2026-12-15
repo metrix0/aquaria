@@ -8,6 +8,8 @@ export const RAFT_TUNING = Object.freeze({
   maxRafts: 10, // rafts in one world, so the sea never fills up
   maxSpeed: 140, // top speed while someone holds the wheel
   acceleration: 70, // px/s² while steering
+  lengthPenaltyPerLog: 0.06, // speed/accel penalty per log beyond minLogsForHelm
+  sailSpeedMultiplier: 1.5, // speed/accel boost when a sail is hoisted
   reverseBoost: 1.8, // extra braking when steering against the current motion
   drag: 0.5, // share of speed lost per second while steering
   idleDrag: 1.4, // share of speed lost per second with nobody at the wheel
@@ -23,6 +25,21 @@ export const RAFT_TUNING = Object.freeze({
 
 export function raftList(world) {
   return world?.rafts ?? [];
+}
+
+/** Effective top speed and acceleration for `raft`: longer hulls are slower; a sail boosts speed. */
+export function raftSpeedProfile(raft) {
+  const logs = Math.max(
+    RAFT_TUNING.minLogsForHelm,
+    raft?.cells?.filter((cell) => cell.deck).length ?? 0,
+  );
+  const lengthFactor = 1 / (1 + (logs - RAFT_TUNING.minLogsForHelm) * RAFT_TUNING.lengthPenaltyPerLog);
+  const sailFactor = raft?.sail ? RAFT_TUNING.sailSpeedMultiplier : 1;
+  const scale = lengthFactor * sailFactor;
+  return {
+    maxSpeed: RAFT_TUNING.maxSpeed * scale,
+    acceleration: RAFT_TUNING.acceleration * scale,
+  };
 }
 
 function cellOverlaps(raft, cell, left, right, top, bottom, rx = raft.x, ry = raft.y) {
@@ -53,7 +70,7 @@ export function raftHitsOtherRaft(world, raft, rx, ry) {
     for (const cell of raft.cells) {
       const left = rx + cell.c * TILE;
       const top = ry + cell.r * TILE;
-      if (other.cells.some((o) => cellOverlaps(other, o, left + 0.5, left + TILE - 0.5, top + 0.5, top + TILE - 0.5))) return true;
+      if (other.cells.some((o) => cellOverlaps(other, o, left + 0.25, left + TILE - 0.25, top + 0.5, top + TILE - 0.5))) return true;
     }
   }
   return false;

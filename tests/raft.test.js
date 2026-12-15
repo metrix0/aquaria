@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RAFT_HELM, RAFT_LOG, WORKBENCH } from '../src/content.js';
+import { RAFT_HELM, RAFT_LOG, RAFT_SAIL, WORKBENCH } from '../src/content.js';
 import {
-  RAFT_TUNING, deckCount, hasRaft, isAboardRaft, isSailingOnRaft, placeOnRaft, raftHelmsmanX, raftStatus,
+  RAFT_TUNING, deckCount, hasRaft, isAboardRaft, isSailingOnRaft, placeOnRaft, raftHelmsmanX, raftSpeedProfile, raftStatus,
   removeFromRaft, toggleRaftHelm,
 } from '../src/gameplay/raft.js';
 import { canCraftItem, createGame, craftItem, nearestItem, stepGame } from '../src/gameplay/simulation.js';
@@ -453,4 +453,58 @@ test('a ship’s wheel needs a raft of at least 3 logs, and a raft takes only on
   assert.equal(removeFromRaft(game, raft.x + 0.5 * TILE, raft.y - 8).message, "Ship's Wheel removed.");
   assert.equal(removeFromRaft(game, raft.x + 2.5 * TILE, raft.y + 8).inventoryChanged, true);
   assert.equal(deckCount(raft), 2);
+});
+
+test('longer rafts sail slower, and at most one craftable sail boosts raft speed', () => {
+  const game = calmGame();
+  game.inventory.hotbar.fill(null);
+  game.inventory.backpack.fill(null);
+  game.inventory.add('wood', 10);
+  game.inventory.add('cloth', 3);
+  game.inventory.add('rope-bundle', 1);
+  assert.equal(canCraftItem(game, RAFT_SAIL), false, 'the sail needs a workbench');
+  assert.equal(craftItem(game, RAFT_SAIL, WORKBENCH.id), true);
+  assert.equal(game.inventory.count(RAFT_SAIL.id), 1);
+
+  const shortRaft = layRaft(game, 3);
+  const longGame = calmGame();
+  const longRaft = layRaft(longGame, 12);
+  assert.ok(raftSpeedProfile(longRaft).maxSpeed < raftSpeedProfile(shortRaft).maxSpeed);
+
+  board(game, shortRaft, 0.5);
+  addHelm(game, shortRaft, 0);
+  toggleRaftHelm(game);
+  for (let i = 0; i < 240; i++) stepGame(game, { right: true }, 1 / 60);
+  const shortSpeed = shortRaft.vx;
+
+  board(longGame, longRaft, 0.5);
+  addHelm(longGame, longRaft, 0);
+  toggleRaftHelm(longGame);
+  for (let i = 0; i < 240; i++) stepGame(longGame, { right: true }, 1 / 60);
+  assert.ok(longRaft.vx < shortSpeed - 20, 'longer raft is slower than shorter raft');
+
+  // Stop the short raft and hoist a sail on column 2; a second sail is refused.
+  toggleRaftHelm(game);
+  for (let i = 0; i < 400; i++) stepGame(game, {}, 1 / 60);
+  const sailSlot = 2;
+  game.inventory.hotbar[sailSlot] = { id: RAFT_SAIL.id, count: 1 };
+  hover(game, shortRaft.x + 2 * TILE);
+  assert.equal(placeOnRaft(game, sailSlot, shortRaft.x + 2.5 * TILE, shortRaft.y - 8).ok, true);
+  assert.deepEqual(shortRaft.sail, { c: 2 });
+  assert.equal(raftStatus(game).hasSail, true);
+
+  game.inventory.hotbar[sailSlot] = { id: RAFT_SAIL.id, count: 1 };
+  assert.equal(placeOnRaft(game, sailSlot, shortRaft.x + 1.5 * TILE, shortRaft.y - 8).message, 'This raft already has a sail.');
+
+  // Sail boosts top speed beyond the unsailed raft.
+  board(game, shortRaft, 0.5);
+  toggleRaftHelm(game);
+  for (let i = 0; i < 240; i++) stepGame(game, { right: true }, 1 / 60);
+  assert.ok(shortRaft.vx > shortSpeed + 40, 'sail increases raft speed');
+
+  // Save/reload preserves the sail, and removing it returns it to inventory.
+  const reloaded = createGame(decodeSave(JSON.parse(JSON.stringify(encodeSave(game)))));
+  assert.deepEqual(reloaded.world.rafts[0].sail, { c: 2 });
+  assert.equal(removeFromRaft(game, shortRaft.x + 2.5 * TILE, shortRaft.y - 8).message, 'Raft Sail removed.');
+  assert.equal(shortRaft.sail, null);
 });
