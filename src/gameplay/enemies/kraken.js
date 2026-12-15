@@ -22,7 +22,7 @@ export const KRAKEN_TERRITORY = Object.freeze({
 export const KRAKEN_DEVOUR = Object.freeze({ lash: 0.35, wrap: 0.3, pull: 1.05, bite: 0.35 });
 export const KRAKEN_DEVOUR_DURATION = KRAKEN_DEVOUR.lash + KRAKEN_DEVOUR.wrap + KRAKEN_DEVOUR.pull + KRAKEN_DEVOUR.bite;
 // How far (in blocks) the Kraken may drift from its lair: forward toward intruders, back, and up/down.
-export const KRAKEN_ROAM = Object.freeze({ forward: 5, back: 2, vertical: 2, speed: 70 });
+export const KRAKEN_ROAM = Object.freeze({ forward: 5, back: 3, vertical: 4, speed: 78 });
 // Where attack tentacles leave the head (relative to the Kraken), how far up/down they can reach,
 // and how long the grab is telegraphed before it lashes out.
 export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -4, y: 4 });
@@ -140,7 +140,7 @@ export function krakenBarrierX(mob) {
 
 // Spring toward a target inside the lair box: drift while idle, press toward the player when
 // engaged, coil back before striking, hold still mid-attack and back off afterwards.
-function stepKrakenRoam(mob, py, dt, time, engaged) {
+function stepKrakenRoam(mob, px, py, dt, time, engaged) {
   const { forward, back, vertical, speed } = KRAKEN_ROAM;
   const minX = mob.homeX - forward * TILE;
   const maxX = mob.homeX + back * TILE;
@@ -157,7 +157,9 @@ function stepKrakenRoam(mob, py, dt, time, engaged) {
     let ty = mob.homeY + Math.sin(time * 0.52) * TILE * 0.9;
     if (engaged) {
       const press = mob.enraged ? 1 : 0.75;
-      tx = minX + (1 - press) * forward * TILE + Math.sin(time * 0.9) * TILE * 0.5;
+      tx = px >= mob.x - 24
+        ? Math.min(maxX, px + 3 * TILE)
+        : minX + (1 - press) * forward * TILE + Math.sin(time * 0.9) * TILE * 0.5;
       ty = clamp(py - 40, minY, maxY);
     }
     if ((mob.windup ?? 0) > 0) tx = Math.min(maxX, mob.x + TILE * 0.8);
@@ -226,12 +228,13 @@ export function stepKrakenDeath(world, mob, dt, effects) {
   }
 }
 
-function spawnKrakenSquids(world, mob, py, effects) {
+function spawnKrakenSquids(world, mob, px, py, effects) {
+  const dir = px >= mob.x ? 1 : -1;
   const offsets = [-34, 0, 34];
   const baseY = clamp(py, WATER + 54, Math.max(WATER + 54, mob.y + 72));
   for (let i = 0; i < offsets.length; i++) {
     const sy = Math.max(WATER + 20, baseY + offsets[i]);
-    const sx = mob.x - 48 - (i === 1 ? 10 : 0);
+    const sx = mob.x + dir * (48 + (i === 1 ? 10 : 0));
     world.mobs.push({
       id: `kraken-squid-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
       kind: 'squid',
@@ -239,13 +242,13 @@ function spawnKrakenSquids(world, mob, py, effects) {
       bossId: mob.id,
       x: sx,
       y: sy,
-      homeX: sx - 45,
+      homeX: sx + dir * 45,
       homeY: sy,
       span: 64,
       speed: 56,
-      dx: -95,
+      dx: dir * 95,
       dy: offsets[i] * 0.9,
-      facing: -1,
+      facing: dir,
       grounded: false,
       flee: 0,
       cooldown: 0,
@@ -266,6 +269,47 @@ function spawnKrakenSquids(world, mob, py, effects) {
     count: 16,
     spread: 64,
     message: 'The Kraken unleashes three squids!',
+  });
+}
+
+function unleashInkBurst(world, mob, player, px, py, effects) {
+  const projectiles = world.projectiles ?? (world.projectiles = []);
+  const ox = mob.x + KRAKEN_TENTACLE_ROOT.x;
+  const oy = mob.y + KRAKEN_TENTACLE_ROOT.y;
+  const boltCount = mob.enraged ? 10 : 8;
+  const baseAngle = Math.atan2(py - oy, px - ox);
+  const colors = ['#07080d', '#141821', '#261435'];
+  for (let i = 0; i < boltCount; i++) {
+    const angle = baseAngle + (i / boltCount) * Math.PI * 2;
+    const speed = i % 2 === 0 ? 155 : 132;
+    projectiles.push({
+      kind: 'paint-bubble',
+      x: ox + Math.cos(angle) * 28,
+      y: oy + Math.sin(angle) * 28,
+      dx: Math.cos(angle) * speed,
+      dy: Math.sin(angle) * speed,
+      radius: i % 2 === 0 ? 5 : 4,
+      life: 2.8,
+      phase: i * 0.9,
+      color: colors[i % colors.length],
+    });
+  }
+  const dist = Math.hypot(px - mob.x, py - (mob.y + krakenSpec.centerY));
+  if (!player.flightOrigin && dist <= 135) {
+    const away = px >= mob.x ? 1 : -1;
+    player.hurt = Math.max(player.hurt ?? 0, 0.9);
+    player.dx = away * 195;
+    player.dy = -65;
+    const loss = takeDamage(player, 18);
+    if (playerWaterborne(world, player)) player.oxygen = Math.max(0, player.oxygen - 4);
+    effects.push({
+      x: px, y: py, color: '#261435', count: 16, spread: 72,
+      message: `Blasted by the Kraken's Abyssal Ink Nova! −${loss} health`,
+    });
+  }
+  effects.push({
+    x: ox, y: oy, color: '#141821', count: 28, spread: 130,
+    shake: { intensity: 6.5, duration: 0.4, frequency: 32 },
   });
 }
 
@@ -334,11 +378,11 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   }
   const tempo = mob.enraged ? ENRAGED_TEMPO : 1;
 
-  // Arms are attached to the body, so the Kraken only strikes at players its tentacles can reach.
-  const inRange = !player.flightOrigin && px < mob.x && Math.abs(mob.x - px) <= KRAKEN_ENGAGE_RANGE &&
+  // Arms are attached to the body, so the Kraken engages intruders in a 360° radius (no blind spot behind it).
+  const inRange = !player.flightOrigin && Math.abs(mob.x - px) <= KRAKEN_ENGAGE_RANGE &&
     Math.abs(py - mob.y) <= KRAKEN_VERTICAL_REACH;
   mob.engaged = inRange;
-  stepKrakenRoam(mob, py, dt, time, inRange);
+  stepKrakenRoam(mob, px, py, dt, time, inRange);
   // Every attack tentacle grows out of the Kraken's head, wherever it has drifted to.
   const originX = mob.x + KRAKEN_TENTACLE_ROOT.x;
   const originY = mob.y + KRAKEN_TENTACLE_ROOT.y;
@@ -355,10 +399,15 @@ export function stepKraken(world, player, mob, dt, time, effects) {
     mob.tentacleTarget = { x: aim.x, y: aim.y, ox: originX, oy: originY };
     if (mob.windup === 0) {
       if (mob.attackMode === 'summon') {
-        spawnKrakenSquids(world, mob, py, effects);
+        spawnKrakenSquids(world, mob, px, py, effects);
         mob.attackMode = 'idle';
         mob.tentacleReach = 0;
-        mob.attackTimer = 2.6 * tempo;
+        mob.attackTimer = 2.4 * tempo;
+      } else if (mob.attackMode === 'ink-burst') {
+        unleashInkBurst(world, mob, player, px, py, effects);
+        mob.attackMode = 'idle';
+        mob.tentacleReach = 0;
+        mob.attackTimer = 1.9 * tempo;
       } else if (mob.attackMode === 'tackle') {
         mob.actionTime = 0.6;
         mob.attackHit = false;
@@ -413,7 +462,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
       ) {
         mob.attackHit = true;
         player.hurt = 1.1;
-        player.dx = -175;
+        player.dx = (px >= mob.x ? 1 : -1) * 185;
         player.dy = -48;
         const loss = takeDamage(player, 24);
         if (playerInWater) player.oxygen = Math.max(0, player.oxygen - 4);
@@ -470,7 +519,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
           const seabedY = (groundAt(Math.floor(px / 16)) - 1) * 16 - player.height;
           if (player.y < seabedY) {
             player.dy = 155;
-            player.dx = clamp((mob.x - 95 - px) * 1.8, -55, 65);
+            player.dx = clamp((mob.x + (px >= mob.x ? 95 : -95) - px) * 1.8, -55, 65);
           } else {
             player.dy = Math.max(player.dy, 40);
           }
@@ -507,15 +556,22 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   mob.attackTimer = Math.max(0, mob.attackTimer - dt);
   if (mob.attackTimer <= 0) {
     const activeSquids = world.mobs.filter((m) => m.krakenMinion && m.health > 0).length;
+    const behindOrFlanking = px >= mob.x - 16;
     const horizDist = Math.abs(mob.x - 24 - px);
     let mode;
-    if (horizDist > KRAKEN_TACKLE_RANGE && playerInWater) {
+    if (behindOrFlanking) {
+      // Punish camping behind or on top of the Kraken with a 360° Abyssal Ink Nova or rear tackle.
+      mode = mob.attackIndex % 2 === 0 ? 'ink-burst' : 'tackle';
+      mob.attackIndex++;
+    } else if (horizDist > KRAKEN_TACKLE_RANGE && playerInWater) {
       mode = 'grab';
     } else {
       const depth = Math.max(0, Math.floor((player.y + 5 - WATER) / TILE));
-      const cycle = depth <= 4 && playerInWater
-        ? ['grab', 'tackle', 'grab', 'summon', 'grab']
-        : ['tackle', 'summon', 'grab'];
+      const cycle = mob.enraged
+        ? ['tackle', 'ink-burst', 'summon', 'grab']
+        : depth <= 4 && playerInWater
+          ? ['grab', 'tackle', 'grab', 'summon', 'grab']
+          : ['tackle', 'summon', 'grab', 'ink-burst'];
       mode = cycle[mob.attackIndex % cycle.length];
       mob.attackIndex++;
       if (mode === 'summon' && (activeSquids >= 3 || !playerInWater)) {
@@ -527,8 +583,8 @@ export function stepKraken(world, player, mob, dt, time, effects) {
     }
     mob.attackMode = mode;
     mob.aim = { x: px, y: py };
-    mob.windup = (mode === 'summon' ? 0.6 : mode === 'grab' ? KRAKEN_GRAB_WINDUP : 0.52) * tempo;
+    mob.windup = (mode === 'summon' ? 0.6 : mode === 'ink-burst' ? 0.48 : mode === 'grab' ? KRAKEN_GRAB_WINDUP : 0.52) * tempo;
     mob.windupTotal = mob.windup;
-    if (mode === 'summon') mob.sonarTime = 1.2;
+    if (mode === 'summon' || mode === 'ink-burst') mob.sonarTime = 1.2;
   }
 }

@@ -1846,6 +1846,20 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   assert.equal(shallowModes.filter((m) => m === 'grab').length, 3);
   assert.equal(shallowModes.filter((m) => m === 'tackle').length, 1);
   assert.equal(shallowModes.filter((m) => m === 'summon').length, 1);
+
+  // Flanking behind the Kraken keeps it engaged and triggers its 360° Abyssal Ink Nova + rear tackle.
+  world.mobs = [kraken];
+  world.projectiles = [];
+  Object.assign(player, { x: kraken.x + 60, y: kraken.y - 16, dx: 0, dy: 0, hurt: 0, health: 100 });
+  kraken.attackMode = 'idle';
+  kraken.windup = 0;
+  kraken.actionTime = 0;
+  kraken.attackTimer = 0;
+  kraken.attackIndex = 0;
+  for (let i = 0; i < 45; i++) stepGame(game, {}, 1 / 60);
+  assert.equal(kraken.engaged, true);
+  assert.ok(player.health < 100, 'player behind kraken takes damage from Abyssal Ink Nova');
+  assert.ok(world.projectiles.some((p) => p.kind === 'paint-bubble'), 'ink nova fires radial ink projectiles');
 });
 
 
