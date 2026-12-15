@@ -3576,46 +3576,6 @@ export function createRenderer(canvas) {
     }
   }
 
-  // A curtain of ink marks the edge of the Kraken's territory and thickens as the player nears it.
-  function krakenTerritory(world, camera, time, reducedMotion) {
-    for (const mob of world.mobs ?? []) {
-      if (mob.kind !== "kraken" || mob.id !== "kraken-east" || mob.health <= 0 || mob.respawn > 0 || (mob.deathTime ?? 0) > 0) continue;
-      const edge = krakenTerritoryX(mob);
-      const band = KRAKEN_TERRITORY.warningBlocks * TILE;
-      const warn = mob.territoryWarning ?? 0;
-      ctx.save();
-      if (warn > 0) {
-        const edgeShade = ctx.createLinearGradient(camera.x + camera.width * 0.35, 0, camera.x + camera.width, 0);
-        edgeShade.addColorStop(0, "rgba(12, 6, 18, 0)");
-        edgeShade.addColorStop(1, `rgba(12, 6, 18, ${0.6 * warn})`);
-        ctx.fillStyle = edgeShade;
-        ctx.fillRect(camera.x, camera.y, camera.width, camera.height);
-      }
-      const top = Math.max(WATER, camera.y);
-      const bottom = camera.y + camera.height;
-      if (bottom > top && edge + band >= camera.x && edge - band <= camera.x + camera.width) {
-        // Soft on both sides, darkest right on the line the Kraken will not let anyone cross.
-        const shade = ctx.createLinearGradient(edge - band, 0, edge + band, 0);
-        shade.addColorStop(0, "rgba(20, 10, 28, 0)");
-        shade.addColorStop(0.5, `rgba(14, 7, 20, ${0.3 + warn * 0.35})`);
-        shade.addColorStop(1, "rgba(20, 10, 28, 0)");
-        ctx.fillStyle = shade;
-        ctx.fillRect(edge - band, top, band * 2, bottom - top);
-        const t = reducedMotion ? 0 : time;
-        ctx.globalAlpha = 0.3 + warn * 0.5;
-        for (let row = Math.floor(top / 40) * 40; row < bottom; row += 40) {
-          const seed = row / 40;
-          for (let i = 0; i < 3; i++) {
-            const rise = (t * (9 + i * 4) + seed * 13 + i * 17) % 40;
-            const x = Math.round(edge - i * 14 - (seed % 3) * 5 + Math.sin(t * 0.8 + seed + i) * 4);
-            rect(x, Math.round(row + 40 - rise), 3, 3, i === 1 ? "#7e4268" : "#2d1429");
-          }
-        }
-      }
-      ctx.restore();
-    }
-  }
-
   // Ink burst from the Heart of the Kraken: a fast-spreading cloud that fades out.
   function drawInkCloud(cloud) {
     if (!cloud) return;
@@ -5465,7 +5425,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
     drawHook(hook, player);
-    if (!inTemple) krakenTerritory(world, camera, time, reducedMotion);
     if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, camera, time, reducedMotion);
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
