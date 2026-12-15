@@ -484,8 +484,7 @@ const input = bindInput(canvas, camera, {
         if (outcome.alreadyLit) {
           zoneTitle.show(outcome.part1, { color: '#9ef2e4', persistent: true, dramatic: true, subtitle: outcome.part2 });
         } else {
-          // Dim into dramatic atmosphere and start lifting camera before Part 1 arrives.
-          zoneTitle.show('', { color: '#9ef2e4', persistent: true, dramatic: true });
+          zoneTitle.clear();
           screenShake.trigger({ intensity: 3.5, duration: 0.75, frequency: 20 });
         }
         input.clear();
@@ -569,7 +568,7 @@ const input = bindInput(canvas, camera, {
           if (outcome.alreadyLit) {
             zoneTitle.show(outcome.part1, { color: '#9ef2e4', persistent: true, dramatic: true, subtitle: outcome.part2 });
           } else {
-            zoneTitle.show('', { color: '#9ef2e4', persistent: true, dramatic: true });
+            zoneTitle.clear();
             screenShake.trigger({ intensity: 3.5, duration: 0.75, frequency: 20 });
           }
           input.clear();
