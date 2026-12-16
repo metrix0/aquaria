@@ -8,18 +8,18 @@ export function drawTribalBrute(ctx, rect, polygon, mob, time) {
   const windingUp = mob.windup > 0;
   const slamming = (mob.slamFlash ?? 0) > 0;
 
-  const skinShade = '#593424';
-  const skin = '#854f37';
-  const skinLight = '#ab6b4c';
+  const skinShade = '#2f4a28';
+  const skin = '#4a6e3c';
+  const skinLight = '#689151';
   const paint = '#d95c48';
   const bone = '#f1f3e5';
-  const hide = '#6b4e2b';
+  const hide = '#5e4324';
   const clubDark = '#4a3120';
   const club = '#744e34';
 
   ctx.scale(mob.facing, 1);
 
-  // Heavy legs & war-painted shins
+  // Heavy orc legs & fur-wrapped boots
   rect(-6 - stride, -8, 4, 8, skinShade);
   rect(2 + stride, -8, 4, 8, skin);
   rect(-7 - stride, -3, 5, 3, hide);
@@ -32,20 +32,28 @@ export function drawTribalBrute(ctx, rect, polygon, mob, time) {
   rect(-1, -13 - bob, 2, 2, bone);
   rect(3, -13 - bob, 2, 2, bone);
 
-  // Muscular torso with crimson tribal war-paint
+  // Hulking muscular orc torso with spiked shoulder hide & war-paint
   rect(-8, -24 - bob, 16, 11, skin);
   rect(-8, -24 - bob, 4, 11, skinShade);
   rect(1, -22 - bob, 5, 6, skinLight);
+  rect(-9, -25 - bob, 5, 4, hide);
+  rect(-8, -27 - bob, 2, 2, bone);
   rect(-6, -21 - bob, 12, 2, paint);
   rect(-3, -18 - bob, 7, 1, bone);
 
-  // Horned skull-tusk war mask
+  // Pointed orc ears, horned skull-tusk war mask & giant upturned boar tusks
+  polygon([[-6, -29 - bob], [-12, -32 - bob], [-10, -27 - bob], [-5, -27 - bob]], skinShade);
+  polygon([[4, -29 - bob], [9, -31 - bob], [5, -27 - bob]], skinLight);
   rect(-6, -32 - bob, 12, 8, skinShade);
   rect(-5, -31 - bob, 10, 7, '#d8ceb2');
   rect(-1, -29 - bob, 2, 2, '#181416');
   rect(3, -29 - bob, 2, 2, '#181416');
   rect(0, -29 - bob, 1, 1, '#ffcf54');
   rect(4, -29 - bob, 1, 1, '#ffcf54');
+  // Prominent lower-jaw orc tusks
+  rect(-2, -26 - bob, 8, 3, skin);
+  polygon([[0, -24 - bob], [2, -29 - bob], [2, -24 - bob]], bone);
+  polygon([[4, -24 - bob], [6, -29 - bob], [6, -24 - bob]], bone);
   polygon([[-5, -31 - bob], [-9, -37 - bob], [-3, -33 - bob]], bone);
   polygon([[3, -31 - bob], [7, -37 - bob], [5, -31 - bob]], bone);
   rect(-3, -35 - bob, 6, 3, paint);

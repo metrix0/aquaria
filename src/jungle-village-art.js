@@ -241,23 +241,23 @@ export function drawCannibal(ctx, rect, polygon, mob, time) {
   const bob = airborne ? (mob.dy < -30 ? 2 : 1)
     : moving ? Math.abs(Math.round(Math.cos(time * (running ? 20 : 12) + mob.phase))) : 0;
   const windingUp = mob.windup > 0;
-  const skinShade = '#6b4430';
-  const skin = '#936044';
-  const skinLight = '#b57b5a';
-  const hair = '#261c1a';
-  const wrapDark = '#5e4e2a';
-  const wrap = '#876f3b';
-  const wrapLight = '#a98d4b';
+  const skinShade = '#3a5930';
+  const skin = '#567d43';
+  const skinLight = '#76a159';
+  const hair = '#1c1921';
+  const wrapDark = '#4a3d24';
+  const wrap = '#705b34';
+  const wrapLight = '#947846';
   const paint = '#d95c48';
   const paintDark = '#9e382b';
   const bone = '#f1f3e5';
 
   ctx.scale(mob.facing, 1);
 
-  // Back arm.
+  // Back clawed arm.
   rect(-5 - Math.round(stride * 0.6), -15 - bob, 3, 5, skinShade);
 
-  // Legs & bare feet.
+  // Digitigrade-style hunched goblin/orc legs & clawed feet.
   if (airborne) {
     const tuck = mob.dy < -30 ? 2 : 1;
     rect(-4, -6 - tuck, 3, 4, skinShade);
@@ -271,39 +271,50 @@ export function drawCannibal(ctx, rect, polygon, mob, time) {
     rect(1 + stride, -2, 4, 2, skinLight);
   }
 
-  // Woven leaf waist wrap & crimson sash.
+  // Tattered hide loincloth & bone-clasp sash.
   rect(-5, -10 - bob, 10, 4, wrap);
   rect(-5, -10 - bob, 10, 1, paintDark);
   rect(-4, -7 - bob, 2, 2, wrapDark);
   rect(0, -7 - bob, 2, 2, wrapLight);
   rect(3, -7 - bob, 2, 2, wrapDark);
 
-  // Bare torso with bone necklace & tribal war paint.
-  rect(-4, -16 - bob, 8, 6, skin);
-  rect(-4, -16 - bob, 2, 6, skinShade);
-  rect(1, -15 - bob, 2, 4, skinLight);
+  // Hunched muscular orc/goblin torso with bone necklace & war paint.
+  rect(-5, -16 - bob, 9, 6, skin);
+  rect(-5, -16 - bob, 2, 6, skinShade);
+  rect(1, -15 - bob, 3, 4, skinLight);
   rect(-2, -16 - bob, 1, 1, bone);
   rect(0, -15 - bob, 1, 1, bone);
   rect(2, -16 - bob, 1, 1, bone);
   rect(-3, -13 - bob, 6, 1, paint);
   rect(-1, -12 - bob, 4, 1, bone);
 
-  // Head, wild hair, fierce eyes & variant headdress.
-  rect(-6, -23 - bob, 3, 7, hair);
-  rect(-4, -23 - bob, 8, 7, skin);
-  rect(-4, -23 - bob, 2, 7, skinShade);
-  rect(-4, -24 - bob, 8, 2, hair);
-  rect(-1, -21 - bob, 5, 1, hair);
+  // Pointed goblin/orc ears, heavy brow, glowing fierce eyes & jutting lower-jaw tusks.
+  polygon([[-5, -21 - bob], [-10, -24 - bob], [-9, -20 - bob], [-4, -19 - bob]], skinShade);
+  polygon([[-5, -21 - bob], [-9, -23 - bob], [-5, -20 - bob]], skinLight);
+  rect(-5, -23 - bob, 9, 7, skin);
+  rect(-5, -23 - bob, 2, 7, skinShade);
+  // Heavy furrowed brow & snarling jutting jaw
+  rect(-3, -22 - bob, 7, 2, skinShade);
+  rect(-1, -18 - bob, 6, 3, skinLight);
+  rect(-1, -17 - bob, 5, 1, skinShade);
+  // Upturned tusks
+  rect(1, -19 - bob, 1, 2, bone);
+  rect(4, -19 - bob, 1, 2, bone);
+  // Fierce glowing goblin/orc eyes
   rect(0, -20 - bob, 2, 2, '#161b20');
   rect(3, -20 - bob, 2, 2, '#161b20');
-  rect(1, -20 - bob, 1, 1, bone);
-  rect(4, -20 - bob, 1, 1, bone);
+  rect(1, -20 - bob, 1, 1, '#ff5a3c');
+  rect(4, -20 - bob, 1, 1, '#ffd978');
+  // Lead pointed ear tip
+  polygon([[0, -21 - bob], [-3, -24 - bob], [-2, -20 - bob]], skinLight);
 
   if (spear) {
+    // Orc raider spiked leather shoulder pad & crimson war-crest
+    rect(-6, -17 - bob, 4, 3, wrapDark);
+    rect(-5, -18 - bob, 1, 1, bone);
+    rect(-2, -26 - bob, 2, 3, paint);
+    rect(0, -25 - bob, 2, 2, hair);
     rect(-1, -18 - bob, 5, 1, paint);
-    rect(1, -19 - bob, 1, 2, bone);
-    rect(-2, -27 - bob, 2, 3, paint);
-    rect(1, -26 - bob, 2, 2, '#e6b86a');
 
     const phase = mob.spearThrust == null ? null : Math.min(1, mob.spearThrust / 0.4);
     const thrust = phase == null ? (running ? 2 : 0) : spearCannibalThrust(phase);
@@ -321,9 +332,9 @@ export function drawCannibal(ctx, rect, polygon, mob, time) {
       rect(sx + 12, sy - 1, 7, 1, '#f4d4a5a8');
     }
   } else {
-    rect(-4, -23 - bob, 9, 2, '#3b7a4b');
-    rect(-2, -23 - bob, 5, 1, '#68b064');
-    rect(0, -18 - bob, 4, 1, '#e6b86a');
+    // Goblin bow skirmisher leafy hide hood & bone-tipped feather
+    rect(-5, -24 - bob, 10, 2, '#2f5939');
+    rect(-3, -24 - bob, 6, 1, '#4f824e');
     rect(-4, -26 - bob, 3, 2, paint);
     rect(-5, -27 - bob, 2, 1, '#e6b86a');
 
@@ -355,8 +366,9 @@ export function drawNativeShaman(ctx, rect, polygon, mob, time) {
   const stride = moving ? Math.round(Math.sin(time * 11 + (mob.phase ?? 0)) * 2) : 0;
   const bob = moving ? Math.abs(Math.round(Math.cos(time * 11 + (mob.phase ?? 0)))) : 0;
   const windingUp = mob.windup > 0;
-  const skinShade = '#633e2b';
-  const skin = '#8c5a3e';
+  const skinShade = '#324d31';
+  const skin = '#4c7046';
+  const skinLight = '#6a915e';
   const cloakDark = '#3a2645';
   const cloak = '#563961';
   const bone = '#ece3c8';
@@ -377,14 +389,18 @@ export function drawNativeShaman(ctx, rect, polygon, mob, time) {
   rect(-2, -13 - bob, 4, 2, emerald);
   rect(-5, -10 - bob, 10, 2, '#9c7b49');
 
-  // Horned tribal skull mask & feathers
+  // Long pointed goblin ears, hunched head, horned skull mask & lower-jaw tusks
+  polygon([[-5, -21 - bob], [-10, -24 - bob], [-8, -20 - bob], [-4, -19 - bob]], skinShade);
+  polygon([[3, -21 - bob], [8, -23 - bob], [4, -19 - bob]], skinLight);
   rect(-5, -24 - bob, 9, 8, skinShade);
   rect(-4, -23 - bob, 8, 7, bone);
   rect(0, -21 - bob, 2, 2, '#17211d');
   rect(3, -21 - bob, 2, 2, '#17211d');
   rect(1, -21 - bob, 1, 1, '#a9ff9e');
   rect(4, -21 - bob, 1, 1, '#a9ff9e');
-  rect(-1, -18 - bob, 5, 2, boneShade);
+  rect(-1, -18 - bob, 6, 2, skin);
+  rect(1, -19 - bob, 1, 2, bone);
+  rect(3, -19 - bob, 1, 2, bone);
   // Horned crest
   polygon([[-5, -23 - bob], [-8, -28 - bob], [-3, -25 - bob]], boneShade);
   polygon([[1, -24 - bob], [4, -29 - bob], [4, -23 - bob]], bone);

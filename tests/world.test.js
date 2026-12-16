@@ -2680,7 +2680,7 @@ test('jungle island hosts bow and spear cannibals that chase, attack, and render
       particles: [], reducedMotion: false, conditions: { darkness: 0, rain: 0, night: false },
       worldTime: 0, weatherSeed: 0, caveShadowsHidden: true, openChestId: null,
     });
-    assert.ok(fillColors.includes('#936044') && fillColors.includes('#3b7a4b'));
+    assert.ok(fillColors.includes('#567d43') && fillColors.includes('#2f5939'));
   } finally {
     if (prevPath2D === undefined) delete globalThis.Path2D;
     else globalThis.Path2D = prevPath2D;
