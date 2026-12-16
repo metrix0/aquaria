@@ -623,11 +623,10 @@ export function createRenderer(canvas) {
       rect(x + length * 0.24, y - 6, length * 0.43, 3, "#c9b6a93d");
       rect(x + length * 0.28, y + 4, length * 0.79, 1, "#cdb8a631");
     }
-    for (let x = -5; x < width + 10; x += 4) {
-      const jMix = jungleMixAt(camera.x + x);
-      if (jMix < 0.99) {
-        ctx.save();
-        ctx.globalAlpha *= 1 - jMix;
+    if (jungleMix < 0.99) {
+      ctx.save();
+      ctx.globalAlpha *= 1 - jungleMix;
+      for (let x = -5; x < width + 10; x += 4) {
         const wx = x + horizontalOffset * 0.21;
         const y =
           surface -
@@ -647,45 +646,35 @@ export function createRenderer(canvas) {
           ) *
             20;
         rect(x, closer, 4, surface - closer + 1, "#425e6c9c");
-        ctx.restore();
       }
+      ctx.restore();
     }
-    drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion);
+    if (jungleMix > 0.01) {
+      drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion, jungleMix);
+    }
     ctx.restore();
   }
 
-  function drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion) {
+  function drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion, mix) {
     const width = camera.width;
-    const centerWorldX = camera.x + width * 0.5;
-    const biomeMix = Math.max(jungleMixAt(camera.x), jungleMixAt(camera.x + width), jungleMixAt(centerWorldX));
-    if (biomeMix <= 0 || surface < -40) return;
+    if (mix <= 0 || surface < -40) return;
 
     const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
-    const islandCenterX = (JUNGLE_ISLAND.center + WEST_EXTENSION) * TILE;
-    const islandHalfW = (JUNGLE_ISLAND.halfWidth + 46) * TILE;
+    const horizonY = surface - 72;
     const anim = reducedMotion ? 0 : time;
-    const canopyAt = (worldX) => {
-      const b = jungleMixAt(worldX);
-      const d = Math.max(0, 1 - Math.abs(worldX - islandCenterX) / islandHalfW);
-      const islandMask = d * d * (3 - 2 * d);
-      return { biome: b, islandMask, canopy: b * (0.28 + 0.72 * islandMask), horizonY: surface - 76 * islandMask };
-    };
 
     ctx.save();
-    ctx.globalAlpha = (1 - darkness * 0.62) * (1 - rain * 0.22);
+    ctx.globalAlpha = mix * (1 - darkness * 0.62) * (1 - rain * 0.22);
 
     // 1. Far misty emerald peaks & distant ziggurat silhouettes (slowest parallax: 0.14)
     for (let x = -4; x < width + 8; x += 4) {
-      const worldX = camera.x + x;
-      const { biome, canopy, horizonY } = canopyAt(worldX);
-      if (biome <= 0.01) continue;
       const wx = x + horizontalOffset * 0.14;
       const ridge =
         Math.pow(Math.max(0, Math.sin(wx * 0.0068 + 0.4) * 0.65 + Math.cos(wx * 0.0031 - 0.7) * 0.35), 1.4) * 78 +
         Math.max(0, Math.sin(wx * 0.019) * 18);
-      const y = horizonY - (28 + ridge * (0.45 + 0.55 * canopy)) * biome;
+      const y = horizonY - (28 + ridge);
       ctx.save();
-      ctx.globalAlpha *= biome * 0.78;
+      ctx.globalAlpha *= 0.78;
       rect(x, y, 4, surface - y + 4, "#274f48");
       rect(x, y, 4, 2, "#3d7366");
       ctx.restore();
@@ -699,11 +688,9 @@ export function createRenderer(canvas) {
     for (let i = firstTemple; i <= lastTemple; i++) {
       if (Math.abs(i % 2) !== 1) continue;
       const sx = Math.round(i * templeSpan - templeShift + noise(i, 701) * 90);
-      const { canopy, horizonY } = canopyAt(camera.x + sx);
-      if (canopy < 0.35) continue;
-      const base = horizonY - 52 * canopy;
+      const base = horizonY - 52;
       ctx.save();
-      ctx.globalAlpha *= canopy * 0.68;
+      ctx.globalAlpha *= 0.68;
       rect(sx - 18, base - 10, 36, 12, "#23423d");
       rect(sx - 12, base - 18, 24, 9, "#294d46");
       rect(sx - 7, base - 25, 14, 8, "#315b52");
@@ -714,17 +701,14 @@ export function createRenderer(canvas) {
 
     // 2. Mid-distance dense rainforest canopy & emergent giant banyan crowns (parallax: 0.25)
     for (let x = -4; x < width + 8; x += 4) {
-      const worldX = camera.x + x;
-      const { canopy, horizonY } = canopyAt(worldX);
-      if (canopy <= 0.02) continue;
       const wx = x + horizontalOffset * 0.25;
       const domes =
         Math.abs(Math.sin(wx * 0.024 + 0.8)) * 26 +
         Math.abs(Math.cos(wx * 0.052 - 0.3)) * 14 +
         Math.max(0, Math.sin(wx * 0.011)) * 22;
-      const y = horizonY - (18 + domes) * canopy;
+      const y = horizonY - (18 + domes);
       ctx.save();
-      ctx.globalAlpha *= Math.min(1, canopy * 1.1) * 0.88;
+      ctx.globalAlpha *= 0.88;
       rect(x, y, 4, surface - y + 4, "#1c4230");
       rect(x, y, 4, 3, "#2f6646");
       ctx.restore();
@@ -736,11 +720,9 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 8; i++) {
       const raw = i * 165 + noise(i, 712) * 80 - horizontalOffset * 0.31 + anim * (i % 2 ? 7 : -5);
       const mx = (((raw % mistSpan) + mistSpan) % mistSpan) - 120;
-      const { canopy, horizonY } = canopyAt(camera.x + mx);
-      if (canopy < 0.25) continue;
       const my = horizonY - 22 - noise(i, 713) * 34;
       const mw = 64 + Math.floor(noise(i, 714) * 76);
-      ctx.globalAlpha = (1 - darkness * 0.5) * canopy * 0.18;
+      ctx.globalAlpha *= (1 - darkness * 0.5) * 0.18;
       rect(mx, my, mw, 5, "#b7e6cc");
       rect(mx + 12, my - 3, mw * 0.65, 3, "#d2f2df");
     }
@@ -753,14 +735,12 @@ export function createRenderer(canvas) {
     const lastTree = Math.ceil((treeShift + width + 60) / treeSpan);
     for (let i = firstTree; i <= lastTree; i++) {
       const tx = Math.round(i * treeSpan - treeShift + (noise(i, 720) - 0.5) * 46);
-      const { canopy, horizonY } = canopyAt(camera.x + tx);
-      if (canopy < 0.22) continue;
-      const h = Math.round((48 + noise(i, 721) * 48) * canopy);
+      const h = Math.round(48 + noise(i, 721) * 48);
       const topY = horizonY - h;
       const baseH = Math.max(12, Math.round(surface - topY + 4));
       const palm = Math.abs(i) % 3 === 1;
       ctx.save();
-      ctx.globalAlpha *= Math.min(1, canopy * 1.15) * 0.92;
+      ctx.globalAlpha *= 0.92;
       if (palm) {
         const lean = (i % 2 ? 1 : -1) * 7;
         for (let step = 0; step < baseH; step += 4) {
