@@ -24,6 +24,7 @@ import {
   jungleOreVeins,
 } from '../src/world/jungle-cave.js';
 import { jungleIslandSurface, jungleVillageStructures } from '../src/world/jungle-village.js';
+import { drawJungleTree } from '../src/jungle-tree-art.js';
 import { zoneAt } from '../src/world/zones.js';
 
 function makeRenderHarness() {
@@ -432,4 +433,28 @@ test('jungle climbs land on solid floors, traps/mobs/structures align cleanly, f
   }
   assert.ok(cavernDiffs >= 80, `caverns should be organically asymmetric, got ${cavernDiffs} diffs`);
   assert.ok(templeDiffs >= 50, `temple should be architecturally asymmetric, got ${templeDiffs} diffs`);
+});
+
+test('reworked jungle trees draw buttress roots, forked limbs, multi-tiered foliage, and vines', () => {
+  const { world } = createGame();
+  const jungleTrees = world.trees.filter((t) => t.kind === 'jungle');
+  const tallTree = jungleTrees.find((t) => t.height >= 100);
+  const mediumTree = jungleTrees.find((t) => t.height < 96);
+  assert.ok(tallTree && mediumTree);
+
+  for (const tree of [tallTree, mediumTree]) {
+    const rects = [];
+    const polys = [];
+    drawJungleTree(
+      (x, y, w, h, color) => rects.push({ x, y, w, h, color }),
+      (points, color) => polys.push({ points, color }),
+      tree,
+      1.2,
+      false,
+    );
+    assert.ok(polys.length >= 4, `${tree.id} draws buttress roots and forked limbs`);
+    assert.ok(rects.some((r) => r.x < tree.x - 24 && r.y < tree.y - tree.height + 10), `${tree.id} draws wide left canopy`);
+    assert.ok(rects.some((r) => r.x + r.w > tree.x + 24 && r.y < tree.y - tree.height + 10), `${tree.id} draws wide right canopy`);
+    assert.ok(rects.some((r) => r.y < tree.y - tree.height - 15), `${tree.id} draws emergent upper crown`);
+  }
 });
