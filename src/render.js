@@ -341,6 +341,9 @@ export function createRenderer(canvas) {
   const glowCoral = makeGlowCoral();
   const caveLight = createCaveLight();
   const surfaceLight = createSurfaceLight();
+  let lastParallaxTime = null;
+  let jungleParallaxMix = null;
+  let lastParallaxCamX = null;
   const lightCanvas = canvas.ownerDocument.createElement("canvas");
   const lightCtx = lightCanvas.getContext("2d");
   const colorLightCanvas = canvas.ownerDocument.createElement("canvas");
@@ -446,6 +449,7 @@ export function createRenderer(canvas) {
     if (surface <= 0) return;
     const { width } = camera;
     const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
+    const jungleMix = jungleParallaxMix ?? 0;
     const altitude = Math.sin(Math.PI * skyProgress);
     const twilight = clamp(1 - altitude * 3, 0, 1) * (1 - darkness);
     gradient(
@@ -940,6 +944,18 @@ export function createRenderer(canvas) {
   function waterClips(world, camera, overview) {
     let water, shore;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
+    lastParallaxTime = time;
+    const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
+    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
+    const targetJungleMix = inJungleBiome ? 1 : 0;
+    if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
+      jungleParallaxMix = targetJungleMix;
+    } else if (dt > 0) {
+      const step = dt * 2.6;
+      jungleParallaxMix += Math.sign(targetJungleMix - jungleParallaxMix) * Math.min(Math.abs(targetJungleMix - jungleParallaxMix), step);
+    }
+    lastParallaxCamX = camera.x;
     const x = Math.round(camera.x);
     const y = Math.round(camera.y);
     const left = Math.floor(x / TILE);
@@ -3053,6 +3069,18 @@ export function createRenderer(canvas) {
   function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
+    lastParallaxTime = time;
+    const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
+    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
+    const targetJungleMix = inJungleBiome ? 1 : 0;
+    if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
+      jungleParallaxMix = targetJungleMix;
+    } else if (dt > 0) {
+      const step = dt * 2.6;
+      jungleParallaxMix += Math.sign(targetJungleMix - jungleParallaxMix) * Math.min(Math.abs(targetJungleMix - jungleParallaxMix), step);
+    }
+    lastParallaxCamX = camera.x;
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
     if (!inTemple) helmetWreckArt(bounds);
@@ -5649,6 +5677,18 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     // Remote characters are supplied as a one-shot iterator; multiple draw passes reuse them.
     peers = Array.from(peers);
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
+    lastParallaxTime = time;
+    const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
+    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
+    const targetJungleMix = inJungleBiome ? 1 : 0;
+    if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
+      jungleParallaxMix = targetJungleMix;
+    } else if (dt > 0) {
+      const step = dt * 2.6;
+      jungleParallaxMix += Math.sign(targetJungleMix - jungleParallaxMix) * Math.min(Math.abs(targetJungleMix - jungleParallaxMix), step);
+    }
+    lastParallaxCamX = camera.x;
     const scale = canvas.width / camera.width;
     const overview = scale <= 0.25;
     ctx.setTransform(scale, 0, 0, canvas.height / camera.height, 0, 0);
