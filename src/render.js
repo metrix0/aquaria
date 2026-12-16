@@ -11,6 +11,7 @@ import { drawElementalProjectile, drawElementalImpact, drawFrozenMob } from './e
 import { drawCaveStructure } from "./cave-structure-art.js";
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleBanyanHeart, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
 import { drawCannibal, drawJungleVillageStructure, drawNativeShaman } from "./jungle-village-art.js";
+import { drawJungleTree } from "./jungle-tree-art.js";
 import { drawJadeSerpent, drawTempleGuardian, drawTemplePriest, drawTribalBrute } from "./jungle-enemy-art.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, isInJungleCaveRegion, isJungleTempleMasonry, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
 import { jungleVillageStructures } from "./world/jungle-village.js";
@@ -54,6 +55,7 @@ import {
   COLS,
   JUNGLE_FADE_END_COLUMN,
   JUNGLE_FADE_START_COLUMN,
+  JUNGLE_ISLAND,
   ROWS,
   TILE,
   WATER,
@@ -622,25 +624,176 @@ export function createRenderer(canvas) {
       rect(x + length * 0.28, y + 4, length * 0.79, 1, "#cdb8a631");
     }
     for (let x = -5; x < width + 10; x += 4) {
-      const wx = x + horizontalOffset * 0.21;
-      const y =
-        surface -
-        8 -
-        Math.pow(
-          Math.max(0, Math.sin(wx * 0.0128) * Math.sin(wx * 0.0049 + 1)),
-          2,
-        ) *
-          30;
-      rect(x, y, 4, surface - y + 1, "#5f778067");
-      const closer =
-        surface -
-        3 -
-        Math.pow(
-          Math.max(0, Math.sin(wx * 0.017 + 1) * Math.cos(wx * 0.008 + 1)),
-          2,
-        ) *
-          20;
-      rect(x, closer, 4, surface - closer + 1, "#425e6c9c");
+      const jMix = jungleMixAt(camera.x + x);
+      if (jMix < 0.99) {
+        ctx.save();
+        ctx.globalAlpha *= 1 - jMix;
+        const wx = x + horizontalOffset * 0.21;
+        const y =
+          surface -
+          8 -
+          Math.pow(
+            Math.max(0, Math.sin(wx * 0.0128) * Math.sin(wx * 0.0049 + 1)),
+            2,
+          ) *
+            30;
+        rect(x, y, 4, surface - y + 1, "#5f778067");
+        const closer =
+          surface -
+          3 -
+          Math.pow(
+            Math.max(0, Math.sin(wx * 0.017 + 1) * Math.cos(wx * 0.008 + 1)),
+            2,
+          ) *
+            20;
+        rect(x, closer, 4, surface - closer + 1, "#425e6c9c");
+        ctx.restore();
+      }
+    }
+    drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion);
+    ctx.restore();
+  }
+
+  function drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion) {
+    const width = camera.width;
+    const centerWorldX = camera.x + width * 0.5;
+    const biomeMix = Math.max(jungleMixAt(camera.x), jungleMixAt(camera.x + width), jungleMixAt(centerWorldX));
+    if (biomeMix <= 0 || surface < -40) return;
+
+    const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
+    const islandCenterX = (JUNGLE_ISLAND.center + WEST_EXTENSION) * TILE;
+    const islandHalfW = (JUNGLE_ISLAND.halfWidth + 46) * TILE;
+    const anim = reducedMotion ? 0 : time;
+    const canopyAt = (worldX) => {
+      const b = jungleMixAt(worldX);
+      const d = Math.max(0, 1 - Math.abs(worldX - islandCenterX) / islandHalfW);
+      const islandMask = d * d * (3 - 2 * d);
+      return { biome: b, canopy: b * (0.28 + 0.72 * islandMask) };
+    };
+
+    ctx.save();
+    ctx.globalAlpha = (1 - darkness * 0.62) * (1 - rain * 0.22);
+
+    // 1. Far misty emerald peaks & distant ziggurat silhouettes (slowest parallax: 0.14)
+    for (let x = -4; x < width + 8; x += 4) {
+      const worldX = camera.x + x;
+      const { biome, canopy } = canopyAt(worldX);
+      if (biome <= 0.01) continue;
+      const wx = x + horizontalOffset * 0.14;
+      const ridge =
+        Math.pow(Math.max(0, Math.sin(wx * 0.0068 + 0.4) * 0.65 + Math.cos(wx * 0.0031 - 0.7) * 0.35), 1.4) * 66 +
+        Math.max(0, Math.sin(wx * 0.019) * 14);
+      const h = (16 + ridge * (0.45 + 0.55 * canopy)) * biome;
+      const y = surface - h;
+      ctx.save();
+      ctx.globalAlpha *= biome * 0.76;
+      rect(x, y, 4, h + 2, "#274f48");
+      rect(x, y, 4, 2, "#3d7366");
+      ctx.restore();
+    }
+
+    // Distant ancient stepped temple spires peeking above the misty ridge
+    const templeSpan = 420;
+    const templeShift = horizontalOffset * 0.14;
+    const firstTemple = Math.floor((templeShift - 80) / templeSpan);
+    const lastTemple = Math.ceil((templeShift + width + 80) / templeSpan);
+    for (let i = firstTemple; i <= lastTemple; i++) {
+      if (Math.abs(i % 2) !== 1) continue;
+      const sx = Math.round(i * templeSpan - templeShift + noise(i, 701) * 90);
+      const { canopy } = canopyAt(camera.x + sx);
+      if (canopy < 0.35) continue;
+      const base = surface - 36 * canopy;
+      ctx.save();
+      ctx.globalAlpha *= canopy * 0.65;
+      rect(sx - 18, base - 10, 36, 12, "#23423d");
+      rect(sx - 12, base - 18, 24, 9, "#294d46");
+      rect(sx - 7, base - 25, 14, 8, "#315b52");
+      rect(sx - 3, base - 29, 6, 4, "#3b6b60");
+      rect(sx - 1, base - 23, 2, 2, "#7de3a6");
+      ctx.restore();
+    }
+
+    // 2. Mid-distance dense rainforest canopy & emergent giant banyan crowns (parallax: 0.25)
+    for (let x = -4; x < width + 8; x += 4) {
+      const worldX = camera.x + x;
+      const { canopy } = canopyAt(worldX);
+      if (canopy <= 0.02) continue;
+      const wx = x + horizontalOffset * 0.25;
+      const domes =
+        Math.abs(Math.sin(wx * 0.024 + 0.8)) * 22 +
+        Math.abs(Math.cos(wx * 0.052 - 0.3)) * 12 +
+        Math.max(0, Math.sin(wx * 0.011)) * 18;
+      const h = (14 + domes) * canopy;
+      const y = surface - h;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, canopy * 1.1) * 0.86;
+      rect(x, y, 4, h + 2, "#1c4230");
+      rect(x, y, 4, 3, "#2f6646");
+      ctx.restore();
+    }
+
+    // Drifting humid jungle mist ribbon between mid and near canopy
+    ctx.save();
+    const mistSpan = Math.max(800, width + 240);
+    for (let i = 0; i < 8; i++) {
+      const raw = i * 165 + noise(i, 712) * 80 - horizontalOffset * 0.31 + anim * (i % 2 ? 7 : -5);
+      const mx = (((raw % mistSpan) + mistSpan) % mistSpan) - 120;
+      const { canopy } = canopyAt(camera.x + mx);
+      if (canopy < 0.25) continue;
+      const my = surface - 22 - noise(i, 713) * 28;
+      const mw = 64 + Math.floor(noise(i, 714) * 76);
+      ctx.globalAlpha = (1 - darkness * 0.5) * canopy * 0.16;
+      rect(mx, my, mw, 5, "#b7e6cc");
+      rect(mx + 12, my - 3, mw * 0.65, 3, "#d2f2df");
+    }
+    ctx.restore();
+
+    // 3. Closer rainforest giant trees, palms & swaying hanging vines (parallax: 0.40)
+    const treeSpan = 138;
+    const treeShift = horizontalOffset * 0.4;
+    const firstTree = Math.floor((treeShift - 60) / treeSpan);
+    const lastTree = Math.ceil((treeShift + width + 60) / treeSpan);
+    for (let i = firstTree; i <= lastTree; i++) {
+      const tx = Math.round(i * treeSpan - treeShift + (noise(i, 720) - 0.5) * 46);
+      const { canopy } = canopyAt(camera.x + tx);
+      if (canopy < 0.22) continue;
+      const h = Math.round((44 + noise(i, 721) * 42) * canopy);
+      const topY = surface - h;
+      const palm = Math.abs(i) % 3 === 1;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, canopy * 1.15) * 0.92;
+      if (palm) {
+        const lean = (i % 2 ? 1 : -1) * 7;
+        for (let step = 0; step < h; step += 4) {
+          const p = step / Math.max(1, h);
+          const bx = Math.round(tx + lean * p * p);
+          rect(bx - 2, topY + h - step - 4, 4, 4, "#2c241d");
+        }
+        const crownX = tx + lean;
+        const sway = Math.round(Math.sin(anim * 1.6 + i) * 1.5);
+        for (const dir of [-1, 1]) {
+          polygon([[crownX, topY + 2], [crownX + dir * 18, topY - 4 + sway], [crownX + dir * 24, topY + 3 + sway], [crownX + dir * 10, topY + 5]], "#235337");
+          polygon([[crownX, topY + 4], [crownX + dir * 14, topY + 1 + sway], [crownX + dir * 19, topY + 9 + sway], [crownX + dir * 8, topY + 7]], "#183b27");
+        }
+        rect(crownX - 5, topY - 2, 10, 5, "#36724b");
+      } else {
+        const trunkW = 6 + (Math.abs(i) % 3) * 2;
+        rect(tx - Math.floor(trunkW / 2), topY + 12, trunkW, h - 10, "#24211e");
+        rect(tx - Math.floor(trunkW / 2), topY + 12, 2, h - 10, "#35312c");
+        // Layered wide rainforest banyan canopy
+        rect(tx - 24, topY + 6, 48, 13, "#143423");
+        rect(tx - 19, topY, 38, 12, "#1c4830");
+        rect(tx - 13, topY - 4, 26, 7, "#2c6642");
+        rect(tx - 8, topY - 6, 16, 3, "#3e8053");
+        // Swaying hanging vines
+        const vineSway = Math.round(Math.sin(anim * 1.8 + i * 1.7) * 2);
+        for (const vxOff of [-15, -6, 9, 17]) {
+          const vLen = 10 + Math.floor(noise(i, 730 + vxOff) * 18);
+          rect(tx + vxOff, topY + 14, 1, Math.floor(vLen * 0.55), "#26593b");
+          rect(tx + vxOff + vineSway, topY + 14 + Math.floor(vLen * 0.55), 1, Math.ceil(vLen * 0.45), "#34724a");
+        }
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -2167,47 +2320,8 @@ export function createRenderer(canvas) {
     rect(topX - 3, topY, 6, 4, "#745747");
   }
 
-  function jungleTree(tree) {
-    if (tree.height >= 96) {
-      rect(tree.x - 6, tree.y - 6, 4, 6, "#4a3529");
-      rect(tree.x + 3, tree.y - 5, 4, 5, "#4a3529");
-    }
-    for (const [i, strip] of tree.trunk.entries()) {
-      rect(
-        strip.x,
-        strip.y,
-        strip.width,
-        2,
-        i % 5 === 0 ? "#4a3529" : "#6b4c35",
-      );
-      rect(strip.x + 1, strip.y, 2, 2, "#8a6445");
-      if (i % 7 === 0) rect(strip.x, strip.y, 1, 2, "#3c6e47");
-    }
-    const topStrip = tree.trunk[tree.trunk.length - 1];
-    const topX = topStrip ? topStrip.x + Math.floor(topStrip.width / 2) : tree.x;
-    const topY = tree.y - tree.height;
-
-    // Hanging jungle vines & wide layered tropical canopy.
-    for (const [vx, vlen] of [[-22, 16], [-11, 22], [12, 19], [23, 14]]) {
-      rect(topX + vx, topY + 4, 2, vlen, "#2d6a47");
-      rect(topX + vx, topY + 6, 1, Math.max(4, vlen - 4), "#438a55");
-    }
-    for (const [ox, oy, w, h, color] of [
-      [-28, -8, 56, 16, "#1e4a35"],
-      [-24, -18, 48, 16, "#2d6a47"],
-      [-16, -24, 32, 12, "#2d6a47"],
-      [-22, -14, 44, 10, "#438a55"],
-      [-14, -21, 28, 9, "#438a55"],
-      [-10, -23, 20, 5, "#68b064"],
-      [-20, -14, 12, 4, "#68b064"],
-      [10, -13, 11, 4, "#68b064"],
-    ]) {
-      rect(topX + ox, topY + oy, w, h, color);
-    }
-    // Tropical canopy blossoms / fruits.
-    rect(topX - 15, topY - 12, 3, 3, "#e07b53");
-    rect(topX + 9, topY - 16, 3, 3, "#f0c88b");
-    rect(topX - 2, topY - 8, 3, 3, "#e07b53");
+  function jungleTree(tree, time, reducedMotion) {
+    drawJungleTree(rect, polygon, tree, time, reducedMotion);
   }
 
   function outsideCaveWall(tx, ty) {
@@ -3204,12 +3318,13 @@ export function createRenderer(canvas) {
       }
     }
     for (const tree of world.trees) {
+      const margin = tree.kind === "jungle" ? 7 : 4;
       if (
-        tree.tx >= left - 4 &&
-        tree.tx <= right + 4 &&
+        tree.tx >= left - margin &&
+        tree.tx <= right + margin &&
         isTreeStanding(world, tree)
       )
-        if (tree.kind === "jungle") jungleTree(tree);
+        if (tree.kind === "jungle") jungleTree(tree, time, reducedMotion);
         else palm(tree);
     }
     for (const sapling of world.saplings ?? []) {

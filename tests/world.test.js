@@ -2559,6 +2559,7 @@ test('jungle ocean biome contains a larger island with jungle trees and an indig
     });
     assert.ok(fillColors.includes('#1e4a35') && fillColors.includes('#68b064'));
     assert.ok(fillColors.includes('#876f3b') && fillColors.includes('#d95c48'));
+    assert.ok(fillColors.includes('#274f48') && fillColors.includes('#1c4230'), 'jungle sky parallax layers should render');
   } finally {
     if (prevPath2D === undefined) delete globalThis.Path2D;
     else globalThis.Path2D = prevPath2D;
