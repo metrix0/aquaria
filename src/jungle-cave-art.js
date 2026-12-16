@@ -364,6 +364,95 @@ function drawSerpentRelief(rect, polygon, x, y, time) {
   rect(x + 2, y - 46, 2, 2, eye);
 }
 
+export function drawJungleBanyanHeart(rect, polygon, noise, x, ground, time = 0) {
+  const scale = 1.45;
+  const form = (points, color) => polygon(points.map(([dx, dy]) => [x + dx * scale, ground + dy * scale]), color);
+
+  // Soft emerald mist shafts filtering down through the vaulted cavern roof.
+  for (const [width, height, color] of [[155, 240, '#6ce09c0d'], [95, 200, '#9cf5b812']]) {
+    polygon([
+      [x - width, ground],
+      [x + width, ground],
+      [x + 42, ground - height],
+      [x - 36, ground - height - 24],
+    ], color);
+  }
+
+  // Deep anchoring root buttresses gripping into the lower cavern stone.
+  for (const [dx, lean, depth] of [[-38, -28, 34], [-18, -10, 40], [10, 18, 38], [32, 32, 28]]) {
+    form([
+      [dx - 4, -8], [dx - 2, 10], [dx + lean * 0.55, depth * 0.65],
+      [dx + lean, depth], [dx + lean * 0.65, depth * 0.6], [dx + 5, 10], [dx + 6, -10],
+    ], '#483a2c');
+    form([
+      [dx - 2, -2], [dx, 10], [dx + lean * 0.55, depth * 0.65],
+      [dx + lean * 0.6, depth * 0.6], [dx + 2, 8],
+    ], '#6b533b');
+  }
+
+  // Lush overhead jungle canopy clusters gripping the vaulted ceiling.
+  for (let i = 0; i < 48; i++) {
+    const dx = (noise(i, 15) - 0.5) * 230;
+    const dy = -126 - noise(i, 18) * 62 + Math.abs(dx) * 0.24;
+    const radius = 12 + noise(i, 23) * 16;
+    form([
+      [dx - radius, dy],
+      [dx - radius * 0.45, dy - radius * 0.7],
+      [dx + radius * 0.5, dy - radius * 0.8],
+      [dx + radius, dy - 2],
+      [dx + radius * 0.6, dy + radius * 0.55],
+      [dx - radius * 0.65, dy + radius * 0.65],
+    ], ['#1f4d35', '#2b613e', '#387646', '#4a8b4d', '#62a454'][i % 5]);
+  }
+
+  // Braided central banyan trunks & dark hollows.
+  form([
+    [-58, 0], [-28, -10], [-14, -36], [-18, -82], [-30, -112], [-72, -142],
+    [-46, -138], [-16, -116], [-6, -90], [-2, -158], [6, -168], [5, -126],
+    [16, -104], [46, -132], [80, -140], [44, -120], [20, -82], [14, -34],
+    [32, -10], [56, 0], [18, -6], [0, -22], [-20, -6],
+  ], '#533f31');
+  form([
+    [-34, -4], [-18, -14], [-9, -38], [-11, -80], [-20, -102], [-38, -124],
+    [-12, -108], [-1, -84], [2, -40], [-4, -16], [-18, -8],
+  ], '#7d5f47');
+  form([
+    [5, -36], [7, -82], [14, -102], [44, -126], [28, -96], [15, -72], [12, -24],
+  ], '#3a2d24');
+  // Ground moss tufts & ancient emerald moss over root knees.
+  form([[-36, -4], [-14, -15], [6, -11], [24, -7], [42, -3], [16, -4], [0, -9], [-18, -7]], '#4a7f43');
+
+  // Swaying hanging jungle vines & glowing bioluminescent flowers under the canopy.
+  for (let i = 0; i < 38; i++) {
+    const dx = (noise(i, 61) - 0.5) * 224;
+    const dy = -120 - noise(i, 64) * 54 + Math.abs(dx) * 0.24;
+    const reach = 10 + noise(i, 67) * 28;
+    const bend = Math.sin(time * 1.15 + i * 0.9) * 2.2;
+    form(
+      [[dx, dy - 1], [dx + 2.5, dy], [dx + bend + 1, dy + reach], [dx + bend - 0.8, dy + reach]],
+      ['#3d7841', '#54964c', '#74b85b'][i % 3],
+    );
+    if (i % 5 === 0) {
+      const tipX = x + (dx + bend) * scale;
+      const tipY = ground + (dy + reach) * scale;
+      rect(tipX - 2, tipY - 2, 5, 5, '#68e8a238');
+      rect(tipX - 1, tipY - 1, 2, 2, '#9cf5b8');
+    }
+  }
+
+  // Drifting golden-emerald cave fireflies around the banyan roots.
+  for (let i = 0; i < 36; i++) {
+    const dx = (noise(i, 29) - 0.5) * 340;
+    const fy = -260 + noise(i, 33) * 245;
+    const flyX = x + dx + Math.sin(time * 0.85 + i * 2.7) * 14;
+    const flyY = ground + fy + Math.cos(time * 0.95 + i * 1.3) * 11;
+    if (Math.sin(time * 1.8 + i * 2.3) > -0.35) {
+      rect(flyX - 3, flyY - 3, 7, 7, '#82efb022');
+      rect(flyX, flyY, i % 3 ? 1 : 2, 1, '#c4ffd8');
+    }
+  }
+}
+
 export function drawJungleCaveStructure(rect, polygon, structure, x, y, time = 0) {
   switch (structure.kind) {
     case 'native-torch':

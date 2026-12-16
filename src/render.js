@@ -9,10 +9,10 @@ import { drawRootGrove } from './root-grove-art.js';
 import { drawRootBind, drawRootTrail, rootBindPose } from './root-ring-art.js';
 import { drawElementalProjectile, drawElementalImpact, drawFrozenMob } from './elemental-spell-art.js';
 import { drawCaveStructure } from "./cave-structure-art.js";
-import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
+import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleBanyanHeart, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
 import { drawCannibal, drawJungleVillageStructure, drawNativeShaman } from "./jungle-village-art.js";
 import { drawJadeSerpent, drawTempleGuardian, drawTemplePriest, drawTribalBrute } from "./jungle-enemy-art.js";
-import { JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, isJungleTempleMasonry, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
+import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, isInJungleCaveRegion, isJungleTempleMasonry, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
 import { jungleVillageStructures } from "./world/jungle-village.js";
 import { flameJetPhase, isTrapIntact, sawTrapPosition, swingHead } from "./gameplay/cave-traps.js";
 import {
@@ -121,6 +121,27 @@ const undergroundWallPalettes = {
   shale: ["#282b3c", "#222334", "#3b4050"],
   strata: ["#2b293c", "#252235", "#41394f"],
 };
+const jungleCaveTilePalettes = {
+  loam: ["#4e4234", "#705c44", "#342b23", "#9b845c"],
+  mossrock: ["#36493a", "#567052", "#233329", "#7ea06e"],
+  ochre: ["#544139", "#785c49", "#372825", "#a37b59"],
+};
+const jungleCaveWallPalettes = {
+  loam: ["#342c24", "#27201b", "#4f4335"],
+  mossrock: ["#273b2d", "#1d2d23", "#3b5941"],
+  ochre: ["#382a25", "#291e1b", "#544036"],
+};
+const jungleTempleTilePalette = ["#394639", "#5a6d53", "#232d25", "#a19358"];
+
+function jungleCaveRockVariant(tx, ty) {
+  const column = tx - WEST_EXTENSION;
+  const coarse = noise(Math.floor(column / 5), Math.floor(ty / 4), 607);
+  const fine = noise(column, ty, 613);
+  const grain = coarse * 0.72 + fine * 0.28;
+  if (grain > 0.64) return "mossrock";
+  if (grain < 0.34) return "ochre";
+  return "loam";
+}
 
 const caveWallFadeDepth = 10;
 const firstCaveRows = Array.from({ length: COLS }, (_, x) => {
@@ -1884,22 +1905,36 @@ export function createRenderer(canvas) {
         ? MATERIAL.deepstone
         : MATERIAL.stone
       : material;
-    const rockBlend = undergroundRockBlendAt(tx, ty);
+    const seed = tx - WEST_EXTENSION;
+    const jungleTempleBlock =
+      !ore &&
+      material !== MATERIAL.wood &&
+      material !== MATERIAL.sand &&
+      isJungleTempleMasonry(seed, ty);
+    const jungleCavernBlock =
+      !jungleTempleBlock &&
+      material === MATERIAL.stone &&
+      isInJungleCaveRegion(seed, ty);
+    const rockBlend = jungleTempleBlock || jungleCavernBlock ? null : undergroundRockBlendAt(tx, ty);
     const mixedRock = rockBlend !== null && (rock === MATERIAL.stone || rock === MATERIAL.deepstone);
-    const texture = material === MATERIAL.stone && !(rockBlend > 0)
+    const texture = material === MATERIAL.stone && !jungleTempleBlock && !jungleCavernBlock && !(rockBlend > 0)
       ? firstCaveRockVariant(tx, ty) : null;
-    const deepTexture = material === MATERIAL.deepstone && rockBlend === 1
+    const deepTexture = material === MATERIAL.deepstone && !jungleTempleBlock && rockBlend === 1
       ? undergroundRockVariant(tx, ty) : null;
-    const palette = firstCaveTilePalettes[texture] ?? undergroundTilePalettes[deepTexture] ??
-      (mixedRock
-        ? rockGradientPalettes[Math.round(clamp(rockBlend + (rock === MATERIAL.deepstone ? .035 : -.035), 0, 1) * ROCK_GRADIENT_STEPS)]
-        : palettes[rock]);
+    const jungleTexture = jungleCavernBlock ? jungleCaveRockVariant(tx, ty) : null;
+    const palette = jungleTempleBlock
+      ? jungleTempleTilePalette
+      : jungleTexture
+        ? jungleCaveTilePalettes[jungleTexture]
+        : firstCaveTilePalettes[texture] ?? undergroundTilePalettes[deepTexture] ??
+          (mixedRock
+            ? rockGradientPalettes[Math.round(clamp(rockBlend + (rock === MATERIAL.deepstone ? .035 : -.035), 0, 1) * ROCK_GRADIENT_STEPS)]
+            : palettes[rock]);
     const [base, light, dark, bright] = palette;
     if (overview) {
       rect(x, y, TILE, TILE, oreOpacity > 0.5 ? palettes[material][1] : base);
       return;
     }
-    const seed = tx - WEST_EXTENSION;
     const variation = noise(seed, ty, 9);
     const top = !tileAt(world, tx, ty - 1);
     const left = !tileAt(world, tx - 1, ty);
@@ -1913,16 +1948,35 @@ export function createRenderer(canvas) {
       rect(x + 11, y + 8, 2, 3, dark);
       return;
     }
-    for (let i = 0; i < 5; i++) {
-      const sx = 1 + Math.floor(noise(seed, ty, i * 2 + 31) * 12);
-      const sy = 2 + Math.floor(noise(seed, ty, i * 2 + 32) * 12);
-      rect(
-        x + sx,
-        y + sy,
-        1 + Math.floor(noise(seed, ty, i + 51) * 3),
-        i % 3 ? 1 : 2,
-        i % 2 ? light : dark,
-      );
+    if (jungleTempleBlock) {
+      const courseOffset = ty % 2 ? 4 : 11;
+      rect(x, y + 14, TILE, 2, dark);
+      rect(x + courseOffset, y, 2, 15, dark);
+      rect(x + courseOffset + 2, y + 1, 1, 11, light);
+      if (variation > 0.62) rect(x + 2, y + 4, 8, 2, light);
+      if (variation > 0.84) rect(x + 4, y + 8, 6, 2, bright);
+    } else {
+      for (let i = 0; i < 5; i++) {
+        const sx = 1 + Math.floor(noise(seed, ty, i * 2 + 31) * 12);
+        const sy = 2 + Math.floor(noise(seed, ty, i * 2 + 32) * 12);
+        rect(
+          x + sx,
+          y + sy,
+          1 + Math.floor(noise(seed, ty, i + 51) * 3),
+          i % 3 ? 1 : 2,
+          i % 2 ? light : dark,
+        );
+      }
+      if (jungleTexture === "loam" || jungleTexture === "ochre") {
+        for (let i = 0; i < 3; i++) {
+          const px = 1 + Math.floor(noise(seed, ty, 311 + i) * 7);
+          const py = 3 + i * 4 + Math.floor(noise(seed, ty, 321 + i) * 2);
+          rect(x + px, y + py, 6 + (i % 3), 1, i === 1 ? light : dark);
+        }
+      } else if (jungleTexture === "mossrock" && variation > 0.4) {
+        rect(x + 2, y + 4, 9, 2, light);
+        rect(x + 5, y + 9, 7, 2, dark);
+      }
     }
     if (texture === "gravel") {
       for (let i = 0; i < 6; i++) {
@@ -2192,6 +2246,7 @@ export function createRenderer(canvas) {
     const jungleScripture = jungleCave ? jungleScriptureProgress(ty) : 0;
     const jungleDeep = jungleCave && ty >= JUNGLE_DEEPSTONE_ROW;
     const jungleTemple = jungleCave && isJungleTempleMasonry(column, ty);
+    const jungleWallVariant = jungleCave && !jungleTemple ? jungleCaveRockVariant(tx, ty) : null;
     const pool = wet && isGrovePool(column, ty);
     const moss = !underground && !jungleCave && (!wet || pool) && ty > 36
       ? Math.max(0, 1 - groveMossDistance(column, ty) / ROOT_GROVE.wallMossReach) : 0;
@@ -2203,18 +2258,16 @@ export function createRenderer(canvas) {
       : masonry
         ? ["#342941", "#261e34", "#4b3c59"]
         : jungleTemple
-          ? ["#28362e", "#1a241f", "#455c4b"]
+          ? ["#29382e", "#1a251f", "#4b664f"]
         : undergroundBlend !== null && undergroundBlend > 0
           ? (undergroundWallPalettes[deepTexture] ??
             undergroundWallGradient.map((colors) => mixPair(colors, undergroundBlend)))
           : underground
             ? ["#27253a", "#211e32", "#3a334d"]
             : jungleCave
-            ? (jungleMoss > 0.36 && detail < 0.25 + jungleMoss * 0.55
-              ? (jungleDeep ? ["#213831", "#182924", "#375a47"] : ["#283f33", "#1f322a", "#3f5f45"])
-              : jungleDeep
-                ? ["#243033", "#192225", "#344748"]
-                : ["#2d3337", "#23292e", "#3d4649"])
+            ? (jungleDeep
+                ? (detail < 0.45 ? ["#1e342d", "#152520", "#345644"] : ["#233130", "#182324", "#374d49"])
+                : jungleCaveWallPalettes[jungleWallVariant])
             : (firstCaveWallPalettes[caveRock] ?? groveWallColors).map((colors) => mixPair(colors, tint));
     if (overview) {
       rect(x, y, TILE, TILE, base);
@@ -2300,6 +2353,9 @@ export function createRenderer(canvas) {
         rect(tileX + 7, tileY + 10, 5, 1, grain, context);
       } else if (deepTexture === "shale" && detail > 0.55) {
         rect(tileX + 3, tileY + 6, 7, 1, shadow, context);
+      } else if (jungleCave && !jungleTemple && detail > 0.58) {
+        rect(tileX + 3 + Math.floor(detail * 6), tileY + 1, 2, 12, shadow, context);
+        rect(tileX + 4 + Math.floor(detail * 6), tileY + 2, 1, 9, "#486e46", context);
       }
       context.restore();
     }
@@ -2971,8 +3027,8 @@ export function createRenderer(canvas) {
               rect(x * TILE, y * TILE, TILE, 2, '#5a6f5959');
               rect(x * TILE, y * TILE + TILE - 2, TILE, 2, '#1f2b2466');
             }
-            if (moss > .08 && noise(column, y, 277) < 0.14 + moss * 0.72) {
-              rect(x * TILE, y * TILE, TILE, TILE, moss > .62 ? '#4d8a4966' : '#5382463d');
+            if (noise(column, y, 277) < 0.22 + moss * 0.65) {
+              rect(x * TILE, y * TILE, TILE, TILE, moss > .55 ? '#4d8a4966' : '#53824642');
             }
           }
         } else if (!inTemple && y >= firstCaveRows[x]) caveWall(world, x, y, overview, time);
@@ -3022,6 +3078,23 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
 
+    const banyanTile = WEST_EXTENSION + JUNGLE_BANYAN_HEART.column;
+    const banyanX = (banyanTile + 0.5) * TILE;
+    const banyanY = JUNGLE_BANYAN_HEART.floor * TILE;
+    if (banyanX + 220 > camera.x && banyanX - 220 < camera.x + camera.width &&
+        banyanY + 80 >= camera.y && banyanY - 340 < camera.y + camera.height) {
+      ctx.save();
+      ctx.beginPath();
+      for (let tx = Math.max(left, banyanTile - 18); tx < Math.min(right, banyanTile + 19); tx++) {
+        for (let row = Math.max(top, JUNGLE_BANYAN_HEART.floor - 27); row < Math.min(bottom, JUNGLE_BANYAN_HEART.floor + 6); row++) {
+          if (!tileAt(world, tx, row)) ctx.rect(tx * TILE, row * TILE, TILE, TILE);
+        }
+      }
+      ctx.clip();
+      drawJungleBanyanHeart(rect, polygon, noise, banyanX, banyanY, time);
+      ctx.restore();
+    }
+
     const river = ROOT_GROVE.floor - 1;
     if (river >= top && river < bottom) {
       const y = river * TILE;
@@ -3066,28 +3139,29 @@ export function createRenderer(canvas) {
       tx < Math.min(right, WEST_EXTENSION + JUNGLE_CAVE.center + JUNGLE_CAVE.halfSpan + 4); tx++) {
       const column = tx - WEST_EXTENSION;
       for (let row = Math.max(top, JUNGLE_CAVE.mossStartRow); row < Math.min(bottom, JUNGLE_CAVE.sanctuaryFloor + 4); row++) {
-        const density = jungleMossProgress(row);
-        if (density <= 0 || !tileAt(world, tx, row)) continue;
-        if (isDryJungleCave(column, row - 1) && !tileAt(world, tx, row - 1) && noise(column, row, 241) < 0.22 + density * 0.65) {
+        const density = 0.36 + 0.64 * jungleMossProgress(row);
+        if (!tileAt(world, tx, row)) continue;
+        if (isDryJungleCave(column, row - 1) && !tileAt(world, tx, row - 1) && noise(column, row, 241) < 0.28 + density * 0.58) {
           const x = tx * TILE;
           const y = row * TILE;
           rect(x, y, TILE, density > .55 ? 3 : 2, density > .55 ? '#548847' : '#3d693e');
-          const tufts = overview ? 2 : density > .5 ? 6 : 3;
+          const tufts = overview ? 2 : density > .5 ? 6 : 4;
           for (let i = 0; i < tufts; i++) {
             const bx = x + (i + .5) * TILE / tufts;
-            const reach = 2 + Math.round((3 + noise(tx, row, i + 211) * 11) * density);
+            const reach = 2 + Math.round((4 + noise(tx, row, i + 211) * 11) * density);
             polygon([[bx - 1, y], [bx + 1, y], [bx, y - reach]],
               ['#4f8347', '#6da154', '#39633c'][i % 3]);
           }
         }
-        if (isDryJungleCave(column, row + 1) && !tileAt(world, tx, row + 1) && noise(column, row, 257) < 0.14 + density * 0.55) {
+        if (isDryJungleCave(column, row + 1) && !tileAt(world, tx, row + 1) && noise(column, row, 257) < 0.2 + density * 0.52) {
           const x = tx * TILE;
           const y = (row + 1) * TILE;
           const tendrils = overview ? 1 : 3;
           for (let i = 0; i < tendrils; i++) {
             const bx = x + 3 + i * 5;
-            const drop = 3 + Math.round((4 + noise(tx, row, i + 269) * 14) * density);
-            rect(bx, y, 2, drop, i % 2 ? '#3e7242' : '#588c4b');
+            const drop = 4 + Math.round((5 + noise(tx, row, i + 269) * 15) * density);
+            const sway = overview ? 0 : Math.round(Math.sin(time * 1.4 + bx * 0.11 + i) * 1.3);
+            rect(bx + sway, y, 2, drop, i % 2 ? '#3e7242' : '#588c4b');
           }
         }
       }
@@ -3433,13 +3507,19 @@ export function createRenderer(canvas) {
           );
         }
       } else if (trap.kind === "false-ground") {
-        const leftX = trap.tx * TILE;
-        const topY = trap.ty * TILE;
         const shaking = trap.state === "cracking";
-        rect(leftX + 2, topY + 2, 5, shaking ? 2 : 1, shaking ? "#1a2024" : "#283136");
-        rect(leftX + 9, topY + 6, 5, shaking ? 2 : 1, shaking ? "#1a2024" : "#283136");
-        rect(leftX + 4, topY + 11, 8, shaking ? 2 : 1, "#1e2529");
-        if (shaking) rect(leftX + 6, topY, 3, 14, "#67767d");
+        const jitter = shaking ? Math.round(Math.sin(elapsed * 60)) : 0;
+        const leftX = trap.tx * TILE + jitter;
+        const topY = trap.ty * TILE;
+        if (shaking) {
+          rect(leftX + 2, topY + 1, 6, 2, "#151b18");
+          rect(leftX + 8, topY + 6, 6, 2, "#151b18");
+          rect(leftX + 3, topY + 11, 9, 2, "#1c2420");
+          rect(leftX + 6, topY, 3, 14, "#74867c");
+        } else {
+          rect(leftX + 3, topY + 4, 4, 1, "rgba(15, 22, 18, 0.36)");
+          rect(leftX + 9, topY + 9, 4, 1, "rgba(15, 22, 18, 0.32)");
+        }
       } else if (trap.kind === "dart") {
         const dir = trap.dir ?? 1;
         const leftX = trap.tx * TILE;

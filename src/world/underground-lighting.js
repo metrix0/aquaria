@@ -1,6 +1,6 @@
 import { MATERIAL } from "../content.js";
 import { ROOT_GROVE } from "./island-cave.js";
-import { JUNGLE_CAVE } from "./jungle-cave.js";
+import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
 import { jungleVillageStructures } from "./jungle-village.js";
 import { waterTempleBraziers } from "./water-temple.js";
@@ -40,6 +40,13 @@ const GROVE_SHAFT_LIGHT = Object.freeze({
   g: 224,
   b: 176,
   color: "#9be0b0",
+});
+const BANYAN_HEART_LIGHT = Object.freeze({
+  level: 58,
+  r: 120,
+  g: 235,
+  b: 168,
+  color: "#78eba8",
 });
 const GLOWSHROOM_TORCH_LIGHT = Object.freeze({
   level: 56,
@@ -554,6 +561,27 @@ export function createUndergroundLight() {
       const startIndex = y * width + x;
       lightCell(startIndex, source);
       propagateColoredLight(world, player, startIndex, GROVE_SHAFT_LIGHT);
+    }
+
+    for (const [dx, rise] of [
+      [-6, 10],
+      [0, 18],
+      [6, 12],
+      [2, 5],
+    ]) {
+      const x = JUNGLE_BANYAN_HEART.column + WEST_EXTENSION + dx - left;
+      const y = JUNGLE_BANYAN_HEART.floor - rise - top;
+      if (
+        x < 0 ||
+        y < 0 ||
+        x >= width ||
+        y >= height ||
+        isSolid(world, player, y * width + x)
+      )
+        continue;
+      const startIndex = y * width + x;
+      lightCell(startIndex, BANYAN_HEART_LIGHT.level);
+      propagateColoredLight(world, player, startIndex, BANYAN_HEART_LIGHT);
     }
 
     for (let start = 0; start < queue.length; start++) {

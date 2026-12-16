@@ -5,7 +5,7 @@ import { createGame, fireplaceAt, stepGame } from '../src/gameplay/simulation.js
 import { damageMob } from '../src/gameplay/mobs.js';
 import { flameJetPhase, isTrapIntact, sawTrapPosition } from '../src/gameplay/cave-traps.js';
 import { createRenderer } from '../src/render.js';
-import { editTile, tileAt, waterTileAt } from '../src/world.js';
+import { editTile, hasExposedCaveFloor, tileAt, waterTileAt } from '../src/world.js';
 import {
   COLS,
   JUNGLE_CAVE,
@@ -16,7 +16,13 @@ import {
   WEST_EXTENSION,
   groundAt,
 } from '../src/world/generation.js';
-import { isDryJungleCave, isJungleTempleMasonry, jungleOreVeins } from '../src/world/jungle-cave.js';
+import {
+  JUNGLE_BANYAN_HEART,
+  isDryJungleCave,
+  isJungleTempleMasonry,
+  jungleCaveClimbs,
+  jungleOreVeins,
+} from '../src/world/jungle-cave.js';
 import { jungleIslandSurface, jungleVillageStructures } from '../src/world/jungle-village.js';
 import { zoneAt } from '../src/world/zones.js';
 
@@ -157,9 +163,13 @@ test('jungle underground divides cleanly between Overgrown Caverns and Sunken Ju
 });
 
 test('all four new Jungle Temple traps trigger, deal damage/statuses, respect mining, and ignore immune temple mobs', () => {
-  // 1. Wall-mounted poison dart trap (pick the inner pier dart with solid floor below!)
+  // 1. Wall-mounted poison dart trap with open firing lane
   const dartGame = createGame();
-  const dart = dartGame.world.caveTraps.find((t) => t.kind === 'dart' && t.ty === 337);
+  const dart = dartGame.world.caveTraps.find((t) => {
+    if (t.kind !== 'dart') return false;
+    const d = t.dir ?? 1;
+    return [1, 2, 3].every((step) => tileAt(dartGame.world, t.tx + d * step, t.ty) === MATERIAL.air);
+  });
   assert.ok(dart);
   assert.equal(isTrapIntact(dartGame.world, dart), true);
   dartGame.world.mobs = [];
@@ -323,6 +333,7 @@ test('renderer draws enlarged jungle villages, temple masonry, new structures, t
       { x: (JUNGLE_ISLAND.westVillageCenter + WEST_EXTENSION) * TILE, y: 10 * TILE },
       { x: (JUNGLE_ISLAND.center + WEST_EXTENSION) * TILE, y: 10 * TILE },
       { x: (JUNGLE_ISLAND.eastCitadelCenter + WEST_EXTENSION) * TILE, y: 9 * TILE },
+      { x: (JUNGLE_BANYAN_HEART.column + WEST_EXTENSION) * TILE, y: (JUNGLE_BANYAN_HEART.floor - 4) * TILE },
       { x: (JUNGLE_CAVE.center + WEST_EXTENSION) * TILE, y: (JUNGLE_CAVE.templeVestibuleFloor - 3) * TILE },
       { x: (JUNGLE_CAVE.center + WEST_EXTENSION) * TILE, y: (JUNGLE_CAVE.sanctuaryFloor - 3) * TILE },
     ];
@@ -344,8 +355,81 @@ test('renderer draws enlarged jungle villages, temple masonry, new structures, t
         worldTime: 0, weatherSeed: 0, caveShadowsHidden: true, openChestId: null,
       }));
     }
-    assert.ok(harness.fills.includes('#28362e'), 'renders jungle temple masonry backdrop');
+    assert.ok(harness.fills.includes('#29382e'), 'renders jungle temple masonry backdrop');
+    assert.ok(harness.fills.includes('#394639'), 'renders carved jade-bronze temple foreground blocks');
   } finally {
     harness.cleanup();
   }
+});
+
+test('jungle climbs land on solid floors, traps/mobs/structures align cleanly, false-ground is concealed, and caves/temple are asymmetric', () => {
+  const game = createGame();
+  const { world } = game;
+
+  // 1. Zero dangling/floating climbs in the Jungle Caverns & Temple
+  assert.ok(jungleCaveClimbs.length >= 8);
+  for (const [col, top, bottom] of jungleCaveClimbs) {
+    const tx = col + WEST_EXTENSION;
+    assert.ok(bottom - top >= 6, `climb at ${col},${top} too short`);
+    for (let y = top; y <= bottom; y++) {
+      assert.equal(tileAt(world, tx, y), MATERIAL.air, `climb at ${col},${y} should be open`);
+    }
+    const touchesLedge = Boolean(tileAt(world, tx - 1, top) || tileAt(world, tx + 1, top) ||
+      tileAt(world, tx - 1, top + 1) || tileAt(world, tx + 1, top + 1));
+    assert.equal(touchesLedge, true, `climb top at ${col},${top} must anchor to a solid ledge`);
+    const grounded = Boolean(tileAt(world, tx, bottom + 1) || tileAt(world, tx, bottom + 2));
+    assert.equal(grounded, true, `climb bottom at ${col},${bottom} must land on solid ground`);
+  }
+
+  // 2. Every cave trap passes isTrapIntact
+  for (const trap of world.caveTraps) {
+    assert.equal(isTrapIntact(world, trap), true, `trap ${trap.kind} at ${trap.tx},${trap.ty} should be intact`);
+  }
+
+  // 3. Every false-ground trap is flanked closely by solid stone within <= 4 tiles underneath
+  const falseGrounds = world.caveTraps.filter((t) => t.kind === 'false-ground');
+  assert.ok(falseGrounds.length >= 6);
+  for (const fg of falseGrounds) {
+    let solidLeft = false;
+    let solidRight = false;
+    for (let d = 1; d <= 4; d++) {
+      if (tileAt(world, fg.tx - d, fg.ty + 2)) solidLeft = true;
+      if (tileAt(world, fg.tx + d, fg.ty + 2)) solidRight = true;
+    }
+    assert.ok(solidLeft && solidRight, `false-ground at ${fg.tx - WEST_EXTENSION},${fg.ty} should be enclosed in a narrow chute`);
+  }
+
+  // 4. Every grounded jungle cave/temple mob & structure is cleanly placed
+  for (const mob of world.mobs.filter((m) =>
+    m.id.startsWith('jungle-') && m.y >= 30 * TILE && !['jade-serpent', 'worm'].includes(m.kind))) {
+    const tx = Math.floor(mob.x / TILE);
+    const floorRow = Math.round(mob.y / TILE);
+    assert.ok(tileAt(world, tx, floorRow), `${mob.id} ground should be solid`);
+    assert.equal(tileAt(world, tx, floorRow - 1), MATERIAL.air, `${mob.id} body air`);
+    assert.equal(tileAt(world, tx, floorRow - 2), MATERIAL.air, `${mob.id} headroom air`);
+  }
+  const jungleMinTx = JUNGLE_CAVE.center - JUNGLE_CAVE.halfSpan + WEST_EXTENSION;
+  for (const s of world.caveStructures.filter((st) => st.tx >= jungleMinTx)) {
+    assert.equal(hasExposedCaveFloor(world, s), true, `${s.kind} at ${s.tx - WEST_EXTENSION},${s.floor} should stand on exposed floor`);
+  }
+
+  // 5. Overgrown Caverns & Sunken Temple are genuinely asymmetric (not mirrored halves)
+  let cavernDiffs = 0;
+  for (let row = 45; row <= 290; row += 5) {
+    for (let off = 6; off <= 64; off += 4) {
+      if (isDryJungleCave(JUNGLE_CAVE.center - off, row) !== isDryJungleCave(JUNGLE_CAVE.center + off, row)) {
+        cavernDiffs++;
+      }
+    }
+  }
+  let templeDiffs = 0;
+  for (let row = 325; row <= 495; row += 5) {
+    for (let off = 6; off <= 64; off += 4) {
+      if (isDryJungleCave(JUNGLE_CAVE.center - off, row) !== isDryJungleCave(JUNGLE_CAVE.center + off, row)) {
+        templeDiffs++;
+      }
+    }
+  }
+  assert.ok(cavernDiffs >= 80, `caverns should be organically asymmetric, got ${cavernDiffs} diffs`);
+  assert.ok(templeDiffs >= 50, `temple should be architecturally asymmetric, got ${templeDiffs} diffs`);
 });
