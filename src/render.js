@@ -944,18 +944,6 @@ export function createRenderer(canvas) {
   function waterClips(world, camera, overview) {
     let water, shore;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
-    const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
-    lastParallaxTime = time;
-    const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
-    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
-    const targetJungleMix = inJungleBiome ? 1 : 0;
-    if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
-      jungleParallaxMix = targetJungleMix;
-    } else if (dt > 0) {
-      const step = dt * 2.6;
-      jungleParallaxMix += Math.sign(targetJungleMix - jungleParallaxMix) * Math.min(Math.abs(targetJungleMix - jungleParallaxMix), step);
-    }
-    lastParallaxCamX = camera.x;
     const x = Math.round(camera.x);
     const y = Math.round(camera.y);
     const left = Math.floor(x / TILE);
@@ -3069,18 +3057,6 @@ export function createRenderer(canvas) {
   function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
-    const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
-    lastParallaxTime = time;
-    const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
-    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
-    const targetJungleMix = inJungleBiome ? 1 : 0;
-    if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
-      jungleParallaxMix = targetJungleMix;
-    } else if (dt > 0) {
-      const step = dt * 2.6;
-      jungleParallaxMix += Math.sign(targetJungleMix - jungleParallaxMix) * Math.min(Math.abs(targetJungleMix - jungleParallaxMix), step);
-    }
-    lastParallaxCamX = camera.x;
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
     if (!inTemple) helmetWreckArt(bounds);
