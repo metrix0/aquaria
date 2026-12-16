@@ -8,7 +8,7 @@ export const CLAW_SLASH_DURATION = 0.22;
 const FROG_ATTACK_COOLDOWN = 0.58;
 const FROG_LEAP_SPEED = 142;
 const FROG_LEAP_DY = 182;
-const CLAW_DAMAGE = 16;
+const CLAW_DAMAGE = 26;
 
 export const frogCultistSpec = {
   ...makeCaveEnemySpec('frog', 'frog cultist', 16, 26, 68, CLAW_DAMAGE, 34),
@@ -24,7 +24,7 @@ export function aggroJungleCult(world) {
   if (!world) return;
   world.jungleCultAggro = true;
   for (const mob of world.mobs ?? []) {
-    if (mob.kind !== 'frog' || mob.dayKind || mob.health <= 0 || mob.respawn > 0) continue;
+    if ((mob.kind !== 'frog' && mob.kind !== 'temple-priest') || mob.dayKind || mob.health <= 0 || mob.respawn > 0) continue;
     mob.cultAggro = true;
     mob.praying = false;
     mob.attackTimer = Math.min(mob.attackTimer ?? 0, 0.18);

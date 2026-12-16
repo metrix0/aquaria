@@ -16,7 +16,7 @@ export const jungleWormSpec = {
   height: 16,
   radius: HEAD_RADIUS,
   centerY: 0,
-  damage: 16,
+  damage: 28,
   reach: 16,
   maxHealth: MOB_HEALTH.worm,
   material: MATERIAL.deepstone,
@@ -57,7 +57,7 @@ export function stepJungleWorm(world, player, mob, dt, effects) {
   const px = player.x;
   const py = player.y + player.height / 2;
   const distToPlayer = Math.hypot(px - mob.x, py - mob.y);
-  const inJungleCaveSpan = Math.abs(px - (JUNGLE_CAVE.center + WEST_EXTENSION) * TILE) <= 52 * TILE && py >= MIN_WORLD_Y;
+  const inJungleCaveSpan = Math.abs(px - (JUNGLE_CAVE.center + WEST_EXTENSION) * TILE) <= (JUNGLE_CAVE.halfSpan + 16) * TILE && py >= MIN_WORLD_Y;
   const alerted = !player.flightOrigin && inJungleCaveSpan && (distToPlayer <= 210 || mob.hurt > 0 || mob.health < mob.maxHealth);
 
   if (alerted && distToPlayer <= 320) {
@@ -168,7 +168,7 @@ export function stepJungleWorm(world, player, mob, dt, effects) {
         const pushDir = px >= seg.x ? 1 : -1;
         hurtPlayer(
           player,
-          i === 0 ? jungleWormSpec.damage : 11,
+          i === 0 ? jungleWormSpec.damage : 18,
           pushDir,
           i === 0 ? 'Bitten by a jungle worm!' : 'Struck by a jungle worm!',
           '#c7a772',

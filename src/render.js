@@ -11,9 +11,10 @@ import { drawElementalProjectile, drawElementalImpact, drawFrozenMob } from './e
 import { drawCaveStructure } from "./cave-structure-art.js";
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
 import { drawCannibal, drawJungleVillageStructure, drawNativeShaman } from "./jungle-village-art.js";
-import { JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
+import { drawJadeSerpent, drawTempleGuardian, drawTemplePriest, drawTribalBrute } from "./jungle-enemy-art.js";
+import { JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, isJungleTempleMasonry, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
 import { jungleVillageStructures } from "./world/jungle-village.js";
-import { isTrapIntact, swingHead } from "./gameplay/cave-traps.js";
+import { flameJetPhase, isTrapIntact, sawTrapPosition, swingHead } from "./gameplay/cave-traps.js";
 import {
   ISLAND_DEEPSTONE_ROW, ROOT_GROVE, groveMossDistance, groveGroundGrowth, inRootGrove, isGrovePool,
   isDryIslandCave,
@@ -2113,6 +2114,10 @@ export function createRenderer(canvas) {
   }
 
   function jungleTree(tree) {
+    if (tree.height >= 96) {
+      rect(tree.x - 6, tree.y - 6, 4, 6, "#4a3529");
+      rect(tree.x + 3, tree.y - 5, 4, 5, "#4a3529");
+    }
     for (const [i, strip] of tree.trunk.entries()) {
       rect(
         strip.x,
@@ -2186,6 +2191,7 @@ export function createRenderer(canvas) {
     const jungleMoss = jungleCave ? jungleMossProgress(ty) : 0;
     const jungleScripture = jungleCave ? jungleScriptureProgress(ty) : 0;
     const jungleDeep = jungleCave && ty >= JUNGLE_DEEPSTONE_ROW;
+    const jungleTemple = jungleCave && isJungleTempleMasonry(column, ty);
     const pool = wet && isGrovePool(column, ty);
     const moss = !underground && !jungleCave && (!wet || pool) && ty > 36
       ? Math.max(0, 1 - groveMossDistance(column, ty) / ROOT_GROVE.wallMossReach) : 0;
@@ -2196,6 +2202,8 @@ export function createRenderer(canvas) {
       ? palette
       : masonry
         ? ["#342941", "#261e34", "#4b3c59"]
+        : jungleTemple
+          ? ["#28362e", "#1a241f", "#455c4b"]
         : undergroundBlend !== null && undergroundBlend > 0
           ? (undergroundWallPalettes[deepTexture] ??
             undergroundWallGradient.map((colors) => mixPair(colors, undergroundBlend)))
@@ -2227,8 +2235,8 @@ export function createRenderer(canvas) {
     const tileX = exposedEdges ? 0 : x;
     const tileY = exposedEdges ? 0 : y;
     rect(tileX, tileY, TILE, TILE, base, context);
-    if (masonry) {
-      // Broken courses have wide blocks and uneven joints.
+    if (masonry || jungleTemple) {
+      // Broken courses have wide blocks and uneven joints; temple bricks add bronze frieze accents.
       const stagger = ty % 2 ? 6 : 13;
       rect(tileX, tileY + 14, TILE, 2, shadow, context);
       if ((tx + ty) % 2 === 0) {
@@ -2240,7 +2248,7 @@ export function createRenderer(canvas) {
         tileY + 2,
         5 + Math.floor(detail * 5),
         2,
-        grain,
+        jungleTemple && detail > 0.7 ? "#6e6540" : grain,
         context,
       );
       if (detail > 0.77) {
@@ -2311,7 +2319,7 @@ export function createRenderer(canvas) {
       drawJungleWallGlyphs(rect, x, y, tx, ty, 0.36 + jungleScripture * 0.34, overview ? 0 : time);
     }
 
-    if (!masonry && detail > 0.69 && tileAt(world, tx, ty - 1)) {
+    if (!masonry && !jungleTemple && detail > 0.69 && tileAt(world, tx, ty - 1)) {
       const width = 3 + Math.floor(noise(tx, ty, 93) * 10);
       const variation = noise(tx, ty, 94);
       const length = 4 + Math.floor(variation ** 2 * (tileAt(world, tx, ty + 1) ? 11 : 36));
@@ -2959,6 +2967,10 @@ export function createRenderer(canvas) {
           } else if (!inTemple && y >= JUNGLE_CAVE.mossStartRow &&
               TILE_NEIGHBORS.some(([dx, dy]) => isDryJungleCave(column + dx, y + dy) && !tileAt(world, x + dx, y + dy))) {
             const moss = jungleMossProgress(y);
+            if (y >= JUNGLE_CAVE.templeStartRow && isJungleTempleMasonry(column, y)) {
+              rect(x * TILE, y * TILE, TILE, 2, '#5a6f5959');
+              rect(x * TILE, y * TILE + TILE - 2, TILE, 2, '#1f2b2466');
+            }
             if (moss > .08 && noise(column, y, 277) < 0.14 + moss * 0.72) {
               rect(x * TILE, y * TILE, TILE, TILE, moss > .62 ? '#4d8a4966' : '#5382463d');
             }
@@ -3050,8 +3062,8 @@ export function createRenderer(canvas) {
       }
     }
 
-    for (let tx = Math.max(left, WEST_EXTENSION + JUNGLE_CAVE.center - 38);
-      tx < Math.min(right, WEST_EXTENSION + JUNGLE_CAVE.center + 42); tx++) {
+    for (let tx = Math.max(left, WEST_EXTENSION + JUNGLE_CAVE.center - JUNGLE_CAVE.halfSpan - 4);
+      tx < Math.min(right, WEST_EXTENSION + JUNGLE_CAVE.center + JUNGLE_CAVE.halfSpan + 4); tx++) {
       const column = tx - WEST_EXTENSION;
       for (let row = Math.max(top, JUNGLE_CAVE.mossStartRow); row < Math.min(bottom, JUNGLE_CAVE.sanctuaryFloor + 4); row++) {
         const density = jungleMossProgress(row);
@@ -3170,7 +3182,7 @@ export function createRenderer(canvas) {
 
     for (const [, kind, column, floor] of jungleVillageStructures) {
       const tx = column + WEST_EXTENSION;
-      if (tx < left - 4 || tx > right + 4 || !tileAt(world, tx, floor)) continue;
+      if (tx < left - 6 || tx > right + 6 || !tileAt(world, tx, floor)) continue;
       drawJungleVillageStructure(rect, polygon, kind, (tx + 0.5) * TILE, floor * TILE, time);
     }
 
@@ -3372,11 +3384,12 @@ export function createRenderer(canvas) {
     for (const trap of world.caveTraps) {
       const x = (trap.tx + 0.5) * TILE;
       const y = (trap.ty + 1) * TILE;
+      const spanMargin = trap.kind === "saw" ? (trap.span ?? 5) * TILE + 60 : 60;
       if (
-        x < camera.x - 60 ||
-        x > camera.x + camera.width + 60 ||
-        y < camera.y - 60 ||
-        y > camera.y + camera.height + 60 ||
+        x < camera.x - spanMargin ||
+        x > camera.x + camera.width + spanMargin ||
+        y < camera.y - 72 ||
+        y > camera.y + camera.height + 72 ||
         !isTrapIntact(world, trap)
       )
         continue;
@@ -3427,6 +3440,75 @@ export function createRenderer(canvas) {
         rect(leftX + 9, topY + 6, 5, shaking ? 2 : 1, shaking ? "#1a2024" : "#283136");
         rect(leftX + 4, topY + 11, 8, shaking ? 2 : 1, "#1e2529");
         if (shaking) rect(leftX + 6, topY, 3, 14, "#67767d");
+      } else if (trap.kind === "dart") {
+        const dir = trap.dir ?? 1;
+        const leftX = trap.tx * TILE;
+        const topY = trap.ty * TILE;
+        const firing = trap.state === "springing";
+        rect(leftX + 1, topY + 2, TILE - 2, TILE - 4, "#24302b");
+        rect(leftX + 2, topY + 3, TILE - 4, TILE - 6, "#3b4f46");
+        const eyeX = dir > 0 ? leftX + TILE - 5 : leftX + 2;
+        rect(eyeX, topY + 4, 3, 2, firing ? "#8bffa5" : "#4ca372");
+        rect(dir > 0 ? leftX + TILE - 4 : leftX + 1, topY + 7, 3, 3, "#111815");
+        rect(leftX + 4, topY + 11, 8, 2, "#b89249");
+      } else if (trap.kind === "spear-drop") {
+        const topY = trap.ty * TILE;
+        let openRows = 0;
+        for (let r = 0; r < 4; r++) {
+          if (tileAt(world, trap.tx, trap.ty + r) !== MATERIAL.air) break;
+          openRows++;
+        }
+        const maxDrop = openRows * TILE;
+        rect(x - 6, topY, 12, 3, "#2b3935");
+        rect(x - 5, topY, 10, 2, "#b89249");
+        const drop = trap.state === "extended" ? Math.max(12, maxDrop - 4)
+          : trap.state === "springing" ? Math.round(Math.sin(elapsed * 45) * 1.5) + 8
+          : 4;
+        if (drop > 2) {
+          rect(x - 1, topY + 2, 2, drop - 5, "#876f3b");
+          polygon([[x - 3, topY + drop - 6], [x + 3, topY + drop - 6], [x, topY + drop]], "#d6dfd8");
+          rect(x - 1, topY + drop - 5, 2, 3, "#6ee6a8");
+        }
+      } else if (trap.kind === "flame-jet") {
+        const jet = flameJetPhase(trap, elapsed);
+        rect(x - 7, y - 4, 14, 4, "#232e2a");
+        rect(x - 6, y - 4, 12, 2, "#b89249");
+        rect(x - 4, y - 5, 8, 2, "#141a18");
+        if (jet.mode === "telegraph") {
+          const spark = Math.round(Math.sin(elapsed * 26 + x) * 2);
+          rect(x - 3, y - 8, 6, 3, "#4cd17f");
+          rect(x + spark - 1, y - 12, 2, 3, "#c4ff9e");
+        } else if (jet.mode === "burning") {
+          let reach = 0;
+          for (let r = 0; r < 4; r++) {
+            if (tileAt(world, trap.tx, trap.ty - r) !== MATERIAL.air) break;
+            reach = (r + 1) * TILE;
+          }
+          const h = Math.min(jet.height, reach);
+          if (h > 4) {
+            const flicker = Math.round(Math.sin(elapsed * 22 + x) * 2);
+            rect(x - 7, y - h, 14, h - 2, "#32a86855");
+            polygon([[x - 6, y - 3], [x - 3, y - h + flicker], [x, y - h - 4], [x + 3, y - h - flicker], [x + 6, y - 3]], "#42c77b");
+            polygon([[x - 3, y - 3], [x, y - Math.round(h * 0.85)], [x + 3, y - 3]], "#c6ffad");
+          }
+        } else {
+          rect(x - 2, y - 5, 4, 1, "#3d8759");
+        }
+      } else if (trap.kind === "saw") {
+        const pos = sawTrapPosition(trap, elapsed);
+        const trackW = pos.endX - pos.startX;
+        rect(pos.startX + 2, pos.trackY - 3, trackW - 4, 3, "#1d2623");
+        rect(pos.startX + 4, pos.trackY - 2, trackW - 8, 1, "#6e6540");
+        ctx.save();
+        ctx.translate(Math.round(pos.x), Math.round(pos.y));
+        ctx.rotate(elapsed * 12);
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 4);
+          rect(-9, -2, 18, 4, "#9cb0a8");
+        }
+        ctx.restore();
+        rect(pos.x - 5, pos.y - 5, 10, 10, "#384a45");
+        rect(pos.x - 2, pos.y - 2, 4, 4, "#74f0a8");
       } else if (trap.kind === "spike") {
         rect(x - 7, y - 2, 14, 2, "#2f383b");
         const rise = trap.state === "extended" ? 15 : trap.state === "springing" ? 6 : 2;
@@ -3810,8 +3892,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" ? 64 : 32;
-      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 64 : 32;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" ? 64 : 32;
+      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -3979,6 +4061,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         drawCannibal(ctx, rect, polygon, mob, time);
       } else if (mob.kind === "shaman") {
         drawNativeShaman(ctx, rect, polygon, mob, time);
+      } else if (mob.kind === "tribal-brute") {
+        drawTribalBrute(ctx, rect, polygon, mob, time);
+      } else if (mob.kind === "jade-serpent") {
+        drawJadeSerpent(ctx, rect, polygon, mob, time);
+      } else if (mob.kind === "temple-guardian") {
+        drawTempleGuardian(ctx, rect, polygon, mob, time);
+      } else if (mob.kind === "temple-priest") {
+        drawTemplePriest(ctx, rect, polygon, mob, time);
       } else if (mob.kind === "lionfish") {
         const charging = (mob.windup ?? 0) > 0;
         const flash = charging && Math.floor(time * 16) % 2 === 0;
@@ -5096,6 +5186,50 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(x - 2, y + 1 + chomp, 1, 1, "#2a2024");
         rect(x, y + 1 + chomp, 1, 1, "#2a2024");
         rect(x + 2, y + 1 + chomp, 1, 1, "#2a2024");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "temple-dart") {
+        ctx.save();
+        ctx.translate(Math.round(bubble.x), Math.round(bubble.y));
+        ctx.rotate(Math.atan2(bubble.dy ?? 0, bubble.dx ?? 1));
+        rect(-6, -1, 10, 2, "#593b26");
+        rect(-7, -2, 3, 1, "#d95c48");
+        rect(-7, 1, 3, 1, "#d95c48");
+        polygon([[3, -2], [8, 0], [3, 2]], "#6de079");
+        rect(5, -1, 2, 2, "#d8ffbd");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "temple-bolt") {
+        ctx.save();
+        ctx.translate(Math.round(bubble.x), Math.round(bubble.y));
+        ctx.rotate(Math.atan2(bubble.dy ?? 0, bubble.dx ?? 1));
+        rect(-8, -3, 14, 6, "#42c77b44");
+        polygon([[-7, 0], [0, -3], [8, 0], [0, 3]], "#6ef4b2");
+        polygon([[-3, 0], [1, -1], [6, 0], [1, 1]], "#ebfff4");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "temple-orb") {
+        const x = Math.round(bubble.x);
+        const y = Math.round(bubble.y);
+        const pulse = Math.round(Math.sin(time * 14 + x * 0.1));
+        ctx.save();
+        rect(x - 6 - pulse, y - 6 - pulse, 12 + pulse * 2, 12 + pulse * 2, "#39b87448");
+        polygon([[x, y - 5], [x + 5, y], [x, y + 5], [x - 5, y]], "#6ef4b2");
+        rect(x - 2, y - 2, 4, 4, "#f0fff4");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "temple-wave") {
+        const x = Math.round(bubble.x);
+        const y = Math.round(bubble.y);
+        const dir = Math.sign(bubble.dx ?? 1) || 1;
+        ctx.save();
+        rect(x - 8, y - 14, 16, 14, "#42c77b38");
+        polygon([[x - 7 * dir, y], [x - 2 * dir, y - 14], [x + 6 * dir, y - 8], [x + 8 * dir, y]], "#5ce69a");
+        polygon([[x - 4 * dir, y], [x, y - 11], [x + 5 * dir, y]], "#d2ffe0");
         ctx.restore();
         continue;
       }

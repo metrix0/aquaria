@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createZoneTracker } from '../src/zone-title.js';
 import { zoneAt, ZONES } from '../src/world/zones.js';
-import { SPAWN, TILE, WEST_EXTENSION, JUNGLE_ISLAND } from '../src/world/generation.js';
+import { SPAWN, TILE, WEST_EXTENSION, JUNGLE_ISLAND, JUNGLE_CAVE } from '../src/world/generation.js';
 import { GATEKEEPER_ARENA } from '../src/world/island-cave.js';
 import { coralWallBounds } from '../src/world/ocean-layout.js';
 
 const at = (column, row) => zoneAt({ x: (column + WEST_EXTENSION) * TILE + 8, y: row * TILE - 11, height: 23 });
 test('only major regions have titles', () => {
-  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', "Mermaids' Lair"]);
+  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', 'The Jungle Temple', "Mermaids' Lair"]);
   assert.equal(zoneAt({ ...SPAWN, height: 23 }), null);
   assert.equal(at(100, 20), null);
   assert.equal(at(55, 29), null);
@@ -22,8 +22,9 @@ test('only major regions have titles', () => {
   }
   assert.equal(at(JUNGLE_ISLAND.center, 8), 'jungle');
   assert.equal(at(JUNGLE_ISLAND.center, 26), 'jungle');
-  assert.equal(at(900, 380), 'jungle');
-  assert.equal(at(900, 430), 'jungle');
+  assert.equal(at(JUNGLE_CAVE.center, 130), 'jungle');
+  assert.equal(at(JUNGLE_CAVE.center, JUNGLE_CAVE.templeVestibuleFloor - 2), 'jungle-temple');
+  assert.equal(at(JUNGLE_CAVE.center, JUNGLE_CAVE.sanctuaryFloor - 2), 'jungle-temple');
 });
 test('debounces entry, ignores unnamed regions, and suppresses repeat entries', () => {
   const tracker = createZoneTracker(null);

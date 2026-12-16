@@ -14,7 +14,7 @@ test('Spawn menu lists every hostile kind plus ambient wildlife', () => {
   for (const kind of [
     'jellyfish', 'squid', 'shark', 'lionfish', 'reef-snapper', 'lanternfish', 'kraken',
     'spider', 'archer', 'miner', 'scorpion', 'hammer', 'mimic',
-    'cannibal-spear', 'cannibal-bow', 'shaman', 'cave-frog', 'frog', 'worm',
+    'cannibal-spear', 'cannibal-bow', 'tribal-brute', 'shaman', 'jade-serpent', 'cave-frog', 'frog', 'worm', 'temple-guardian', 'temple-priest',
     'ghost', 'ambient-ant', 'ambient-spider', 'ambient-bat',
   ]) assert.ok(all.has(kind), kind);
 });

@@ -3,8 +3,8 @@ import { COPPER_SNORKEL, MATERIAL, SNORKEL_CHEST_ID } from '../content.js';
 import { ISLAND_BOTTOM, ISLAND_CAVE, ISLAND_DEEPSTONE_ROW, carveIslandCave, caveStructures, islandCaches, islandMobs, islandMushrooms, firstCaveWildChestSpots, inRootGrove, isDryIslandCave, isDungeonMasonry, isIslandWaterway, mineDecks, protectsIslandCave } from './island-cave.js';
 import { HELMET_WRECK_COLUMN, placeShipwreck, shipwreckCaches, shipwreckDebris, shipwreckGhosts, shipwreckOrigin, shipwreckVentColumn, wreckColumn, wreckRow } from './shipwreck.js';
 import { placeWaterTemple, protectsWaterTemple, waterTempleFloor } from './water-temple.js';
-import { JUNGLE_ISLAND, jungleIslandSurface, jungleMobs, jungleTreeSpecs, jungleVillageCache } from './jungle-village.js';
-import { JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, carveJungleCave, jungleCaveCaches, jungleCaveMobs, protectsJungleCave } from './jungle-cave.js';
+import { JUNGLE_ISLAND, jungleIslandSurface, jungleMobs, jungleTreeSpecs, jungleVillageCaches } from './jungle-village.js';
+import { JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, carveJungleCave, isDryJungleCave, jungleCaveCaches, jungleCaveMobs, jungleCaveWildChestSpots, jungleOreVeins, protectsJungleCave } from './jungle-cave.js';
 import { createWildChest } from './wild-chest.js';
 import { oceanLandmarks, oceanVentColumns } from './ocean-landmarks.js';
 
@@ -15,7 +15,7 @@ export const WORLD_VERSION = 2;
 export const ORIGINAL_COLS = 224;
 export const ORIGINAL_WEST_EXTENSION = 44;
 export const WEST_EXTENSION = ORIGINAL_WEST_EXTENSION + 64 + WEST_GROWTH;
-export const EAST_EXTENSION = 208 + EAST_SHIFT;
+export const EAST_EXTENSION = 448 + EAST_SHIFT;
 export const COLS = ORIGINAL_COLS + WEST_EXTENSION + EAST_EXTENSION;
 export const KRAKEN_COLUMN = (150 + ORIGINAL_COLS + EAST_SHIFT) / 2;
 export const JUNGLE_FADE_START_COLUMN = ORIGINAL_COLS + EAST_SHIFT;
@@ -45,11 +45,15 @@ export const MOB_HEALTH = Object.freeze({
   'false-scholar': 38,
   ghost: 5,
   spider: 3, archer: 4, miner: 5, scorpion: 6, hammer: 9, greatsword: 10, 'armored-skeleton': 12, mimic: 8, 'blood-bat': 4,
-  'cannibal-spear': 5, 'cannibal-bow': 4,
-  shaman: 5,
-  'cave-frog': 7,
-  frog: 7,
-  worm: 9,
+  'cannibal-spear': 14, 'cannibal-bow': 11,
+  shaman: 16,
+  'cave-frog': 22,
+  frog: 20,
+  worm: 28,
+  'tribal-brute': 26,
+  'jade-serpent': 16,
+  'temple-guardian': 34,
+  'temple-priest': 95,
 });
 
 export function noise(x, y = 0, seed = 0) {
@@ -192,7 +196,7 @@ export function generateTile(tx, y, ground = groundAt(tx)) {
   if (y < ground) return MATERIAL.air;
   const depth = y - ground;
   if (y >= ROWS - 2) return MATERIAL.bedrock;
-  const onJunglePlateau = Math.abs(x - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth - 6 && ground < WATER_ROW - 1;
+  const onJunglePlateau = Math.abs(x - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth - 8 && ground < WATER_ROW - 1;
   if (depth < 2) return onJunglePlateau ? MATERIAL.soil : (ground < WATER_ROW || noise(x, 2) > 0.3 ? MATERIAL.sand : MATERIAL.reef);
   if (ground < WATER_ROW) {
     const soilBottom = 16 + Math.round(1.9 * Math.sin(x * .51) + 1.1 * Math.sin(x * .94));
@@ -672,6 +676,17 @@ function applyOres(get, set, bounds) {
       }
     }
   }
+  for (const [column, floor, count, material] of jungleOreVeins) {
+    for (const [dx, dy] of undergroundFloorShape.slice(0, count)) {
+      const col = column + dx;
+      const y = floor + dy;
+      const x = col + WEST_EXTENSION;
+      if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom &&
+          !isDryJungleCave(col, y) && get(x, y) === MATERIAL.stone) {
+        set(x, y, material);
+      }
+    }
+  }
 }
 
 export function generateChunk(left, top, size) {
@@ -738,8 +753,8 @@ export function generateFixtures() {
     { id: 'western-grotto-cache', name: 'Grotto cache', lootArea: 'Western grotto', column: -117, floor: groundAt(-117 + WEST_EXTENSION), resource: 'kelp', amount: 2 },
     { id: 'deep-cave-cache', name: 'Deep cave cache', lootArea: 'Deep cave', column: 229, floor: groundAt(229 + WEST_EXTENSION), resource: 'iron', amount: 3 },
     { id: 'jungle-trench-cache', name: 'Jungle trench cache', lootArea: 'Jungle trench', column: 288 + EAST_SHIFT, floor: groundAt(288 + EAST_SHIFT + WEST_EXTENSION), resource: 'cobalt', amount: 3 },
-    { ...jungleVillageCache, lootArea: 'Jungle village' },
-    ...jungleCaveCaches.map(cache => ({ ...cache, lootArea: 'Jungle cave' })),
+    ...jungleVillageCaches.map(cache => ({ ...cache, lootArea: cache.id === 'jungle-village-cache' || cache.id === 'jungle-west-camp-cache' || cache.id === 'jungle-citadel-cache' ? 'Jungle village' : 'Deep jungle' })),
+    ...jungleCaveCaches.map(cache => ({ ...cache, lootArea: cache.floor >= JUNGLE_CAVE.templeStartRow ? 'Jungle temple' : 'Jungle cave' })),
   ].map(({ id, name, column, floor, resource, amount, bonusLoot, lootArea }) => ({
     id, name, kind: 'chest', lootArea, loot: { id: resource, count: amount }, bonusLoot,
     x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
@@ -748,13 +763,17 @@ export function generateFixtures() {
     id, x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
     lootTable: 'first-cave',
   })));
+  items.push(...jungleCaveWildChestSpots.map(([id, column, floor, lootTable]) => createWildChest({
+    id, x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
+    lootTable,
+  })));
   items.push({
     id: SNORKEL_CHEST_ID, name: 'Wreck chest', kind: 'chest', lootArea: 'Reef wreck',
     loot: { id: COPPER_SNORKEL.id, count: 1 },
     x: wreckChestColumn * TILE + 8, y: groundAt(wreckChestColumn) * TILE - 8,
   });
   // Preserve saved kelp IDs where the seabed has shifted near cave openings.
-  const kelpLocations = [[-105], [-100], [-57, -59], [-50], [-46], [34], [41], [76], [79], [84], [91, 89], [96], [104], [114], [127, 123], [132, 133], [144], [236], [248], [264], [282], [300], [320], [406], [418]];
+  const kelpLocations = [[-105], [-100], [-57, -59], [-50], [-46], [34], [41], [76], [79], [84], [91, 89], [96], [104], [114], [127, 123], [132, 133], [144], [236], [248], [264], [282], [300], [320], [406, 580], [418, 596]];
   for (const [id, column = id] of kelpLocations) {
     const tx = column + (column >= ORIGINAL_COLS ? EAST_SHIFT : 0) + WEST_EXTENSION;
     const ty = groundAt(tx);

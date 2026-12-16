@@ -93,8 +93,8 @@ export function createWorld() {
     krakenDefeated: false,
     gatekeeperDefeated: false,
     jungleCultAggro: false,
-    caveTraps: [...islandTraps, ...jungleCaveTraps].map(([kind, column, ty], index) => ({
-      kind, tx: column + WEST_EXTENSION, ty, phase: index * .76, timer: 0, state: 'armed',
+    caveTraps: [...islandTraps, ...jungleCaveTraps].map(([kind, column, ty, extra], index) => ({
+      kind, tx: column + WEST_EXTENSION, ty, phase: index * .76, timer: 0, state: 'armed', ...(extra ?? {}),
     })),
     caveClimbs: [...caveClimbs, ...jungleCaveClimbs].map(([column, top, bottom, kind]) => ({ tx: column + WEST_EXTENSION, top, bottom, kind })),
     caveStructures: structures,

@@ -20,7 +20,7 @@ import { advanceMining, applyTerrain, canCraftItem, chestAt, commitTileAction, c
 import { decodeSave, encodeSave } from '../src/save.js';
 import { createRenderer } from '../src/render.js';
 import { CHUNK_SIZE, activeTent, buildCellFree, createWorld, editTile, inWater, isTreeStanding, tileAt, waterTileAt } from '../src/world.js';
-import { CAVE_SYSTEM, COLS, EAST_EXTENSION, exposedUndergroundVeins, ISLAND_CAVE, JUNGLE_FADE_END_COLUMN, JUNGLE_FADE_START_COLUMN, JUNGLE_ISLAND, KRAKEN_COLUMN, ORIGINAL_COLS, ROWS, SPAWN, TILE, WATER, WATER_ROW, WEST_EXTENSION, generateCaveSystem, groundAt, isDeepstoneAt, undergroundRockBlendAt, waterwayAt } from '../src/world/generation.js';
+import { CAVE_SYSTEM, COLS, EAST_EXTENSION, exposedUndergroundVeins, ISLAND_CAVE, JUNGLE_FADE_END_COLUMN, JUNGLE_FADE_START_COLUMN, JUNGLE_ISLAND, KRAKEN_COLUMN, MOB_HEALTH, ORIGINAL_COLS, ROWS, SPAWN, TILE, WATER, WATER_ROW, WEST_EXTENSION, generateCaveSystem, groundAt, isDeepstoneAt, undergroundRockBlendAt, waterwayAt } from '../src/world/generation.js';
 import { jungleVillageStructures } from '../src/world/jungle-village.js';
 import { JUNGLE_CAVE, isDryJungleCave, jungleMossProgress, jungleScriptureProgress } from '../src/world/jungle-cave.js';
 import { FROG_PROXIMITY_RANGE } from '../src/gameplay/enemies/frog-cultist.js';
@@ -2642,7 +2642,7 @@ test('jungle island hosts bow and spear cannibals that chase, attack, and render
     const targetSpear = fullGame.world.mobs.find((mob) => mob.kind === 'cannibal-spear');
     const targetBow = fullGame.world.mobs.find((mob) => mob.kind === 'cannibal-bow');
     assert.ok(targetSpear && targetBow);
-    damageMob(fullGame.world, targetSpear, 10, 0, 80, fullGame.effects);
+    damageMob(fullGame.world, targetSpear, targetSpear.maxHealth, 0, 80, fullGame.effects);
     assert.equal(targetSpear.health, 0);
     assert.ok(targetSpear.respawn > 0);
 
@@ -2747,12 +2747,13 @@ test('cannibals can jump over obstacles, pits, and toward elevated players witho
   const edgeMob = edgeGame.world.mobs.find((mob) => mob.kind === 'cannibal-spear');
   assert.ok(edgeMob);
   edgeGame.world.mobs = [edgeMob];
-  edgeMob.x = (JUNGLE_ISLAND.center - 24 + WEST_EXTENSION) * TILE + 8;
+  const shoreCol = JUNGLE_ISLAND.center - 92;
+  edgeMob.x = (shoreCol + WEST_EXTENSION) * TILE + 8;
   edgeMob.homeX = edgeMob.x;
-  edgeMob.y = groundAt(JUNGLE_ISLAND.center - 24 + WEST_EXTENSION) * TILE;
+  edgeMob.y = groundAt(shoreCol + WEST_EXTENSION) * TILE;
   edgeMob.homeY = edgeMob.y;
   Object.assign(edgeGame.player, {
-    x: (JUNGLE_ISLAND.center - 31 + WEST_EXTENSION) * TILE,
+    x: (shoreCol - 7 + WEST_EXTENSION) * TILE,
     y: WATER - 13,
     dx: 0,
     dy: 0,
@@ -3078,8 +3079,8 @@ test('jungle island cannibals transform into frog people at night and revert at 
   for (const mob of cannibals) {
     assert.equal(mob.kind, 'frog');
     assert.equal(mob.praying, false);
-    assert.equal(mob.maxHealth, 7);
-    assert.equal(mob.health, 7);
+    assert.equal(mob.maxHealth, MOB_HEALTH.frog);
+    assert.equal(mob.health, MOB_HEALTH.frog);
   }
   assert.equal(world.jungleCultAggro ?? false, false);
   for (const caveFrog of caveFrogs) {
@@ -3095,7 +3096,7 @@ test('jungle island cannibals transform into frog people at night and revert at 
   }
   assert.equal(sawSurfaceLeap, true);
   damageMob(world, target, 3, 0, 20, []);
-  assert.equal(target.health, 4);
+  assert.equal(target.health, MOB_HEALTH.frog - 3);
   assert.equal(world.jungleCultAggro ?? false, false);
 
   // Daybreak reverts only the surface cannibals back to their original spear/bow forms (scaling HP), leaving cave frogs untouched.

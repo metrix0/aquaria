@@ -1,4 +1,4 @@
-import { TILE, WEST_EXTENSION, ISLAND_CAVE } from '../world/generation.js';
+import { TILE, WEST_EXTENSION, ISLAND_CAVE, JUNGLE_ISLAND, JUNGLE_CAVE } from '../world/generation.js';
 import { CORAL_DIALS } from '../world/ocean-layout.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
@@ -10,6 +10,8 @@ export const TELEPORT_DESTINATIONS = Object.freeze([
   { id: 'cave-1', name: 'Cave 1', zone: OVERWORLD_ZONE, column: ISLAND_CAVE.camp, floor: ISLAND_CAVE.campFloor },
   { id: 'mermaid-puzzle', name: 'Mermaid Puzzle', zone: OVERWORLD_ZONE, column: CORAL_DIALS[2].column, row: CORAL_DIALS[2].row },
   { id: 'statues', name: 'Statues', zone: WATER_TEMPLE_ZONE },
+  { id: 'jungle', name: 'Jungle Island', zone: OVERWORLD_ZONE, column: JUNGLE_ISLAND.center - 4, floor: JUNGLE_ISLAND.floor },
+  { id: 'jungle-temple', name: 'Jungle Temple', zone: OVERWORLD_ZONE, column: JUNGLE_CAVE.center, floor: JUNGLE_CAVE.templeVestibuleFloor },
 ]);
 
 function safePosition(world, x, y) {

@@ -39,6 +39,11 @@ import { aggroJungleCult, frogCultistSpec, idolFacing, stepFrogCultist } from '.
 import { jungleWormSpec, stepJungleWorm } from './enemies/jungle-worm.js';
 import { nativeShamanSpec, stepNativeShaman, stepShamanSkull } from './enemies/jungle-shaman.js';
 import { caveFrogSpec, stepCaveFrog } from './enemies/cave-frog.js';
+import { stepTribalBrute, tribalBruteSpec } from './enemies/tribal-brute.js';
+import { jadeSerpentSpec, stepJadeSerpent } from './enemies/jade-serpent.js';
+import { stepTempleGuardian, templeGuardianSpec } from './enemies/temple-guardian.js';
+import { stepTemplePriest, templePriestSpec } from './enemies/temple-priest.js';
+import { harmful } from './effect-potency.js';
 import { pirateMobSpecs } from './pirate-body.js';
 
 export { jellyfishShockRadius };
@@ -82,6 +87,10 @@ const jungleEnemyModules = {
   'cave-frog': { spec: caveFrogSpec, step: stepCaveFrog },
   frog: { spec: frogCultistSpec, step: stepFrogCultist },
   worm: { spec: jungleWormSpec, step: stepJungleWorm },
+  'tribal-brute': { spec: tribalBruteSpec, step: stepTribalBrute },
+  'jade-serpent': { spec: jadeSerpentSpec, step: stepJadeSerpent },
+  'temple-guardian': { spec: templeGuardianSpec, step: stepTempleGuardian },
+  'temple-priest': { spec: templePriestSpec, step: stepTemplePriest },
 };
 
 export const caveEnemySpecs = Object.fromEntries(
@@ -143,6 +152,90 @@ export function stepCaveEnemy(world, player, mob, dt, effects) {
   caveEnemyModules[mob.kind]?.step(world, player, mob, dt, effects);
 }
 
+function stepTempleProjectile(world, player, hazard, dt, effects) {
+  hazard.life -= dt;
+  if (hazard.life <= 0) return false;
+  if (hazard.kind === 'temple-wave') {
+    const nextX = hazard.x + hazard.dx * dt;
+    const tx = Math.floor(nextX / TILE);
+    const floorTy = Math.floor(hazard.y / TILE);
+    if (solidAt(world, tx, floorTy - 1)) return false;
+    if (!solidAt(world, tx, floorTy)) {
+      if (solidAt(world, tx, floorTy + 1)) hazard.y += TILE;
+      else return false;
+    }
+    hazard.x = nextX;
+    if (
+      !player.flightOrigin &&
+      Math.abs(player.x - hazard.x) <= player.width / 2 + 10 &&
+      player.y + player.height >= hazard.y - 16 &&
+      player.y <= hazard.y + 4
+    ) {
+      if (player.hurt <= 0) {
+        takeDamage(player, hazard.damage ?? 28);
+        player.hurt = 1;
+        player.dx = Math.sign(hazard.dx) * 130;
+        player.dy = Math.min(player.dy, -110);
+        effects?.push({
+          x: hazard.x,
+          y: hazard.y - 8,
+          color: '#6ef4b2',
+          count: 10,
+          spread: 58,
+          message: 'Struck by an eldritch ground wave!',
+        });
+      }
+      return false;
+    }
+    return true;
+  }
+
+  const prevX = hazard.x;
+  const prevY = hazard.y;
+  hazard.x += hazard.dx * dt;
+  hazard.y += hazard.dy * dt;
+  const steps = Math.max(1, Math.ceil(Math.hypot(hazard.x - prevX, hazard.y - prevY) / 5));
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const sx = prevX + (hazard.x - prevX) * t;
+    const sy = prevY + (hazard.y - prevY) * t;
+    if (solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) return false;
+  }
+  const radius = hazard.kind === 'temple-orb' ? 6 : 4;
+  if (
+    !player.flightOrigin &&
+    Math.abs(player.x - hazard.x) < player.width / 2 + radius &&
+    hazard.y + radius >= player.y &&
+    hazard.y - radius < player.y + player.height
+  ) {
+    if (player.hurt <= 0) {
+      const prevHp = player.health;
+      takeDamage(player, hazard.damage ?? 24);
+      player.hurt = 1;
+      player.dx = Math.sign(hazard.dx) * 95;
+      player.dy = -55;
+      if (hazard.poisonDuration && player.health < prevHp) {
+        player.poison = Math.max(player.poison ?? 0, harmful(player, hazard.poisonDuration));
+        if (!(player.poisonTick > 0)) player.poisonTick = 1;
+      }
+      effects?.push({
+        x: hazard.x,
+        y: hazard.y,
+        color: hazard.kind === 'temple-dart' ? '#6de079' : '#74f0a8',
+        count: 8,
+        spread: 52,
+        message: hazard.kind === 'temple-dart'
+          ? 'Hit by a temple poison dart! Poisoned!'
+          : hazard.kind === 'temple-orb'
+            ? 'Struck by an eldritch idol orb!'
+            : 'Hit by a jade sentinel bolt!',
+      });
+    }
+    return false;
+  }
+  return true;
+}
+
 export function stepCaveHazard(world, player, hazard, dt, effects) {
   if (hazard.kind === 'cave-arrow') {
     return stepCaveArrow(world, player, hazard, dt, effects);
@@ -153,6 +246,9 @@ export function stepCaveHazard(world, player, hazard, dt, effects) {
   if (hazard.kind === 'scholar-bolt' || hazard.kind === 'scholar-orb') {
     return stepScholarProjectile(world, player, hazard, dt, effects);
   }
+  if (hazard.kind === 'temple-dart' || hazard.kind === 'temple-bolt' || hazard.kind === 'temple-orb' || hazard.kind === 'temple-wave') {
+    return stepTempleProjectile(world, player, hazard, dt, effects);
+  }
   return stepScorpionVenom(world, player, hazard, dt, effects);
 }
 
@@ -162,7 +258,17 @@ function stepProjectiles(world, player, dt, time, effects) {
   for (let i = world.projectiles.length - 1; i >= 0; i--) {
     const projectile = world.projectiles[i];
     const target = combatTarget(world, player, projectile.x, projectile.y);
-    if (projectile.kind === 'cave-arrow' || projectile.kind === 'venom' || projectile.kind === 'shaman-skull' || projectile.kind === 'scholar-bolt' || projectile.kind === 'scholar-orb') {
+    if (
+      projectile.kind === 'cave-arrow' ||
+      projectile.kind === 'venom' ||
+      projectile.kind === 'shaman-skull' ||
+      projectile.kind === 'scholar-bolt' ||
+      projectile.kind === 'scholar-orb' ||
+      projectile.kind === 'temple-dart' ||
+      projectile.kind === 'temple-bolt' ||
+      projectile.kind === 'temple-orb' ||
+      projectile.kind === 'temple-wave'
+    ) {
       if (atPeace(target.x, target.y + 11) && Math.abs(projectile.x - target.x) < 350) {
         world.projectiles.splice(i, 1);
         continue;
@@ -359,9 +465,18 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
           biteTimer: 0,
           leapCooldown: 0,
           segments: null,
-          praying: mob.kind === 'frog' && !mob.dayKind && !world.jungleCultAggro,
-          cultAggro: mob.kind === 'frog' && (Boolean(mob.dayKind) || Boolean(world.jungleCultAggro)),
-          facing: mob.kind === 'mimic' ? 1 : mob.kind === 'frog' && !mob.dayKind ? idolFacing(mob.homeX) : (mob.facing ?? 1),
+          praying: (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind && !world.jungleCultAggro,
+          cultAggro: (mob.kind === 'frog' || mob.kind === 'temple-priest') && (Boolean(mob.dayKind) || Boolean(world.jungleCultAggro)),
+          facing: mob.kind === 'mimic' ? 1 : (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind ? idolFacing(mob.homeX) : (mob.facing ?? 1),
+          slamFlash: 0,
+          cleaveTimer: 0,
+          pendingBurst: false,
+          orbWindup: 0,
+          waveWindup: 0,
+          blinkFlash: 0,
+          retreatTimer: 0,
+          biteCooldown: 0,
+          biteFlash: 0,
           jumpCooldown: 0,
           airDx: 0,
           dash: 0,
@@ -566,6 +681,8 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   }
   if (!options.poisonTick) {
     mob.hurt = 0.32;
+    if ((mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind) aggroJungleCult(world);
+    if (mob.kind === 'temple-guardian') mob.awakened = true;
   }
 
   if (options.poisonTick) {
@@ -610,7 +727,6 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     mob.flee = mob.kind === 'bone-parasite' ? 0.38 : mob.kind === 'shark' ? 0.65 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
     mob.cooldown = Math.max(mob.cooldown ?? 0, 0.9);
     if (mob.kind === 'bone-parasite') { mob.parasiteMode='stagger'; mob.parasiteTimer=.38; }
-    if (mob.kind === 'frog' && !mob.dayKind) aggroJungleCult(world);
     if (mob.kind === 'mimic' && !mob.awakened) wakeMimic(world, mob, null, effects);
     if (mob.kind === 'pufferfish' && mob.health > 0) {
       mob.flee = 0;
@@ -654,6 +770,12 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       effects?.push({
         x: mob.x, y: cy, color: '#ceaff2', count: 32, spread: 130,
         shake: { intensity: 7, duration: 0.55 }, message: 'False Scholar has fallen!',
+      });
+    }
+    if (mob.kind === 'temple-priest' && !mob.testSpawn) {
+      effects?.push({
+        x: mob.x, y: cy, color: '#78f5ae', count: 48, spread: 180,
+        shake: { intensity: 9, duration: 0.85 }, message: 'The Idol High Priest has fallen!',
       });
     }
     if (mob.kind === 'bone-parasite' && !mob.testSpawn) world.harvested.add('leviathan-bell');
@@ -797,8 +919,17 @@ export function resetHostiles(world) {
         awakened: false,
         leapCooldown: 0,
         segments: null,
-        praying: mob.kind === 'frog' && !mob.dayKind,
+        praying: (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind,
         cultAggro: false,
+        slamFlash: 0,
+        cleaveTimer: 0,
+        pendingBurst: false,
+        orbWindup: 0,
+        waveWindup: 0,
+        blinkFlash: 0,
+        retreatTimer: 0,
+        biteCooldown: 0,
+        biteFlash: 0,
         facing: mob.kind === 'mimic' ? 1 : mob.kind === 'frog' && !mob.dayKind ? idolFacing(mob.homeX) : (mob.facing ?? 1),
         jumpCooldown: 0,
         airDx: 0,

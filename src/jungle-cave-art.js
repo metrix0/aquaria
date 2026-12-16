@@ -8,12 +8,18 @@ export const JUNGLE_CAVE_STRUCTURE_KINDS = new Set([
   'temple-column',
   'tentacle-statue',
   'cult-idol',
+  'jungle-bloom',
+  'temple-brazier',
+  'temple-arch',
+  'serpent-relief',
 ]);
 
 export function jungleStructureBounds(kind) {
+  if (kind === 'temple-arch') return { side: 4, height: 7, under: 1 };
   if (kind === 'cult-idol') return { side: 3, height: 6, under: 1 };
   if (kind === 'tentacle-statue' || kind === 'temple-column') return { side: 2, height: 6, under: 1 };
-  if (kind === 'scripture') return { side: 2, height: 4, under: 1 };
+  if (kind === 'serpent-relief') return { side: 2, height: 5, under: 1 };
+  if (kind === 'scripture' || kind === 'temple-brazier') return { side: 2, height: 4, under: 1 };
   return { side: 2, height: 3, under: 1 };
 }
 
@@ -74,7 +80,7 @@ export function drawJungleWallGlyphs(rect, x, y, tx, ty, level, time = 0) {
 }
 
 function drawNativeTorch(rect, x, y, floor, time) {
-  const cultTorch = floor >= JUNGLE_CAVE.sanctuaryFloor - 10;
+  const cultTorch = floor >= JUNGLE_CAVE.templeStartRow;
   // Charred wooden stake wrapped with cord & small bone/feather binding
   rect(x - 2, y - 22, 4, 22, '#4f3526');
   rect(x - 1, y - 22, 2, 21, '#734f38');
@@ -282,6 +288,82 @@ function drawCultIdol(rect, polygon, x, y, time) {
   rect(x - 1, y - 43, 2, 2, '#f2fff5');
 }
 
+function drawJungleBloom(rect, polygon, x, y, time) {
+  const pulse = 0.55 + 0.3 * Math.sin(time * 2.7 + x * 0.17);
+  const glow = `rgba(148, 250, 178, ${pulse.toFixed(2)})`;
+  // Broad dark-emerald jungle cave leaves
+  polygon([[x - 10, y], [x - 5, y - 6], [x - 1, y - 2]], '#265338');
+  polygon([[x + 10, y], [x + 5, y - 6], [x + 1, y - 2]], '#265338');
+  rect(x - 1, y - 14, 2, 14, '#3c7b4d');
+  // Luminous bioluminescent petals & glowing stamen core
+  polygon([[x - 8, y - 13], [x - 2, y - 20], [x, y - 12]], '#4ba66a');
+  polygon([[x + 8, y - 13], [x + 2, y - 20], [x, y - 12]], '#4ba66a');
+  polygon([[x - 5, y - 16], [x, y - 23], [x + 5, y - 16], [x, y - 12]], '#80e297');
+  rect(x - 4, y - 20, 8, 8, 'rgba(122, 226, 148, 0.22)');
+  rect(x - 2, y - 17, 4, 4, glow);
+  rect(x - 1, y - 16, 2, 2, '#f1fff2');
+}
+
+function drawTempleBrazier(rect, polygon, x, y, time) {
+  // Stepped obsidian-jade temple pedestal holding a roaring emerald flame bowl.
+  rect(x - 10, y - 4, 20, 4, '#202928');
+  rect(x - 9, y - 4, 18, 1, '#4c625a');
+  rect(x - 6, y - 14, 12, 10, '#2c3936');
+  rect(x - 5, y - 14, 3, 10, '#465c55');
+  rect(x - 11, y - 19, 22, 5, '#364642');
+  rect(x - 10, y - 19, 20, 2, '#c89e52');
+  rect(x - 7, y - 21, 14, 2, '#222b29');
+  const flicker = Math.round(Math.sin(time * 11 + x * 0.25) * 2);
+  rect(x - 7, y - 34, 14, 14, 'rgba(98, 224, 152, 0.22)');
+  polygon([[x - 6, y - 20], [x - 3, y - 33 - Math.max(0, flicker)], [x, y - 27], [x + 3, y - 35 + Math.min(0, flicker)], [x + 6, y - 20]], '#329666');
+  polygon([[x - 4, y - 20], [x, y - 32 - flicker], [x + 4, y - 20]], '#75eb9d');
+  rect(x - 2, y - 25, 4, 5, '#e8ffd8');
+}
+
+function drawTempleArch(rect, polygon, x, y, time) {
+  // Grand stepped Mesoamerican-Eldritch temple doorway arch.
+  const pulse = 0.5 + 0.35 * Math.sin(time * 2.2 + x * 0.1);
+  const runeGlow = `rgba(116, 246, 178, ${pulse.toFixed(2)})`;
+  for (const side of [-34, 22]) {
+    rect(x + side - 2, y - 6, 16, 6, '#1f2826');
+    rect(x + side, y - 64, 12, 58, '#2d3b37');
+    rect(x + side, y - 64, 3, 58, '#4a6058');
+    rect(x + side + 9, y - 64, 3, 58, '#1d2523');
+    for (let band = -54; band <= -14; band += 13) {
+      rect(x + side, y + band, 12, 2, '#1b2321');
+      rect(x + side + 4, y + band - 5, 4, 3, '#c89e52');
+    }
+  }
+  // Stepped corbelled lintel crown
+  rect(x - 38, y - 72, 76, 9, '#2b3835');
+  rect(x - 37, y - 72, 74, 2, '#536c63');
+  rect(x - 30, y - 82, 60, 10, '#364642');
+  rect(x - 28, y - 82, 56, 2, '#c89e52');
+  polygon([[x - 20, y - 82], [x, y - 94], [x + 20, y - 82]], '#2c3936');
+  // Glowing keystone tablet
+  rect(x - 5, y - 79, 10, 11, '#1b2422');
+  rect(x - 3, y - 77, 6, 7, runeGlow);
+  rect(x - 1, y - 75, 2, 3, '#ebfff2');
+}
+
+function drawSerpentRelief(rect, polygon, x, y, time) {
+  // Carved jade-and-gold serpent wall frieze mounted on temple stone.
+  const pulse = 0.52 + 0.3 * Math.sin(time * 2.6 + x * 0.15);
+  const eye = `rgba(122, 245, 178, ${pulse.toFixed(2)})`;
+  rect(x - 15, y - 54, 30, 54, '#1c2422');
+  rect(x - 14, y - 53, 28, 53, '#2d3c37');
+  rect(x - 14, y - 53, 3, 53, '#4b6158');
+  rect(x - 12, y - 50, 24, 46, '#232f2b');
+  // Coiling serpent motif in tarnished gold & jade
+  rect(x - 9, y - 44, 18, 4, '#b89249');
+  rect(x - 9, y - 34, 18, 4, '#4c8c68');
+  rect(x - 9, y - 24, 18, 4, '#b89249');
+  rect(x - 9, y - 14, 18, 4, '#4c8c68');
+  polygon([[x - 7, y - 47], [x, y - 51], [x + 7, y - 47], [x + 5, y - 41], [x - 5, y - 41]], '#589b72');
+  rect(x - 4, y - 46, 2, 2, eye);
+  rect(x + 2, y - 46, 2, 2, eye);
+}
+
 export function drawJungleCaveStructure(rect, polygon, structure, x, y, time = 0) {
   switch (structure.kind) {
     case 'native-torch':
@@ -301,6 +383,18 @@ export function drawJungleCaveStructure(rect, polygon, structure, x, y, time = 0
       break;
     case 'cult-idol':
       drawCultIdol(rect, polygon, x, y, time);
+      break;
+    case 'jungle-bloom':
+      drawJungleBloom(rect, polygon, x, y, time);
+      break;
+    case 'temple-brazier':
+      drawTempleBrazier(rect, polygon, x, y, time);
+      break;
+    case 'temple-arch':
+      drawTempleArch(rect, polygon, x, y, time);
+      break;
+    case 'serpent-relief':
+      drawSerpentRelief(rect, polygon, x, y, time);
       break;
   }
 }

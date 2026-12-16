@@ -5,12 +5,12 @@ import { parabolicArrowVelocity } from './skeleton-archer.js';
 const SPEAR_THRUST_DURATION = 0.4;
 
 export const cannibalSpearSpec = {
-  ...makeCaveEnemySpec('cannibal-spear', 'spear cannibal', 12, 23, 78, 16, 28),
+  ...makeCaveEnemySpec('cannibal-spear', 'spear cannibal', 12, 23, 82, 24, 28),
   color: '#d95c48',
 };
 
 export const cannibalBowSpec = {
-  ...makeCaveEnemySpec('cannibal-bow', 'bow cannibal', 12, 23, 46, 14, 155),
+  ...makeCaveEnemySpec('cannibal-bow', 'bow cannibal', 12, 23, 48, 20, 160),
   color: '#c8503c',
 };
 
@@ -73,7 +73,8 @@ export function stepCannibalBow(world, player, mob, dt, effects) {
           dy,
           life: 1.8,
           damage: cannibalBowSpec.damage,
-          message: 'Hit by a cannibal arrow!',
+          poisonDuration: 3,
+          message: 'Hit by a poisoned cannibal arrow!',
           color: '#d95c48',
         });
       }

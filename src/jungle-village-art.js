@@ -109,12 +109,127 @@ function drawCampfire(rect, x, y, time) {
   rect(x + 2 - flicker, y - 20 - ((rise + 5) % 12), 2, 2, '#8b9ca355');
 }
 
+function drawWatchtower(rect, polygon, x, y) {
+  // Tall timber watchtower with braced stilts, ladder rungs, and crimson lookout banner.
+  for (const side of [-14, 11]) {
+    rect(x + side, y - 46, 3, 46, '#4a3220');
+    rect(x + side + 1, y - 46, 1, 46, '#745038');
+  }
+  polygon([[x - 12, y - 14], [x + 12, y - 34], [x + 12, y - 30], [x - 12, y - 10]], '#5e402d');
+  polygon([[x + 12, y - 14], [x - 12, y - 34], [x - 12, y - 30], [x + 12, y - 10]], '#5e402d');
+  // Central climbing ladder
+  rect(x - 4, y - 44, 2, 44, '#6b4c35');
+  rect(x + 2, y - 44, 2, 44, '#6b4c35');
+  for (let rung = 5; rung < 42; rung += 6) {
+    rect(x - 4, y - rung, 8, 2, '#9d7557');
+  }
+  // Elevated deck & woven railing
+  rect(x - 19, y - 46, 38, 4, '#6b4c35');
+  rect(x - 18, y - 46, 36, 1, '#9d7557');
+  rect(x - 17, y - 54, 34, 8, '#7d5f3e');
+  rect(x - 17, y - 54, 34, 2, '#a98d4b');
+  // Crimson tribal lookout pennant & skull emblem
+  rect(x - 19, y - 53, 2, 11, '#d95c48');
+  rect(x - 18, y - 51, 3, 5, '#b84839');
+  // Corner posts & steep palm-thatch lookout roof
+  rect(x - 15, y - 66, 2, 12, '#5e402d');
+  rect(x + 13, y - 66, 2, 12, '#5e402d');
+  polygon([[x - 22, y - 64], [x, y - 80], [x + 22, y - 64]], '#5e4e2a');
+  polygon([[x - 19, y - 66], [x, y - 78], [x + 19, y - 66]], '#876f3b');
+  polygon([[x - 14, y - 67], [x, y - 76], [x + 4, y - 67]], '#a98d4b');
+  rect(x - 1, y - 85, 2, 6, '#d95c48');
+}
+
+function drawWarDrum(rect, x, y, time) {
+  // Carved ritual war drum mounted on crossed bone-lashed timbers.
+  rect(x - 11, y - 14, 3, 14, '#4f3626');
+  rect(x + 8, y - 14, 3, 14, '#4f3626');
+  rect(x - 12, y - 19, 24, 14, '#6b442d');
+  rect(x - 10, y - 18, 20, 12, '#8b5a3c');
+  rect(x - 10, y - 20, 20, 3, '#e5d8b8');
+  // Tribal zigzag paint & crimson hide straps
+  for (let i = -8; i <= 6; i += 4) {
+    rect(x + i, y - 16, 2, 7, '#d95c48');
+    rect(x + i + 2, y - 13, 2, 5, '#3b261b');
+  }
+  const beat = Math.round(Math.sin(time * 8 + x) * 1.5);
+  rect(x - 8, y - 24 + Math.max(0, beat), 2, 5, '#9d7557');
+  rect(x + 6, y - 24 + Math.max(0, -beat), 2, 5, '#9d7557');
+  rect(x - 9, y - 25 + Math.max(0, beat), 4, 3, '#f1f3e5');
+  rect(x + 5, y - 25 + Math.max(0, -beat), 4, 3, '#f1f3e5');
+}
+
+function drawPalisade(rect, polygon, x, y) {
+  // Sharpened bamboo spike barricade lashed with crimson cord & bone shield.
+  for (const [dx, h] of [[-12, 24], [-7, 29], [-2, 32], [3, 28], [8, 25]]) {
+    rect(x + dx, y - h, 4, h, '#5d442b');
+    rect(x + dx + 1, y - h + 2, 2, h - 2, '#876f3b');
+    polygon([[x + dx, y - h], [x + dx + 2, y - h - 5], [x + dx + 4, y - h]], '#a98d4b');
+  }
+  rect(x - 14, y - 13, 28, 3, '#4f3626');
+  rect(x - 13, y - 12, 26, 1, '#d95c48');
+  rect(x - 4, y - 21, 8, 9, '#b84839');
+  rect(x - 2, y - 19, 4, 5, '#f1f3e5');
+}
+
+function drawJungleMonolith(rect, polygon, x, y, time) {
+  // Ancient overgrown stone stele with pulsing emerald-jade runes.
+  const pulse = 0.48 + 0.32 * Math.sin(time * 2.4 + x * 0.13);
+  const glyph = `rgba(104, 224, 152, ${pulse.toFixed(2)})`;
+  rect(x - 12, y - 6, 24, 6, '#283433');
+  rect(x - 10, y - 8, 20, 3, '#475955');
+  polygon([[x - 8, y - 8], [x - 7, y - 42], [x, y - 48], [x + 7, y - 42], [x + 8, y - 8]], '#364543');
+  rect(x - 6, y - 40, 3, 32, '#516661');
+  rect(x - 3, y - 35, 6, 3, '#1e2827');
+  rect(x - 2, y - 34, 4, 2, glyph);
+  rect(x - 4, y - 26, 8, 3, '#1e2827');
+  rect(x - 3, y - 25, 6, 1, glyph);
+  rect(x - 2, y - 18, 4, 4, '#1e2827');
+  rect(x - 1, y - 17, 2, 2, glyph);
+  // Hanging jungle moss
+  rect(x - 8, y - 41, 6, 5, '#3b6e42');
+  rect(x + 2, y - 32, 6, 4, '#4e8a4e');
+  rect(x - 10, y - 11, 7, 5, '#3b6e42');
+}
+
+function drawSinkholeShrine(rect, polygon, x, y, time) {
+  // Carved serpent-arch gateway marking the cavern descent at the center of Jungle Island.
+  const pulse = 0.52 + 0.3 * Math.sin(time * 2.6);
+  const eyeGlow = `rgba(116, 245, 178, ${pulse.toFixed(2)})`;
+  for (const side of [-20, 12]) {
+    rect(x + side - 1, y - 32, 9, 32, '#283433');
+    rect(x + side, y - 32, 7, 32, '#3d4d4a');
+    rect(x + side, y - 32, 2, 32, '#5a6e69');
+    rect(x + side - 2, y - 5, 11, 5, '#475955');
+  }
+  // Carved lintel & twin serpent heads
+  rect(x - 24, y - 40, 48, 9, '#31403e');
+  rect(x - 22, y - 39, 44, 3, '#586c67');
+  polygon([[x - 18, y - 40], [x, y - 52], [x + 18, y - 40]], '#3d4d4a');
+  polygon([[x - 12, y - 40], [x, y - 48], [x + 12, y - 40]], '#586c67');
+  // Glowing jade keystone & flanking serpent eyes
+  rect(x - 3, y - 44, 6, 6, '#1f2b29');
+  rect(x - 2, y - 43, 4, 4, eyeGlow);
+  rect(x - 17, y - 36, 3, 2, eyeGlow);
+  rect(x + 14, y - 36, 3, 2, eyeGlow);
+  // Draped moss & ceremonial red feathers
+  rect(x - 22, y - 41, 9, 4, '#3b6e42');
+  rect(x + 13, y - 41, 9, 4, '#3b6e42');
+  rect(x - 10, y - 32, 3, 6, '#d95c48');
+  rect(x + 7, y - 32, 3, 6, '#d95c48');
+}
+
 export function drawJungleVillageStructure(rect, polygon, kind, x, y, time) {
   if (kind === 'chief-hut') drawHut(rect, polygon, x, y, true);
   else if (kind === 'hut') drawHut(rect, polygon, x, y, false);
   else if (kind === 'totem') drawTotem(rect, x, y);
   else if (kind === 'spear-rack') drawSpearRack(rect, x, y);
   else if (kind === 'campfire') drawCampfire(rect, x, y, time);
+  else if (kind === 'watchtower') drawWatchtower(rect, polygon, x, y);
+  else if (kind === 'war-drum') drawWarDrum(rect, x, y, time);
+  else if (kind === 'palisade') drawPalisade(rect, polygon, x, y);
+  else if (kind === 'jungle-monolith') drawJungleMonolith(rect, polygon, x, y, time);
+  else if (kind === 'sinkhole-shrine') drawSinkholeShrine(rect, polygon, x, y, time);
 }
 
 export function drawCannibal(ctx, rect, polygon, mob, time) {

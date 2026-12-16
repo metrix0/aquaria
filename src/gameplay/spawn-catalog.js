@@ -14,8 +14,10 @@ export const SPAWN_CATEGORIES = Object.freeze([
   ] },
   { name: 'Jungle', entries: [
     ['cannibal-spear', 'Spear cannibal'], ['cannibal-bow', 'Bow cannibal'],
-    ['shaman', 'Native shaman'], ['cave-frog', 'Giant cave frog'],
+    ['tribal-brute', 'Tribal brute'], ['shaman', 'Native shaman'],
+    ['jade-serpent', 'Jade serpent'], ['cave-frog', 'Giant cave frog'],
     ['frog', 'Frog cultist'], ['worm', 'Jungle worm'],
+    ['temple-guardian', 'Jade sentinel'], ['temple-priest', 'Idol high priest'],
   ] },
   { name: 'Shipwreck', entries: [['ghost', 'Wreck ghost']] },
   { name: 'Water Temple', entries: [['false-warden', 'False Warden'], ['false-wayfarer', 'False Wayfarer'], ['false-scholar', 'False Scholar']] },

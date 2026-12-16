@@ -1,3 +1,4 @@
+import { harmful } from '../effect-potency.js';
 import { MATERIAL } from '../../content.js';
 import { inWater, solidAt, tileAt } from '../../world.js';
 import { COLS, ROWS, TILE } from '../../world/generation.js';
@@ -75,7 +76,13 @@ export function stepCaveArrow(world, player, hazard, dt, effects) {
         hazard.color ?? '#e6ceaa',
         effects,
       );
-      if (player.health < prevHealth) hazard.onHitPlayer?.(player, prevHealth - player.health);
+      if (player.health < prevHealth) {
+        if (hazard.poisonDuration && !player.flightOrigin) {
+          player.poison = Math.max(player.poison ?? 0, harmful(player, hazard.poisonDuration));
+          if (!(player.poisonTick > 0)) player.poisonTick = 1;
+        }
+        hazard.onHitPlayer?.(player, prevHealth - player.health);
+      }
       if ((hazard.pierce ?? 0) > 0) {
         hazard.hitTargets ??= new Set();
         hazard.hitTargets.add(player);

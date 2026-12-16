@@ -93,6 +93,28 @@ const CULT_IDOL_LIGHT = Object.freeze({
   radius: TILE * 7.5,
   alpha: 0.32,
 });
+const JUNGLE_BLOOM_LIGHT = Object.freeze({
+  level: 44,
+  r: 122,
+  g: 226,
+  b: 148,
+  color: "#7ae294",
+  offsetX: 0,
+  offsetY: -14,
+  radius: TILE * 4.5,
+  alpha: 0.24,
+});
+const TEMPLE_BRAZIER_LIGHT = Object.freeze({
+  level: 58,
+  r: 104,
+  g: 232,
+  b: 162,
+  color: "#68e8a2",
+  offsetX: 0,
+  offsetY: -30,
+  radius: TILE * 6,
+  alpha: 0.28,
+});
 
 function withTorchFlicker(base, structure, time) {
   if (!time) return base;
@@ -190,11 +212,13 @@ export function caveStructureLight(structure, time = 0) {
   if (structure.kind === "lamp") return LAMP_LIGHT;
   if (structure.kind === "native-torch") {
     const base =
-      (structure.floor ?? 0) >= JUNGLE_CAVE.sanctuaryFloor - 10
+      (structure.floor ?? 0) >= JUNGLE_CAVE.templeStartRow
         ? CULT_TORCH_LIGHT
         : JUNGLE_TORCH_LIGHT;
     return withTorchFlicker(base, structure, time);
   }
+  if (structure.kind === "jungle-bloom") return JUNGLE_BLOOM_LIGHT;
+  if (structure.kind === "temple-brazier") return withTorchFlicker(TEMPLE_BRAZIER_LIGHT, structure, time);
   if (structure.kind === "cult-idol") return CULT_IDOL_LIGHT;
   return null;
 }

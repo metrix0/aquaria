@@ -7,7 +7,7 @@ const TONGUE_PULL_SPEED = 245;
 const TONGUE_MAX_LENGTH = 136;
 const FROG_LEAP_SPEED = 138;
 const FROG_LEAP_DY = 192;
-const BITE_DAMAGE = 18;
+const BITE_DAMAGE = 28;
 
 export const caveFrogSpec = {
   ...makeCaveEnemySpec('cave-frog', 'giant cave frog', 20, 18, 86, BITE_DAMAGE, 128),

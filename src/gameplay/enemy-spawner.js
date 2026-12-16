@@ -11,7 +11,7 @@ export { SPAWN_CATEGORIES };
 const allowed = new Map(SPAWN_CATEGORIES.flatMap(category => category.entries));
 const groundedKinds = new Set([
   'spider', 'archer', 'miner', 'scorpion', 'hammer', 'greatsword', 'armored-skeleton', 'false-warden', 'false-wayfarer', 'false-scholar', 'mimic',
-  'cannibal-spear', 'cannibal-bow', 'shaman', 'cave-frog', 'frog',
+  'cannibal-spear', 'cannibal-bow', 'tribal-brute', 'shaman', 'cave-frog', 'frog', 'temple-guardian', 'temple-priest',
   'ambient-ant', 'ambient-spider',
 ]);
 const waterKinds = new Set([
@@ -98,9 +98,12 @@ function spawnMobFromMap(world, player, kind, registry) {
     mob.awakened = true;
     mob.attackTimer = .5;
   }
-  if (kind === 'frog') {
+  if (kind === 'frog' || kind === 'temple-priest') {
     mob.praying = false;
     mob.cultAggro = true;
+  }
+  if (kind === 'temple-guardian') {
+    mob.awakened = true;
   }
   if (kind === 'false-warden') {
     mob.wardenSpawn = FALSE_WARDEN_SPAWN_DURATION;

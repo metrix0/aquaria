@@ -1042,13 +1042,13 @@ export function cauldronAt(game,tx,ty) { return stationAt(game,tx,ty,MATERIAL.ca
 export function fireplaceAt(game, tx, ty) {
   const placed = stationAt(game, tx, ty, MATERIAL.fireplace, FIREPLACE.id);
   if (placed) return placed;
-  const villageCampfire = jungleVillageStructures.find(([, kind]) => kind === 'campfire');
-  if (!villageCampfire) return;
-  const [, , column, floor] = villageCampfire;
-  const vtx = column + WEST_EXTENSION;
-  if (tx === vtx && ty === floor - 1 && tileAt(game.world, vtx, floor)) {
-    const item = { kind: FIREPLACE.id, name: ITEMS[FIREPLACE.id].name, tx: vtx, ty: floor - 1, x: (vtx + .5) * TILE, y: (floor - 0.5) * TILE };
-    if (itemDistance(game.player, item) < INTERACTION_RANGE) return item;
+  for (const [, kind, column, floor] of jungleVillageStructures) {
+    if (kind !== 'campfire') continue;
+    const vtx = column + WEST_EXTENSION;
+    if (tx === vtx && ty === floor - 1 && tileAt(game.world, vtx, floor)) {
+      const item = { kind: FIREPLACE.id, name: ITEMS[FIREPLACE.id].name, tx: vtx, ty: floor - 1, x: (vtx + .5) * TILE, y: (floor - 0.5) * TILE };
+      if (itemDistance(game.player, item) < INTERACTION_RANGE) return item;
+    }
   }
 }
 

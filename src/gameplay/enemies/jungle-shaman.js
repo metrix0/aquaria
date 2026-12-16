@@ -4,7 +4,7 @@ import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './c
 export const CONFUSED_DURATION = 4.5;
 
 export const nativeShamanSpec = {
-  ...makeCaveEnemySpec('shaman', 'native shaman', 14, 24, 42, 12, 185),
+  ...makeCaveEnemySpec('shaman', 'native shaman', 14, 24, 44, 22, 190),
   color: '#6cf085',
 };
 
