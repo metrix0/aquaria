@@ -5,7 +5,7 @@ import { COLS, TILE, clamp } from '../world/generation.js';
 import { collides, collidesTerrain } from './player.js';
 import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList, raftSpeedProfile } from './raft-body.js';
 import { shipBlocksRaft } from './pirate-body.js';
-import { stepRaftWind, sailRaised } from './raft-weather.js';
+import { stepRaftWind, sailRaised, raftWindStatus } from './raft-weather.js';
 
 export { RAFT_TUNING, raftList, raftSpeedProfile };
 
@@ -244,6 +244,14 @@ export function placeRaftLog(game, slot, wx, wy) {
 
 // --- The wheel ---
 
+function raftHelmPrompt(raft) {
+  if (!raft.sail) return 'Let go of the wheel';
+  const status = raftWindStatus(raft);
+  if (status === 'headwind') return sailRaised(raft) ? 'Let go · Headwind: lower sail' : 'Let go · Headwind';
+  if (status === 'tailwind') return sailRaised(raft) ? 'Let go · Tailwind' : 'Let go · Tailwind: raise sail';
+  return 'Let go of the wheel';
+}
+
 export function raftHelmItem(game) {
   const { player } = game;
   let best = null;
@@ -256,7 +264,7 @@ export function raftHelmItem(game) {
     if (!best || sailingThis || distance < best.distance) {
       best = {
         kind: 'raft-helm', name: "Raft Wheel", x: helm.x, y: helm.y, distance, raftId: raft.id,
-        prompt: sailingThis ? 'Let go of the wheel' : 'Take the wheel',
+        prompt: sailingThis ? raftHelmPrompt(raft) : 'Take the wheel',
       };
       if (sailingThis) break;
     }

@@ -31,6 +31,14 @@ export function stepRaftWind(raft, moving, dt, worldTime, weatherSeed, direction
   return raft.wind;
 }
 
+// Keep the cue stable near zero speed and distinguish the actual calm state.
+export function raftWindStatus(raft) {
+  const wind = raft?.wind ?? 0;
+  if (Math.abs(wind) < 0.12) return 'calm';
+  if (Math.abs(raft?.vx ?? 0) < 3) return 'wind';
+  return Math.sign(wind) === Math.sign(raft.vx) ? 'tailwind' : 'headwind';
+}
+
 export function sailRaised(raft) {
   return Boolean(raft?.sail && raft.sail.raised !== false);
 }

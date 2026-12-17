@@ -1,8 +1,8 @@
 import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
-import { drawRaftWind, drawRaftLeak } from "./raft-weather-art.js";
-import { sailRaised } from "./gameplay/raft-weather.js";
+import { drawRaftWind, drawRaftLeak, drawWindPennant } from "./raft-weather-art.js";
+import { sailRaised, raftWindStatus } from "./gameplay/raft-weather.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
 import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
@@ -3916,6 +3916,7 @@ export function createRenderer(canvas) {
       rect(sx - 1, sy - 36, 2, 36, "#7a5236");
       rect(sx - 10, sy - 33, 20, 2, "#8f6241");
       rect(sx - 2, sy - 38, 4, 2, "#c6a05c");
+      drawWindPennant(ctx, sx, sy - 38, wind, raftWindStatus(raft), time, reducedMotion);
       if (!sailRaised(raft)) {
         // Furled canvas wrapped around the lowered yardarm.
         rect(sx - 10, sy - 12, 20, 2, "#8f6241");
