@@ -17,6 +17,7 @@ import { COLS, ROWS, TILE, WEST_EXTENSION, clamp } from "./generation.js";
 
 const source = 72;
 const playerLight = 36;
+const playerLightFadeSeconds = 3;
 const glowshroomPlayerLight = 68;
 const mushroomLight = 46;
 const openFalloff = 3;
@@ -292,6 +293,9 @@ export function createUndergroundLight() {
   let stamp = 0;
   let left = 0;
   let top = 0;
+  let shelterProgress = 0;
+  let lastShelterTime = null;
+  let shelterWorld = null;
 
   function ensureCapacity(area) {
     if (area <= levels.length) return;
@@ -390,7 +394,7 @@ export function createUndergroundLight() {
     }
   }
 
-  function update(world, player, bounds = null, time = 0) {
+  function update(world, player, bounds = null, time = 0, elapsed = null) {
     const px = player.x / TILE;
     const py = (player.y + player.height / 2) / TILE;
     const playerTx = Math.floor(px);
@@ -426,8 +430,21 @@ export function createUndergroundLight() {
     const offsetY = py - playerTy - 0.5;
     const dx = offsetX < 0 ? -1 : 1;
     const dy = offsetY < 0 ? -1 : 1;
-    const playerSource =
-      player.glowSeconds > 0 ? glowshroomPlayerLight : playerLight;
+    // Only the player's light fades; environmental emitters stay unchanged.
+    const inShelter =
+      hasBackgroundWall(playerTx, playerTy) ||
+      solidAt(world, playerTx, playerTy - 1, player);
+    if (elapsed === null || lastShelterTime === null || shelterWorld !== world || elapsed < lastShelterTime) {
+      shelterProgress = Number(inShelter);
+    } else {
+      const step = (elapsed - lastShelterTime) / playerLightFadeSeconds;
+      shelterProgress = clamp(shelterProgress + (inShelter ? step : -step), 0, 1);
+    }
+    lastShelterTime = elapsed;
+    shelterWorld = world;
+    const playerSource = Math.round(
+      (player.glowSeconds > 0 ? glowshroomPlayerLight : playerLight) * shelterProgress,
+    );
     const seed = (x, y) => {
       const sx = centerX + x;
       const sy = centerY + y;
@@ -440,12 +457,7 @@ export function createUndergroundLight() {
           ),
       );
     };
-    // The player's underground illumination activates behind background walls or
-    // beneath a physical roof so it does not shine across open surface islands.
-    const inShelter =
-      hasBackgroundWall(playerTx, playerTy) ||
-      solidAt(world, playerTx, playerTy - 1, player);
-    if (inShelter && centerX >= 0 && centerX < width && centerY >= 0 && centerY < height) {
+    if (playerSource > 0 && centerX >= 0 && centerX < width && centerY >= 0 && centerY < height) {
       const center = centerY * width + centerX;
       seed(0, 0);
       const openX =
@@ -469,7 +481,8 @@ export function createUndergroundLight() {
         seed(dx, dy);
       }
       if (player.glowSeconds > 0 && !isSolid(world, player, center)) {
-        propagateColoredLight(world, player, center, GLOWSHROOM_TORCH_LIGHT);
+        const level = Math.round(GLOWSHROOM_TORCH_LIGHT.level * shelterProgress);
+        if (level > 0) propagateColoredLight(world, player, center, { ...GLOWSHROOM_TORCH_LIGHT, level });
       }
     }
 

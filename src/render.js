@@ -5671,7 +5671,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const surface = (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
     const { water, shore, backdrop } = waterClips(world, camera, overview);
     const bounds = tileBounds(world, camera);
-    caveLight.update(world, player, bounds, overview || reducedMotion ? 0 : time);
+    caveLight.update(world, player, bounds, overview || reducedMotion ? 0 : time, elapsed);
     surfaceLight.update(world, player, bounds);
     rect(-32, -32, camera.width + 64, camera.height + 64, inTemple ? "#0d1d26" : "#101f33");
     ctx.save();

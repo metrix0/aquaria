@@ -366,3 +366,35 @@ test('placed fireplace illuminates dark caves and chambers, respects solid walls
   assert.equal(underground.at(column - 1, row), 0);
   assert.equal(underground.colorAt(column - 1, row).strength, 0);
 });
+
+test('player cave illumination fades in and out over three seconds and reverses continuously', () => {
+  const world = createWorld();
+  world.caveStructures = [];
+  world.caveMushrooms = [];
+  const light = createCaveLight();
+  const tx = WEST_EXTENSION + 56;
+  const surface = groundAt(tx);
+  const outside = surface - 3;
+  const inside = surface + 5;
+  const player = { x: (tx + .5) * TILE, y: outside * TILE, height: TILE };
+  editTile(world, tx, inside, MATERIAL.air);
+  const sample = (row, elapsed) => {
+    player.y = row * TILE;
+    light.update(world, player, null, 0, elapsed);
+    return light.at(tx, row);
+  };
+  assert.equal(sample(outside, 0), 0);
+  assert.equal(sample(inside, 0), 0);
+  const first = sample(inside, 1);
+  const second = sample(inside, 2);
+  const full = sample(inside, 3);
+  assert.ok(first > 0 && first < second && second < full);
+  assert.equal(full, .5);
+  assert.equal(sample(outside, 3), full);
+  assert.ok(sample(outside, 4) < full);
+  assert.ok(sample(outside, 5) > 0);
+  assert.equal(sample(outside, 6), 0);
+  const partial = sample(inside, 7);
+  assert.equal(sample(outside, 7), partial);
+  assert.equal(sample(outside, 8), 0);
+});
