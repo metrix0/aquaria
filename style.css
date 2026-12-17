@@ -785,6 +785,19 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   background:radial-gradient(ellipse at 50% 39%, #180d1b45 0%, #100b1d99 47%, #030711d9 100%);
   animation:life-veil 3.4s ease both;
 }
+/* Actual life loss: cut to complete darkness before revealing the respawn.
+   Do not apply this to a downed/revivable player or gemstone restoration. */
+#life-hearts.life-loss { animation:none; }
+#life-hearts.life-loss::before {
+  background:#000; opacity:1; animation:life-blackout 3.4s ease-in-out both;
+}
+#life-hearts.life-loss .life-heart {
+  animation:life-arrive .55s cubic-bezier(.15,.8,.25,1) both, life-exit .7s 2.7s ease forwards;
+}
+#life-hearts.life-loss .life-heart:nth-child(2) { animation-delay:65ms,2.7s; }
+#life-hearts.life-loss .life-heart:nth-child(3) { animation-delay:130ms,2.7s; }
+@keyframes life-blackout { 0%,74%{opacity:1} 100%{opacity:0} }
+@keyframes life-exit { from{opacity:1} to{opacity:0} }
 #life-hearts.life-gain::before { background:radial-gradient(ellipse at 50% 39%, #35232325, #110f246e 55%, #030711bc); }
 .life-heart {
   position:relative; width:clamp(68px,16vw,108px); height:clamp(68px,16vw,108px);
