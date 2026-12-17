@@ -1,3 +1,4 @@
+import { bindSupport } from './support-ui.js';
 import { createLifeAnimation } from './life-animation.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, breathFlaskCooldown, breathFlaskTimeLabel } from './breath-flask.js';
 import { advanceSkyView, skyInterfaceOpacity } from './sky-camera.js';
@@ -285,6 +286,7 @@ export function createUI(actions, version) {
     panel.showModal();
   }
 
+  bindSupport(open);
   byId('version').textContent = 'v' + version;
   byId('backpack').addEventListener('click', () => open('backpack-panel'));
   byId('customize').addEventListener('click', () => open('customize-panel'));

@@ -14,3 +14,7 @@ For multiplayer in a local or preview build, set `AQUARIA_SUPABASE_URL` and `AQU
 In the Aquaria Vercel project, create a Deploy Hook for `main` under **Settings → Git** and save the URL as the sensitive Production variable `AQUARIA_DEPLOY_HOOK_URL`. Deploy `main` manually once to activate the environment variable.
 
 Anyone playing the production build can click **Deploy** to queue a Vercel release of the latest `main`. Git auto-deploy stays disabled.
+
+## Bug report email
+
+Configure `RESEND_API_KEY` (server-only, sending access) and `AQUARIA_REPORT_FROM` (a verified Resend sender, e.g. `Aquaria <reports@johnvitor.com>`) in the Aquaria Vercel project. The endpoint sends reports and JPEG attachments only to `aquaria@johnvitor.com`. No secrets are included in the client build. Local static dev servers require a mocked endpoint or Vercel runtime for delivery.
