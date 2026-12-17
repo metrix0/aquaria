@@ -180,6 +180,7 @@ input::placeholder { color: #9ab0b2; }
 .customize-layout { padding: clamp(18px, 4vw, 34px); }
 .customize-heading { display: grid; gap: 8px; margin-bottom: 21px; }
 .customize-heading > button { justify-self: start; padding: 0 12px 0 0; }
+.singleplayer-notice { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.4; }
 .character-customizer { display: grid; grid-template-columns: minmax(190px, .75fr) minmax(0, 1.25fr); gap: 22px; }
 .character-preview-card {
   display: grid;

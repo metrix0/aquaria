@@ -27,9 +27,16 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), true);
 
+    await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.getByRole('heading', { name: 'Create a multiplayer world' }).waitFor();
+    assert.equal(await page.locator('#singleplayer-notice').isVisible(), false);
+    await page.keyboard.press('Escape');
+
     await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
     await page.getByRole('button', { name: 'Skip and play as guest' }).click();
     await page.getByRole('heading', { name: 'Create a singleplayer world' }).waitFor();
+    await page.getByText('You can open this world to multiplayer at any time from the pause menu.', { exact: true }).waitFor();
     await page.getByLabel('World name').fill('Deep Reef');
     await page.getByLabel('Hairstyle').selectOption('2');
     await page.getByLabel('Hair color: Teal').check();

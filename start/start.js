@@ -88,6 +88,7 @@ function openCreator() {
   const multiplayer = mode === 'multiplayer';
   byId('customize-title').textContent = multiplayer ? 'Create a multiplayer world' : 'Create a singleplayer world';
   byId('enter-world').textContent = multiplayer ? 'Create and host world' : 'Create world';
+  byId('singleplayer-notice').hidden = multiplayer;
   name.value = 'My island';
   editor.open(normalizeAppearance());
   panel.showModal();
