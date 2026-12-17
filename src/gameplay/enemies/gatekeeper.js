@@ -112,13 +112,6 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     }
     mob.gatePhase='impact';mob.gateTimer=hot?.17:.25;return;
   }
-  if(mob.gatePhase==='idle') {
-    const delta=tx-mob.x;
-    if(Math.abs(delta)>55) {
-      const next=clamp(mob.x+Math.sign(delta)*Math.min(Math.abs(delta)-55,dt*(hot?220:150)),wx(45),wx(91));
-      if(!collides(world,next,mob.y-120,120))mob.x=next;
-    }
-  }
   if(mob.gateTimer>0)return;
   if(mob.gatePhase==='awakening'||mob.gatePhase==='impact'){
     mob.gatePhase='idle';mob.gateTimer=hot?.14:.26;return;

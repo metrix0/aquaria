@@ -55,3 +55,14 @@ test('Gatekeeper lights its chamber and grows brighter on enrage',async()=>{
  m.gateEnraged=true;
  assert.ok(gatekeeperLightSources(w)[4].emitter.level>normal[4].emitter.level);
 });
+
+test('Gatekeeper remains stationary in both combat phases',()=>{
+ const g=createGame(),w=g.world,m=w.mobs.find(m=>m.kind==='gatekeeper'),p=g.player;
+ const x=m.x,y=m.y;
+ Object.assign(p,{x:x+210,y:y-p.height,health:1000});
+ for(const health of [144,72]){
+   m.health=health;
+   for(let i=0;i<300;i++)stepGatekeeper(w,p,m,.02,g.effects);
+   assert.equal(m.x,x);assert.equal(m.y,y);
+ }
+});
