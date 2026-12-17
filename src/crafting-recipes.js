@@ -1,5 +1,5 @@
 import { BREATH_FLASK_REFILL } from './breath-flask.js';
-import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, RAFT_HELM, RAFT_LOG, RAFT_SAIL, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
+import { ARMOR, SALVAGE_RECIPES, ARROW, BOW, BREATH_SECONDS, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, CAULDRON, FOODS, STEW, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, POISON_ARROW, RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, SPEAR, WOODEN_DOOR, WORKBENCH } from './content.js';
 import { COBALT_GRAPPLING_HOOK, IRON_GRAPPLING_HOOK, ITEMS, WOODEN_SHIELD } from './inventory.js';
 
 export const recipes = [
@@ -31,6 +31,8 @@ export const recipes = [
   { recipe: KELP_DRESSING, description: 'Restores up to ' + KELP_DRESSING.heal + ' health. Put it in the hotbar, select it, and click or tap the world to use it.' },
   { recipe: RAFT_LOG, name: 'Raft logs', description: 'Three lashed logs. Right-click open water to start a raft and lay logs beside it, up to 15 per raft.' },
   { recipe: RAFT_HELM, description: 'Right-click it onto a raft log, then press E beside it to sail with A/D.' },
+  { recipe: RAFT_ANCHOR, description: 'Install on a log. Starts lowered; press E to raise or lower it.' },
+  { recipe: RAFT_RECLAIMER, description: 'Install on a log. Click to recover your entire raft as one item; right-click water to relaunch it.' },
   { recipe: RAFT_SAIL, description: 'Right-click onto an open raft log. Press E to raise or lower the sail; lower it against the wind. One per raft.' },
   { recipe: WOODEN_DOOR, description: 'Place it above a solid floor with two blocks of clearance. Opens as you approach.' },
   { recipe: COPPER_PICKAXE, description: 'Carry it in your inventory to mine Deepstone and cobalt ore.' },

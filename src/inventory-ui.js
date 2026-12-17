@@ -112,6 +112,9 @@ function itemStats(id, item, stack) {
   if (id === 'explorers-map') return 'Opens while held';
   if (id === 'raft-log') return 'Right-click open water · up to 15 per raft';
   if (id === 'raft-helm') return 'Right-click a raft log · E to steer';
+  if (id === 'raft-anchor') return 'Right-click a raft log / E to raise or lower';
+  if (id === 'raft-reclaimer') return 'Right-click a raft log / Click installed reclaimer to pack';
+  if (id === 'packed-raft') return (stack.raft?.cells?.filter(cell => cell[3] === 1).length ?? 0) + ' logs / Right-click open water to relaunch';
   if (id === 'raft-sail') return 'Right-click a raft log · E to raise/lower · catches wind';
   return '';
 }

@@ -151,6 +151,9 @@ ITEMS = {
 
 # Keep raft sail and discoverable recipe scrolls in the sprite generator.
 ITEMS['raft-sail'] = art('....a..../...haa.../..hbaas../.hbbaas../hbbbaas../aaaaaas../....a..../..aaaaa..', CLOTH, extra='#8c5a36', outline=WARM)
+ITEMS['raft-anchor'] = art('...hbh.../...b.b.../...sss.../..hhbhh../....b..../....b..../h...b...h/hb..b..bs/.hbbbbbs./..sssss..', IRON)
+ITEMS['raft-reclaimer'] = art('h.......h/hh.....hh/.bbbbbbb./.hhaaabs./.h.ac.bs./.h.aa.bs./.hbbbbbs./..sssss../..bbbbb..', IRON, extra='#385d86 #92e8db')
+ITEMS['packed-raft'] = art('....a..../...ha..../..hba..../.hbba..../hbbba..../aaaaaaa../hhhhhhhhh/abbbbbbas/abbbbbbas/sssssssss', WOOD, extra='#e4cfaa', outline=WARM)
 for part in ('raft-log', 'raft-helm', 'raft-sail'):
     scroll = Image.new('RGBA', (24, 24))
     pen = ImageDraw.Draw(scroll)

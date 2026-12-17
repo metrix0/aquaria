@@ -3942,6 +3942,35 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
     }
+    if (raft.anchor) {
+      const x = Math.round(raft.x + (raft.anchor.c + 0.5) * TILE), y = Math.round(raft.y);
+      rect(x - 6, y - 3, 12, 3, "#4a3022");
+      rect(x - 4, y - 11, 8, 8, "#607982");
+      rect(x - 3, y - 10, 6, 2, "#d7e0cf");
+      rect(x - 1, y - 13, 2, 10, "#35434b");
+      if (raft.anchor.lowered) {
+        for (let i = 0; i < 8; i++) {
+          rect(x + 4, y + i * 4 - 3, 2, 3, "#607982");
+          rect(x + 5, y + i * 4 - 2, 1, 2, "#9aafb0");
+        }
+      }
+      const ay = y + (raft.anchor.lowered ? 30 : -5);
+      const ax = x + (raft.anchor.lowered ? 5 : 0);
+      rect(ax - 1, ay - 5, 2, 11, "#9aafb0");
+      rect(ax - 4, ay - 2, 8, 2, "#d7e0cf");
+      polygon([[ax - 7, ay], [ax - 4, ay + 3], [ax, ay + 5], [ax + 4, ay + 3], [ax + 7, ay], [ax + 5, ay + 6], [ax, ay + 8], [ax - 5, ay + 6]], "#607982");
+    }
+    if (raft.reclaimer) {
+      const x = Math.round(raft.x + (raft.reclaimer.c + 0.5) * TILE), y = Math.round(raft.y);
+      rect(x - 6, y - 4, 12, 4, "#4a3022");
+      rect(x - 5, y - 13, 10, 9, "#35434b");
+      rect(x - 4, y - 12, 8, 7, "#9aafb0");
+      rect(x - 3, y - 11, 6, 2, "#d7e0cf");
+      rect(x - 2, y - 10, 4, 4, "#385d86");
+      rect(x - 1, y - 9, 2, 2, "#92e8db");
+      rect(x - 6, y - 15, 3, 3, "#c6a05c");
+      rect(x + 3, y - 15, 3, 3, "#c6a05c");
+    }
     if (raft.helm) {
       const hx = Math.round(raft.x + (raft.helm.c + 0.5) * TILE);
       const hy = Math.round(raft.y - 10);

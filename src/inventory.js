@@ -1,5 +1,6 @@
 import { BREATH_FLASK, EMPTY_BREATH_FLASK } from './breath-flask.js';
-import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, RAFT_SAIL, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
+import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
+import { decodeRaft, encodeRaft } from './gameplay/raft.js';
 import { TILE } from './world/generation.js';
 
 import { SPELL_ITEMS } from './spells.js';
@@ -98,6 +99,9 @@ export const ITEMS = {
   [TENT.id]: { name: 'Tent', description: 'A sturdy canvas shelter. Place it on dry ground to set your respawn point.' },
   [RAFT_LOG.id]: { name: 'Raft Log', description: 'A rope-lashed log. Right-click open water to start a raft, then lay more logs beside it.' },
   [RAFT_HELM.id]: { name: "Raft Wheel", description: 'Place it on top of a raft log, then press E beside it to take the wheel and sail.' },
+  [RAFT_ANCHOR.id]: { name: 'Raft Anchor', description: 'Install on a raft log. Press E to raise or lower it. Holds the raft still against wind and the ocean current.' },
+  [RAFT_RECLAIMER.id]: { name: 'Raft Reclaimer', description: 'Install on a raft log, then click it to pack your entire raft into one inventory slot.' },
+  [PACKED_RAFT.id]: { name: 'Packed Raft', description: 'Your entire raft, including its construction and equipment. Right-click open water to launch it again.' },
   [RAFT_SAIL.id]: { name: 'Raft Sail', description: 'Place on an open raft log. Raised sails boost speed with the wind but slow you against it. Lower with E.' },
   [TREE_SEED.id]: { name: 'Tree seed', description: 'Plant on sand for a palm tree or on dirt for a jungle tree. Grows in open air after 2 days.' },
   [RAW_FISH.id]: { ...RAW_FISH, description: 'Fresh from the reef. Restores 5 seconds of oxygen, with a 10% chance of poison.' },
@@ -130,6 +134,12 @@ export function normalizeItemStack(stack) {
     : original.startsWith('stew-') ? STEW.id : normalizeSnorkel(original) ?? original;
   if (!Object.hasOwn(ITEMS,id)) return null;
   const result = { id, count: stack.count };
+  if (id === PACKED_RAFT.id) {
+    if (stack.count !== 1 || !stack.raft) return null;
+    const shape = decodeRaft({ ...stack.raft, x: 0, waterY: 0, id: 'packed' }, 0);
+    if (!shape?.reclaimer) return null;
+    result.raft = encodeRaft(shape, 0);
+  }
   if (ITEMS[id].weapon && (stack.quality === 'perfect' || original.startsWith('perfect-'))) result.quality = 'perfect';
   if (id === STEW.id) {
     const recipe = stewRecipe(original.startsWith('stew-') ? original.slice(5).split('+') : stack.ingredients);
@@ -139,7 +149,7 @@ export function normalizeItemStack(stack) {
   return result;
 }
 export function sameItemVariant(a,b) {
-  return Boolean(a && b && a.id === b.id && a.quality === b.quality &&
+  return Boolean(a && b && a.id === b.id && a.id !== PACKED_RAFT.id && a.quality === b.quality &&
     (a.ingredients ?? []).join('+') === (b.ingredients ?? []).join('+'));
 }
 export function weaponDamageMultiplier(stack) {
@@ -154,7 +164,7 @@ export function isStackable(id) {
     Object.hasOwn(HOOKS,id) || Object.hasOwn(SNORKELS,id) ||
     Object.hasOwn(FEET_GEAR,id) || Object.hasOwn(ADDONS,id) ||
     Object.hasOwn(ARMOR,id) || id === ROOT_RING.id || id === WOODEN_SHIELD.id ||
-    id === 'explorers-map' || id === BREATH_FLASK.id || id === EMPTY_BREATH_FLASK.id);
+    id === PACKED_RAFT.id || id === 'explorers-map' || id === BREATH_FLASK.id || id === EMPTY_BREATH_FLASK.id);
 }
 
 // Split old saves without discarding items. If every slot is occupied, the
@@ -197,8 +207,8 @@ export class Inventory {
     }
   }
 
-  add(id, count, { preferHotbar = false, quality, ingredients } = {}) {
-    const stack = normalizeItemStack({id,count,quality,ingredients});
+  add(id, count, { preferHotbar = false, quality, ingredients, raft } = {}) {
+    const stack = normalizeItemStack({id,count,quality,ingredients,raft});
     if (!stack) return false;
     id = stack.id;
     const preferred = ITEMS[id].hotbar;

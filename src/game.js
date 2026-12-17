@@ -7,7 +7,7 @@ import { Inventory, ITEMS, WOODEN_SHIELD } from './inventory.js';
 import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSouls, equipSkill, equippedSkill } from './classes.js';
 import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
-import { maintainRaft, placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
+import { maintainRaft, reclaimRaft, placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
 import { createCombatSync } from './multiplayer/combat-sync.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from './multiplayer/raft-sync.js';
 import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
@@ -473,7 +473,7 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
-    if (item?.kind === 'raft-sail' || item?.kind === 'raft-leak') {
+    if (item?.kind === 'raft-sail' || item?.kind === 'raft-leak' || item?.kind === 'raft-anchor') {
       const outcome = maintainRaft(game, item);
       if (outcome) ui.notify(outcome);
       input.stopMining();
@@ -573,6 +573,14 @@ const input = bindInput(canvas, camera, {
     const { pointer } = input;
     const worldX = pointer.x + camera.x;
     const worldY = pointer.y + camera.y;
+    if (!editPending && !ui.activePanel() && !playerImmobilized(game.player)) {
+      const reclaimed = reclaimRaft(game, worldX, worldY);
+      if (reclaimed) {
+        if (reclaimed.inventoryChanged) inventoryChanged();
+        if (reclaimed.message) ui.notify(reclaimed.message);
+        return true;
+      }
+    }
     const sign = templeSignAt(game, worldX, worldY);
     if (sign && !editPending) {
       if (game.readingTempleSign) {

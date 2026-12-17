@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RAFT_HELM, RAFT_LOG, RAFT_SAIL, WORKBENCH } from '../src/content.js';
+import { RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, WORKBENCH } from '../src/content.js';
 import {
   RAFT_TUNING, deckCount, hasRaft, isAboardRaft, isSailingOnRaft, placeOnRaft, raftHelmsmanX, raftSpeedProfile, raftStatus,
   removeFromRaft, toggleRaftHelm,
@@ -158,7 +158,7 @@ test('players stand on the deck and ride along; the wheel sails it', () => {
   assert.equal(isSailingOnRaft(game), false);
   assert.equal(raft.driver, null);
   for (let i = 0; i < 600; i++) stepGame(game, {}, 1 / 60);
-  assert.ok(Math.abs(raft.vx) < 1, 'coasts to a stop');
+  assert.ok(Math.abs(raft.vx) < 4, 'coasts down to gentle current drift');
 });
 
 test('a raft stops at the shore instead of sailing onto land', () => {
@@ -329,35 +329,24 @@ test('multiplayer: a raft disappears for others when its owner leaves', () => {
 
 // --- Grid alignment and never trapping the player ---
 
-function sailAndStop(game, raft, direction, frames = 90) {
-  toggleRaftHelm(game);
-  for (let i = 0; i < frames; i++) stepGame(game, direction, 1 / 60);
-  toggleRaftHelm(game);
-  for (let i = 0; i < 600; i++) stepGame(game, {}, 1 / 60);
-}
-
-test('a raft that stops lies exactly on the tile grid, so the pickaxe lines up with its blocks', () => {
+test('a lowered anchor holds the raft still and building remains usable off the tile grid', () => {
   const game = calmGame();
   const tx = openWaterColumn(game.world, Math.floor(game.player.x / TILE) + 30, 40);
   const raft = layRaft(game, 5, tx + 10);
   board(game, raft, 3.5);
   addHelm(game, raft, 3);
-  for (const [direction, frames] of [[{ right: true }, 77], [{ left: true }, 53], [{ right: true }, 31]]) {
-    sailAndStop(game, raft, direction, frames);
-    assert.equal(raft.vx, 0);
-    assert.equal(raft.x % TILE, 0, 'stops on a tile column');
-    assert.equal(raft.y, raft.waterY - TILE, 'deck sits on a tile row');
-    // And it stays put: no bobbing off the grid while stopped.
-    for (let i = 0; i < 120; i++) stepGame(game, {}, 1 / 60);
-    assert.equal(raft.x % TILE, 0);
-    assert.equal(raft.y, raft.waterY - TILE);
-  }
-  // With the raft on the grid, the tile the pickaxe aims at is exactly a raft block.
+  toggleRaftHelm(game);
+  for (let i = 0; i < 77; i++) stepGame(game, {right:true}, 1/60);
+  toggleRaftHelm(game);
+  for (let i = 0; i < 120; i++) stepGame(game, {}, 1/60);
+  game.inventory.hotbar[2] = { id: RAFT_ANCHOR.id, count: 1 };
+  assert.equal(placeOnRaft(game, 2, raft.x + 2.5 * TILE, raft.y - 8).ok, true);
+  const x=raft.x,y=raft.y;
+  for(let i=0;i<120;i++)stepGame(game,{},1/60);
+  assert.equal(raft.x,x);assert.equal(raft.y,y);assert.equal(raft.vx,0);
   game.inventory.hotbar[2] = { id: 'wood', count: 3 };
   assert.equal(placeOnRaft(game, 2, raft.x + 1.5 * TILE, raft.y - 8).ok, true);
-  const tileX = Math.floor((raft.x + 1.5 * TILE) / TILE);
-  const tileY = Math.floor((raft.y - 8) / TILE);
-  assert.equal(removeFromRaft(game, tileX * TILE + 1, tileY * TILE + 1).inventoryChanged, true, 'corner of the aimed tile hits the block');
+  assert.equal(removeFromRaft(game, raft.x + 1.5 * TILE, raft.y - 8).inventoryChanged, true);
 });
 
 test('aiming at a tile still breaks the raft block under it while the raft is between grid columns', () => {
@@ -366,8 +355,9 @@ test('aiming at a tile still breaks the raft block under it while the raft is be
   board(game, raft, 0.5);
   game.inventory.hotbar[2] = { id: 'wood', count: 3 };
   assert.equal(placeOnRaft(game, 2, raft.x + 2.5 * TILE, raft.y - 8).ok, true);
-  raft.x += 7; // drifting, half a block off the grid
-  game.player.x += 7;
+  const shift = Math.floor(raft.x / TILE) * TILE + 7 - raft.x; // half a block off grid
+  raft.x += shift;
+  game.player.x += shift;
   // The pointer is in the gap the aimed tile covers, just left of the block.
   const blocksBefore = raft.cells.length;
   assert.equal(removeFromRaft(game, raft.x + 2 * TILE - 2, raft.y - 8)?.inventoryChanged, true);
@@ -405,7 +395,7 @@ test('a wall built beside the wheel never traps the helmsman', () => {
   assert.equal(inBlock(), false);
 });
 
-test('multiplayer: a raft stopped by its owner lands on the same grid spot for everyone', () => {
+test('multiplayer: a lowered anchor stops the raft at the same spot for everyone', () => {
   const { a, b } = pair();
   const raft = layRaft(a, 4);
   board(a, raft, 3.5);
@@ -414,9 +404,12 @@ test('multiplayer: a raft stopped by its owner lands on the same grid spot for e
   toggleRaftHelm(a);
   for (let i = 0; i < 67; i++) frame(a, b, { right: true });
   toggleRaftHelm(a);
+  a.inventory.hotbar[2] = { id: RAFT_ANCHOR.id, count: 1 };
+  assert.equal(placeOnRaft(a, 2, raft.x + 2.5 * TILE, raft.y - 8).ok, true);
   for (let i = 0; i < 600; i++) frame(a, b);
   const remote = b.world.rafts[0];
-  assert.equal(raft.x % TILE, 0);
+  assert.equal(remote.anchor.lowered, true);
+  assert.equal(raft.vx, 0);
   assert.equal(remote.x, raft.x);
   assert.equal(remote.y, raft.y);
 });

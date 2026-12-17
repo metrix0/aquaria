@@ -76,6 +76,7 @@ export function itemSources() {
   add('broken-pickaxe', 'Starting equipment');
   add('door', 'Recover placed door');
   add('tent', 'Recover placed tent');
+  add('packed-raft', 'Use Raft Reclaimer');
   for (const { recipe } of recipes) {
     const station = catalogItems[recipe.station]?.name ?? recipe.station;
     const label = (recipe.station === 'fireplace' ? 'Cooking' : 'Crafting') + (station ? ' · ' + station : '') +
