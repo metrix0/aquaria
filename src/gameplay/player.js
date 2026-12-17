@@ -1,6 +1,7 @@
 import { MAX_LIVES } from '../lives.js';
 import { CORAL_LUNG_REFILL, coralLungBreath, coralLungContains, coralLungIntact } from '../world/coral-lungs.js';
 import { beneficial, harmful } from './effect-potency.js';
+import { MONOLITH_SLOW_FACTOR } from './jungle-monolith.js';
 import { ARMOR, FEET_GEAR, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
 import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
@@ -27,7 +28,7 @@ export const MAX_HEALTH = 100;
 export const CONFUSED_GRACE_DURATION = 1;
 
 export function playerImmobilized(player) {
-  return Boolean(player.downed) || (player.stun ?? 0) > 0 || ((player.confused ?? 0) > 0 && player.confusedStyle === 'stars');
+  return Boolean(player.downed) || Boolean(player.webbed) || (player.stun ?? 0) > 0 || ((player.confused ?? 0) > 0 && player.confusedStyle === 'stars');
 }
 
 /**
@@ -68,6 +69,16 @@ export function playerStatusEffects(player) {
       title: 'Blindness',
       seconds: Math.ceil(player.blindness),
       detail: 'Vision is reduced to a small circle around you.',
+    });
+  }
+  if (player.webbed) {
+    const pct = Math.min(99, Math.round((player.webStruggle ?? 0) * 100));
+    effects.push({
+      id: 'webbed',
+      title: 'Webbed',
+      seconds: pct,
+      labelText: pct + '%',
+      detail: 'Trapped in spider silk! Press movement keys continuously to break free.',
     });
   }
   if ((player.stun ?? 0) > 0) {
@@ -122,6 +133,14 @@ export function playerStatusEffects(player) {
       detail: 'Thick venom drastically slows swimming speed.',
     });
   }
+  if ((player.monolithSlow ?? 0) > 0) {
+    effects.push({
+      id: 'monolith-slow',
+      title: 'Monolith Mire',
+      seconds: Math.ceil(player.monolithSlow),
+      detail: 'Ancient jungle monolith energy weighs down your movement.',
+    });
+  }
   if ((player.poison ?? 0) > 0) {
     effects.push({
       id: 'poisoned',
@@ -155,7 +174,7 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
   let y = point.y;
   const minY = worldTopRow(world) * TILE;
   while (y > minY && collides(world, point.x, y)) y = Math.max(minY, y - TILE);
-  return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, lives: MAX_LIVES, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
+  return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, lives: MAX_LIVES, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, monolithSlow: 0, monolithTether: null, webbed: false, webStruggle: 0, webIdleTimer: 0, webLastMask: 0, webGrace: 0, webShake: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
 }
 
 export function takeDamage(player, damage, fractional = false) {
@@ -286,6 +305,13 @@ export function toggleGodMode(world, player) {
     player.poison = 0;
     player.poisonTick = 0;
     player.neurotoxin = 0;
+    player.monolithSlow = 0;
+    player.monolithTether = null;
+    player.webbed = false;
+    player.webStruggle = 0;
+    player.webIdleTimer = 0;
+    player.webGrace = 0;
+    player.webShake = 0;
     player.inkCooldown = 0;
     player.inkSplats = [];
     return true;
@@ -346,6 +372,29 @@ export function movePlayer(world, player, input, dt) {
     return;
   }
   let { left, right, up, down, jump } = input;
+  const moveMask = (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (down ? 8 : 0) | (jump ? 16 : 0);
+  player.webGrace = Math.max(0, (player.webGrace ?? 0) - dt);
+  player.webShake = Math.max(0, (player.webShake ?? 0) - dt);
+  if (player.webbed) {
+    const newlyPressed = moveMask & ~(player.webLastMask ?? moveMask);
+    if (newlyPressed !== 0) {
+      player.webStruggle = Math.min(1, (player.webStruggle ?? 0) + 0.16);
+      player.webIdleTimer = 0;
+      player.webShake = 0.15;
+      if (player.webStruggle >= 1) {
+        player.webbed = false;
+        player.webStruggle = 0;
+        player.webIdleTimer = 0;
+        player.webGrace = 0.35;
+      }
+    } else {
+      player.webIdleTimer = (player.webIdleTimer ?? 0) + dt;
+      if (player.webIdleTimer > 0.65) {
+        player.webStruggle = Math.max(0, (player.webStruggle ?? 0) - 0.18 * dt);
+      }
+    }
+  }
+  player.webLastMask = moveMask;
   const hasParrot = player.addons?.head === 'parrot-pet';
   player.parrotFlutterTime = Math.max(0, (player.parrotFlutterTime || 0) - dt);
   if (!hasParrot) { player.parrotFlutterReady = false; player.parrotFlutterTime = 0; }
@@ -473,14 +522,15 @@ export function movePlayer(world, player, input, dt) {
   const horizontal = player.rushTime > 0 ? player.rushFacing : player.bracing ? 0 : Number(Boolean(right)) - Number(Boolean(left));
 
   if (horizontal) player.facing = horizontal;
-  const swimMultiplier = (FEET_GEAR[player.feet]?.swimMultiplier ?? 1) * ((player.neurotoxin ?? 0) > 0 ? 1 - harmful(player,.62) : 1) * (1 + (player.skillBonuses?.swim ?? 0));
+  const monolithFactor = (player.monolithSlow ?? 0) > 0 ? 1 - harmful(player, MONOLITH_SLOW_FACTOR) : 1;
+  const swimMultiplier = (FEET_GEAR[player.feet]?.swimMultiplier ?? 1) * ((player.neurotoxin ?? 0) > 0 ? 1 - harmful(player,.62) : 1) * monolithFactor * (1 + (player.skillBonuses?.swim ?? 0));
   const feastMove = player.carrotTime > 0 ? beneficial(player,.15) : 0;
   const beastMove = player.beastTime > 0 ? beneficial(player,.25) : 0;
   const verticalSwimSpeed = swimSpeed * swimMultiplier * (1+feastMove+beastMove);
   const catalyst = (player.catalystSeconds || 0) > 0 ? player.skillBonuses?.catalystMove || 0 : 0;
-  const speed = (bodyInWater ? 102 * swimMultiplier : crawling ? 56 : 112) * (!bodyInWater ? 1 + (player.addons?.feet === 'explorers-anklet' ? 0.05 : 0) + (player.skillBonuses?.move ?? 0) + catalyst : 1) * (1+feastMove+beastMove);
+  const speed = (bodyInWater ? 102 * swimMultiplier : crawling ? 56 : 112) * (!bodyInWater ? monolithFactor * (1 + (player.addons?.feet === 'explorers-anklet' ? 0.05 : 0) + (player.skillBonuses?.move ?? 0) + catalyst) : 1) * (1+feastMove+beastMove);
   if (player.rushTime > 0) player.dx = horizontal * 260;
-  else if (player.bracing) player.dx = 0;
+  else if (player.bracing || player.webbed) player.dx = 0;
   else player.dx += (horizontal * speed - player.dx) * Math.min(1, dt * (bodyInWater ? 5 : 13));
   const headInWater = playerHeadInWater(world, player);
   const shoreJump = (up || jump) && !down && canJumpAshore(world, player, horizontal, verticalSwimSpeed);

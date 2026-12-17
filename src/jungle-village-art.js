@@ -232,6 +232,77 @@ export function drawJungleVillageStructure(rect, polygon, kind, x, y, time) {
   else if (kind === 'sinkhole-shrine') drawSinkholeShrine(rect, polygon, x, y, time);
 }
 
+/** Render the translucent green slow bubble around the player and twitching lightning tether to the active monolith. */
+export function drawMonolithSlowEffect(ctx, player, time = 0, reducedMotion = false) {
+  if (!player || !(player.monolithSlow > 0)) return;
+  const cx = player.x;
+  const cy = player.y + (player.height ?? 22) * 0.5;
+  const radius = ((player.height ?? 22) > 16 ? 17 : 15) + (reducedMotion ? 0 : Math.sin(time * 4.5) * 0.8);
+
+  ctx.save();
+  // Translucent emerald bubble covering the slowed player
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(72, 224, 132, 0.25)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(116, 245, 168, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Bubble sheen highlight
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(2, radius - 3), Math.PI * 1.08, Math.PI * 1.48);
+  ctx.strokeStyle = 'rgba(220, 255, 234, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Twitching green translucent lightning line connecting the bubble edge to the monolith while in range
+  const tether = player.monolithTether;
+  if (tether) {
+    const dx = tether.x - cx;
+    const dy = tether.y - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1) {
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const startX = dist > radius ? cx + ux * radius : cx;
+      const startY = dist > radius ? cy + uy * radius : cy;
+      const spanX = tether.x - startX;
+      const spanY = tether.y - startY;
+      const perpX = -uy;
+      const perpY = ux;
+      const segments = 6;
+      const points = [[startX, startY]];
+      for (let i = 1; i < segments; i++) {
+        const t = i / segments;
+        const envelope = Math.sin(t * Math.PI);
+        const raw = reducedMotion
+          ? (i % 2 ? 1 : -1) * 0.65
+          : Math.sin(time * 36 + i * 7.3) * 0.65 + Math.cos(time * 58 + i * 11.7) * 0.45;
+        const jitter = raw * 7 * envelope;
+        points.push([startX + spanX * t + perpX * jitter, startY + spanY * t + perpY * jitter]);
+      }
+      points.push([tether.x, tether.y]);
+
+      const strokeBolt = (color, width) => {
+        ctx.beginPath();
+        points.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
+      strokeBolt('rgba(72, 232, 138, 0.34)', 3.5);
+      strokeBolt('rgba(164, 255, 202, 0.72)', 1.4);
+
+      ctx.beginPath();
+      ctx.arc(tether.x, tether.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(120, 248, 172, 0.42)';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawCannibal(ctx, rect, polygon, mob, time) {
   const airborne = mob.grounded === false;
   const moving = !airborne && Math.abs(mob.dx) > 2;

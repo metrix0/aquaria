@@ -15,7 +15,7 @@ const groundedKinds = new Set([
   'ambient-ant', 'ambient-spider',
 ]);
 const waterKinds = new Set([
-  'fish', 'jellyfish', 'squid', 'shark', 'lionfish', 'pufferfish', 'kraken', 'reef-snapper', 'lanternfish', 'bone-parasite',
+  'fish', 'jellyfish', 'squid', 'shark', 'pink-dolphin', 'lionfish', 'pufferfish', 'kraken', 'reef-snapper', 'lanternfish', 'bone-parasite',
 ]);
 
 function clearSpace(world, x, y, spec, ground = false) {
@@ -48,8 +48,8 @@ function spawnLocation(world, player, kind, spec) {
         ? Math.round((center + delta * TILE) / TILE) * TILE - (spec.centerY + spec.height / 2)
         : center + delta * TILE;
       if (y - spec.height < TILE || y + spec.height >= (ROWS - 2) * TILE) continue;
-      if (kind !== 'worm' && !clearSpace(world, x, y, spec, ground)) continue;
-      if (kind === 'worm' && solidAt(world, Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+      if (kind !== 'worm' && kind !== 'giant-spider' && !clearSpace(world, x, y, spec, ground)) continue;
+      if ((kind === 'worm' || kind === 'giant-spider') && solidAt(world, Math.floor(x / TILE), Math.floor(y / TILE))) continue;
       const wet = waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE));
       // First prefer the intended habitat, but allow free testing anywhere.
       candidates.push({ x, y, wet, cost: Math.abs(distance) + Math.abs(delta) * 0.65 });

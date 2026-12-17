@@ -17,6 +17,7 @@ import { naturalSpawnHidden, updateEnemySpawns } from './enemies/enemy-fish.js';
 import { jellyfishShockRadius, jellyfishSpec, stepJellyfish } from './enemies/jellyfish.js';
 import { KRAKEN_DEATH_DURATION, krakenTerritoryX, krakenSpec, releaseKrakenGrab, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
 import { sharkSpec, stepShark } from './enemies/shark.js';
+import { pinkDolphinSpec, stepPinkDolphin } from './enemies/pink-dolphin.js';
 import { lionfishSpec, stepLionfish, stepLionfishSpine, stepNeurotoxinCloud } from './enemies/lionfish.js';
 import { pufferfishSpec, stepPufferfish, triggerPufferfishWindup } from './enemies/pufferfish.js';
 import { squidSpec, stepInkBubble, stepSquid } from './enemies/squid.js';
@@ -38,6 +39,7 @@ import { bloodBatSpec, stepBloodBat } from './enemies/blood-bat.js';
 import { cannibalBowSpec, cannibalSpearSpec, stepCannibalBow, stepCannibalSpear } from './enemies/cannibal.js';
 import { aggroJungleCult, frogCultistSpec, idolFacing, stepFrogCultist } from './enemies/frog-cultist.js';
 import { jungleWormSpec, stepJungleWorm } from './enemies/jungle-worm.js';
+import { giantSpiderSpec, stepGiantSpider, stepSpiderWeb } from './enemies/giant-spider.js';
 import { nativeShamanSpec, stepNativeShaman, stepShamanSkull } from './enemies/jungle-shaman.js';
 import { caveFrogSpec, stepCaveFrog } from './enemies/cave-frog.js';
 import { stepTribalBrute, tribalBruteSpec } from './enemies/tribal-brute.js';
@@ -60,6 +62,7 @@ const seaEnemySteps = {
   jellyfish: { spec: jellyfishSpec, step: stepJellyfish },
   squid: { spec: squidSpec, step: stepSquid },
   shark: { spec: sharkSpec, step: stepShark },
+  'pink-dolphin': { spec: pinkDolphinSpec, step: stepPinkDolphin },
   lionfish: { spec: lionfishSpec, step: stepLionfish },
   pufferfish: { spec: pufferfishSpec, step: stepPufferfish },
   kraken: { spec: krakenSpec, step: stepKraken },
@@ -88,6 +91,7 @@ const jungleEnemyModules = {
   'cave-frog': { spec: caveFrogSpec, step: stepCaveFrog },
   frog: { spec: frogCultistSpec, step: stepFrogCultist },
   worm: { spec: jungleWormSpec, step: stepJungleWorm },
+  'giant-spider': { spec: giantSpiderSpec, step: stepGiantSpider },
   'tribal-brute': { spec: tribalBruteSpec, step: stepTribalBrute },
   'jade-serpent': { spec: jadeSerpentSpec, step: stepJadeSerpent },
   'temple-guardian': { spec: templeGuardianSpec, step: stepTempleGuardian },
@@ -250,6 +254,9 @@ export function stepCaveHazard(world, player, hazard, dt, effects) {
   if (hazard.kind === 'temple-dart' || hazard.kind === 'temple-bolt' || hazard.kind === 'temple-orb' || hazard.kind === 'temple-wave') {
     return stepTempleProjectile(world, player, hazard, dt, effects);
   }
+  if (hazard.kind === 'spider-web') {
+    return stepSpiderWeb(world, player, hazard, dt, effects);
+  }
   return stepScorpionVenom(world, player, hazard, dt, effects);
 }
 
@@ -268,7 +275,8 @@ function stepProjectiles(world, player, dt, time, effects) {
       projectile.kind === 'temple-dart' ||
       projectile.kind === 'temple-bolt' ||
       projectile.kind === 'temple-orb' ||
-      projectile.kind === 'temple-wave'
+      projectile.kind === 'temple-wave' ||
+      projectile.kind === 'spider-web'
     ) {
       if (atPeace(target.x, target.y + 11) && Math.abs(projectile.x - target.x) < 350) {
         world.projectiles.splice(i, 1);
@@ -456,6 +464,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
           ghostAttack: null, ghostTimer: 0, ghostHit: false, ghostSummonCooldown: 0, ghostSummonSerial: 0,
           biteHit: false,
           attackTimer: 1.4 + (mob.phase % 1.5),
+          webCooldown: 0.75,
           windup: 0,
           minerSwing: null,
           spearThrust: null,
@@ -465,6 +474,11 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
           tongue: null,
           biteTimer: 0,
           leapCooldown: 0,
+          airborne: false,
+          leapPending: false,
+          breachingUp: false,
+          diveTime: 0,
+          naturalBreach: false,
           segments: null,
           praying: (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind && !world.jungleCultAggro,
           cultAggro: (mob.kind === 'frog' || mob.kind === 'temple-priest') && (Boolean(mob.dayKind) || Boolean(world.jungleCultAggro)),
@@ -699,7 +713,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     mob.dx = 0;
     mob.dy = 0;
     mob.flee = 0;
-  } else if (mob.kind === 'worm') {
+  } else if (mob.kind === 'worm' || mob.kind === 'giant-spider') {
     mob.dx *= 0.65;
     mob.dy *= 0.65;
     mob.flee = 0;
@@ -722,10 +736,10 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     mob.dy = Math.sin(angle) * (force * 0.74);
     mob.flee = 1.8;
   } else {
-    const force = knockback ?? (mob.kind === 'shark' ? 85 : 115);
+    const force = knockback ?? (mob.kind === 'shark' || mob.kind === 'pink-dolphin' ? 85 : 115);
     mob.dx = Math.cos(angle) * force;
     mob.dy = Math.sin(angle) * (force * 0.75);
-    mob.flee = mob.kind === 'bone-parasite' ? 0.38 : mob.kind === 'shark' ? 0.65 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
+    mob.flee = mob.kind === 'bone-parasite' ? 0.38 : mob.kind === 'shark' || mob.kind === 'pink-dolphin' ? 0.6 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
     mob.cooldown = Math.max(mob.cooldown ?? 0, 0.9);
     if (mob.kind === 'bone-parasite') { mob.parasiteMode='stagger'; mob.parasiteTimer=.38; }
     if (mob.kind === 'mimic' && !mob.awakened) wakeMimic(world, mob, null, effects);

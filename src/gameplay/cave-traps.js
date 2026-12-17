@@ -5,7 +5,7 @@ import { editTile, hasTileEdit, tileAt } from '../world.js';
 import { TILE } from '../world/generation.js';
 
 const TRAP_IMMUNE_MOBS = new Set([
-  'worm', 'shaman', 'cave-frog', 'frog',
+  'worm', 'giant-spider', 'shaman', 'cave-frog', 'frog',
   'tribal-brute', 'jade-serpent', 'temple-guardian', 'temple-priest',
 ]);
 export const BLEED_DURATION = 10;

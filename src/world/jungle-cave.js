@@ -569,6 +569,8 @@ export const jungleCaveMobs = [
   // jungle-shaman-3 requires >= 8 flat unobstructed walkable tiles to its right (Banyan Heart floor = 178)
   ['jungle-shaman-3', 'shaman', col(10), 178, 52],
   ['jungle-serpent-vault', 'jade-serpent', col(-56), 154, 48],
+  ['jungle-giant-spider-west', 'giant-spider', col(-42), 118, 52],
+  ['jungle-giant-spider-east', 'giant-spider', col(48), 148, 52],
   ['jungle-worm-mid', 'worm', col(0), 220, 55],
   ['jungle-forecourt-brute', 'tribal-brute', col(20), 304, 55],
 
@@ -579,6 +581,7 @@ export const jungleCaveMobs = [
   ['jungle-cave-frog-1', 'cave-frog', col(38), 398, 55],
   ['jungle-cave-frog-deep', 'cave-frog', col(-46), 258, 55],
   ['jungle-guardian-blades', 'temple-guardian', col(6), 384, 60],
+  ['jungle-giant-spider-deep', 'giant-spider', col(-30), 360, 58],
   ['jungle-worm-deep', 'worm', col(0), 416, 55],
   ['jungle-cave-frog-2', 'cave-frog', col(22), 446, 55],
   ['jungle-serpent-coils', 'jade-serpent', col(-36), 426, 48],

@@ -402,7 +402,7 @@ test('jungle climbs land on solid floors, traps/mobs/structures align cleanly, f
 
   // 4. Every grounded jungle cave/temple mob & structure is cleanly placed
   for (const mob of world.mobs.filter((m) =>
-    m.id.startsWith('jungle-') && m.y >= 30 * TILE && !['jade-serpent', 'worm'].includes(m.kind))) {
+    m.id.startsWith('jungle-') && m.y >= 30 * TILE && !['jade-serpent', 'worm', 'giant-spider'].includes(m.kind))) {
     const tx = Math.floor(mob.x / TILE);
     const floorRow = Math.round(mob.y / TILE);
     assert.ok(tileAt(world, tx, floorRow), `${mob.id} ground should be solid`);

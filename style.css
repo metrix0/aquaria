@@ -161,6 +161,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   width: 14px; height: 14px; background: #a84de0; border-radius: 50%;
   box-shadow: inset 3px 3px #e39cff, inset -3px -3px #591c7d, -5px -4px 0 -4px #9bd959, 5px 4px 0 -4px #9bd959;
 }
+.status-icon-monolith-slow {
+  width: 14px; height: 14px; background: rgba(72, 224, 132, 0.35); border: 2px solid #74f5a8; border-radius: 50%;
+  box-shadow: inset 2px 2px rgba(220, 255, 234, 0.6), 0 0 6px rgba(72, 224, 132, 0.6);
+}
+.status-icon-webbed {
+  width: 14px; height: 14px; border: 2px solid #e8f2e4; border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 242, 228, 0.55) 25%, rgba(154, 198, 146, 0.25) 75%);
+  box-shadow: inset 0 0 4px #ffffffcc;
+}
 .status-icon-poisoned {
   width: 13px; height: 14px; background: #66cc4b; border-radius: 50%;
   box-shadow: inset 3px 3px #b8ff9c, inset -3px -3px #316924, -4px -5px 0 -4px #a8f078, 5px -4px 0 -5px #a8f078;

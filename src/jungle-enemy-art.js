@@ -243,3 +243,79 @@ export function drawTemplePriest(ctx, rect, polygon, mob, time) {
   rect(3, -34 + hover + staffLift, 8, 8, casting ? '#9effc4' : '#42b878');
   rect(5, -32 + hover + staffLift, 4, 4, '#f0fff4');
 }
+
+export function drawGiantSpider(ctx, rect, polygon, mob, time) {
+  const windup = (mob.windup ?? 0) > 0;
+  const speed = Math.hypot(mob.dx ?? 0, mob.dy ?? 0);
+  const stride = speed > 8 ? Math.sin(time * 16 + (mob.phase ?? 0)) * 2.5 : Math.sin(time * 4 + (mob.phase ?? 0)) * 0.6;
+  const pitch = Math.max(-0.32, Math.min(0.32, ((mob.dy ?? 0) * 0.0024) * mob.facing));
+
+  ctx.save();
+  ctx.scale(mob.facing || 1, 1);
+  ctx.rotate(pitch);
+
+  // Far-side articulated legs
+  for (let i = 0; i < 4; i++) {
+    const baseX = -7 + i * 5;
+    const step = (i % 2 ? 1 : -1) * stride;
+    polygon([[baseX, -3], [baseX - 3, -12 + step], [baseX - 8 + step, -3], [baseX - 6 + step, -2], [baseX - 3, -9 + step], [baseX + 1, -2]], '#2c382f');
+  }
+
+  // Bulbous mossy jungle-arachnid abdomen with emerald markings
+  rect(-15, -10, 14, 11, '#232b26');
+  rect(-14, -11, 12, 10, '#364d3b');
+  rect(-13, -10, 9, 2, '#577d56');
+  rect(-11, -7, 4, 2, '#86e374');
+  rect(-7, -5, 3, 2, '#6bc75d');
+
+  // Cephalothorax, fangs & venomous eyes
+  rect(-2, -7, 10, 8, '#2d3b31');
+  rect(0, -8, 7, 5, '#466149');
+  // Curved fangs
+  polygon([[7, -1], [12, 1], [9, 4], [6, 1]], '#e4ead8');
+  polygon([[6, 1], [10, 4], [7, 5]], '#b9c9b2');
+  // Eye cluster
+  const eye = windup ? '#b4ff96' : '#ff6b57';
+  rect(4, -6, 2, 2, eye);
+  rect(7, -5, 2, 2, eye);
+  rect(5, -4, 1, 1, '#fff8e8');
+
+  // Near-side 4 long splayed legs
+  for (let i = 0; i < 4; i++) {
+    const baseX = -6 + i * 5;
+    const step = (i % 2 ? -1 : 1) * stride;
+    polygon([[baseX, 0], [baseX + 4, -8 + step], [baseX + 9 + step, 6], [baseX + 7 + step, 7], [baseX + 3, -5 + step], [baseX - 1, 2]], '#3b5240');
+    rect(baseX + 7 + step, 5, 2, 2, '#7da376');
+  }
+  ctx.restore();
+}
+
+export function drawPlayerWebOverlay(ctx, player, time = 0, reducedMotion = false) {
+  if (!player?.webbed) return;
+  const shake = !reducedMotion && (player.webShake ?? 0) > 0 ? Math.sin(time * 60) * 1.5 : 0;
+  const cx = player.x + shake;
+  const cy = player.y + (player.height ?? 22) * 0.5;
+  const progress = Math.max(0, Math.min(1, player.webStruggle ?? 0));
+  const alpha = 0.85 - progress * 0.35;
+
+  ctx.save();
+  ctx.strokeStyle = `rgba(236, 245, 232, ${alpha.toFixed(2)})`;
+  ctx.lineWidth = 1.4;
+  for (const [x1, y1, x2, y2] of [
+    [-9, -11, 9, 10],
+    [9, -11, -9, 10],
+    [-10, -4, 10, -2],
+    [-10, 4, 10, 3],
+    [-5, -12, 6, 12],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + x1, cy + y1);
+    ctx.lineTo(cx + x2, cy + y2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(220, 238, 214, ${(alpha * 0.28).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}

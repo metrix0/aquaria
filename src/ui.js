@@ -164,9 +164,11 @@ export function createUI(actions, version) {
       }
       if (statusEffects.children[index] !== node) statusEffects.insertBefore(node, statusEffects.children[index] ?? null);
       const timer = node.lastElementChild;
-      const timerText = effect.seconds + 's';
+      const timerText = effect.labelText ?? (effect.seconds + 's');
       if (timer.textContent !== timerText) timer.textContent = timerText;
-      const label = `${effect.title}, ${effect.seconds} ${effect.seconds === 1 ? 'second' : 'seconds'} remaining`;
+      const label = effect.labelText
+        ? `${effect.title}, ${effect.labelText}`
+        : `${effect.title}, ${effect.seconds} ${effect.seconds === 1 ? 'second' : 'seconds'} remaining`;
       if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
     }
     renderStatusTooltip();

@@ -2,7 +2,7 @@
 export const SPAWN_CATEGORIES = Object.freeze([
   { name: 'Ocean', entries: [
     ['jellyfish', 'Jellyfish'], ['squid', 'Squid'], ['shark', 'Shark'],
-    ['lionfish', 'Lionfish'], ['pufferfish', 'Pufferfish'], ['reef-snapper', 'Reef snapper'],
+    ['pink-dolphin', 'Pink dolphin'], ['lionfish', 'Lionfish'], ['pufferfish', 'Pufferfish'], ['reef-snapper', 'Reef snapper'],
     ['lanternfish', 'Lanternfish'], ['bone-parasite', 'Bone parasite'], ['kraken', 'Kraken'],
   ] },
   { name: 'Island caves', entries: [
@@ -16,7 +16,7 @@ export const SPAWN_CATEGORIES = Object.freeze([
     ['cannibal-spear', 'Spear cannibal'], ['cannibal-bow', 'Bow cannibal'],
     ['tribal-brute', 'Tribal brute'], ['shaman', 'Native shaman'],
     ['jade-serpent', 'Jade serpent'], ['cave-frog', 'Giant cave frog'],
-    ['frog', 'Frog cultist'], ['worm', 'Jungle worm'],
+    ['frog', 'Frog cultist'], ['worm', 'Jungle worm'], ['giant-spider', 'Giant spider'],
     ['temple-guardian', 'Jade sentinel'], ['temple-priest', 'Idol high priest'],
   ] },
   { name: 'Shipwreck', entries: [['ghost', 'Wreck ghost']] },

@@ -15,9 +15,10 @@ import { drawRootBind, drawRootTrail, rootBindPose } from './root-ring-art.js';
 import { drawElementalProjectile, drawElementalImpact, drawFrozenMob } from './elemental-spell-art.js';
 import { drawCaveStructure } from "./cave-structure-art.js";
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleBanyanHeart, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
-import { drawCannibal, drawJungleVillageStructure, drawNativeShaman } from "./jungle-village-art.js";
+import { drawCannibal, drawJungleVillageStructure, drawMonolithSlowEffect, drawNativeShaman } from "./jungle-village-art.js";
+import { isMonolithIntact } from "./gameplay/jungle-monolith.js";
 import { drawJungleTree } from "./jungle-tree-art.js";
-import { drawJadeSerpent, drawTempleGuardian, drawTemplePriest, drawTribalBrute } from "./jungle-enemy-art.js";
+import { drawGiantSpider, drawJadeSerpent, drawPlayerWebOverlay, drawTempleGuardian, drawTemplePriest, drawTribalBrute } from "./jungle-enemy-art.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE, JUNGLE_DEEPSTONE_ROW, isDryJungleCave, isInJungleCaveRegion, isJungleTempleMasonry, jungleMossProgress, jungleScriptureProgress } from "./world/jungle-cave.js";
 import { jungleVillageStructures } from "./world/jungle-village.js";
 import { flameJetPhase, isTrapIntact, sawTrapPosition, swingHead } from "./gameplay/cave-traps.js";
@@ -3476,9 +3477,10 @@ export function createRenderer(canvas) {
       rect(shelterX + 7, shelterY - 30, 2, 3, "#8d6c52");
     }
 
-    for (const [, kind, column, floor] of jungleVillageStructures) {
+    for (const [id, kind, column, floor] of jungleVillageStructures) {
       const tx = column + WEST_EXTENSION;
       if (tx < left - 6 || tx > right + 6 || !tileAt(world, tx, floor)) continue;
+      if (kind === 'jungle-monolith' && !isMonolithIntact(world, id, column, floor)) continue;
       drawJungleVillageStructure(rect, polygon, kind, (tx + 0.5) * TILE, floor * TILE, time);
     }
 
@@ -4244,8 +4246,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" ? 64 : 32;
-      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" ? 64 : 32;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -4408,6 +4410,29 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         ctx.clip();
         drawCaveEnemy(ctx, rect, polygon, mob, time);
+        ctx.restore();
+      } else if (mob.kind === "giant-spider") {
+        // Faint wall-burrowing silhouette through rock, crisp body across open caverns.
+        ctx.save();
+        ctx.globalAlpha *= 0.24;
+        drawGiantSpider(ctx, rect, polygon, mob, time);
+        ctx.restore();
+
+        const leftTx = Math.floor((mob.x - 20) / TILE);
+        const rightTx = Math.floor((mob.x + 20) / TILE);
+        const topTy = Math.floor((mob.y - 20) / TILE);
+        const bottomTy = Math.floor((mob.y + 20) / TILE);
+        ctx.save();
+        ctx.beginPath();
+        for (let sx = leftTx; sx <= rightTx; sx++) {
+          for (let sy = topTy; sy <= bottomTy; sy++) {
+            if (!tileAt(world, sx, sy)) {
+              ctx.rect(sx * TILE - Math.round(mob.x), sy * TILE - Math.round(mob.y), TILE, TILE);
+            }
+          }
+        }
+        ctx.clip();
+        drawGiantSpider(ctx, rect, polygon, mob, time);
         ctx.restore();
       } else if (mob.kind === "cannibal-spear" || mob.kind === "cannibal-bow") {
         drawCannibal(ctx, rect, polygon, mob, time);
@@ -4853,6 +4878,50 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           ],
           "#263b51",
         );
+      } else if (mob.kind === "pink-dolphin") {
+        ctx.scale(mob.facing, 1);
+        const dashing = (mob.dash ?? 0) > 0;
+        const airborne = Boolean(mob.airborne);
+        const windup = (mob.windup ?? 0) > 0;
+        const pitch = airborne
+          ? clamp(Math.atan2(mob.dy ?? 0, Math.max(45, Math.abs(mob.dx ?? 60))) * 0.75, -0.78, 0.78)
+          : clamp((mob.dy ?? 0) * 0.0028, -0.25, 0.25);
+        ctx.rotate(pitch);
+        const fluke = Math.round(
+          Math.sin(time * (dashing || airborne ? 18 : 7.5) + (mob.phase ?? 0)) * 2,
+        );
+        if (dashing || airborne) {
+          rect(-22, -3, 6, 1, "#ffd8e7");
+          rect(-25, 1, 8, 1, "#a1d9cb");
+        }
+        // Horizontal crescent tail fluke & slender peduncle
+        rect(-14, -1 + Math.trunc(fluke * 0.4), 5, 3, "#c96b8e");
+        polygon(
+          [[-14, -1 + fluke], [-20, -6 + fluke], [-16, fluke]],
+          "#b85c7e",
+        );
+        polygon(
+          [[-14, 1 + fluke], [-19, 6 + fluke], [-16, 1 + fluke]],
+          "#df7ea2",
+        );
+        // Low rounded Amazon river dolphin dorsal ridge
+        polygon(
+          [[-4, -4], [-1, -8], [3, -4]],
+          "#c96b8e",
+        );
+        // Arched pink body, pale rose belly & bulbous melon forehead
+        rect(-9, -4, 17, 6, "#eb8cae");
+        rect(-7, -5, 14, 2, "#c96b8e");
+        rect(-6, 1, 14, 3, "#f9cddc");
+        rect(6, -5, 6, 6, "#eb8cae");
+        rect(7, -5, 4, 2, "#f5adc7");
+        // Slender river dolphin rostrum (snout)
+        rect(11, -1, 7, 2, windup ? "#f5adc7" : "#eb8cae");
+        rect(12, 0, 5, 1, "#f9cddc");
+        // Curved pectoral flipper & glossy dark eye
+        polygon([[0, 1], [-4, 6], [3, 3]], "#c96b8e");
+        rect(8, -2, 2, 2, "#192b3e");
+        rect(9, -2, 1, 1, "#fff5f9");
       } else if (mob.kind === "kraken" && dyingKraken) {
         const progress = clamp(1 - mob.deathTime / KRAKEN_DEATH_DURATION, 0, 1);
         const headY = -44;
@@ -5357,6 +5426,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         : mob.kind === "bone-parasite" ? -20
         : mob.kind === "worm" || mob.kind === "lionfish"
           ? -16
+          : mob.kind === "giant-spider"
+            ? -18
           : mob.kind === "pufferfish"
             ? Math.round(-12 * (mob.inflateScale ?? 1)) - 4
             : mob.kind === "ghost" || mob.kind === "mermaid"
@@ -5369,7 +5440,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
                     : -31
                 : mob.kind === "crab" || mob.kind === "jellyfish"
                   ? -13
-                  : mob.kind === "shark"
+                  : mob.kind === "shark" || mob.kind === "pink-dolphin"
                     ? -18
                     : mob.schoolId ? Math.round(-10 * (mob.fishScale ?? 1)) : -10;
       const showHealthBar = Boolean(
@@ -5394,6 +5465,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           mob.kind === "bone-parasite" ||
           mob.kind === "squid" ||
           mob.kind === "shark" ||
+          mob.kind === "pink-dolphin" ||
           mob.kind === "lionfish" ||
           mob.kind === "pufferfish" ||
           mob.kind === "kraken",
@@ -5538,6 +5610,21 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(x - 2, y + 1 + chomp, 1, 1, "#2a2024");
         rect(x, y + 1 + chomp, 1, 1, "#2a2024");
         rect(x + 2, y + 1 + chomp, 1, 1, "#2a2024");
+        ctx.restore();
+        continue;
+      }
+      if (bubble.kind === "spider-web") {
+        const x = Math.round(bubble.x);
+        const y = Math.round(bubble.y);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(time * 9 + (bubble.angle ?? 0));
+        rect(-6, -1, 12, 2, "#edf5e9");
+        rect(-1, -6, 2, 12, "#edf5e9");
+        rect(-4, -4, 8, 8, "#c7dec144");
+        polygon([[-5, -5], [-4, -5], [5, 4], [4, 5]], "#dcebd7");
+        polygon([[5, -5], [4, -5], [-5, 4], [-4, 5]], "#dcebd7");
+        rect(-2, -2, 4, 4, "#ffffff");
         ctx.restore();
         continue;
       }
@@ -6226,6 +6313,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           (x, y) => Boolean(tileAt(world, Math.floor(x / TILE), Math.floor(y / TILE))))) continue;
       drawCoralLungGlow(ctx, lung, elapsed, reducedMotion);
     }
+    if (!overview && !inTemple) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
+    if (!overview) drawPlayerWebOverlay(ctx, player, time, reducedMotion);
     if (aim?.reachable && (mining || !ITEMS[held]?.weapon)) {
       ctx.strokeStyle = "#f4d4a5ad";
       ctx.lineWidth = Math.max(1, 0.75 / scale);

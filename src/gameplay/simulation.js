@@ -21,6 +21,7 @@ import { stepWardenBefore, stepWardenAfter, finishWardenStep, wardenAttackBlocke
 import { beneficial, harmful, foodYield, confuseOnHit, stepScholar, tomeEffect, spendTomeCooldown } from './scholar.js';
 import { stepWayfarer, finishWayfarer, catchFallMultiplier } from './wayfarer.js';
 import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
+import { MONOLITH_MINING_RULE, monolithAt, rootedMonolithAt, stepJungleMonoliths } from './jungle-monolith.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, gemGrowthAt, rootedGemGrowthAt, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
@@ -757,6 +758,7 @@ export function stepGame(game, input, dt) {
   stepScholar(game,dt);
   // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
   const moveInput = stepRaft(game, input, dt);
+  stepJungleMonoliths(world, player, dt);
   const fallDamage = (pistonRiding || domeTeleporting) ? 0 : movePlayer(world, player, moveInput, dt);
   advanceColiseumPiston(game, dt, input.reducedMotion);
   const teleportNote = advanceDomeTeleport(game, dt, input.reducedMotion);
@@ -864,7 +866,7 @@ export function stepGame(game, input, dt) {
   if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
     player.downed = { id: globalThis.crypto.randomUUID(), remaining: input.multiplayer ? MULTIPLAYER_DEATH_SECONDS : SOLO_DEATH_SECONDS, progress: 0, reviver: null };
-    Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, markedTime: 0, catching: false, bracing: false });
+    Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, monolithSlow: 0, monolithTether: null, webbed: false, webStruggle: 0, webIdleTimer: 0, webGrace: 0, webShake: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, markedTime: 0, catching: false, bracing: false });
     game.attack = null;
     game.bowDraw = null;
     game.morningstarDraw = null;
@@ -2009,6 +2011,8 @@ export function planTileAction(game, target, build, slot) {
     if (tent) return { tx: tent.tx, ty: tent.ty, before: MATERIAL.wood, after: MATERIAL.air, tent, fixtureId: tent.id, item: TENT.id, amount: 1 };
     const trap = caveTrapAt(world, tx, ty);
     if (trap) return { tx, ty, before: MATERIAL.wood, after: MATERIAL.air, trap, amount: 0 };
+    const monolith = before === MATERIAL.air && monolithAt(world, tx, ty);
+    if (monolith) return { tx, ty, before: MATERIAL.stone, fixtureId: monolith.id, item: 'stone', amount: 4, monolith };
     const tree = before === MATERIAL.air && treeAt(world, tx, ty);
     if (tree) return { tx, ty, before: MATERIAL.wood, fixtureId: tree.id, item: 'wood', amount: Math.round(tree.height / TILE), seedAmount: 1 + Math.floor(Math.random() * 2) };
     const kelp = before === MATERIAL.air && kelpAt(world, target.x ?? (tx + .5) * TILE, ty);
@@ -2020,9 +2024,10 @@ export function planTileAction(game, target, build, slot) {
     const aboveTent = tentAt(world, tx, ty - 1);
     const supportedTent = aboveTent && aboveTent.tx === tx && aboveTent.ty === ty - 1 ? aboveTent : null;
     const supportedTree = rootedTreeAt(world, tx, ty);
+    const supportedMonolith = rootedMonolithAt(world, tx, ty);
     return item && { tx, ty, before, after: MATERIAL.air, item, amount: 1,
       supportedDoor: doorAt(world, tx, ty - 1), supportedKelp: rootedKelpAt(world, tx, ty), supportedGem: rootedGemGrowthAt(world, tx, ty),
-      supportedTree, seedAmount: supportedTree ? 1 + Math.floor(Math.random() * 2) : 0, supportedTent };
+      supportedTree, supportedMonolith, seedAmount: supportedTree ? 1 + Math.floor(Math.random() * 2) : 0, supportedTent };
   }
   const item = inventory.hotbar[slot]?.id;
   if (!buildCellFree(world, tx, ty)) return;
@@ -2065,7 +2070,7 @@ export function advanceMining(game, target, current, dt, slot = 0) {
   const { before } = action;
   const tool = game.inventory.bestPickaxe(slot);
   const tier = ITEMS[tool]?.pickaxe ?? 0;
-  const rule = action.trap ? { hand: 1.1, pickaxe: .42 } : action.item === 'kelp' ? KELP_MINING_RULE : MINING_RULES[before];
+  const rule = action.trap ? { hand: 1.1, pickaxe: .42 } : action.monolith ? MONOLITH_MINING_RULE : action.item === 'kelp' ? KELP_MINING_RULE : MINING_RULES[before];
   if (tier < (rule.tier ?? 0)) {
     const required = rule.tier === 2 ? 'a Copper pickaxe' : 'a pickaxe';
     return { tool, blocked: rule.name + ' requires ' + required + '.' };
@@ -2120,11 +2125,16 @@ export function commitTileAction(game, action) {
     else game.world.harvested.add(ISLAND_TENT_ID);
   } else if (action.fixtureId) {
     game.world.harvested.add(action.fixtureId);
+    if (action.monolith && game.player.monolithTether?.id === action.monolith.id) game.player.monolithTether = null;
     if (action.item === 'kelp') scheduleKelpRegrowth(game.world, action.fixtureId, game.elapsed);
   } else {
     if (action.supportedTent) {
       if (action.supportedTent.placed) game.world.tent = null;
       else game.world.harvested.add(ISLAND_TENT_ID);
+    }
+    if (action.supportedMonolith) {
+      game.world.harvested.add(action.supportedMonolith.id);
+      if (game.player.monolithTether?.id === action.supportedMonolith.id) game.player.monolithTether = null;
     }
     applyTerrain(game, action.tx, action.ty, action.after);
   }

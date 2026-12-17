@@ -6,6 +6,7 @@ import { jungleCaveClimbs, jungleCaveStructures, jungleCaveTraps } from './world
 import { MATERIAL, MATERIAL_IDS } from './content.js';
 import { DAY_CYCLE_SECONDS } from './environment.js';
 import { COLS, ROWS, TILE, WATER_ROW, WEST_EXTENSION, buildTree, generateCaveMushrooms, generateChunk, generateFixtures, generateMobs, generateTrees, generateVents, groundAt } from './world/generation.js';
+import { jungleVillageStructures } from './world/jungle-village.js';
 import { OVERWORLD_ZONE, createOverworldTempleDoors, isTempleGateSolidAt } from './world/water-temple-interior.js';
 
 export const ISLAND_TENT_ID = 'island-tent';
@@ -107,7 +108,12 @@ export function createWorld() {
     projectiles: [],
     get vents() { return baseVents(); },
     get coralLungs() { return baseCoralLungs(); },
-    fixtureIds: new Set([CORAL_OPEN_ID, ISLAND_TENT_ID, ...[...items, ...trees].map(({ id }) => id)]),
+    fixtureIds: new Set([
+      CORAL_OPEN_ID,
+      ISLAND_TENT_ID,
+      ...jungleVillageStructures.filter(([, kind]) => kind === 'jungle-monolith').map(([id]) => id),
+      ...[...items, ...trees].map(({ id }) => id),
+    ]),
     harvested: new Set(),
     kelpRegrowth: new Map(),
     pendingWreckLoot: new Map(),
