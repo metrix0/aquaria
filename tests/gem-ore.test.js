@@ -1,49 +1,65 @@
-
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MATERIAL, DROPS, MINING_RULES, ORE_MATERIALS } from '../src/content.js';
-import { createWorld, tileAt } from '../src/world.js';
-import { WEST_EXTENSION } from '../src/world/generation.js';
-import { ISLAND_DEEPSTONE_ROW, isDryIslandCave } from '../src/world/island-cave.js';
+import { MATERIAL, MINING_RULES } from '../src/content.js';
+import { createWorld, tileAt, activeGemGrowth, editTile } from '../src/world.js';
+import { TILE, WEST_EXTENSION } from '../src/world/generation.js';
+import { ISLAND_DEEPSTONE_ROW } from '../src/world/island-cave.js';
 import { createGame, advanceMining, commitTileAction, targetTile } from '../src/gameplay/simulation.js';
 import { encodeSave, decodeSave } from '../src/save.js';
-import { editTile } from '../src/world.js';
+import { gemLightSources, createUndergroundLight } from '../src/world/underground-lighting.js';
 
-test('gem veins populate both island cave layers, without blocking tunnels', () => {
+test('gem growths populate both cave layers, above solid floors without ore blocks', () => {
   const world = createWorld();
-  const counts = new Map();
-  const bands = new Map();
-  for (let y = 45; y < 673; y++) for (let x = -96; x < 180; x++) {
-    const material = tileAt(world, x + WEST_EXTENSION, y);
-    if (material !== MATERIAL.yellowGem && material !== MATERIAL.orangeGem) continue;
-    assert.equal(material, y < ISLAND_DEEPSTONE_ROW ? MATERIAL.yellowGem : MATERIAL.orangeGem);
-    assert.equal(isDryIslandCave(x, y), false);
-    counts.set(material, (counts.get(material) ?? 0) + 1);
-    if (!bands.has(material)) bands.set(material, new Set());
-    bands.get(material).add(Math.floor(y / 60));
+  const growths = world.items.filter(g => activeGemGrowth(world, g));
+  for (const id of ['yellow-gem','orange-gem']) {
+    const gems = growths.filter(g => g.gem === id);
+    assert.ok(gems.length >= 50);
+    assert.ok(new Set(gems.map(g => Math.floor(g.floor/60))).size >= 5);
+    for (const gem of gems) {
+      assert.equal(gem.gem, gem.floor < ISLAND_DEEPSTONE_ROW ? 'yellow-gem' : 'orange-gem');
+      assert.equal(tileAt(world, gem.tx, gem.floor-1), MATERIAL.air);
+      assert.ok(tileAt(world, gem.tx, gem.floor));
+    }
   }
-  for (const material of [MATERIAL.yellowGem, MATERIAL.orangeGem]) {
-    assert.ok(counts.get(material) >= 100);
-    assert.ok(bands.get(material).size >= 5);
-    assert.ok(ORE_MATERIALS.has(material));
+  for (let y=45;y<673;y++) for(let x=-96;x<180;x++) {
+    assert.ok(![MATERIAL.yellowGem,MATERIAL.orangeGem].includes(tileAt(world,x+WEST_EXTENSION,y)));
   }
 });
 
-test('gems obey pickaxe tiers, grant resources and survive saving', () => {
+test('growing gems glow in their own color, are harvestable and stay harvested after reload', () => {
   const game = createGame();
-  game.inventory.add('copper-pickaxe', 1);
-  const tx = Math.floor(game.player.x / 16);
-  const ty = Math.floor(game.player.y / 16) + 3;
-  for (const material of [MATERIAL.yellowGem, MATERIAL.orangeGem]) {
-    editTile(game.world, tx, ty - 1, MATERIAL.air);
-    editTile(game.world, tx, ty, material);
-    const result = advanceMining(game, targetTile(game, tx * 16 + 8, ty * 16 + 8), null, 10, 0);
-    assert.ok(result.progress >= 1);
-    commitTileAction(game, result.action);
-    assert.equal(game.inventory.count(DROPS[material]), 1);
+  game.inventory.add('copper-pickaxe',1);
+  const harvested=[];
+  for (const id of ['yellow-gem','orange-gem']) {
+    const gem = game.world.items.find(g => g.gem===id && activeGemGrowth(game.world,g));
+    game.player.x=gem.x; game.player.y=gem.floor*TILE-game.player.height;
+    const source=gemLightSources(game.world).find(s=>s.tx===gem.tx&&s.floor===gem.floor);
+    assert.ok(source.emitter.r>source.emitter.g && source.emitter.g>source.emitter.b);
+    assert.ok(id==='yellow-gem'?source.emitter.g>200:source.emitter.g<150);
+    const light=createUndergroundLight();light.update(game.world,game.player);
+    const color=light.colorAt(gem.tx,gem.floor-1);
+    assert.ok(color.strength>0);
+    const target=targetTile(game,gem.x,gem.floor*TILE-5);
+    const result=advanceMining(game,target,null,10,0);
+    assert.ok(result.progress>=1);
+    commitTileAction(game,result.action);
+    assert.equal(game.inventory.count(id),gem.amount);
+    assert.equal(activeGemGrowth(game.world,gem),false);
+    assert.ok(!gemLightSources(game.world).some(s=>s.tx===gem.tx&&s.floor===gem.floor));
+    harvested.push(gem);
   }
-  const restored = createGame(decodeSave(encodeSave(game)));
-  for (const material of [MATERIAL.yellowGem, MATERIAL.orangeGem]) assert.equal(restored.inventory.count(DROPS[material]), 1);
-  assert.equal(MINING_RULES[MATERIAL.orangeGem].tier, 2);
+  const restored=createGame(decodeSave(encodeSave(game)));
+  for (const gem of harvested) {
+    assert.equal(restored.inventory.count(gem.gem),gem.amount);
+    assert.ok(restored.world.harvested.has(gem.id));
+  }
+  assert.equal(MINING_RULES[MATERIAL.orangeGem].tier,2);
 });
 
+test('removing a crystal supporting floor removes the growth',()=>{
+  const world=createWorld();
+  const gem=world.items.find(g=>activeGemGrowth(world,g));
+  editTile(world,gem.tx,gem.floor,MATERIAL.air);
+  assert.ok(world.harvested.has(gem.id));
+  assert.equal(activeGemGrowth(world,gem),false);
+});

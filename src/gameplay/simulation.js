@@ -21,7 +21,7 @@ import { beneficial, harmful, foodYield, confuseOnHit, stepScholar, tomeEffect, 
 import { stepWayfarer, finishWayfarer, catchFallMultiplier } from './wayfarer.js';
 import { caveTrapAt, stepCaveTraps } from './cave-traps.js';
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
-import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
+import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, gemGrowthAt, rootedGemGrowthAt, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows } from '../world.js';
@@ -1953,13 +1953,15 @@ export function planTileAction(game, target, build, slot) {
     if (tree) return { tx, ty, before: MATERIAL.wood, fixtureId: tree.id, item: 'wood', amount: Math.round(tree.height / TILE), seedAmount: 1 + Math.floor(Math.random() * 2) };
     const kelp = before === MATERIAL.air && kelpAt(world, target.x ?? (tx + .5) * TILE, ty);
     if (kelp) return { tx, ty, before, fixtureId: kelp.id, item: 'kelp', amount: kelp.amount };
+    const gem = before === MATERIAL.air && gemGrowthAt(world, tx, ty);
+    if (gem) return { tx, ty, before: gem.material, fixtureId: gem.id, item: gem.gem, amount: gem.amount };
     const item = DROPS[before];
     if (ORE_MATERIALS.has(before) && !hasOpenFace(world, tx, ty, player)) return;
     const aboveTent = tentAt(world, tx, ty - 1);
     const supportedTent = aboveTent && aboveTent.tx === tx && aboveTent.ty === ty - 1 ? aboveTent : null;
     const supportedTree = rootedTreeAt(world, tx, ty);
     return item && { tx, ty, before, after: MATERIAL.air, item, amount: 1,
-      supportedDoor: doorAt(world, tx, ty - 1), supportedKelp: rootedKelpAt(world, tx, ty),
+      supportedDoor: doorAt(world, tx, ty - 1), supportedKelp: rootedKelpAt(world, tx, ty), supportedGem: rootedGemGrowthAt(world, tx, ty),
       supportedTree, seedAmount: supportedTree ? 1 + Math.floor(Math.random() * 2) : 0, supportedTent };
   }
   const item = inventory.hotbar[slot]?.id;
@@ -2067,7 +2069,7 @@ export function commitTileAction(game, action) {
   awardTileAction(game, action);
 }
 
-export function awardTileAction(game, { item, amount, slot, supportedDoor, supportedKelp, supportedTree, supportedTent, seedAmount }, removedDoor = Boolean(supportedDoor)) {
+export function awardTileAction(game, { item, amount, slot, supportedDoor, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount }, removedDoor = Boolean(supportedDoor)) {
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
@@ -2075,6 +2077,7 @@ export function awardTileAction(game, { item, amount, slot, supportedDoor, suppo
     game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount));
     scheduleKelpRegrowth(game.world, supportedKelp.id, game.elapsed);
   }
+  if (supportedGem) game.inventory.add(supportedGem.gem, supportedGem.amount);
   if (supportedTree) game.inventory.add('wood', Math.round(supportedTree.height / TILE));
   if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount);
   if (supportedTent) game.inventory.add(TENT.id, 1);

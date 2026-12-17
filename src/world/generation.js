@@ -631,45 +631,40 @@ const mineVeins = caveStructures.flatMap(([kind, column, floor], index) => {
   return [];
 });
 
-// Scatter small, connected crystal clusters along natural cave faces. The
-// geometry is chosen independently of chunk boundaries and existing metal seams.
-const islandGemCells = (() => {
-  const cells = new Map();
-  const eligible = (x, y, top, bottom) => y >= top && y < bottom &&
-    (y >= OCEAN_ROWS || protectsIslandCave(x, y)) && !isDryIslandCave(x, y) &&
-    !isIslandWaterway(x, y) && !inRootGrove(x, y) && !isDungeonMasonry(x, y) &&
-    !(x >= 40 && x <= 96 && y >= 320 && y <= 347);
-  for (const [top, bottom, material] of [
-    [45, ISLAND_DEEPSTONE_ROW, MATERIAL.yellowGem],
-    [ISLAND_DEEPSTONE_ROW, ROWS - 3, MATERIAL.orangeGem],
+// Scatter freestanding crystal growths across natural cave floors. The
+// positions are deterministic and independent of chunk boundaries.
+const islandGemGrowths = (() => {
+  const growths = [];
+  for (const [top, bottom, material, gem] of [
+    [45, ISLAND_DEEPSTONE_ROW, MATERIAL.yellowGem, 'yellow-gem'],
+    [ISLAND_DEEPSTONE_ROW, ROWS - 3, MATERIAL.orangeGem, 'orange-gem'],
   ]) {
     for (let gy = top; gy < bottom; gy += 24) {
       for (let gx = -96; gx < 180; gx += 22) {
-        let best = null;
-        let score = -1;
+        let best = null, score = -1;
         for (let y = gy + 1; y < Math.min(gy + 23, bottom); y++) {
           for (let x = gx + 1; x < gx + 21; x++) {
-            if (!eligible(x, y, top, bottom)) continue;
-            for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
-              if (!isDryIslandCave(x - dx, y - dy)) continue;
-              const cluster = [[x, y], [x + dx, y + dy],
-                [x - dy, y + dx], [x + dx - dy, y + dy + dx]];
-              if (!cluster.every(([cx, cy]) => eligible(cx, cy, top, bottom) &&
-                  !cells.has(`${cx},${cy}`))) continue;
-              const value = noise(x, y, material * 19);
-              if (value > score) { score = value; best = cluster; }
-            }
+            if (isDryIslandCave(x, y) || !isDryIslandCave(x, y - 1) ||
+                !isDryIslandCave(x, y - 2) || isIslandWaterway(x, y - 1) ||
+                inRootGrove(x, y) || isDungeonMasonry(x, y) ||
+                (x >= 40 && x <= 96 && y >= 320 && y <= 347)) continue;
+            if (caveStructures.some(([,cx,cy]) => Math.abs(cx-x)<3 && Math.abs(cy-y)<3) ||
+                islandMushrooms.some(([cx,cy]) => Math.abs(cx-x)<2 && cy===y) ||
+                islandCaches.some(([, ,cx,cy]) => Math.abs(cx-x)<3 && Math.abs(cy-y)<3) ||
+                firstCaveWildChestSpots.some(([,cx,cy]) => Math.abs(cx-x)<3 && Math.abs(cy-y)<3)) continue;
+            const value = noise(x, y, material * 19);
+            if (value > score) { score = value; best = [x,y]; }
           }
         }
-        if (best) {
-          for (const [x, y] of best.slice(0, 3 + Number(score > .96))) {
-            cells.set(`${x},${y}`, material);
-          }
-        }
+        if (!best) continue;
+        const [column, floor] = best, tx = column + WEST_EXTENSION;
+        const height = gem === 'yellow-gem' ? 12 + Math.floor(noise(column,floor,172)*4) : 21 + Math.floor(noise(column,floor,173)*5);
+        growths.push({ id: gem + '-growth-' + column + '-' + floor, kind: 'gem-growth',
+          gem, material, tx, floor, height, amount: 3, x: (tx + .5)*TILE, y: floor*TILE - 8 });
       }
     }
   }
-  return cells;
+  return growths;
 })();
 
 function applyOres(get, set, bounds) {
@@ -764,13 +759,6 @@ export function generateChunk(left, top, size) {
   }, geology, WEST_EXTENSION);
   placeShipwreck(set, geology, WEST_EXTENSION, groundAt);
   applyOres(get, set, bounds);
-  for (let y = Math.max(bounds.top, 45); y <= bounds.bottom; y++) {
-    for (let x = Math.max(bounds.left, WEST_EXTENSION - 96); x <= Math.min(bounds.right, WEST_EXTENSION + 180); x++) {
-      if (get(x, y) !== MATERIAL.stone) continue;
-      const gem = islandGemCells.get(`${x - WEST_EXTENSION},${y}`);
-      if (gem) set(x, y, gem);
-    }
-  }
   for (let x = bounds.left; x <= bounds.right; x++) {
     for (let y = Math.max(bounds.top, 80); y <= bounds.bottom; y++) {
       if (isDeepstoneAt(x, y) && get(x, y) === MATERIAL.stone) set(x, y, MATERIAL.deepstone);
@@ -842,6 +830,7 @@ export function generateFixtures() {
     items.push({ ...dial, kind: 'coral-dial', x: (tx + .5) * TILE,
       y: (dial.row + .5) * TILE, floorY: groundAt(tx) * TILE });
   }
+  items.push(...islandGemGrowths.map(growth => ({ ...growth })));
   return items;
 }
 

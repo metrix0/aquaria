@@ -7,6 +7,7 @@ import { waterTempleBraziers } from "./water-temple.js";
 import { WATER_TEMPLE_INTERIOR, coliseumSymbolLevel, sanctuaryBrazierLevel } from "./water-temple-interior.js";
 import {
   editedTiles,
+  activeGemGrowth,
   hasOpenFace,
   hasExposedCaveFloor,
   solidAt,
@@ -136,6 +137,19 @@ function withTorchFlicker(base, structure, time) {
     radius: base.radius * (1 + wave * 0.05),
     alpha: Math.max(0.05, base.alpha + wave * 0.025),
   };
+}
+
+const GEM_LIGHTS = Object.freeze({
+  'yellow-gem': { level: 54, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 4, alpha: .34 },
+  'orange-gem': { level: 60, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 4.5, alpha: .4 },
+});
+
+export function gemLightSources(world, bounds) {
+  const { left = -Infinity, right = Infinity, top = -Infinity, bottom = Infinity } = bounds ?? {};
+  return (world.items ?? []).filter(gem => gem.kind === 'gem-growth' &&
+    gem.tx >= left && gem.tx <= right && gem.floor >= top && gem.floor <= bottom &&
+    activeGemGrowth(world, gem)).map(gem => ({ tx: gem.tx, floor: gem.floor,
+      ty: gem.floor - 1, emitter: GEM_LIGHTS[gem.gem] }));
 }
 
 export const FIREPLACE_LIGHT = Object.freeze({
@@ -524,6 +538,14 @@ export function createUndergroundLight() {
       if (!isSolid(world, player, startIndex)) {
         propagateColoredLight(world, player, startIndex, MUSHROOM_LIGHT);
       }
+    }
+
+    for (const gem of gemLightSources(world, { left, right: left + width - 1, top, bottom: top + height })) {
+      const x = gem.tx - left, y = gem.ty - top;
+      if (y < 0 || y >= height) continue;
+      const index = y * width + x;
+      lightCell(index, gem.emitter.level);
+      propagateColoredLight(world, player, index, gem.emitter);
     }
 
     for (const lamp of world.caveStructures ?? []) {

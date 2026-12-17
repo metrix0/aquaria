@@ -191,7 +191,7 @@ export function tentAt(world, tx, ty) {
 export function buildCellFree(world, tx, ty) {
   return tx >= 0 && tx < worldCols(world) && ty >= 0 && ty < worldRows(world) - 2
     && !tileAt(world, tx, ty) && !doorAt(world, tx, ty) && !tentAt(world, tx, ty) && !treeAt(world, tx, ty) && !saplingAt(world, tx, ty)
-    && !world.items.some((item) => (item.kind === 'chest' || !world.harvested.has(item.id))
+    && !gemGrowthAt(world, tx, ty) && !world.items.some((item) => (item.kind === 'chest' || !world.harvested.has(item.id))
       && Math.floor(item.x / TILE) === tx && Math.floor(item.y / TILE) === ty);
 }
 
@@ -308,6 +308,20 @@ export function stepKelpRegrowth(world, elapsed) {
   return changed;
 }
 
+export function activeGemGrowth(world, gem) {
+  return gem.kind === 'gem-growth' && !world.harvested.has(gem.id) &&
+    hasExposedCaveFloor(world, gem) && (gem.height <= TILE || !tileAt(world, gem.tx, gem.floor - 2));
+}
+
+export function gemGrowthAt(world, tx, ty) {
+  return world.items.find(gem => gem.tx === tx && ty < gem.floor &&
+    ty >= gem.floor - Math.ceil(gem.height / TILE) && activeGemGrowth(world, gem));
+}
+
+export function rootedGemGrowthAt(world, tx, ty) {
+  return world.items.find(gem => gem.tx === tx && gem.floor === ty && activeGemGrowth(world, gem));
+}
+
 export function rootedKelpAt(world, tx, ty) {
   return world.items.find((item) => item.kind === 'kelp' && item.tx === tx && item.ty === ty && !world.harvested.has(item.id));
 }
@@ -330,6 +344,7 @@ export function hasTileEdit(world, tx, ty) {
 export function editTile(world, tx, ty, material) {
   if (world?.immutableTerrain) return false;
   if (!isEditableTile(tx, ty) || (!Number.isInteger(material) || !MATERIAL_IDS[material]) || (material === MATERIAL.bedrock || material === MATERIAL.door)) return false;
+  const uprootedGem = material === MATERIAL.air && rootedGemGrowthAt(world, tx, ty);
   const cx = Math.floor(tx / CHUNK_SIZE);
   const cy = Math.floor(ty / CHUNK_SIZE);
   const index = offset(tx, ty);
@@ -341,6 +356,7 @@ export function editTile(world, tx, ty, material) {
   if (cached) cached.tiles[index] = material;
   const uprooted = material === MATERIAL.air && rootedKelpAt(world, tx, ty);
   if (uprooted) world.harvested.add(uprooted.id);
+  if (uprootedGem) world.harvested.add(uprootedGem.id);
   const felledTree = material === MATERIAL.air && rootedTreeAt(world, tx, ty);
   if (felledTree) world.harvested.add(felledTree.id);
   return true;
