@@ -1,3 +1,4 @@
+import { createRaftWakePainter } from "./raft-wake-art.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
 import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
@@ -3740,28 +3741,19 @@ export function createRenderer(canvas) {
   }
 
   // Lashed-log raft, anything built on it, its ship's wheel and the wake it leaves.
-  function drawRaft(raft, camera, time, reducedMotion) {
+  const drawRaftWake = createRaftWakePainter();
+  function drawRaft(raft, world, camera, time, elapsed, reducedMotion) {
     if (!raft) return;
     const left = raft.x + Math.min(...raft.cells.map((cell) => cell.c)) * TILE;
     const right = raft.x + (Math.max(...raft.cells.map((cell) => cell.c)) + 1) * TILE;
     const top = raft.y + Math.min(...raft.cells.map((cell) => cell.r)) * TILE - TILE;
-    if (right < camera.x - 40 || left > camera.x + camera.width + 40 || top > camera.y + camera.height || raft.y + TILE < camera.y) return;
-    const speed = Math.abs(raft.vx ?? 0);
-    const t = reducedMotion ? 0 : time;
-    // Wake and bow spray on the waterline.
-    if (speed > 8) {
-      const dir = Math.sign(raft.vx);
-      const stern = dir > 0 ? left : right;
-      const bow = dir > 0 ? right : left;
-      ctx.save();
-      ctx.globalAlpha *= Math.min(0.8, speed / 120);
-      for (let i = 0; i < 8; i++) {
-        const trail = (i * 9 + (t * speed * 0.4) % 9) * -dir;
-        rect(stern + trail - 2, raft.waterY - 2 + (i % 2), 4 + (i % 3), 2, "#dff3f2");
-      }
-      rect(bow + dir * 2 - 2, raft.waterY - 4, 4, 3, "#dff3f2");
-      rect(bow + dir * 4 - 1, raft.waterY - 6, 2, 2, "#b8e2e6");
-      ctx.restore();
+    if (right < camera.x - 260 || left > camera.x + camera.width + 260 || top > camera.y + camera.height || raft.y + TILE + 12 < camera.y) return;
+    const deck = raft.cells.filter(cell => cell.deck);
+    if (deck.length) {
+      const waterLeft = raft.x + Math.min(...deck.map(cell => cell.c)) * TILE;
+      const waterRight = raft.x + (Math.max(...deck.map(cell => cell.c)) + 1) * TILE;
+      drawRaftWake(ctx, raft, waterLeft, waterRight, elapsed ?? time, reducedMotion,
+        x => waterTileAt(world, Math.floor(x / TILE), Math.floor(raft.waterY / TILE)));
     }
     for (const cell of raft.cells) {
       const x = Math.round(raft.x + cell.c * TILE);
@@ -5773,7 +5765,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
     drawHook(hook, player);
-    if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, camera, time, reducedMotion);
+    if (!inTemple) for (const raft of world.rafts ?? []) drawRaft(raft, world, camera, time, elapsed, reducedMotion);
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
