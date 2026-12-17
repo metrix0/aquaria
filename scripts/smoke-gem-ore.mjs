@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
-const port=6291, base='http://127.0.0.1:'+port;
+const port=6317, base='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
 let browser;
 try {
@@ -23,6 +23,13 @@ try {
  const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;document.body.replaceChildren(canvas);
  const renderer=createRenderer(canvas);
  const found=[];
+ const gradients=[];
+ const ctx=canvas.getContext('2d');
+ const radial=ctx.createRadialGradient.bind(ctx);
+ ctx.createRadialGradient=(...args)=>{
+   gradients.push({args,mode:ctx.globalCompositeOperation});
+   return radial(...args);
+ };
  for(const [material,id,top,bottom] of [[MATERIAL.yellowGem,'yellow-gem',45,330],[MATERIAL.orangeGem,'orange-gem',330,673]]){
  const gem=game.world.items.find(g=>g.gem===id&&tileAt(game.world,g.tx,g.floor-1)===MATERIAL.air&&tileAt(game.world,g.tx,g.floor));
  if(!gem)throw Error('No exposed gem '+id);
@@ -35,6 +42,8 @@ try {
  const sx=Math.round(x*TILE-camera.x),sy=Math.round(y*TILE-camera.y)-gem.height;
  const pixels=canvas.getContext('2d').getImageData(sx,sy,TILE,gem.height).data;
  let warm=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>90&&pixels[i]>pixels[i+2]*1.4)warm++;
+ const gemGradients=gradients.filter(({args})=>Math.abs(args[0]-gem.x)<1 && Math.abs(args[1]-y*TILE)<gem.height+2);
+ if(!gemGradients.length || gemGradients.some(g=>g.mode!=='overlay'))throw Error('Gem lighting must use overlay: '+JSON.stringify(gemGradients));
  found.push([id,x-WEST_EXTENSION,y,image.naturalWidth,warm]);
  }
  return found;

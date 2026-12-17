@@ -3479,12 +3479,6 @@ export function createRenderer(canvas) {
           : ['#9a321b', '#f36b25', '#ff9d43', '#ffdeb0'];
         const spikes = yellow ? [[-5,8,3,-2], [0,item.height,5,0], [5,9,3,2]]
           : [[-5,14,3,-3], [0,item.height,4,1], [5,16,3,3]];
-        const halo = ctx.createRadialGradient(x,floor-item.height*.52,1,x,floor-item.height*.52,item.height+10);
-        halo.addColorStop(0, yellow ? '#ffde4e66' : '#ff842c66');
-        halo.addColorStop(1, yellow ? '#ffde4e00' : '#ff842c00');
-        ctx.save(); ctx.fillStyle=halo;
-        ctx.fillRect(x-item.height-10,floor-item.height*2-10,(item.height+10)*2,(item.height+10)*2);
-        ctx.restore();
         for (const [dx,h,w,lean] of spikes) {
           const cx=x+dx, tip=cx+lean, crown=floor-h;
           polygon([[cx-w,floor],[cx-w,crown+5],[tip,crown],[cx+w,crown+5],[cx+w,floor]],dark);

@@ -140,8 +140,8 @@ function withTorchFlicker(base, structure, time) {
 }
 
 const GEM_LIGHTS = Object.freeze({
-  'yellow-gem': { level: 54, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 4, alpha: .34 },
-  'orange-gem': { level: 60, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 4.5, alpha: .4 },
+  'yellow-gem': { level: 30, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 2.5, alpha: .15 },
+  'orange-gem': { level: 33, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 2.75, alpha: .17 },
 });
 
 export function gemLightSources(world, bounds) {

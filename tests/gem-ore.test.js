@@ -34,6 +34,7 @@ test('growing gems glow in their own color, are harvestable and stay harvested a
     const gem = game.world.items.find(g => g.gem===id && activeGemGrowth(game.world,g));
     game.player.x=gem.x; game.player.y=gem.floor*TILE-game.player.height;
     const source=gemLightSources(game.world).find(s=>s.tx===gem.tx&&s.floor===gem.floor);
+    assert.ok(source.emitter.level <= 33 && source.emitter.radius <= TILE * 3 && source.emitter.alpha <= .18);
     assert.ok(source.emitter.r>source.emitter.g && source.emitter.g>source.emitter.b);
     assert.ok(id==='yellow-gem'?source.emitter.g>200:source.emitter.g<150);
     const light=createUndergroundLight();light.update(game.world,game.player);
