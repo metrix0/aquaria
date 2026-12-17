@@ -1037,6 +1037,7 @@ function frame(now) {
         selectedSlot: selected,
         mining: input.holdingMine(),
         night: conditions.night,
+        conditions,
         worldTime,
         flightSpeedMultiplier: flightSpeedLevels[flightSpeedIndex],
         reducedMotion,
@@ -1136,7 +1137,7 @@ function frame(now) {
     world: game.world, player: game.player, activeClass: game.classes.active, snorkel, ring: Boolean(equippedRing(game)), camera: skyCamera(camera, skyProgress), time: reducedMotion ? 0 : time, elapsed: game.elapsed,
     aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : game.attack,
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
-    targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed,
+    targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed, stormStrike: game.stormStrike,
     caveShadowsHidden, chests: game.chests, openChestId: ui.openChestId(), shake, drowning,
   });
   const drawEnd = performance.now();

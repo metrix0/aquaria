@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { atmosphereTint, auroraWorldX, auroraBloomWorldX, hasBackgroundWall, nightShadeAlpha } from '../src/world/atmosphere.js';
 import { WEATHER_MODES, worldConditions } from '../src/environment.js';
-import { lightningAt, lightningAnchor, distantThunderAt, stormBurstAt, LIGHTNING_NEAR_RADIUS } from '../src/lightning.js';
-import { WEST_EXTENSION, groundAt } from '../src/world/generation.js';
+import { lightningAt, lightningAnchor, distantThunderAt, stormBurstAt, rollsSurfaceStrike, playerSurfaceTileY, LIGHTNING_NEAR_RADIUS, SURFACE_WARNING_SECONDS } from '../src/lightning.js';
+import { createGame, stepGame } from '../src/gameplay/simulation.js';
+import { MAX_HEALTH, playerStatusEffects } from '../src/gameplay/player.js';
+import { editTile } from '../src/world.js';
+import { MATERIAL } from '../src/content.js';
+import { createRenderer } from '../src/render.js';
+import { TILE, WATER, WEST_EXTENSION, groundAt } from '../src/world/generation.js';
 
 test('full-scene weather tint ignores background-wall presence', () => {
   const tx = WEST_EXTENSION + 56;
@@ -239,4 +244,162 @@ test('aurora sky layers pan at distinct fractions of camera movement', () => {
     assert.ok(Math.abs(b - a - 300 * depth) < 1e-9);
     assert.ok(Math.abs(auroraWorldX(250, 1400, depth) - auroraWorldX(250 - 300 * depth, 1700, depth)) < 1e-9);
   }
+});
+
+test('storm surface strike roll averages 70% across storm events', () => {
+  let hits = 0;
+  const total = 1000;
+  for (let event = 0; event < total; event++) {
+    if (rollsSurfaceStrike(event, 17)) hits++;
+  }
+  const ratio = hits / total;
+  assert.ok(ratio > 0.65 && ratio < 0.75, `expected ~0.70 rate, got ${ratio}`);
+});
+
+function findStormStrike(seed, wantHit) {
+  for (let w = 0; w < 60; w++) {
+    const times = stormBurstAt(w, seed);
+    for (let i = 0; i < times.length; i++) {
+      const event = w * 4 + i;
+      if (rollsSurfaceStrike(event, seed) === wantHit) {
+        return { event, strikeTime: times[i] };
+      }
+    }
+  }
+  throw new Error(`No matching storm strike found for wantHit=${wantHit}`);
+}
+
+function createSeededGame(seed) {
+  const game = createGame();
+  game.weatherSeed = seed;
+  return game;
+}
+
+test('storm lightning on the surface (y <= 15) hits the player with Shocked effect and damage when rolled', () => {
+  const seed = 17;
+  const hitStrike = findStormStrike(seed, true);
+  const missStrike = findStormStrike(seed, false);
+  const game = createSeededGame(seed);
+  const { player } = game;
+  assert.ok(playerSurfaceTileY(player) <= 15);
+  const startHealth = player.health;
+  const storm = worldConditions(hitStrike.strikeTime, seed, 'storm');
+
+  // Telegraph just before the bolt fires locks onto the surface at the player's X.
+  stepGame(game, { conditions: storm, worldTime: hitStrike.strikeTime - SURFACE_WARNING_SECONDS * 0.5 }, 1 / 60);
+  assert.equal(game.stormStrike?.surfaceStrike, true);
+  assert.equal(game.stormStrike?.resolved, false);
+  assert.equal(player.health, startHealth);
+  assert.equal(player.stun, 0);
+
+  // Impact applies damage and Shocked status.
+  stepGame(game, { conditions: storm, worldTime: hitStrike.strikeTime + 0.02 }, 1 / 60);
+  assert.equal(game.stormStrike?.resolved, true);
+  assert.equal(game.stormStrike?.hitPlayer, true);
+  assert.ok(player.health < startHealth);
+  assert.ok(player.stun > 0);
+  assert.ok(playerStatusEffects(player).some((e) => e.id === 'shock' && e.title === 'Shocked'));
+
+  // A 30% non-surface event leaves the bolt in the sky without damaging/shocking.
+  const quietGame = createSeededGame(seed);
+  const quietStart = quietGame.player.health;
+  const quietStorm = worldConditions(missStrike.strikeTime, seed, 'storm');
+  stepGame(quietGame, { conditions: quietStorm, worldTime: missStrike.strikeTime - 0.2 }, 1 / 60);
+  stepGame(quietGame, { conditions: quietStorm, worldTime: missStrike.strikeTime + 0.02 }, 1 / 60);
+  assert.equal(quietGame.stormStrike?.surfaceStrike, false);
+  assert.equal(quietGame.player.health, quietStart);
+  assert.equal(quietGame.player.stun, 0);
+});
+
+test('dodging away, diving below y <= 15, non-storm rain, or roof shelter prevents storm lightning hit', () => {
+  const seed = 17;
+  const { strikeTime } = findStormStrike(seed, true);
+  const storm = worldConditions(strikeTime, seed, 'storm');
+
+  // Dodging out of the target zone during warning avoids damage/shock while striking the surface.
+  const dodger = createSeededGame(seed);
+  stepGame(dodger, { conditions: storm, worldTime: strikeTime - 0.3 }, 1 / 60);
+  dodger.player.x += 48;
+  stepGame(dodger, { conditions: storm, worldTime: strikeTime + 0.02 }, 1 / 60);
+  assert.equal(dodger.stormStrike?.hitPlayer, false);
+  assert.equal(dodger.player.health, MAX_HEALTH);
+  assert.equal(dodger.player.stun, 0);
+  assert.ok(dodger.effects.length > 0);
+
+  // Below y = 15 (underwater) never rolls surface strikes.
+  const diver = createSeededGame(seed);
+  diver.player.x = (WEST_EXTENSION + 10) * TILE;
+  diver.player.y = WATER + 4 * TILE;
+  assert.ok(playerSurfaceTileY(diver.player) > 15);
+  stepGame(diver, { conditions: storm, worldTime: strikeTime - 0.2 }, 1 / 60);
+  stepGame(diver, { conditions: storm, worldTime: strikeTime + 0.02 }, 1 / 60);
+  assert.equal(diver.stormStrike?.surfaceStrike, false);
+  assert.equal(diver.player.health, MAX_HEALTH);
+  assert.equal(diver.player.stun, 0);
+
+  // Non-storm rain never fires surface lightning.
+  const rainOnly = createSeededGame(seed);
+  const rain = worldConditions(strikeTime, seed, 'rain');
+  stepGame(rainOnly, { conditions: rain, worldTime: strikeTime + 0.02 }, 1 / 60);
+  assert.equal(rainOnly.stormStrike, null);
+  assert.equal(rainOnly.player.health, MAX_HEALTH);
+
+  // Solid overhead roof at y <= 15 shields the player underneath.
+  const sheltered = createSeededGame(seed);
+  const roofTx = Math.floor(sheltered.player.x / TILE);
+  const roofTy = Math.max(0, Math.floor((sheltered.player.y - TILE) / TILE));
+  editTile(sheltered.world, roofTx, roofTy, MATERIAL.stone);
+  stepGame(sheltered, { conditions: storm, worldTime: strikeTime + 0.02 }, 1 / 60);
+  assert.equal(sheltered.stormStrike?.surfaceStrike, false);
+  assert.equal(sheltered.player.health, MAX_HEALTH);
+  assert.equal(sheltered.player.stun, 0);
+});
+
+test('surface lightning warning telegraph and impact bolt render to the target surface coordinate', () => {
+  const seed = 17;
+  const { strikeTime } = findStormStrike(seed, true);
+  const game = createSeededGame(seed);
+  const storm = worldConditions(strikeTime, seed, 'storm');
+  const strokeColors = [];
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const makeCtx = () => ({
+    save: noop, restore: noop, scale: noop, rotate: noop, setTransform: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop,
+    quadraticCurveTo: noop, rect: noop, strokeRect: noop, clip: noop, drawImage: noop,
+    putImageData: noop, fill: noop, fillRect: noop, translate: noop,
+    stroke() { strokeColors.push(this.strokeStyle); },
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: () => grad, createRadialGradient: () => grad,
+  });
+  const canvas = {
+    width: 640, height: 360,
+    ownerDocument: { createElement: () => ({ width: 0, height: 0, getContext: makeCtx }) },
+    getContext: makeCtx,
+  };
+  const renderer = createRenderer(canvas);
+  const camera = { x: game.player.x - 160, y: 0, width: 320, height: 220 };
+
+  stepGame(game, { conditions: storm, worldTime: strikeTime - 0.15 }, 1 / 60);
+  renderer.draw({
+    world: game.world, player: game.player, snorkel: null, camera,
+    time: 1, elapsed: 1, aim: null, mining: null, miningSwing: null,
+    held: null, attack: null, hasArrow: false, playerArrows: [], targetMob: null,
+    particles: [], reducedMotion: false, conditions: storm,
+    worldTime: strikeTime - 0.15, weatherSeed: seed, stormStrike: game.stormStrike,
+    caveShadowsHidden: true, openChestId: null,
+  });
+  assert.ok(strokeColors.includes('rgba(255, 242, 160, 0.65)'));
+
+  strokeColors.length = 0;
+  stepGame(game, { conditions: storm, worldTime: strikeTime + 0.02 }, 1 / 60);
+  renderer.draw({
+    world: game.world, player: game.player, snorkel: null, camera,
+    time: 1.2, elapsed: 1.2, aim: null, mining: null, miningSwing: null,
+    held: null, attack: null, hasArrow: false, playerArrows: [], targetMob: null,
+    particles: [], reducedMotion: false, conditions: storm,
+    worldTime: strikeTime + 0.02, weatherSeed: seed, stormStrike: game.stormStrike,
+    caveShadowsHidden: true, openChestId: null,
+  });
+  assert.ok(strokeColors.includes('#ffffff') && strokeColors.includes('#e9f6ff'));
 });

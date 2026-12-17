@@ -3,6 +3,31 @@ import { clamp, noise, TILE, WATER, groundAt } from './world/generation.js';
 // Variable but deterministic storm bursts, synced across reloads and players.
 const BURST_SECONDS = 25;
 const FLASH_SECONDS = .46;
+export const SURFACE_STRIKE_CHANCE = .70;
+export const SURFACE_MAX_TILE_Y = 15;
+export const SURFACE_WARNING_SECONDS = .60;
+
+/**
+ * Returns true when weather conditions represent an active storm.
+ */
+export function isStormConditions(conditions) {
+  return (conditions?.rain ?? 0) >= .82 && (conditions?.darkness ?? 0) >= .72;
+}
+
+/**
+ * Returns the player's current center tile row, matching the HUD depth coordinate.
+ */
+export function playerSurfaceTileY(player) {
+  if (!player || !Number.isFinite(player.y)) return Infinity;
+  return Math.floor((player.y + Math.ceil((player.height ?? 23) / 2)) / TILE);
+}
+
+/**
+ * Deterministic 70% surface-strike roll for a given storm event and seed.
+ */
+export function rollsSurfaceStrike(event, seed) {
+  return noise(event, 868, seed) < SURFACE_STRIKE_CHANCE;
+}
 
 export function stormBurstAt(window, seed) {
   if (noise(window, 916, seed) < .17) return []; // Occasional silent period.
@@ -18,7 +43,7 @@ export function stormBurstAt(window, seed) {
 }
 
 export function lightningAt(seconds, seed, conditions, reducedMotion = false) {
-  if ((conditions?.rain ?? 0) < .82 || (conditions?.darkness ?? 0) < .72) return null;
+  if (!isStormConditions(conditions)) return null;
   const window = Math.floor(seconds / BURST_SECONDS);
   for (const [index, strike] of stormBurstAt(window, seed).entries()) {
     const age = seconds - strike;
@@ -96,9 +121,42 @@ export function lightningAnchor(strike, seed, camera, existing = null, character
   };
 }
 
+/**
+ * Finds the active or imminent storm strike window for simulation timing.
+ */
+export function nextStormStrike(seconds, seed, conditions, lookahead = SURFACE_WARNING_SECONDS) {
+  if (!isStormConditions(conditions) || !Number.isFinite(seconds)) return null;
+  const startWindow = Math.floor(seconds / BURST_SECONDS);
+  for (let w = startWindow; w <= startWindow + 1; w++) {
+    for (const [index, strikeTime] of stormBurstAt(w, seed).entries()) {
+      const event = w * 4 + index;
+      const delta = strikeTime - seconds;
+      if (delta <= 0 && -delta < FLASH_SECONDS) {
+        return {
+          event,
+          strikeTime,
+          warning: 1,
+          active: true,
+          strike: lightningAt(seconds, seed, conditions),
+        };
+      }
+      if (delta > 0 && delta <= lookahead) {
+        return {
+          event,
+          strikeTime,
+          warning: clamp(1 - delta / lookahead, 0, 1),
+          active: false,
+          strike: null,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 // Distant sheet lightning is a separate random process: no visible bolt.
 export function distantThunderAt(seconds, seed, conditions, reducedMotion = false) {
-  if ((conditions?.rain ?? 0) < .82 || (conditions?.darkness ?? 0) < .72) return null;
+  if (!isStormConditions(conditions)) return null;
   const window = Math.floor(seconds / 19);
   const roll = noise(window, 1130, seed);
   const count = roll < .16 ? 0 : roll < .73 ? 1 : 2;

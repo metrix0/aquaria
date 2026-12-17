@@ -2960,18 +2960,66 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Draws the brief pre-impact static charge on the surface spot targeted by storm lightning.
+  function drawStormStrikeTelegraph(camera, stormStrike, time, reducedMotion) {
+    if (!stormStrike?.surfaceStrike || stormStrike.resolved) return;
+    const x = stormStrike.targetX - camera.x;
+    const y = stormStrike.surfaceY - camera.y;
+    if (x < -64 || x > camera.width + 64 || y < -64 || y > camera.height + 64) return;
+    const p = clamp(stormStrike.warningProgress ?? 0, 0, 1);
+    const flicker = reducedMotion ? 1 : 0.72 + 0.28 * Math.sin(time * 42);
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const radius = 16 + p * 14;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, "rgba(255, 240, 145, 0.85)");
+    glow.addColorStop(0.45, "rgba(96, 200, 255, 0.45)");
+    glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.globalAlpha = (0.35 + p * 0.65) * flicker;
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+
+    ctx.strokeStyle = p > 0.65 ? "rgba(255, 242, 160, 0.65)" : "rgba(125, 211, 252, 0.5)";
+    ctx.lineWidth = 1 + p * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    const steps = 6;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const sway = reducedMotion || i === steps ? 0 : Math.sin(time * 36 + i * 2.3) * (3 + (1 - t) * 4);
+      ctx.lineTo(x + sway, y * t);
+    }
+    ctx.stroke();
+
+    const arcCount = 4;
+    for (let i = 0; i < arcCount; i++) {
+      const angle = (reducedMotion ? 0 : time * 10) + (i * Math.PI * 2) / arcCount;
+      const sx = x + Math.cos(angle) * (6 + p * 10);
+      const sy = y - 2 - Math.abs(Math.sin(angle * 1.4)) * (6 + p * 10);
+      ctx.fillStyle = i % 2 ? "#ffe44d" : "#7dd3fc";
+      ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 2, 2);
+    }
+    ctx.restore();
+  }
+
   // Visible strokes are rendered AFTER night grading but masked to open sky.
   // Their anchor remains in world coordinates even when the camera moves.
   function drawStormLightning(camera, strike, anchor, seed) {
-    if (!strike?.flash || !anchor || WATER - camera.y < 60) return;
+    if (!strike?.flash || !anchor || (!anchor.surfaceStrike && WATER - camera.y < 60)) return;
     const x = anchor.worldX - camera.x;
     const top = anchor.worldTop - camera.y;
     const bottom = anchor.worldBottom - camera.y;
     if (bottom - top < 45) return;
     ctx.save();
-    clipStormSky(camera);
+    if (anchor.surfaceStrike) {
+      ctx.beginPath();
+      ctx.rect(0, 0, camera.width, clamp(bottom + 2, 0, camera.height));
+      ctx.clip();
+    } else {
+      clipStormSky(camera);
+    }
     ctx.globalCompositeOperation = "screen";
-    const centerY = clamp((top + bottom) * .5, 0, camera.height);
+    const centerY = anchor.surfaceStrike ? clamp(bottom - 12, 0, camera.height) : clamp((top + bottom) * .5, 0, camera.height);
     const radius = Math.max(115, Math.min(270, camera.width * .32));
     const glow = ctx.createRadialGradient(x, centerY, 0, x, centerY, radius);
     glow.addColorStop(0, "rgba(225,242,255,.79)");
@@ -2983,11 +3031,13 @@ export function createRenderer(canvas) {
 
     if (strike.bolt > 0) {
       const points = [];
-      const drift = (noise(strike.event, 864, seed) - .5) * 35;
+      const drift = (noise(strike.event, 864, seed) - .5) * (anchor.surfaceStrike ? 18 : 35);
       for (let i = 0; i <= 12; i++) {
         const t = i / 12;
         const jag = (noise(strike.event * 47 + i, 865, seed) - .5) * 26;
-        points.push([x + drift * t + jag * Math.sin(Math.PI * t),
+        // Surface strikes snap cleanly onto the target coordinate at impact (t = 1).
+        const offsetX = anchor.surfaceStrike ? drift * (1 - t) : drift * t;
+        points.push([x + offsetX + jag * Math.sin(Math.PI * t),
           top + (bottom - top) * t]);
       }
       const trace = (path, width, color, blur) => {
@@ -3015,6 +3065,15 @@ export function createRenderer(canvas) {
         }
         trace(fork, 2.1, "rgba(173,214,255,.72)", 6);
         trace(fork, 1, "#e9f6ff", 3);
+      }
+      if (anchor.surfaceStrike) {
+        const impactRadius = 30;
+        const impact = ctx.createRadialGradient(x, bottom, 0, x, bottom, impactRadius);
+        impact.addColorStop(0, "rgba(255, 250, 195, 0.95)");
+        impact.addColorStop(0.45, "rgba(125, 211, 252, 0.55)");
+        impact.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = impact;
+        ctx.fillRect(x - impactRadius, bottom - impactRadius, impactRadius * 2, impactRadius * 2);
       }
     }
     ctx.restore();
@@ -3307,8 +3366,29 @@ export function createRenderer(canvas) {
       const seed = noise(column, 44);
       const jungle = column >= JUNGLE_FADE_START_COLUMN;
       const fromChest = column - HELMET_WRECK_COLUMN;
+      const inJungleLake =
+        Math.abs(column - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth - 10 &&
+        y >= WATER_ROW + 1 &&
+        y <= 21;
       if (fromChest === -2 || fromChest === 3) {
         drawGlowCoral((x + 0.5) * TILE, y * TILE, fromChest < 0);
+      } else if (inJungleLake) {
+        // Underwater pond reeds & floating lily pads for inland jungle lakes.
+        const sway = overview ? 0 : Math.round(Math.sin(time * 1.5 + column * 0.8) * 1.2);
+        if (seed > 0.32) {
+          const reedH = 10 + Math.floor(noise(column, 9) * 12);
+          rect(x * TILE + 4 + sway, y * TILE - reedH, 2, reedH, "#2d6a47");
+          rect(x * TILE + 10 + sway, y * TILE - Math.max(6, reedH - 4), 2, Math.max(6, reedH - 4), "#438a55");
+        }
+        if (seed > 0.48 && waterTileAt(world, x, WATER_ROW)) {
+          const padY = WATER_ROW * TILE;
+          rect(x * TILE + 2, padY - 1, 11, 3, "#1e4a35");
+          rect(x * TILE + 3, padY - 2, 9, 2, "#438a55");
+          rect(x * TILE + 5, padY - 2, 4, 1, "#68b064");
+          if (seed > 0.78) {
+            rect(x * TILE + 6, padY - 4, 3, 2, seed > 0.88 ? "#e8899e" : "#f0c88b");
+          }
+        }
       } else if (
         y >= WATER_ROW + 4 &&
         Math.abs(fromChest) > 10 &&
@@ -3322,6 +3402,16 @@ export function createRenderer(canvas) {
           const bx = x * TILE + 2 + i * 3;
           const h = (jungle ? 4 : 2) + Math.floor(noise(column, i, 8) * (jungle ? 6 : 3));
           rect(bx, y * TILE - h, 1, h, jungle ? (i % 2 ? "#2f6b47" : "#488f57") : (i % 2 ? "#667654" : "#87915f"));
+        }
+        if (jungle && Math.abs(column - JUNGLE_ISLAND.center) > 22 && seed > 0.45) {
+          // Wild rainforest fern clumps & broad undergrowth outside the village clearing.
+          const fx = x * TILE + 7;
+          const fy = y * TILE;
+          rect(fx - 5, fy - 4, 10, 2, "#1e4a35");
+          rect(fx - 4, fy - 7, 8, 3, "#2d6a47");
+          rect(fx - 6, fy - 6, 3, 2, "#438a55");
+          rect(fx + 3, fy - 6, 3, 2, "#438a55");
+          rect(fx - 2, fy - 9, 4, 2, "#68b064");
         }
         if (jungle && seed > 0.72) {
           rect(x * TILE + 6, y * TILE - 7, 2, 2, seed > 0.86 ? "#e57866" : "#f0c88b");
@@ -5717,6 +5807,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     conditions,
     worldTime,
     weatherSeed,
+    stormStrike = world?.stormStrike ?? null,
     caveShadowsHidden,
     activeClass = null,
     chests,
@@ -5775,9 +5866,17 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
         if (lightning) {
-          activeLightningAnchor = lightningAnchor(
-            lightning, weatherSeed, camera, activeLightningAnchor, characters,
-          );
+          activeLightningAnchor = stormStrike?.surfaceStrike && stormStrike.event === lightning.event
+            ? {
+                event: lightning.event,
+                worldX: stormStrike.targetX,
+                worldTop: Math.min(camera.y - 8, stormStrike.surfaceY - Math.max(220, camera.height)),
+                worldBottom: stormStrike.surfaceY,
+                surfaceStrike: true,
+              }
+            : lightningAnchor(
+                lightning, weatherSeed, camera, activeLightningAnchor, characters,
+              );
         }
         if (distantThunder) {
           activeDistantAnchor = lightningAnchor(
@@ -6102,6 +6201,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         (lightning?.flash ?? 0) + (distantThunder?.flash ?? 0) * .3);
       auroraLight(camera, surface, time, conditions);
       drawDistantThunder(camera, distantThunder, activeDistantAnchor);
+      drawStormStrikeTelegraph(camera, stormStrike, time, reducedMotion);
       drawStormLightning(camera, lightning, activeLightningAnchor, weatherSeed);
     }
 

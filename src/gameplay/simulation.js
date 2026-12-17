@@ -33,6 +33,7 @@ import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
 import { createFalseWayfarer, FALSE_WAYFARER_SPAWN_DURATION } from './enemies/false-wayfarer.js';
 import { createFalseScholar, FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
+import { stepStormLightning } from './storm-lightning.js';
 
 export function equippedSnorkel(game) {
   return SNORKELS[game.progress.snorkel] ?? null;
@@ -98,6 +99,7 @@ export function createGame(snapshot) {
     autoResetWeaponCooldown: false,
     readingTempleSign: false,
     domeTeleport: null,
+    stormStrike: null,
     projectiles: [],
     effects: [],
   };
@@ -239,6 +241,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     autoResetWeaponCooldown: false,
     readingTempleSign: false,
     domeTeleport: null,
+    stormStrike: null,
     projectiles: [],
     effects: [],
   };
@@ -717,6 +720,7 @@ export function stepGame(game, input, dt) {
   if (stepKelpRegrowth(game.worlds?.[OVERWORLD_ZONE] ?? world, game.elapsed)) game.dirty = true;
   if (breathFlaskCooldown(game) > 0) game.dirty = true;
   if (player.downed) {
+    game.stormStrike = null;
     if (world.combatTargets?.some(p=>p.remoteCombat&&!p.downed)) stepMobs(world,player,dt,game.elapsed,null,input.night,game.enemies,game.effects,input.camera);
     player.mendPulses = [];
     player.beastDrinkTime = player.beastTime = player.feastSelecting = player.spinachTime = player.carrotTime = player.hyperBeamTime = 0;
@@ -845,6 +849,7 @@ export function stepGame(game, input, dt) {
     player.oxygen = Math.max(0, player.oxygen - hit.airLoss);
   }
   stepKrakenHeart(game, dt, game.effects);
+  const { fatalLightning } = stepStormLightning(game, input);
   finishWayfarer(game,dt);
   if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
@@ -856,8 +861,9 @@ export function stepGame(game, input, dt) {
     game.projectiles.length = 0;
     game.rootWave = null;
     game.inkCloud = null;
+    game.stormStrike = null;
     game.dirty = true;
-    return fatalFall ? 'Fatal fall.' : fatalBleed ? 'You bled out.' : fatalPoison ? 'You succumbed to poison.' : 'You are down.';
+    return fatalFall ? 'Fatal fall.' : fatalLightning ? 'Struck by lightning.' : fatalBleed ? 'You bled out.' : fatalPoison ? 'You succumbed to poison.' : 'You are down.';
   }
   finishWardenStep(player, dt);
   if (player.x !== x || player.y !== y || player.health !== health || player.oxygen !== oxygen) game.dirty = true;
