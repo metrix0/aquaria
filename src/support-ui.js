@@ -30,7 +30,7 @@ export function bindSupport(open) {
       preview.hidden = true;
       preview.removeAttribute('src');
       send.disabled = true;
-      status.textContent = 'Não foi possível capturar a tela. Volte ao jogo e tente novamente.';
+      status.textContent = 'Could not capture the screenshot. Return to the game and try again.';
     }
     open('bug-report-panel');
   };
@@ -40,7 +40,7 @@ export function bindSupport(open) {
     if (sending || !screenshot || !description.value.trim()) return;
     sending = true;
     send.disabled = true;
-    status.textContent = 'Enviando...';
+    status.textContent = 'Sending...';
     try {
       const response = await fetch('/api/bug-report', {
         method: 'POST',
@@ -48,13 +48,13 @@ export function bindSupport(open) {
         body: JSON.stringify({ description: description.value.trim(), screenshot }),
       });
       if (!response.ok) throw new Error('Send failed');
-      status.textContent = 'Bug reportado! Obrigado por ajudar Aquaria.';
+      status.textContent = 'Bug reported! Thank you for helping Aquaria.';
       form.reset();
       screenshot = '';
       preview.hidden = true;
       preview.removeAttribute('src');
     } catch {
-      status.textContent = 'Não foi possível enviar. Tente novamente.';
+      status.textContent = 'Could not send the report. Please try again.';
     } finally {
       sending = false;
       send.disabled = !screenshot;

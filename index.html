@@ -312,7 +312,7 @@
       <div class="dialog-head"><h2 id="pause-title">Paused</h2><button data-close aria-label="Close pause menu">×</button></div>
       <p>Your progress is saved in this browser.</p>
       <div class="dialog-actions"><button id="resume" class="primary">Resume</button><button id="pause-room">Multiplayer</button><button id="pause-account">Main Menu</button></div>
-      <div class="dialog-actions support-menu-actions"><button id="pause-report-bug">Reportar um bug</button><button id="pause-contact-dev">Falar com desenvolvedores</button></div>
+      <div class="dialog-actions support-menu-actions"><button id="pause-report-bug">Report a Bug</button><button id="pause-contact-dev">Contact Developers</button></div>
       <details id="audio-settings"><summary>Audio settings</summary>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem .7rem;align-items:center;margin:.6rem 0">
         <label for="audio-master">Master</label><input id="audio-master" data-audio="master" type="range" min="0" max="100">
@@ -325,19 +325,19 @@
       <p id="version"></p>
     </dialog>
     <dialog id="bug-report-panel" aria-labelledby="bug-report-title">
-      <div class="dialog-head"><h2 id="bug-report-title">Reportar um bug</h2><button data-close aria-label="Fechar">×</button></div>
+      <div class="dialog-head"><h2 id="bug-report-title">Report a Bug</h2><button data-close aria-label="Close">×</button></div>
       <form id="bug-report-form" class="bug-report-form">
-        <p>Uma captura do jogo será enviada junto com seu relato.</p>
-        <img id="bug-report-preview" alt="Captura do jogo sem o menu" hidden>
-        <label for="bug-report-description">O que aconteceu?</label>
-        <textarea id="bug-report-description" required maxlength="2000" rows="4" placeholder="Descreva o bug..."></textarea>
-        <div class="dialog-actions"><button id="bug-report-send" class="primary" type="submit">Enviar relato</button></div>
+        <p>A screenshot of the game will be sent with your report.</p>
+        <img id="bug-report-preview" alt="Game screenshot without the menu" hidden>
+        <label for="bug-report-description">What happened?</label>
+        <textarea id="bug-report-description" required maxlength="2000" rows="4" placeholder="Describe the bug..."></textarea>
+        <div class="dialog-actions"><button id="bug-report-send" class="primary" type="submit">Send Report</button></div>
         <p id="bug-report-status" role="status"></p>
       </form>
     </dialog>
     <dialog id="developer-contact-panel" aria-labelledby="developer-contact-title">
-      <div class="dialog-head"><h2 id="developer-contact-title">Falar com desenvolvedores</h2><button data-close aria-label="Fechar">×</button></div>
-      <p>Entre em contato pelo WhatsApp:</p>
+      <div class="dialog-head"><h2 id="developer-contact-title">Contact Developers</h2><button data-close aria-label="Close">×</button></div>
+      <p>Contact us on WhatsApp:</p>
       <p><a href="https://wa.me/5519988760900" target="_blank" rel="noopener noreferrer">+55 19 98876-0900</a></p>
     </dialog>
     <dialog id="room-panel" aria-labelledby="room-title">
