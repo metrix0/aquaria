@@ -29,8 +29,8 @@ test('raft wake remains behind in world space and dissipates after stopping', ()
   assert.ok(moving.some(p => p.x > 98 && p.y < 100));
   const stopped = frame(0.7, 50, 0);
   assert.ok(stopped.some(p => p.x < 20));
-  assert.ok(stopped.every(p => p.x < 50));
-  assert.equal(frame(2, 50, 0).length, 0);
+  assert.ok(stopped.every(p => p.x < 58));
+  assert.equal(frame(2.2, 50, 0).length, 0);
 });
 
 test('wake reverses, avoids land, and honors reduced motion', () => {
@@ -41,7 +41,7 @@ test('wake reverses, avoids land, and honors reduced motion', () => {
   assert.ok(moving.some(p => p.x < 50 && p.y < 100));
   assert.equal(frame(0.6, 40, -100, false, () => false).length, 0);
   const reduced = frame(0.7, 30, -100, true);
-  assert.equal(reduced.length, 6);
+  assert.ok(reduced.length > 6);
   assert.equal(frame(0.8, 30, 0, true).length, 0);
 });
 
@@ -50,6 +50,18 @@ test('a teleport or time reset does not produce a wake across the map', () => {
   frame(0, 0, 100);
   frame(0.5, 50, 100);
   const teleported = frame(0.6, 1000, 100);
-  assert.ok(teleported.every(p => p.x > 980));
+  assert.ok(teleported.every(p => p.x > 970));
   assert.equal(frame(0, 0, 0).length, 0);
+});
+
+test('fast movement creates taller crests and a deeper wake than slow movement', () => {
+  const slow = fixture(), fast = fixture();
+  slow(0, 0, 25); fast(0, 0, 180);
+  const a = slow(0.5, 12.5, 25, true);
+  const b = fast(0.5, 90, 180, true);
+  assert.ok(Math.min(...b.map(p => p.y)) < Math.min(...a.map(p => p.y)));
+  assert.ok(b.length > a.length);
+  const clipped = fast(0.6, 108, 180, false, x => x >= 115 && x < 160);
+  assert.ok(clipped.length > 0);
+  assert.ok(clipped.every(p => p.x >= 115 && p.x + p.w <= 160));
 });

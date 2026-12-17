@@ -3747,13 +3747,18 @@ export function createRenderer(canvas) {
     const left = raft.x + Math.min(...raft.cells.map((cell) => cell.c)) * TILE;
     const right = raft.x + (Math.max(...raft.cells.map((cell) => cell.c)) + 1) * TILE;
     const top = raft.y + Math.min(...raft.cells.map((cell) => cell.r)) * TILE - TILE;
-    if (right < camera.x - 260 || left > camera.x + camera.width + 260 || top > camera.y + camera.height || raft.y + TILE + 12 < camera.y) return;
+    if (right < camera.x - 380 || left > camera.x + camera.width + 380 || top > camera.y + camera.height || raft.y + TILE + 24 < camera.y) return;
     const deck = raft.cells.filter(cell => cell.deck);
     if (deck.length) {
       const waterLeft = raft.x + Math.min(...deck.map(cell => cell.c)) * TILE;
       const waterRight = raft.x + (Math.max(...deck.map(cell => cell.c)) + 1) * TILE;
-      drawRaftWake(ctx, raft, waterLeft, waterRight, elapsed ?? time, reducedMotion,
-        x => waterTileAt(world, Math.floor(x / TILE), Math.floor(raft.waterY / TILE)));
+      const waterColumns = new Map();
+      const row = Math.floor(raft.waterY / TILE);
+      drawRaftWake(ctx, raft, waterLeft, waterRight, elapsed ?? time, reducedMotion, x => {
+        const column = Math.floor(x / TILE);
+        if (!waterColumns.has(column)) waterColumns.set(column, waterTileAt(world, column, row));
+        return waterColumns.get(column);
+      });
     }
     for (const cell of raft.cells) {
       const x = Math.round(raft.x + cell.c * TILE);
