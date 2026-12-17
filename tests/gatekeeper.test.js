@@ -55,3 +55,22 @@ test('Gatekeeper lights its chamber and grows brighter on enrage',async()=>{
  m.gateEnraged=true;
  assert.ok(gatekeeperLightSources(w)[4].emitter.level>normal[4].emitter.level);
 });
+
+test('Gatekeeper remains rooted and pulls players inward, faster in phase two',()=>{
+ const g=createGame(),w=g.world,m=w.mobs.find(m=>m.kind==='gatekeeper'),p=g.player;
+ const x=m.x,y=m.y;
+ Object.assign(p,{x:x+210,y:y-p.height,health:1000});
+ Object.assign(m,{awakened:true,gatePhase:'idle',gateTimer:.25});
+ stepGatekeeper(w,p,m,.1,g.effects);
+ const normal=x+210-p.x;
+ assert.ok(normal>0);
+ assert.ok(m.gatePulls.length);
+ assert.equal(m.x,x);assert.equal(m.y,y);
+ Object.assign(p,{x:x-210,y:y-p.height});
+ Object.assign(m,{gateEnraged:true,gatePhase:'windup',gateKind:'fist',gateTimer:.25,facing:-1});
+ stepGatekeeper(w,p,m,.1,g.effects);
+ assert.ok(p.x-(x-210)>normal);
+ assert.equal(m.x,x);
+ for(let i=0;i<500;i++)stepGatekeeper(w,p,m,.02,g.effects);
+ assert.equal(m.x,x);assert.equal(m.y,y);
+});
