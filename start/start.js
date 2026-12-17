@@ -1,8 +1,13 @@
+import { audio } from '../src/audio/engine.js';
+import { bindAudioControls } from '../src/audio/controls.js';
 import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
 import { config } from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
 import { queueNewGame } from '../src/start-flow.js';
+
+bindAudioControls();
+audio.setLoop('score', 'music.menu', { fade: 2 });
 
 const byId = (id) => document.getElementById(id);
 const panel = byId('customize-panel');

@@ -437,6 +437,7 @@ export function useSpell(game, slot, wx, wy) {
   const tome = item.form === 'tome';
   const payment = tome ? spendTomeCooldown(player, spell.cooldown, remaining) : { allowed: true };
   if (!payment.allowed) return { handled: true, message: spell.name + ' recharging (' + Math.ceil(remaining) + 's).' };
+  if (!spell.heal) game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
   const power = amount => tome ? tomeEffect(player, amount) : amount;
   if (spell.heal) {
     castMend(game,healing.target,healing.local,power(spell.heal));
@@ -484,6 +485,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     const duration = 0.26 + 0.24 * charge;
     const facing = Math.cos(angle) < 0 ? -1 : 1;
     game.player.facing = facing;
+    game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
     game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown;
     game.attack = {
       kind: MORNINGSTAR.id, angle, facing, timer: duration, duration,
@@ -494,6 +496,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     return { handled: true };
   }
   if (weapon?.id !== BOW.id) {
+    game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
     const duration = (weapon?.cooldown ?? 0.28) * 1.4;
     const facing = Math.sign(wx - ox) || game.player.facing;
     game.player.facing = facing;
@@ -516,6 +519,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     return { handled: true, message: 'Out of arrows. Craft more in Crafting.' };
   }
   game.inventory.spend(ammo.id, 1);
+  game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
   game.dirty = true;
   const buffs = game.player.skillBonuses || {};
   const cooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown / (1 + (buffs.bowCooldown || 0));

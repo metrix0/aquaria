@@ -1,24 +1,7 @@
 import { boneParasiteSpec } from './enemies/bone-parasite.js';
-let audio;
-function sound(howl=false) {
-  try {
-    const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
-    if(!Audio)return;
-    audio??=new Audio();
-    if(audio.state==='suspended')audio.resume().catch(()=>{});
-    const t=audio.currentTime, length=howl?3.4:3;
-    const gain=audio.createGain(), pan=audio.createStereoPanner?.();
-    gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(howl?.24:.15,t+.09);
-    gain.gain.exponentialRampToValueAtTime(.001,t+length);
-    if(pan){pan.pan.value=howl?.9:0;gain.connect(pan);pan.connect(audio.destination);}else gain.connect(audio.destination);
-    const freqs=howl?[48,73,98]:[110,166,241,392];
-    freqs.forEach((f,i)=>{
-      const osc=audio.createOscillator(),part=audio.createGain();
-      osc.type=howl?'triangle':'sine';osc.frequency.setValueAtTime(f,t);
-      if(howl){osc.frequency.exponentialRampToValueAtTime(f*1.55,t+.8);osc.frequency.exponentialRampToValueAtTime(f*.65,t+length);}
-      part.gain.value=1/(i+1)/freqs.length;osc.connect(part);part.connect(gain);osc.start(t);osc.stop(t+length);
-    });
-  }catch{/* audio may be unavailable; visuals still play */}
+import { audio } from '../audio/engine.js';
+function sound(howl = false) {
+  audio.synth(howl ? [48,73,98] : [110,166,241,392], { howl, duration: howl ? 3.4 : 3, gain: howl ? .24 : .15 });
 }
 export function ringBelfry(game,bell,emit) {
   const world=game.world;
