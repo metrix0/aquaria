@@ -8,7 +8,7 @@ const wx = c => (c + WEST_EXTENSION + .5) * TILE;
 const floor = A.floor * TILE;
 const emit = (effects,x,y,color,count,spread,shake,message) => effects?.push({x,y,color,count,spread,shake,message});
 export function resetGatekeeper(mob) {
-  Object.assign(mob,{ awakened:false, gatePhase:'dormant', gateTimer:0, gateAttack:0, gateTarget:0, gateWaves:[], gateMarks:[], gatePulls:[], gateEnraged:false, x:mob.homeX,y:mob.homeY });
+  Object.assign(mob,{ awakened:false, gatePhase:'dormant', gateTimer:0, gateAttack:0, gateTarget:0, gateWaves:[], gateMarks:[], gateEnraged:false, x:mob.homeX,y:mob.homeY });
 }
 function hurt(player, damage, direction, force) {
   if (player.hurt > 0 || player.flightOrigin || player.godMode || player.downed) return;
@@ -31,24 +31,7 @@ function returnSpot(world, player) {
   }
   return null;
 }
-// Pull players towards the rooted guardian without passing through terrain.
-function pullTowardGatekeeper(world, player, mob, dt) {
-  const delta=mob.x-player.x;
-  const distance=Math.abs(delta);
-  if(distance<=55)return false;
-  let remaining=Math.min(distance-55,dt*(mob.gateEnraged?330:230));
-  const direction=Math.sign(delta);
-  const oldX=player.x;
-  while(remaining>0.001){
-    const step=Math.min(3,remaining);
-    if(collides(world,player.x+direction*step,player.y,player.height))break;
-    player.x+=direction*step;
-    remaining-=step;
-  }
-  return Math.abs(player.x-oldX)>0.001;
-}
 export function stepGatekeeper(world, player, mob, dt, effects) {
-  mob.gatePulls=[];
   if ((!player.height || player.godMode || player.flightOrigin || player.downed) && world.combatTargets?.length) {
     player=world.combatTargets.find(p=>p.height&&!p.godMode&&!p.flightOrigin&&!p.downed&&p.health>0)??player;
   }
@@ -56,7 +39,8 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     world.gatekeeperGrab = null;
     return;
   }
-  const px=player.x, py=player.y+player.height;
+  const px=player.x, py=player.y+player.height, col=px/TILE-WEST_EXTENSION;
+  const inside=col>=A.left && col<=A.right+1 && py>=A.top*TILE && py<=floor+2;
   if (!mob.testSpawn && !world.gatekeeperGrab && gatekeeperBypass(player)) {
     world.gatekeeperGrab={x:px,y:py,time:0};
     emit(effects,px,py,'#b49b75',28,120,{intensity:9,duration:.75},'The Gatekeeper will not let you pass.');
@@ -79,11 +63,12 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     p.x >= wx(A.left)-TILE/2 && p.x <= wx(A.right)+TILE/2 &&
     p.y+p.height >= A.top*TILE && p.y+p.height <= floor+2;
   const targets = (world.combatTargets ?? [player]).filter(eligible);
-  if (!targets.length) {
+  if (!inside && !targets.length) {
     if (mob.awakened) { mob.gatePhase='idle';mob.gateTimer=.4;mob.gateWaves=[];mob.gateMarks=[]; }
     return;
   }
   const target=eligible(player)?player:targets[0];
+  const tx=target.x;
   if (!mob.awakened) {
     mob.awakened=true;mob.gatePhase='awakening';mob.gateTimer=1.05;mob.gateAttack=0;
     emit(effects,mob.x,mob.y-65,'#c9b78a',70,190,{intensity:12,duration:1.4,frequency:25},'THE GATEKEEPER AWAKENS');
@@ -94,15 +79,6 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     emit(effects,mob.x,mob.y-70,'#ffab55',65,180,{intensity:10,duration:.85},'The ancient armor fractures.');
   }
   const hot=mob.gateEnraged;
-  // A fist windup draws players in; the short idle window also creates pressure.
-  // Keep player input, jumps, and dodging intact.
-  if(mob.gatePhase==='idle'||(mob.gatePhase==='windup'&&mob.gateKind==='fist')){
-    for(const p of targets){
-      if(mob.gatePhase==='windup'&&Math.sign(p.x-mob.x)!==mob.facing)continue;
-      if(pullTowardGatekeeper(world,p,mob,dt))mob.gatePulls.push({x:p.x,y:p.y+p.height/2});
-    }
-  }
-  const tx=target.x;
   mob.gateWaves ??= [];
   for(const wave of mob.gateWaves) {
     const prev=wave.distance;
@@ -136,14 +112,22 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     }
     mob.gatePhase='impact';mob.gateTimer=hot?.17:.25;return;
   }
+  if(mob.gatePhase==='idle') {
+    const delta=tx-mob.x;
+    if(Math.abs(delta)>55) {
+      const next=clamp(mob.x+Math.sign(delta)*Math.min(Math.abs(delta)-55,dt*(hot?220:150)),wx(45),wx(91));
+      if(!collides(world,next,mob.y-120,120))mob.x=next;
+    }
+  }
   if(mob.gateTimer>0)return;
   if(mob.gatePhase==='awakening'||mob.gatePhase==='impact'){
     mob.gatePhase='idle';mob.gateTimer=hot?.14:.26;return;
   }
   mob.facing=tx>=mob.x?1:-1;
   const attacks=hot?['slam','eruption','fist','slam','fist','eruption']:['slam','fist','eruption','fist'];
-  const kind=attacks[(mob.gateAttack||0)%attacks.length];
+  let kind=attacks[(mob.gateAttack||0)%attacks.length];
   mob.gateAttack=(mob.gateAttack||0)+1;
+  if(kind==='fist'&&Math.abs(tx-mob.x)>145)kind='eruption';
   mob.gateKind=kind;mob.gateTarget=clamp(tx,wx(45),wx(91));
   mob.gateMarks=kind==='eruption'?(hot?[-92,0,92]:[0]).map(offset=>clamp(mob.gateTarget+offset,wx(45),wx(91))).filter((x,i,a)=>i===0||Math.abs(x-a[i-1])>35):[];
   mob.gatePhase='windup';mob.gateTimer=hot?(kind==='eruption'?.48:.38):(kind==='eruption'?.75:.64);mob.gateDuration=mob.gateTimer;

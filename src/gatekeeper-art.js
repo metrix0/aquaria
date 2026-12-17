@@ -38,19 +38,6 @@ export function drawGatekeeper(ctx,mob,camera,time){
      else for(let i=-2;i<=2;i++){const b=tx+i*13;poly(ctx,[[b-11,0],[b-3,-(hot?65:45)+Math.abs(i)*8],[b+6,-10],[b+11,0]],'#66564e',glow);}
    }
  }
- // Inward-moving flecks make the guardian's attraction readable without obscuring attacks.
- for(const pull of mob.gatePulls??[]){
-   const dx=pull.x-x,dy=pull.y-y+84;
-   ctx.save();ctx.globalAlpha=.68;ctx.strokeStyle=glow;ctx.lineWidth=2;
-   for(let i=0;i<7;i++){
-     const t=1-((time*1.8+i/7)%1), tail=Math.min(1,t+.075);
-     const bend=Math.sin(t*Math.PI)*12;
-     ctx.beginPath();ctx.moveTo(dx*tail,-84+dy*tail+bend);
-     ctx.lineTo(dx*t,-84+dy*t+bend);ctx.stroke();
-     rect(ctx,dx*t,-84+dy*t+bend,2,2,bright);
-   }
-   ctx.restore();
- }
  const dormant=active?0:9, rise=phase==='awakening'?Math.min(1,(mob.gateTimer||0)/1.5)*12:0;
  ctx.translate(0,dormant+rise);
  // Angular, layered basalt armor, uneven silhouette and deep cracks.
