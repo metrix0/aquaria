@@ -140,8 +140,8 @@ function withTorchFlicker(base, structure, time) {
 }
 
 const GEM_LIGHTS = Object.freeze({
-  'yellow-gem': { level: 30, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 2.5, alpha: .15 },
-  'orange-gem': { level: 33, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 2.75, alpha: .17 },
+  'yellow-gem': { level: 47, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 3.5, alpha: .32 },
+  'orange-gem': { level: 49, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 3.75, alpha: .34 },
 });
 
 export function gemLightSources(world, bounds) {
@@ -149,7 +149,9 @@ export function gemLightSources(world, bounds) {
   return (world.items ?? []).filter(gem => gem.kind === 'gem-growth' &&
     gem.tx >= left && gem.tx <= right && gem.floor >= top && gem.floor <= bottom &&
     activeGemGrowth(world, gem)).map(gem => ({ tx: gem.tx, floor: gem.floor,
-      ty: gem.floor - 1, emitter: GEM_LIGHTS[gem.gem] }));
+      ty: gem.floor - Math.max(1, Math.ceil(gem.height * .55 / TILE)),
+      emitter: { ...GEM_LIGHTS[gem.gem], offsetX: gem.x - (gem.tx + .5)*TILE,
+        offsetY: -gem.height * .55, radius: GEM_LIGHTS[gem.gem].radius + (gem.width - 1)*TILE*.35 } }));
 }
 
 export const FIREPLACE_LIGHT = Object.freeze({

@@ -658,9 +658,29 @@ const islandGemGrowths = (() => {
         }
         if (!best) continue;
         const [column, floor] = best, tx = column + WEST_EXTENSION;
-        const height = gem === 'yellow-gem' ? 12 + Math.floor(noise(column,floor,172)*4) : 21 + Math.floor(noise(column,floor,173)*5);
+        // Keep existing anchor IDs where possible, but leave long gaps between deposits.
+        if (noise(column, floor, 771) > .52 ||
+            growths.some(g => Math.hypot(g.tx - tx, g.floor - floor) < 17)) continue;
+        const desiredWidth = 1 + Math.floor(noise(column, floor, 772) * 3);
+        const desiredHeight = 1 + Math.floor(noise(column, floor, 773) * 3);
+        let width = 1, leftTx = tx, rows = 1;
+        const fits = (left, span, height) => Array.from({ length: span }, (_, i) => left + i).every(cx =>
+          !isDryIslandCave(cx, floor) && !isIslandWaterway(cx, floor) &&
+          !isDungeonMasonry(cx, floor) && !inRootGrove(cx, floor) &&
+          Array.from({ length: height }, (_, i) => floor - 1 - i).every(y =>
+            isDryIslandCave(cx, y) && !isIslandWaterway(cx, y)));
+        // Prefer the biggest footprint that fits the actual passage.
+        for (let h = desiredHeight; h >= 1; h--) {
+          for (let w = desiredWidth; w >= 1; w--) {
+            const left = column - Math.floor((w - 1) / 2);
+            if (w * h <= width * rows || !fits(left, w, h)) continue;
+            width = w; rows = h; leftTx = left + WEST_EXTENSION;
+          }
+        }
+        const height = rows * TILE - (gem === 'yellow-gem' ? 2 : 0);
         growths.push({ id: gem + '-growth-' + column + '-' + floor, kind: 'gem-growth',
-          gem, material, tx, floor, height, amount: 3, x: (tx + .5)*TILE, y: floor*TILE - 8 });
+          gem, material, tx, leftTx, width, floor, height, amount: 3,
+          x: (leftTx + width / 2)*TILE, y: floor*TILE - 8 });
       }
     }
   }

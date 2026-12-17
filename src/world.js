@@ -309,17 +309,25 @@ export function stepKelpRegrowth(world, elapsed) {
 }
 
 export function activeGemGrowth(world, gem) {
-  return gem.kind === 'gem-growth' && !world.harvested.has(gem.id) &&
-    hasExposedCaveFloor(world, gem) && (gem.height <= TILE || !tileAt(world, gem.tx, gem.floor - 2));
+  if (gem.kind !== 'gem-growth' || world.harvested.has(gem.id)) return false;
+  for (let tx = gem.leftTx; tx < gem.leftTx + gem.width; tx++) {
+    if (!tileAt(world, tx, gem.floor)) return false;
+    for (let dy = 1; dy <= Math.ceil(gem.height / TILE); dy++) {
+      if (tileAt(world, tx, gem.floor - dy)) return false;
+    }
+  }
+  return true;
 }
 
 export function gemGrowthAt(world, tx, ty) {
-  return world.items.find(gem => gem.tx === tx && ty < gem.floor &&
+  return world.items.find(gem => gem.kind === 'gem-growth' && tx >= gem.leftTx &&
+    tx < gem.leftTx + gem.width && ty < gem.floor &&
     ty >= gem.floor - Math.ceil(gem.height / TILE) && activeGemGrowth(world, gem));
 }
 
 export function rootedGemGrowthAt(world, tx, ty) {
-  return world.items.find(gem => gem.tx === tx && gem.floor === ty && activeGemGrowth(world, gem));
+  return world.items.find(gem => gem.kind === 'gem-growth' && tx >= gem.leftTx &&
+    tx < gem.leftTx + gem.width && gem.floor === ty && activeGemGrowth(world, gem));
 }
 
 export function rootedKelpAt(world, tx, ty) {
