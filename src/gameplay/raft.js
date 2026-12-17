@@ -6,6 +6,7 @@ import { collides, collidesTerrain } from './player.js';
 import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList, raftSpeedProfile } from './raft-body.js';
 import { shipBlocksRaft } from './pirate-body.js';
 import { stepRaftWind, sailRaised, raftWindStatus } from './raft-weather.js';
+import { raftDriftTarget } from './raft-current.js';
 
 export { RAFT_TUNING, raftList, raftSpeedProfile };
 
@@ -374,10 +375,10 @@ function lockToHelm(raft, player) {
 
 // --- Simulation ---
 
-function simulate(world, raft, steer, dt, wind) {
+function simulate(world, raft, steer, dt, wind, worldTime, weatherSeed) {
   const t = RAFT_TUNING;
   if (raft.anchor?.lowered) { raft.vx = 0; raft.vy = 0; raft.dockX = null; return; }
-  const drift = 2.5 + wind * (sailRaised(raft) ? 9 : 4);
+  const drift = steer ? 0 : raftDriftTarget(world, raft, wind, worldTime, weatherSeed);
   const { maxSpeed, acceleration } = raftSpeedProfile(raft, wind, steer || Math.sign(raft.vx));
   if (steer) {
     const against = Math.sign(raft.vx) !== 0 && Math.sign(raft.vx) !== steer;
@@ -512,7 +513,7 @@ export function stepRaft(game, input, dt) {
     const startY = raft.y;
     if (isRaftAuthority(game, raft)) {
       const command = raft === sailing ? steer : 0;
-      simulate(world, raft, command, dt, raft.wind ?? 0);
+      simulate(world, raft, command, dt, raft.wind ?? 0, input.worldTime ?? game.worldTime, game.weatherSeed);
       // Passive current and gust drift must not start or prolong a voyage.
       const moving = !raft.anchor?.lowered && Math.abs(raft.vx) > (command ? 1 : 12) && Math.abs(raft.x - startX) > dt;
       stepRaftWind(raft, moving, dt, input.worldTime ?? game.worldTime, game.weatherSeed, Math.sign(raft.vx));
