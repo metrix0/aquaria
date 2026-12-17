@@ -1,5 +1,5 @@
 import { MATERIAL } from "../content.js";
-import { ROOT_GROVE } from "./island-cave.js";
+import { ROOT_GROVE, GATEKEEPER_ARENA } from "./island-cave.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
 import { jungleVillageStructures } from "./jungle-village.js";
@@ -212,6 +212,28 @@ export function waterTempleLightSources(world, time = 0) {
     }
   }
   return sources;
+}
+
+// Actual terrain-propagated light, not a screen-space aura.
+export function gatekeeperLightSources(world) {
+  if (!world || (world.zone && world.zone !== 'overworld')) return [];
+  const lights=[];
+  const add=(x,y,level,hot=false)=>{
+    lights.push({tx:Math.floor(x/TILE),ty:Math.floor(y/TILE),emitter:{
+      level,r:255,g:hot?124:185,b:hot?55:105
+    }});
+  };
+  const floor=GATEKEEPER_ARENA.floor*TILE;
+  for(const [i,c] of [48,56,79,88].entries())
+    add((c+WEST_EXTENSION+.5)*TILE,floor-[132,192,174,111][i]*.52,world.gatekeeperDefeated?30:49);
+  for(const mob of world.mobs??[]) {
+    if(mob.kind!=='gatekeeper'||mob.health<=0||!mob.awakened)continue;
+    const hot=!!mob.gateEnraged;
+    add(mob.x,mob.y-84,hot?72:65,hot);
+    add(mob.x,mob.y-124,hot?56:45,hot);
+    for(const side of [-1,1])add(mob.x+side*43,mob.y-90,hot?56:45,hot);
+  }
+  return lights;
 }
 
 /** Describe emitted cave light color and halo metadata for a cave structure. */
@@ -543,7 +565,7 @@ export function createUndergroundLight() {
       propagateColoredLight(world, player, startIndex, fire.emitter, true);
     }
 
-    for (const brazier of waterTempleLightSources(world, time)) {
+    for (const brazier of [...waterTempleLightSources(world, time), ...gatekeeperLightSources(world)]) {
       const x = brazier.tx - left;
       const y = brazier.ty - top;
       if (x < 0 || x >= width || y < 0 || y >= height || isSolid(world, player, y * width + x)) continue;

@@ -39,7 +39,7 @@ export const MOB_HEALTH = Object.freeze({
   lionfish: 5,
   pufferfish: 4,
   kraken: 80,
-  gatekeeper: 48,
+  gatekeeper: 144,
   'false-warden': 42,
   'false-wayfarer': 38,
   'false-scholar': 38,

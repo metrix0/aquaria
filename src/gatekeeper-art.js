@@ -13,7 +13,7 @@ export function drawGatekeeperArena(ctx,world,camera,time){
   poly(ctx,[[-21,0],[-17,-9],[-12,-h+10],[-17,-h+7],[-9,-h-4],[11,-h-1],[17,-h+12],[12,-h+18],[15,-12],[25,0]],'#302e32','#1e1d24');
   for(let y=-13;y>-h+14;y-=19){rect(ctx,-12,y-14,4,12,'#62554e');rect(ctx,-8,y-13,15,2,'#494145');rect(ctx,8,y-14,3,11,'#242229');}
   rect(ctx,-22,-10,44,5,'#50443f');
-  const gy=-h*.52;ctx.strokeStyle=world.gatekeeperDefeated?'#695d4b':'#b58b51';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,gy-10);ctx.lineTo(6,gy);ctx.lineTo(-5,gy+10);ctx.lineTo(1,gy);ctx.closePath();ctx.stroke();
+  const gy=-h*.52;ctx.strokeStyle=world.gatekeeperDefeated?'#695d4b':'#ffd38b';ctx.fillStyle=world.gatekeeperDefeated?'#50443f':'#bd7740';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,gy-10);ctx.lineTo(6,gy);ctx.lineTo(-5,gy+10);ctx.lineTo(1,gy);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.translate(-x,-floor);
  }
  for(const [i,c] of [46,52,60,74,84,91].entries()){
@@ -26,12 +26,17 @@ export function drawGatekeeper(ctx,mob,camera,time){
  const x=mob.x,y=mob.y,active=mob.awakened,hot=mob.gateEnraged,phase=mob.gatePhase,kind=mob.gateKind;
  const glow=hot?'#ff894a':'#d5a86b',bright=hot?'#ffdf9d':'#f9dfae';
  ctx.save();ctx.translate(x,y);
- const wave=mob.gateWave||0;
- if(phase==='wave'){for(const s of [-1,1]){const a=s*wave;poly(ctx,[[a-22,0],[a-15,-12],[a-5,-22],[a+5,-9],[a+19,0]],glow,'#5c493e');rect(ctx,a-12,-3,24,3,bright);}}
+ for(const wave of mob.gateWaves??[]){for(const side of [-1,1]){const a=wave.x-x+side*wave.distance;poly(ctx,[[a-24,0],[a-16,-14],[a-5,-28],[a+5,-12],[a+22,0]],glow,'#5c493e');rect(ctx,a-15,-3,30,3,bright);}}
+ if(phase==='windup'&&(kind==='slam'||kind==='fist')){
+   const reach=kind==='slam'?90:hot?78:66, center=kind==='slam'?0:mob.facing*67;
+   ctx.globalAlpha=.45+.3*Math.sin(time*18);rect(ctx,center-reach,-3,reach*2,3,glow);ctx.globalAlpha=1;
+ }
  if((phase==='windup'||phase==='impact')&&kind==='eruption'){
-   const tx=mob.gateTarget-x;
-   if(phase==='windup'){ctx.globalAlpha=.5+.3*Math.sin(time*16);rect(ctx,tx-30,-3,60,3,glow);for(let i=-2;i<=2;i++)rect(ctx,tx+i*12,-7,2,4,bright);ctx.globalAlpha=1;}
-   else for(let i=-2;i<=2;i++){const b=tx+i*12;poly(ctx,[[b-10,0],[b-3,-39+Math.abs(i)*7],[b+6,-10],[b+10,0]],'#66564e',glow);}
+   for(const mark of mob.gateMarks??[]){
+     const tx=mark-x, reach=hot?38:32;
+     if(phase==='windup'){ctx.globalAlpha=.55+.25*Math.sin(time*16);rect(ctx,tx-reach,-3,reach*2,3,glow);for(let i=-2;i<=2;i++)rect(ctx,tx+i*13,-8,2,5,bright);ctx.globalAlpha=1;}
+     else for(let i=-2;i<=2;i++){const b=tx+i*13;poly(ctx,[[b-11,0],[b-3,-(hot?65:45)+Math.abs(i)*8],[b+6,-10],[b+11,0]],'#66564e',glow);}
+   }
  }
  const dormant=active?0:9, rise=phase==='awakening'?Math.min(1,(mob.gateTimer||0)/1.5)*12:0;
  ctx.translate(0,dormant+rise);
@@ -48,6 +53,7 @@ export function drawGatekeeper(ctx,mob,camera,time){
   stone(ctx,shape,ax-5,ay-9,35,33,'#817362');
   stone(ctx,shape,handX-13,handY-16,30,32,'#887766');
   for(let i=0;i<3;i++)rect(ctx,handX-10+i*8,handY+7,5,12,'#60534a');
+  if(active){poly(ctx,[[ax+9,ay-3],[ax+15,ay+5],[ax+9,ay+14],[ax+3,ay+5]],glow);rect(ctx,ax+8,ay+3,2,5,bright);}
   ctx.restore();
  }
  poly(ctx,[[-35,-91],[-29,-111],[-18,-119],[17,-118],[32,-106],[37,-88],[25,-65],[19,-49],[-20,-49],[-30,-66]],'#51484a','#1e1c25');

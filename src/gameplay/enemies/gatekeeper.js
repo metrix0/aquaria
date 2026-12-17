@@ -8,7 +8,7 @@ const wx = c => (c + WEST_EXTENSION + .5) * TILE;
 const floor = A.floor * TILE;
 const emit = (effects,x,y,color,count,spread,shake,message) => effects?.push({x,y,color,count,spread,shake,message});
 export function resetGatekeeper(mob) {
-  Object.assign(mob,{ awakened:false, gatePhase:'dormant', gateTimer:0, gateAttack:0, gateTarget:0, gateWave:0, gateHit:false, gateEnraged:false, x:mob.homeX,y:mob.homeY });
+  Object.assign(mob,{ awakened:false, gatePhase:'dormant', gateTimer:0, gateAttack:0, gateTarget:0, gateWaves:[], gateMarks:[], gateEnraged:false, x:mob.homeX,y:mob.homeY });
 }
 function hurt(player, damage, direction, force) {
   if (player.hurt > 0 || player.flightOrigin || player.godMode || player.downed) return;
@@ -32,6 +32,9 @@ function returnSpot(world, player) {
   return null;
 }
 export function stepGatekeeper(world, player, mob, dt, effects) {
+  if ((!player.height || player.godMode || player.flightOrigin || player.downed) && world.combatTargets?.length) {
+    player=world.combatTargets.find(p=>p.height&&!p.godMode&&!p.flightOrigin&&!p.downed&&p.health>0)??player;
+  }
   if (!player.height || player.godMode || player.flightOrigin || player.downed || world.gatekeeperDefeated) {
     world.gatekeeperGrab = null;
     return;
@@ -56,45 +59,76 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     }
     return;
   }
-  if (!inside) {
-    if (mob.awakened) { mob.gatePhase='idle';mob.gateTimer=1.1;mob.gateWave=0; }
+  const eligible = p => p.height && !p.godMode && !p.flightOrigin && !p.downed && p.health > 0 &&
+    p.x >= wx(A.left)-TILE/2 && p.x <= wx(A.right)+TILE/2 &&
+    p.y+p.height >= A.top*TILE && p.y+p.height <= floor+2;
+  const targets = (world.combatTargets ?? [player]).filter(eligible);
+  if (!inside && !targets.length) {
+    if (mob.awakened) { mob.gatePhase='idle';mob.gateTimer=.4;mob.gateWaves=[];mob.gateMarks=[]; }
     return;
   }
+  const target=eligible(player)?player:targets[0];
+  const tx=target.x;
   if (!mob.awakened) {
-    mob.awakened=true;mob.gatePhase='awakening';mob.gateTimer=1.5;mob.gateAttack=0;
+    mob.awakened=true;mob.gatePhase='awakening';mob.gateTimer=1.05;mob.gateAttack=0;
     emit(effects,mob.x,mob.y-65,'#c9b78a',70,190,{intensity:12,duration:1.4,frequency:25},'THE GATEKEEPER AWAKENS');
     return;
   }
-  if (!mob.gateEnraged && mob.health<=mob.maxHealth*.4) {
-    mob.gateEnraged=true;mob.gatePhase='awakening';mob.gateTimer=1;mob.gateWave=0;
+  if (!mob.gateEnraged && mob.health<=mob.maxHealth*.5) {
+    mob.gateEnraged=true;mob.gatePhase='awakening';mob.gateTimer=.75;mob.gateWaves=[];mob.gateMarks=[];mob.gateAttack=0;
     emit(effects,mob.x,mob.y-70,'#ffab55',65,180,{intensity:10,duration:.85},'The ancient armor fractures.');
   }
-  mob.gateTimer=Math.max(0,(mob.gateTimer||0)-dt);
-  if (mob.gatePhase==='wave') {
-    const prev=mob.gateWave||0;mob.gateWave=prev+dt*(mob.gateEnraged?225:175);
-    const d=Math.abs(px-mob.x);
-    if(!mob.gateHit && d>=prev-15 && d<=mob.gateWave+15 && py>=floor-24) {mob.gateHit=true;hurt(player,8,Math.sign(px-mob.x)||1,150);}
-    if(mob.gateWave> (A.right-A.left)*TILE) {mob.gatePhase='idle';mob.gateTimer=.85;}
-    return;
+  const hot=mob.gateEnraged;
+  mob.gateWaves ??= [];
+  for(const wave of mob.gateWaves) {
+    const prev=wave.distance;
+    wave.distance+=dt*wave.speed;
+    for(const p of targets) {
+      const key=p.netPeerId??'local', d=Math.abs(p.x-wave.x);
+      if(!wave.hits.includes(key)&&d>=prev-15&&d<=wave.distance+15&&p.y+p.height>=floor-24) {
+        wave.hits.push(key);
+        hurt(p,wave.damage,Math.sign(p.x-wave.x)||1,hot?220:180);
+      }
+    }
   }
+  mob.gateWaves=mob.gateWaves.filter(w=>w.distance<(A.right-A.left)*TILE);
+  mob.gateTimer=Math.max(0,(mob.gateTimer||0)-dt);
   if(mob.gatePhase==='windup') {
     if(mob.gateTimer>0)return;
     const kind=mob.gateKind;
-    const hitX=kind==='fist'?mob.x+mob.facing*67:mob.gateTarget;
-    emit(effects,kind==='slam'?mob.x:hitX,floor-10,'#e0aa6d',kind==='slam'?42:25,130,{intensity:kind==='slam'?11:7,duration:.45});
-    if(kind==='slam') {mob.gatePhase='wave';mob.gateWave=0;mob.gateHit=false;return;}
-    if(Math.abs(px-hitX)<(kind==='fist'?58:28) && py>floor-(kind==='fist'?85:56))hurt(player,kind==='fist'?12:10,Math.sign(px-mob.x)||1,175);
-    mob.gatePhase='impact';mob.gateTimer=.32;return;
+    const hitX=mob.x+mob.facing*67;
+    emit(effects,kind==='fist'?hitX:mob.x,floor-10,hot?'#ff9354':'#e0aa6d',kind==='slam'?42:25,130,{intensity:kind==='slam'?11:7,duration:.45});
+    if(kind==='slam') {
+      mob.gateWaves.push({x:mob.x,distance:0,speed:hot?440:320,damage:hot?17:12,hits:[]});
+    } else if(kind==='eruption') {
+      for(const mark of mob.gateMarks) {
+        emit(effects,mark,floor-10,'#ffb16b',14,60);
+        for(const p of targets) if(Math.abs(p.x-mark)<(hot?38:32)&&p.y+p.height>floor-(hot?80:62))
+          hurt(p,hot?20:14,Math.sign(p.x-mark)||1,205);
+      }
+    } else {
+      for(const p of targets) if(Math.abs(p.x-hitX)<(hot?78:66)&&p.y+p.height>floor-100)
+        hurt(p,hot?24:17,Math.sign(p.x-mob.x)||1,hot?260:210);
+    }
+    mob.gatePhase='impact';mob.gateTimer=hot?.17:.25;return;
+  }
+  if(mob.gatePhase==='idle') {
+    const delta=tx-mob.x;
+    if(Math.abs(delta)>55) {
+      const next=clamp(mob.x+Math.sign(delta)*Math.min(Math.abs(delta)-55,dt*(hot?220:150)),wx(45),wx(91));
+      if(!collides(world,next,mob.y-120,120))mob.x=next;
+    }
   }
   if(mob.gateTimer>0)return;
-  if(mob.gatePhase==='awakening'||mob.gatePhase==='impact'){mob.gatePhase='idle';mob.gateTimer=.65;return;}
-  mob.gatePhase='idle';
-  mob.facing=px>=mob.x?1:-1;
-  if(Math.abs(px-mob.x)>90){
-    mob.x=clamp(mob.x+mob.facing*dt*(mob.gateEnraged?47:32),wx(53),wx(83));
+  if(mob.gatePhase==='awakening'||mob.gatePhase==='impact'){
+    mob.gatePhase='idle';mob.gateTimer=hot?.14:.26;return;
   }
-  const attacks=['slam','fist','eruption'];
-  const kind=attacks[(mob.gateAttack||0)%3];mob.gateAttack=(mob.gateAttack||0)+1;
-  mob.gateKind=kind;mob.gateTarget=clamp(px,wx(45),wx(91));
-  mob.gatePhase='windup';mob.gateTimer=mob.gateEnraged?.58:.95;mob.gateDuration=mob.gateTimer;
+  mob.facing=tx>=mob.x?1:-1;
+  const attacks=hot?['slam','eruption','fist','slam','fist','eruption']:['slam','fist','eruption','fist'];
+  let kind=attacks[(mob.gateAttack||0)%attacks.length];
+  mob.gateAttack=(mob.gateAttack||0)+1;
+  if(kind==='fist'&&Math.abs(tx-mob.x)>145)kind='eruption';
+  mob.gateKind=kind;mob.gateTarget=clamp(tx,wx(45),wx(91));
+  mob.gateMarks=kind==='eruption'?(hot?[-92,0,92]:[0]).map(offset=>clamp(mob.gateTarget+offset,wx(45),wx(91))).filter((x,i,a)=>i===0||Math.abs(x-a[i-1])>35):[];
+  mob.gatePhase='windup';mob.gateTimer=hot?(kind==='eruption'?.48:.38):(kind==='eruption'?.75:.64);mob.gateDuration=mob.gateTimer;
 }
