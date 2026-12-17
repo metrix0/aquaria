@@ -108,6 +108,7 @@ function itemStats(id, item, stack) {
   if (Object.hasOwn(HOOKS, id)) return 'E · Fire hook toward cursor · Space to jump off';
   if (id === 'breath-flask') return 'Full breath · 10 min cooldown';
   if (id === 'empty-breath-flask') return 'Refill in Crafting · 1 kelp';
+  if (ITEMS[id]?.type === 'recipe') return 'Use to permanently learn the recipe';
   if (id === 'explorers-map') return 'Opens while held';
   if (id === 'raft-log') return 'Right-click open water · up to 15 per raft';
   if (id === 'raft-helm') return 'Right-click a raft log · E to steer';

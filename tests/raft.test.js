@@ -67,6 +67,7 @@ test('raft logs and the ship wheel are craftable', () => {
   game.inventory.add('wood', 30);
   game.inventory.add('rope-bundle', 1);
   game.inventory.add('iron', 1);
+  game.progress.learnedRecipes.push(RAFT_LOG.id, RAFT_HELM.id);
   assert.equal(craftItem(game, RAFT_LOG), true);
   assert.equal(game.inventory.count(RAFT_LOG.id), RAFT_LOG.amount);
   assert.equal(canCraftItem(game, RAFT_HELM), false, 'the wheel needs a workbench');
@@ -462,6 +463,7 @@ test('longer rafts sail slower, and at most one craftable sail boosts raft speed
   game.inventory.add('wood', 10);
   game.inventory.add('cloth', 3);
   game.inventory.add('rope-bundle', 1);
+  game.progress.learnedRecipes.push(RAFT_SAIL.id);
   assert.equal(canCraftItem(game, RAFT_SAIL), false, 'the sail needs a workbench');
   assert.equal(craftItem(game, RAFT_SAIL, WORKBENCH.id), true);
   assert.equal(game.inventory.count(RAFT_SAIL.id), 1);

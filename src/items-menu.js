@@ -7,7 +7,7 @@ const GEAR_IDS = new Set(['raft-log', 'raft-helm', 'raft-sail', GRAPPLING_HOOK.i
 const CONSUMABLE_IDS = new Set([KELP_DRESSING.id, 'raw-fish', 'cooked-fish', 'raw-crab', 'cooked-crab']);
 
 export function itemCategory(id, item) {
-  if (item?.form === 'scroll') return 'consumables';
+  if (item?.form === 'scroll' || item?.type === 'recipe') return 'consumables';
   if (item?.form === 'tome') return 'weapons';
   if (item?.weapon || id === ARROW.id || id === POISON_ARROW.id || id === ROOT_RING.id) return 'weapons';
   if (

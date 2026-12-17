@@ -3,6 +3,7 @@ import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COB
 import { TILE } from './world/generation.js';
 
 import { SPELL_ITEMS } from './spells.js';
+import { RECIPE_SCROLLS } from './recipe-scrolls.js';
 
 export const HOTBAR_SIZE = 6;
 export const BACKPACK_SIZE = 24;
@@ -50,6 +51,7 @@ export const WOODEN_SHIELD = { id: 'wooden-shield', name: 'Wooden shield', stati
 
 export const ITEMS = {
   ...SPELL_ITEMS,
+  ...RECIPE_SCROLLS,
   [WOODEN_SHIELD.id]: WOODEN_SHIELD,
   [BROKEN_PICKAXE.id]: {
     name: 'Broken Pickaxe', description: 'One tooth left. The mountain still counts it.', hotbar: 0, pickaxe: 1,

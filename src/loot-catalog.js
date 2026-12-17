@@ -2,6 +2,7 @@ import { DROPS, MATERIAL_IDS } from './content.js';
 import { SOUL_ITEMS } from './classes.js';
 import { ITEMS, EQUIPMENT_ITEMS } from './inventory.js';
 import { recipes } from './crafting-recipes.js';
+import { RECIPE_SCROLLS } from './recipe-scrolls.js';
 import { generateFixtures } from './world/generation.js';
 import { shipwreckCaches } from './world/shipwreck.js';
 import { DROP_TYPES, RARITIES, WILD_CHEST_LOOT_TABLES, MOB_LOOT, SOUL_LOOT,
@@ -67,6 +68,7 @@ export function itemSources() {
     add(id, id === 'yellow-gem' ? 'Mining: Upper caves' :
       id === 'orange-gem' ? 'Mining: Undergrounds' : 'Mining: ' + MATERIAL_IDS[material]);
   }
+  for (const scroll of Object.values(RECIPE_SCROLLS)) add(scroll.id, scroll.source);
   add('wood', 'Harvest trees');
   add('seed', 'Harvest trees');
   add('kelp', 'Harvest kelp');

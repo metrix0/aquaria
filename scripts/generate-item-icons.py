@@ -149,6 +149,22 @@ ITEMS = {
     'cobalt-breastplate': armor(COBALT),
 }
 
+# Keep raft sail and discoverable recipe scrolls in the sprite generator.
+ITEMS['raft-sail'] = art('....a..../...haa.../..hbaas../.hbbaas../hbbbaas../aaaaaas../....a..../..aaaaa..', CLOTH, extra='#8c5a36', outline=WARM)
+for part in ('raft-log', 'raft-helm', 'raft-sail'):
+    scroll = Image.new('RGBA', (24, 24))
+    pen = ImageDraw.Draw(scroll)
+    pen.polygon([(5, 2), (19, 2), (22, 4), (19, 7), (19, 18), (22, 20), (19, 22), (4, 22), (2, 20), (4, 18), (4, 6), (2, 4)], fill='#704527')
+    pen.rectangle((5, 4, 18, 19), fill='#f6dfaa')
+    pen.rectangle((3, 3, 20, 5), fill='#c49456')
+    pen.rectangle((3, 19, 20, 21), fill='#c49456')
+    pen.line((5, 6, 18, 6), fill='#fff0c9')
+    pen.line((5, 18, 18, 18), fill='#a87542')
+    glyph = Image.open(ROOT / (part + ".png")).convert("RGBA") if (ROOT / (part + ".png")).exists() else ITEMS[part].copy()
+    glyph.thumbnail((13, 13), Image.Resampling.NEAREST)
+    scroll.alpha_composite(glyph, ((24-glyph.width)//2, (24-glyph.height)//2))
+    ITEMS[part + '-recipe'] = scroll
+
 for spell, palette in [('firebolt', ('#b64e43', '#f8aa64', '#71383c')), ('frost-lance', ('#4a83ab', '#a6e5eb', '#355879')), ('mend', ('#538c63', '#a6db9b', '#355d4e')), ('storm-arc', ('#9270b6', '#e9d38a', '#563c79')), ('tidal-pulse', ('#347e8c', '#76e2dc', '#255662'))]:
     ITEMS[spell + '-tome'] = art('hhhhhhh/hbbbbbs/hbbabbs/hbaaabs/hbbabbs/hbbbbbs/aaaaaas/sssssss', palette, extra='#e6cfa0')
     ITEMS[spell + '-scroll'] = art('hhhhhhs/habbbas/.aaaaa./.aabaa./.abbba./.aabaa./habbbas/sssssss', CLOTH, extra=palette[0], outline=WARM)

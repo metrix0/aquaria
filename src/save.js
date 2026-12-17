@@ -1,5 +1,6 @@
 import { breathFlaskCooldown, normalizeBreathFlaskCooldown } from './breath-flask.js';
 import { normalizeCoralMarks } from './world/ocean-layout.js';
+import { normalizeLearnedRecipes, normalizeRecipeRewards } from './recipe-scrolls.js';
 import { restoreSpellCooldowns } from './spells.js';
 import { ADDONS, ARMOR, COPPER_SNORKEL, FEET_GEAR, KRAKEN_CHEST_ID, MATERIAL, MATERIAL_IDS, SNORKEL_CHEST_ID, normalizeSnorkel } from './content.js';
 import { HOOKS, WOODEN_SHIELD, ROOT_RING } from './inventory.js';
@@ -73,6 +74,8 @@ export function decodeSave(data) {
       health: player?.health, oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
+      learnedRecipes: normalizeLearnedRecipes(gear.learnedRecipes),
+      recipeRewards: normalizeRecipeRewards(gear.recipeRewards),
       classes: gear.classes,
       ...(Object.values(gear.addons ?? {}).some((id) => Object.hasOwn(ADDONS, id)) ? {
         addons: Object.fromEntries(['head', 'chest', 'legs', 'feet', 'hands'].map((slot) => {
@@ -134,6 +137,8 @@ export function encodeSave(game, saveTerrain = true) {
     player: position,
     inventory: Object.fromEntries(['hotbar', 'backpack'].map((group) => [group, inventory[group].map((stack) => stack && { ...stack })])),
     progress: { snorkel: progress.snorkel,
+      learnedRecipes: normalizeLearnedRecipes(progress.learnedRecipes),
+      recipeRewards: normalizeRecipeRewards(progress.recipeRewards),
       classes: game.classes,
       ...(Object.values(progress.addons ?? {}).some(Boolean) ? { addons: progress.addons } : {}),
       ...(player.glowSeconds > 0 ? { glowSeconds: player.glowSeconds } : {}),

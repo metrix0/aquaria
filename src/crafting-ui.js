@@ -4,6 +4,7 @@ import { COBALT_GRAPPLING_HOOK, IRON_GRAPPLING_HOOK, ITEMS, WOODEN_SHIELD } from
 import { setItemIcon } from './inventory-ui.js';
 
 import { recipes } from './crafting-recipes.js';
+import { recipeKnown } from './recipe-scrolls.js';
 
 
 export function createCraftingUi(panel, { makeItem }) {
@@ -36,11 +37,11 @@ export function createCraftingUi(panel, { makeItem }) {
     return select;
   });
   grid.before(ingredientPicker);
-  const availableAt = (recipe) => station === CAULDRON.id
+  const availableAt = (recipe) => recipeKnown(game, recipe) && (station === CAULDRON.id
     ? recipe.station === CAULDRON.id
     : station === FIREPLACE.id
     ? recipe.station === FIREPLACE.id
-    : !recipe.station || recipe.station === station;
+    : !recipe.station || recipe.station === station);
 
   const cards = recipes.map(({ recipe, name = recipe.name ?? ITEMS[recipe.id].name, icon = recipe.id, description }, index) => {
     const button = document.createElement('button');

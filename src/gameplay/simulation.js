@@ -2,6 +2,7 @@ import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldo
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
 import { KRAKEN_CHEST_LOOT } from '../loot.js';
+import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
 import { burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
@@ -72,6 +73,8 @@ export function createGame(snapshot) {
     classes: createClassProgress(snapshot?.progress?.classes),
     inventory: new Inventory(snapshot?.inventory),
     progress: {
+      learnedRecipes: normalizeLearnedRecipes(snapshot?.progress?.learnedRecipes),
+      recipeRewards: normalizeRecipeRewards(snapshot?.progress?.recipeRewards),
       snorkel: snapshot?.progress?.snorkel ?? null,
       ring: snapshot?.progress?.ring ?? null,
       offhand: snapshot?.progress?.offhand ?? snapshot?.progress?.hands ?? null,
@@ -218,7 +221,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     world,
     inventory: new Inventory(),
     chests: restoreChests(world, undefined, undefined, previous.weatherSeed),
-    progress: { snorkel: null, ring: null, offhand: null, addons },
+    progress: { snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [] },
     classes: createClassProgress(),
     player,
     dirty: true,
@@ -826,6 +829,10 @@ export function stepGame(game, input, dt) {
     } else {
       effect.message = `${effect.message} Inventory full!`;
     }
+  }
+  for (const scroll of claimRecipeRewards(game, game.worlds?.[OVERWORLD_ZONE] ?? world)) {
+    game.effects.push({ x: player.x, y: player.y, color: '#f3d798', count: 12, spread: 25,
+      inventoryChanged: true, message: scroll.name + ' received. Use it to learn the recipe.' });
   }
   stepBleed(player, dt, game.effects);
   stepPoison(player, dt, game.effects);
@@ -1757,6 +1764,7 @@ export function craftMaterialCount(game, recipe, id) {
 }
 
 function craftResult(game, recipe, activeStation, quality) {
+  if (!recipeKnown(game, recipe)) return null;
   if (recipe.id === STEW.id || recipe.station === CAULDRON.id) {
     if (recipe.id !== STEW.id) return null;
     recipe = stewRecipe(recipe.ingredients);
@@ -1796,6 +1804,7 @@ export function equipmentCraftStatus(game, recipe) {
 }
 
 export function canCraftItem(game, recipe, station) {
+  if (!recipeKnown(game, recipe)) return false;
   if (recipe.station && recipe.station !== station) return false;
   if (recipe.requiresSkill && !game.player.skillBonuses?.[recipe.requiresSkill]) return false;
   if (!recipe.equipment) return Boolean(craftResult(game, recipe, station));
@@ -1839,6 +1848,8 @@ export function grantItem(game, id, count) {
 }
 
 export function useUtilityItem(game, slot, target) {
+  const learned = learnRecipeScroll(game, slot);
+  if (learned) return learned;
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
