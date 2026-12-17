@@ -248,7 +248,7 @@ export function raftHelmItem(game) {
     if (!sailingThis && distance > RAFT_TUNING.wheelRange) continue;
     if (!best || sailingThis || distance < best.distance) {
       best = {
-        kind: 'raft-helm', name: "Ship's Wheel", x: helm.x, y: helm.y, distance, raftId: raft.id,
+        kind: 'raft-helm', name: "Raft Wheel", x: helm.x, y: helm.y, distance, raftId: raft.id,
         prompt: sailingThis ? 'Let go of the wheel' : 'Take the wheel',
       };
       if (sailingThis) break;
@@ -497,7 +497,7 @@ export function placeOnRaft(game, slot, wx, wy) {
     touch(raft);
     inventory.consume(inventory.hotbar, slot, 1);
     game.dirty = true;
-    return { ok: true, inventoryChanged: true, message: "Ship's Wheel placed. Press E beside it to sail." };
+    return { ok: true, inventoryChanged: true, message: "Raft Wheel placed. Press E beside it to sail." };
   }
 
   if (id === RAFT_SAIL.id) {
@@ -589,7 +589,7 @@ export function removeFromRaft(game, wx, wy) {
     raft.helm = null;
     touch(raft);
     game.dirty = true;
-    return { inventoryChanged: true, message: "Ship's Wheel removed." };
+    return { inventoryChanged: true, message: "Raft Wheel removed." };
   }
   if (part.sail) {
     if (!inventory.add(RAFT_SAIL.id, 1, { preferHotbar: true })) return { message: 'Inventory is full.' };

@@ -4323,19 +4323,20 @@ test('items menu divides items into tabs and opens on the All tab by default', (
     menu.selectTab('blocks');
     assert.equal(grid.children.filter((b) => !b.hidden).length, counts.blocks);
 
-    // Search matches item names cleanly without matching "Crafting" for "raft", and prioritizes name hits for "ship".
+    // Search matches item names cleanly without matching "Crafting" for "raft", including the renamed raft wheel.
     menu.selectTab('all');
     search.value = 'raft';
     search.dispatch('input');
     const raftVisible = grid.children.filter((b) => !b.hidden).map((b) => b.children[1].textContent);
     assert.ok(raftVisible.includes('Raft Log'));
     assert.ok(raftVisible.includes('Raft Sail'));
+    assert.ok(raftVisible.includes('Raft Wheel'));
     assert.equal(raftVisible.includes('Arrow'), false);
 
     search.value = 'ship';
     search.dispatch('input');
     const shipVisible = grid.children.filter((b) => !b.hidden).map((b) => b.children[1].textContent);
-    assert.ok(shipVisible.includes("Ship's Wheel"));
+    assert.equal(shipVisible.includes("Raft Wheel"), false);
   } finally {
     globalThis.document = prevDocument;
   }

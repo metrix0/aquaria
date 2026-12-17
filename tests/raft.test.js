@@ -450,7 +450,7 @@ test('a ship’s wheel needs a raft of at least 3 logs, and a raft takes only on
   const end = removeFromRaft(game, raft.x + 2.5 * TILE, raft.y + 8);
   assert.equal(end.message, 'A raft with a wheel needs at least 3 logs. Take the wheel off first.');
   assert.equal(deckCount(raft), 3);
-  assert.equal(removeFromRaft(game, raft.x + 0.5 * TILE, raft.y - 8).message, "Ship's Wheel removed.");
+  assert.equal(removeFromRaft(game, raft.x + 0.5 * TILE, raft.y - 8).message, "Raft Wheel removed.");
   assert.equal(removeFromRaft(game, raft.x + 2.5 * TILE, raft.y + 8).inventoryChanged, true);
   assert.equal(deckCount(raft), 2);
 });

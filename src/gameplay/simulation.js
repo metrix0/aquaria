@@ -1843,7 +1843,7 @@ export function useUtilityItem(game, slot, target) {
   const held = inventory.hotbar[slot]?.id;
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
   if (held === RAFT_LOG.id) return { message: 'Right-click open water to lay a raft log.' };
-  if (held === RAFT_HELM.id) return { message: "Right-click a raft log to place the Ship's Wheel." };
+  if (held === RAFT_HELM.id) return { message: "Right-click a raft log to place the Raft Wheel." };
   if (held === RAFT_SAIL.id) return { message: 'Right-click a raft log to hoist the Raft Sail.' };
   if (held === BREATH_FLASK.id) {
     const remaining = breathFlaskCooldown(game);
