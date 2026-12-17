@@ -1,6 +1,6 @@
 import { harmful } from '../effect-potency.js';
 import { MATERIAL } from '../../content.js';
-import { inWater, solidAt, tileAt } from '../../world.js';
+import { inWater, solidAt, tileAt, worldTopRow } from '../../world.js';
 import { COLS, ROWS, TILE } from '../../world/generation.js';
 import { hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
@@ -56,7 +56,7 @@ export function stepCaveArrow(world, player, hazard, dt, effects) {
     hazard.y += (hazard.dy * dt) / steps;
     const tx = Math.floor(hazard.x / TILE);
     const ty = Math.floor(hazard.y / TILE);
-    if (tx < 0 || tx >= COLS || ty < 0 || ty >= ROWS || solidAt(world, tx, ty)) {
+    if (tx < 0 || tx >= COLS || ty < worldTopRow(world) || ty >= ROWS || solidAt(world, tx, ty)) {
       effects?.push({ x: hazard.x, y: hazard.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
       return false;
     }

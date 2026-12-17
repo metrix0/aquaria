@@ -13,6 +13,7 @@ import {
   solidAt,
   tileAt,
   TILE_NEIGHBORS,
+  worldTopRow,
 } from "../world.js";
 import { COLS, ROWS, TILE, WEST_EXTENSION, clamp } from "./generation.js";
 
@@ -440,7 +441,7 @@ export function createUndergroundLight() {
     if (bounds) {
       const margin = 12;
       left = Math.max(0, bounds.left - margin);
-      top = Math.max(0, bounds.top - margin);
+      top = Math.max(worldTopRow(world), bounds.top - margin);
       const right = Math.min(COLS, bounds.right + margin);
       const bottom = Math.min(ROWS, bounds.bottom + margin);
       width = Math.max(1, right - left);

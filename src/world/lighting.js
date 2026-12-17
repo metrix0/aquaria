@@ -1,4 +1,4 @@
-import { solidAt, TILE_NEIGHBORS } from "../world.js";
+import { solidAt, TILE_NEIGHBORS, worldTopRow } from "../world.js";
 import { COLS, ROWS, groundAt } from "./generation.js";
 
 export {
@@ -34,7 +34,7 @@ export function createSurfaceLight() {
   function update(world, player, bounds) {
     // Include sources outside the viewport so the gradient stays fixed as the camera pans.
     left = Math.max(0, bounds.left - surfaceReach);
-    top = Math.max(0, bounds.top - surfaceReach);
+    top = Math.max(worldTopRow(world), bounds.top - surfaceReach);
     width = Math.min(COLS, bounds.right + surfaceReach) - left;
     height = Math.min(ROWS, bounds.bottom + surfaceReach) - top;
     const size = width * height;

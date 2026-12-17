@@ -6,7 +6,7 @@ import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
-import { activeTent, hasExposedCaveFloor, inWater, solidAt } from '../world.js';
+import { activeTent, hasExposedCaveFloor, inWater, solidAt, worldTopRow } from '../world.js';
 import { COLS, ROWS, SPAWN, TILE, clamp } from '../world/generation.js';
 
 const jumpSpeed = 217;
@@ -153,7 +153,8 @@ export function respawnPoint(world) {
 export function spawn(world, oxygen, appearance, armor = null, feet = null) {
   const point = respawnPoint(world);
   let y = point.y;
-  while (y > 0 && collides(world, point.x, y)) y = Math.max(0, y - TILE);
+  const minY = worldTopRow(world) * TILE;
+  while (y > minY && collides(world, point.x, y)) y = Math.max(minY, y - TILE);
   return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, lives: MAX_LIVES, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
 }
 
@@ -272,7 +273,7 @@ export function toggleGodMode(world, player) {
   player.hook = null;
   if (!flightOrigin) {
     player.flightOrigin = { x, y, height };
-    player.y = Math.max(0, y + height - PLAYER_SIZE.height);
+    player.y = Math.max(worldTopRow(world) * TILE, y + height - PLAYER_SIZE.height);
     player.height = PLAYER_SIZE.height;
     player.hurt = 0;
     player.stun = 0;
@@ -299,7 +300,7 @@ export function toggleGodMode(world, player) {
   return false;
 }
 
-function fly(player, { left, right, up, down, flightSpeedMultiplier = 1 }, dt) {
+function fly(world, player, { left, right, up, down, flightSpeedMultiplier = 1 }, dt) {
   const horizontal = Number(Boolean(right)) - Number(Boolean(left));
   const vertical = Number(Boolean(down)) - Number(Boolean(up));
   const speed = flightSpeed * flightSpeedMultiplier * (horizontal && vertical ? Math.SQRT1_2 : 1);
@@ -307,7 +308,7 @@ function fly(player, { left, right, up, down, flightSpeedMultiplier = 1 }, dt) {
   player.dy = vertical * speed;
   if (horizontal) player.facing = horizontal;
   player.x = clamp(player.x + player.dx * dt, player.width, COLS * TILE - player.width);
-  player.y = clamp(player.y + player.dy * dt, 0, ROWS * TILE - player.height);
+  player.y = clamp(player.y + player.dy * dt, worldTopRow(world) * TILE, ROWS * TILE - player.height);
 }
 
 function landingDeck(world, player, nextFeet) {
@@ -341,7 +342,7 @@ export function settleDowned(world, player, dt) {
 
 export function movePlayer(world, player, input, dt) {
   if (player.flightOrigin) {
-    fly(player, input, dt);
+    fly(world, player, input, dt);
     return;
   }
   let { left, right, up, down, jump } = input;
@@ -463,7 +464,7 @@ export function movePlayer(world, player, input, dt) {
   const height = wantsCrawl ? CRAWL_HEIGHT : PLAYER_SIZE.height;
   if (height !== player.height) {
     const y = player.y + player.height - height;
-    if (height < player.height || (y >= 0 && !collides(world, player.x, y, height))) {
+    if (height < player.height || (y >= worldTopRow(world) * TILE && !collides(world, player.x, y, height))) {
       player.y = y;
       player.height = height;
     }
@@ -542,7 +543,7 @@ export function movePlayer(world, player, input, dt) {
   if (player.grounded) player.waterJump = false;
   if (yCollision) player.dy = 0;
   if (player.dy >= 0) player.canShortenJump = false;
-  if (player.y < 0) player.y = 0;
+  if (player.y < worldTopRow(world) * TILE) player.y = worldTopRow(world) * TILE;
   if (player.grounded && !bodyInWater) {
     player.walkPhase = (player.walkPhase + Math.abs(player.x - previousX) / WALK_CYCLE_DISTANCE) % 1;
   }

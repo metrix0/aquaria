@@ -25,7 +25,7 @@ import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROP
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, gemGrowthAt, rootedGemGrowthAt, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
-import { worldCols, worldRows } from '../world.js';
+import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
@@ -178,7 +178,7 @@ export function createGame(snapshot) {
     const { player } = game;
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
-    let y = clamp(position.y, 0, ROWS * TILE - height);
+    let y = clamp(position.y, worldTopRow(world) * TILE, ROWS * TILE - height);
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
@@ -284,7 +284,7 @@ function stepProjectiles(game, dt) {
       arrow.y += (arrow.dy * dt) / steps;
       const tx = Math.floor(arrow.x / TILE);
       const ty = Math.floor(arrow.y / TILE);
-      if (tx < 0 || tx >= worldCols(world) || ty < 0 || ty >= worldRows(world) || solidAt(world, tx, ty)) {
+      if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) || solidAt(world, tx, ty)) {
         if (arrow.spell) { arrow.x=prevX; arrow.y=prevY; spellImpact(game,arrow); }
         else effects.push({ x: arrow.x, y: arrow.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
         removed = true;

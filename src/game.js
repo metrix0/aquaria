@@ -35,7 +35,7 @@ import { createUI } from './ui.js';
 import { createZoneTitle, createZoneTracker } from './zone-title.js';
 import { zoneAt } from './world/zones.js';
 import { version } from './build-info.js';
-import { inWater, worldCols, worldRows } from './world.js';
+import { inWater, worldCols, worldRows, worldTopRow } from './world.js';
 import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
 import { TILE, clamp } from './world/generation.js';
 
@@ -879,8 +879,9 @@ function updateCamera(dt, snap = false) {
   const maxY = inUpperChamber
     ? Math.max(0, (WATER_TEMPLE_INTERIOR.upperFloorRow + 6) * TILE - camera.height)
     : Math.max(0, worldRows(world) * TILE - camera.height);
-  const minY = game.readingTempleSign ? -78 : 0;
-  const baseY = clamp(centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset, 0, maxY);
+  const worldMinY = worldTopRow(world) * TILE;
+  const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
+  const baseY = clamp(centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
   const targetY = baseY + signOffset;
   const y = clamp(targetY, minY, maxY);

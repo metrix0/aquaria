@@ -1,7 +1,7 @@
 import { ARMOR, FEET_GEAR, MATERIAL, MATERIAL_IDS, normalizeAppearance, normalizeSnorkel, WALK_CYCLE_DISTANCE } from '../content.js';
 import { SPELL_ITEMS, SPELLS } from '../spells.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE } from '../gameplay/player.js';
-import { isEditableTile } from '../world.js';
+import { isEditableTile, SKY_TOP_ROW } from '../world.js';
 import { COLS, ORIGINAL_WEST_EXTENSION, ROWS, TILE, WEST_EXTENSION, WORLD_VERSION, clamp } from '../world/generation.js';
 import { caveClimbs, caveStructures } from '../world/island-cave.js';
 
@@ -53,7 +53,7 @@ async function rpc(client, name, params) {
 function validPeer(payload) {
   return payload && roomCodePattern.test(payload.id) &&
     Number.isFinite(payload.x) && payload.x >= -poseOffset && payload.x <= COLS * TILE - poseOffset &&
-    Number.isFinite(payload.y) && payload.y >= 0 && payload.y <= ROWS * TILE &&
+    Number.isFinite(payload.y) && payload.y >= SKY_TOP_ROW * TILE && payload.y <= ROWS * TILE &&
     (payload.facing === 1 || payload.facing === -1) &&
     Number.isFinite(payload.dx) && Math.abs(payload.dx) <= maxPeerVelocity &&
     Number.isFinite(payload.dy) && Math.abs(payload.dy) <= maxPeerVelocity;

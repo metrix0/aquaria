@@ -10,6 +10,11 @@ import { OVERWORLD_ZONE, createOverworldTempleDoors, isTempleGateSolidAt } from 
 
 export const ISLAND_TENT_ID = 'island-tent';
 export const CHUNK_SIZE = 32;
+// Add sky above row zero without shifting existing terrain or save coordinates.
+export const SKY_TOP_ROW = -100;
+export function worldTopRow(world) {
+  return world?.grid ? 0 : SKY_TOP_ROW;
+}
 export const TILE_NEIGHBORS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 export function worldCols(world) {
@@ -55,7 +60,7 @@ function chunkKey(cx, cy) {
 }
 
 function offset(tx, ty) {
-  return (ty % CHUNK_SIZE) * CHUNK_SIZE + tx % CHUNK_SIZE;
+  return ((ty % CHUNK_SIZE + CHUNK_SIZE) % CHUNK_SIZE) * CHUNK_SIZE + tx % CHUNK_SIZE;
 }
 
 function baseAdditionalKelp(items) {
@@ -132,8 +137,9 @@ export function tileAt(world, tx, ty) {
     return world.grid[ty * world.cols + tx];
   }
   if (coralWallColumn(tx - WEST_EXTENSION, ty) && !world.harvested?.has(CORAL_OPEN_ID)) return MATERIAL.bedrock;
-  if (tx < 0 || tx >= COLS || ty >= ROWS) return MATERIAL.bedrock;
-  if (ty < 0) return MATERIAL.air;
+  if (tx < 0 || tx >= COLS || ty < SKY_TOP_ROW || ty >= ROWS) return MATERIAL.bedrock;
+  // The extra sky is empty unless a player builds here; no terrain generation needed.
+  if (ty < 0) return world.edits?.get(chunkKey(Math.floor(tx / CHUNK_SIZE), Math.floor(ty / CHUNK_SIZE)))?.get(offset(tx, ty)) ?? MATERIAL.air;
   const chunk = getChunk(world, Math.floor(tx / CHUNK_SIZE), Math.floor(ty / CHUNK_SIZE));
   return chunk.tiles[offset(tx, ty)];
 }
@@ -160,7 +166,7 @@ export function inWater(world, x, y) {
 }
 
 export function doorAt(world, tx, ty) {
-  if (tx < 0 || tx >= worldCols(world) || ty < 0 || ty >= worldRows(world) - 2) return;
+  if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) - 2) return;
   return world.doors.get(chunkKey(tx, ty)) ?? world.doors.get(chunkKey(tx, ty + 1));
 }
 
@@ -189,7 +195,7 @@ export function tentAt(world, tx, ty) {
 }
 
 export function buildCellFree(world, tx, ty) {
-  return tx >= 0 && tx < worldCols(world) && ty >= 0 && ty < worldRows(world) - 2
+  return tx >= 0 && tx < worldCols(world) && ty >= worldTopRow(world) && ty < worldRows(world) - 2
     && !tileAt(world, tx, ty) && !doorAt(world, tx, ty) && !tentAt(world, tx, ty) && !treeAt(world, tx, ty) && !saplingAt(world, tx, ty)
     && !gemGrowthAt(world, tx, ty) && !world.items.some((item) => (item.kind === 'chest' || !world.harvested.has(item.id))
       && Math.floor(item.x / TILE) === tx && Math.floor(item.y / TILE) === ty);
@@ -249,7 +255,7 @@ export function canGrowSapling(world, sapling, worldTime) {
   if (sapling.ty > WATER_ROW || waterTileAt(world, sapling.tx, sapling.ty)) return false;
   const ground = tileAt(world, sapling.tx, sapling.ty + 1);
   if (ground !== MATERIAL.sand && ground !== MATERIAL.soil) return false;
-  for (let y = 0; y < sapling.ty; y++) {
+  for (let y = worldTopRow(world); y < sapling.ty; y++) {
     if (tileAt(world, sapling.tx, y)) return false;
   }
   return true;
@@ -342,7 +348,7 @@ export function kelpAt(world, x, ty) {
 }
 
 export function isEditableTile(tx, ty) {
-  return Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS - 2;
+  return Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && tx < COLS && ty >= SKY_TOP_ROW && ty < ROWS - 2;
 }
 
 export function hasTileEdit(world, tx, ty) {

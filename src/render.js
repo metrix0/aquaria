@@ -53,6 +53,7 @@ import {
   waterTileAt,
   worldCols,
   worldRows,
+  worldTopRow,
   worldWaterRow,
 } from "./world.js";
 import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, templeVictoryLightLevel } from "./world/water-temple-interior.js";
@@ -2588,11 +2589,12 @@ export function createRenderer(canvas) {
   }
 
   function tileBounds(world, camera) {
+    const top = Math.max(worldTopRow(world), Math.floor(camera.y / TILE) - 1);
     return {
       left: Math.max(0, Math.floor(camera.x / TILE) - 1),
       right: Math.min(worldCols(world), Math.ceil((camera.x + camera.width) / TILE) + 1),
-      top: Math.max(0, Math.floor(camera.y / TILE) - 1),
-      bottom: Math.min(worldRows(world), Math.ceil((camera.y + camera.height) / TILE) + 1),
+      top,
+      bottom: Math.max(top, Math.min(worldRows(world), Math.ceil((camera.y + camera.height) / TILE) + 1)),
     };
   }
 
@@ -2607,6 +2609,7 @@ export function createRenderer(canvas) {
   function shadeUnderground(world, player, { left, right, top, bottom }, overview, darkness = 0) {
     const width = right - left;
     const height = bottom - top;
+    if (width <= 0 || height <= 0) return;
     if (
       !lightPixels ||
       lightPixels.width !== width ||

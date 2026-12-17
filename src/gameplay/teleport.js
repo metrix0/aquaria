@@ -1,7 +1,7 @@
 import { TILE, WEST_EXTENSION, ISLAND_CAVE, JUNGLE_ISLAND, JUNGLE_CAVE } from '../world/generation.js';
 import { CORAL_DIALS } from '../world/ocean-layout.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
-import { worldCols, worldRows } from '../world.js';
+import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { collides, PLAYER_SIZE } from './player.js';
 import { transitionZone } from './simulation.js';
 
@@ -21,7 +21,7 @@ function safePosition(world, x, y) {
     for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
       const px = x + dx * TILE, py = y + dy * TILE;
-      if (px < PLAYER_SIZE.width || px > worldCols(world) * TILE - PLAYER_SIZE.width || py < 0 || py + height > worldRows(world) * TILE) continue;
+      if (px < PLAYER_SIZE.width || px > worldCols(world) * TILE - PLAYER_SIZE.width || py < worldTopRow(world) * TILE || py + height > worldRows(world) * TILE) continue;
       if (!collides(world, px, py, height)) return { x: px, y: py, height };
     }
   }

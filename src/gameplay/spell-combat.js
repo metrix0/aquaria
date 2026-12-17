@@ -1,5 +1,5 @@
 import { TILE } from '../world/generation.js';
-import { solidAt, worldCols, worldRows } from '../world.js';
+import { solidAt, worldCols, worldRows, worldTopRow } from '../world.js';
 import { damageMob, mobSpec } from './mobs.js';
 import { MAX_HEALTH } from './player.js';
 import { beneficial } from './effect-potency.js';
@@ -70,7 +70,7 @@ export function castStormArc(game,wx,wy,damage) {
   }
   for(let d=4;d<=spell.range;d+=4){
     const px=x+dx*d,py=y+dy*d,tx=Math.floor(px/TILE),ty=Math.floor(py/TILE);
-    if(tx<0||ty<0||tx>=worldCols(game.world)||ty>=worldRows(game.world)||solidAt(game.world,tx,ty))break;
+    if(tx<0||ty<worldTopRow(game.world)||tx>=worldCols(game.world)||ty>=worldRows(game.world)||solidAt(game.world,tx,ty))break;
     ex=px;ey=py;
     const contact=points.find(({part,r})=>Math.hypot(px-part.x,py-part.y)<=r);
     if(contact){target=contact.mob;break;}
