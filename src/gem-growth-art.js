@@ -2,10 +2,68 @@
 import { noise } from './world/generation.js';
 
 const yellow = ['#65451e','#936221','#b68a2d','#d9b14a','#f6d777','#fff0ae','#ad7a29','#74634a'];
-const orange = ['#652d22','#973f23','#bf5e2e','#e48140','#ffb56e','#ffe0ae','#a94c27','#735040'];
+const orange = ['#592a24','#843522','#b94b27','#e57835','#ffac60','#ffd99b','#a74429','#624337'];
+
+// The underground mineral grows as tapered spears rather than broad quartz prisms.
+function drawOrangeSpears(polygon, rect, gem, tile) {
+  const floor = gem.floor * tile;
+  const left = gem.leftTx * tile, width = gem.width * tile;
+  const random = i => noise(gem.tx, gem.floor, 851+i);
+  const mirror = random(0) < .5;
+  const point = (u,v) => [Math.round(left + Math.max(0,Math.min(1-1/width,mirror ? 1-u : u))*width), Math.round(floor-v*gem.height)];
+  const draw = (vertices,color) => polygon(vertices.map(([u,v])=>point(u,v)),color);
+  const [edge, dark, side, face, cap, shine, fracture, rock] = orange;
+  // A low jagged mineral matrix, with gaps and small embers instead of a pedestal.
+  draw([[.08,0],[.15,.10],[.25,.07],[.34,.16],[.46,.07],[.60,.12],[.71,.055],[.83,.10],[.94,0]],edge);
+  draw([[.14,.02],[.20,.08],[.32,.035],[.38,.10],[.49,.025],[.65,.07],[.82,.015]],rock);
+
+  function spear(root, tip, h, size, key) {
+    // The sharp termination occupies most of the upper half of each spear.
+    const shoulder=h*(.44+random(key)*.13);
+    const sx=root+(tip-root)*(shoulder/h);
+    const ridge=sx+size*.12;
+    const bL=root-size*.76, bR=root+size*.67;
+    const sL=sx-size, sR=sx+size*.83;
+    const crown=[tip,h];
+    draw([[bL,0],[sL,shoulder],crown,[sR,shoulder*.94],[bR,0]],edge);
+    const inset=Math.min(.025,.7/width);
+    draw([[bL+inset,.025],[sL+inset,shoulder],crown,[ridge,shoulder*.89],[root,.025]],face);
+    draw([[root,.025],[ridge,shoulder*.89],crown,[sR-inset,shoulder*.94],[bR-inset,.025]],side);
+    draw([[ridge,shoulder*.89],crown,[sR-inset,shoulder*.94],[root+size*.31,.04]],dark);
+    draw([[sL+inset,shoulder],crown,[ridge,shoulder*.89]],cap);
+    if(gem.height*h>=18) {
+      const t=.18+random(key+1)*.13;
+      const hx=root+(sx-root)*t;
+      draw([[hx-size*.57,shoulder*t],[sL+inset,shoulder],[sx-size*.49,shoulder*.92],[hx-size*.34,shoulder*t]],shine);
+      draw([[root-size*.35,.15],[root+size*.44,.22],[root+size*.32,.15]],fracture);
+    }
+  }
+
+  // A spreading fan of pointed, unequal, aggressively inclined needles.
+  spear(.34,.035,.53+random(1)*.13,.085,11);
+  spear(.65,.96,.47+random(2)*.18,.075,14);
+  if(gem.width>1) {
+    spear(.45,.16,.78+random(3)*.08,.075,17);
+    spear(.61,.87,.82+random(4)*.09,.085,20);
+  }
+  spear(.47,.55+random(5)*.13,1,.13,23);
+  spear(.42,.19,.39+random(6)*.08,.082,26);
+  spear(.61,.80,.32+random(7)*.12,.075,29);
+  if(gem.width===3) {
+    spear(.25,.09,.29,.045,32);
+    spear(.74,.97,.33,.05,35);
+  }
+  // Tiny chips catch the light along the root of the formation.
+  for(let i=0;i<gem.width+2;i++) {
+    const u=.18+random(40+i)*.65;
+    const [x,y]=point(u,.035+random(50+i)*.035);
+    rect(x,y,1,1,i%2?cap:side);
+  }
+}
 
 export function drawGemGrowth(polygon, rect, gem, tile) {
-  const [edge, dark, side, face, cap, glint, fracture, rock] = gem.gem === 'yellow-gem' ? yellow : orange;
+  if (gem.gem === 'orange-gem') return drawOrangeSpears(polygon, rect, gem, tile);
+  const [edge, dark, side, face, cap, glint, fracture, rock] = yellow;
   const floor = gem.floor * tile;
   const left = gem.leftTx * tile, width = gem.width * tile, right = left + width;
   const rand = i => noise(gem.tx, gem.floor, 483+i);
