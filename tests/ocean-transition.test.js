@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGame } from '../src/gameplay/simulation.js';
-import { createRenderer } from '../src/render.js';
+import { createRenderer, OCEAN_GREEN_FADE_END_COLUMN, OCEAN_GREEN_FADE_START_COLUMN } from '../src/render.js';
 import { JUNGLE_FADE_START_COLUMN, TILE, WEST_EXTENSION } from '../src/world/generation.js';
 
-test('renderer does not freeze or throw when crossing the jungle ocean transition past x = 2518', () => {
+test('renderer does not freeze or throw when crossing the green ocean fade and jungle transition', () => {
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class {
     rect() {}
@@ -32,7 +32,17 @@ test('renderer does not freeze or throw when crossing the jungle ocean transitio
     const game = createGame();
     const fadeStartTx = JUNGLE_FADE_START_COLUMN + WEST_EXTENSION;
 
-    for (const tx of [fadeStartTx - 13, fadeStartTx - 9, fadeStartTx, fadeStartTx + 18, fadeStartTx + 48, fadeStartTx + 72]) {
+    for (const tx of [
+      OCEAN_GREEN_FADE_START_COLUMN - 13,
+      OCEAN_GREEN_FADE_START_COLUMN,
+      OCEAN_GREEN_FADE_END_COLUMN,
+      fadeStartTx - 13,
+      fadeStartTx - 9,
+      fadeStartTx,
+      fadeStartTx + 18,
+      fadeStartTx + 48,
+      fadeStartTx + 72,
+    ]) {
       game.player.x = tx * TILE;
       game.player.y = 40 * TILE;
       assert.doesNotThrow(() => {

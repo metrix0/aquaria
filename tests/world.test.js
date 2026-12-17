@@ -18,7 +18,7 @@ import { COBALT_GRAPPLING_HOOK, EQUIPMENT_ITEMS, GRAPPLING_HOOK, Inventory, IRON
 import { createItemsMenu, itemCategory } from '../src/items-menu.js';
 import { advanceMining, applyTerrain, canCraftItem, chestAt, commitTileAction, createGame, craftItem, equippedFeet, fireplaceAt, grantItem, moveInventoryStack, nearestItem, oxygenCapacity, planTileAction, resetRoomProgress, stepGame, targetTile, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from '../src/gameplay/simulation.js';
 import { decodeSave, encodeSave } from '../src/save.js';
-import { createRenderer } from '../src/render.js';
+import { createRenderer, OCEAN_GREEN_FADE_END_COLUMN, OCEAN_GREEN_FADE_START_COLUMN } from '../src/render.js';
 import { CHUNK_SIZE, activeTent, buildCellFree, createWorld, editTile, inWater, isTreeStanding, tileAt, waterTileAt } from '../src/world.js';
 import { CAVE_SYSTEM, COLS, EAST_EXTENSION, exposedUndergroundVeins, ISLAND_CAVE, JUNGLE_FADE_END_COLUMN, JUNGLE_FADE_START_COLUMN, JUNGLE_ISLAND, KRAKEN_COLUMN, MOB_HEALTH, ORIGINAL_COLS, ROWS, SPAWN, TILE, WATER, WATER_ROW, WEST_EXTENSION, generateCaveSystem, groundAt, isDeepstoneAt, undergroundRockBlendAt, waterwayAt } from '../src/world/generation.js';
 import { jungleVillageStructures } from '../src/world/jungle-village.js';
@@ -2294,15 +2294,15 @@ test('map expands beyond the kraken and ocean fades from blue to jungle green wa
       return stops.flat().map(([, color]) => color);
     };
 
-    const blueColors = collectStops((JUNGLE_FADE_START_COLUMN + WEST_EXTENSION - 30) * TILE);
+    const blueColors = collectStops((OCEAN_GREEN_FADE_START_COLUMN - 30) * TILE);
     assert.ok(blueColors.includes('#307e83'));
     assert.ok(!blueColors.includes('#2f8a57'));
 
-    const transitionColors = collectStops((JUNGLE_FADE_START_COLUMN + WEST_EXTENSION + 10) * TILE);
+    const transitionColors = collectStops((OCEAN_GREEN_FADE_START_COLUMN + 10) * TILE);
     assert.ok(transitionColors.includes('#307e83'));
     assert.ok(transitionColors.includes('#2f8a57'));
 
-    const jungleColors = collectStops((JUNGLE_FADE_END_COLUMN + WEST_EXTENSION + 10) * TILE);
+    const jungleColors = collectStops((OCEAN_GREEN_FADE_END_COLUMN + 10) * TILE);
     assert.ok(jungleColors.includes('#2f8a57'));
     assert.ok(jungleColors.includes('#1b5938'));
     assert.ok(jungleColors.includes('#081e15'));

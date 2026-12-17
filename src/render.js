@@ -59,7 +59,6 @@ import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, te
 import { drawClassChamber } from "./class-chamber-art.js";
 import {
   COLS,
-  JUNGLE_FADE_END_COLUMN,
   JUNGLE_FADE_START_COLUMN,
   JUNGLE_ISLAND,
   ROWS,
@@ -227,8 +226,11 @@ const crabColors = [
   ["#513a3b", "#b0667d", "#da9292"],
 ];
 
-const JUNGLE_FADE_START_X = (JUNGLE_FADE_START_COLUMN + WEST_EXTENSION) * TILE;
-const JUNGLE_FADE_END_X = (JUNGLE_FADE_END_COLUMN + WEST_EXTENSION) * TILE;
+// World tile column (matching HUD x) where the eastern ocean begins fading to jungle green.
+export const OCEAN_GREEN_FADE_START_COLUMN = 1970;
+export const OCEAN_GREEN_FADE_END_COLUMN = OCEAN_GREEN_FADE_START_COLUMN + 48;
+const JUNGLE_FADE_START_X = OCEAN_GREEN_FADE_START_COLUMN * TILE;
+const JUNGLE_FADE_END_X = OCEAN_GREEN_FADE_END_COLUMN * TILE;
 const OCEAN_BLUE_STOPS = [
   [0, "#307e83"],
   [0.1, "#236a77"],
