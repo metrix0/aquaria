@@ -288,6 +288,7 @@ export function raftMaintenanceItem(game) {
       }
     };
     for (const c of raft.leaks ?? []) consider('raft-leak', c, raft.y - TILE / 2, 'Patch leak');
+    if (raft.reclaimer) consider('raft-reclaimer', raft.reclaimer.c, raft.y - TILE / 2, 'Reclaim raft');
     if (raft.anchor) consider('raft-anchor', raft.anchor.c, raft.y - TILE / 2, raft.anchor.lowered ? 'Raise anchor' : 'Lower anchor');
     if (raft.sail) consider('raft-sail', raft.sail.c, raft.y - TILE / 2,
       sailRaised(raft) ? 'Lower sail' : 'Raise sail');
@@ -299,6 +300,7 @@ export function maintainRaft(game, item) {
   const current = raftMaintenanceItem(game);
   if (!current || current.kind !== item?.kind || current.raftId !== item.raftId || current.c !== item.c) return null;
   const raft = raftList(game.world).find(r => r.id === current.raftId);
+  if (current.kind === 'raft-reclaimer') return reclaimRaft(game, current.x, current.y);
   if (current.kind === 'raft-anchor') {
     if (!isMine(game, raft.owner) && !isRaftAuthority(game, raft)) return 'Only the owner or helmsman can use the anchor.';
     raft.anchor.lowered = !raft.anchor.lowered;
@@ -550,9 +552,10 @@ function inBuildZone(raft, c, r) {
     c >= min - RAFT_TUNING.buildOverhang && c <= max + RAFT_TUNING.buildOverhang;
 }
 
-function zoneRaft(world, wx, wy) {
+function zoneRaft(world, wx, wy, allowDeck = false) {
   for (const raft of raftList(world)) {
     const { c, r } = localCell(raft, wx, wy);
+    if (allowDeck && r === 0 && cellAt(raft, c, 0)?.deck) return { raft, c, r: -1 };
     if (inBuildZone(raft, c, r)) return { raft, c, r };
   }
   return null;
@@ -567,8 +570,9 @@ export function placeOnRaft(game, slot, wx, wy) {
   const id = inventory.hotbar[slot]?.id;
   if (id === RAFT_LOG.id) return placeRaftLog(game, slot, wx, wy);
   if (id === PACKED_RAFT.id) return launchPackedRaft(game, slot, wx, wy);
-  const spot = zoneRaft(world, wx, wy);
-  if (!spot) return null;
+  const installingPart = id === RAFT_ANCHOR.id || id === RAFT_RECLAIMER.id;
+  const spot = zoneRaft(world, wx, wy, installingPart);
+  if (!spot) return installingPart ? { message: 'Right-click an open raft log to install this part.' } : null;
   const { raft, c, r } = spot;
   const x = raft.x + c * TILE;
   const y = raft.y + r * TILE;
@@ -580,12 +584,11 @@ export function placeOnRaft(game, slot, wx, wy) {
     if (raft[key]) return { message: 'This raft already has a ' + key + '.' };
     if (r !== -1 || !cellAt(raft, c, 0) || cellAt(raft, c, -1) ||
         [raft.helm, raft.sail, raft.anchor, raft.reclaimer].some(part => part?.c === c)) return { message: 'Place it on an open raft log.' };
-    raft[key] = key === 'anchor' ? { c, lowered: true } : { c };
-    if (key === 'anchor') { raft.vx = 0; raft.vy = 0; raft.dockX = null; }
+    raft[key] = key === 'anchor' ? { c, lowered: false } : { c };
     touch(raft);
     inventory.consume(inventory.hotbar, slot, 1);
     game.dirty = true;
-    return { ok: true, inventoryChanged: true, message: key === 'anchor' ? 'Anchor lowered. Press E to raise it.' : 'Reclaimer installed. Click it to pack the raft.' };
+    return { ok: true, inventoryChanged: true, message: key === 'anchor' ? 'Anchor raised. Press E to lower it.' : 'Reclaimer installed. Click it to pack the raft.' };
   }
 
   if (id === RAFT_HELM.id) {
@@ -689,7 +692,7 @@ export function removeFromRaft(game, wx, wy) {
   const { raft, c, r, cell } = part;
   if (!inReach(player, raft.x + (c + 0.5) * TILE, raft.y + (r + 0.5) * TILE)) return { message: 'Move closer to the raft.' };
 
-  if (part.reclaimer) return reclaimRaft(game, wx, wy);
+  if (part.reclaimer) return packRaft(game, part);
   if (part.anchor) {
     if (!isMine(game, raft.owner)) return { message: 'Only the owner can remove the anchor.' };
     if (!inventory.add(RAFT_ANCHOR.id, 1, { preferHotbar: true })) return { message: 'Inventory is full.' };
@@ -744,8 +747,16 @@ export function removeFromRaft(game, wx, wy) {
 
 // Pack into a single non-stackable inventory item before removing anything from the world.
 export function reclaimRaft(game, wx, wy) {
-  const part = raftPartAt(game.world, wx, wy);
-  if (!part?.reclaimer) return null;
+  // Hit the rendered device, including its base and a small allowance for
+  // visual wave rocking. Avoid treating a neighboring block as the device.
+  const raft = raftList(game.world).find(r => r.reclaimer &&
+    Math.abs(wx - (r.x + (r.reclaimer.c + 0.5) * TILE)) <= TILE / 2 &&
+    wy >= r.y - TILE - 2 && wy <= r.y + 2);
+  if (!raft) return null;
+  return packRaft(game, { raft, c: raft.reclaimer.c, r: -1 });
+}
+
+function packRaft(game, part) {
   const { raft, c, r } = part;
   const { player, world, inventory } = game;
   if (!inReach(player, raft.x + (c + 0.5) * TILE, raft.y + (r + 0.5) * TILE)) return { message: 'Move closer to the reclaimer.' };
@@ -777,7 +788,7 @@ export function launchPackedRaft(game, slot, wx, wy) {
   if (!raft?.reclaimer) return { message: 'This packed raft is invalid.' };
   raft.x -= deckSpan(raft).min * TILE;
   raft.owner = selfId(game);
-  if (raft.anchor) raft.anchor.lowered = true;
+  if (raft.anchor) raft.anchor.lowered = false;
   if (raftBlocked(world, raft, raft.x, raft.y) || raft.cells.some(cell => playerOverlaps(player, raft.x + cell.c * TILE, raft.y + cell.r * TILE))) return { message: 'Not enough clear water for the entire raft.' };
   // Installed parts need air clearance as well as the hull.
   for (const [part, height] of [[raft.helm, 1], [raft.sail, 3], [raft.anchor, 1], [raft.reclaimer, 1]]) {

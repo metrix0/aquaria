@@ -473,6 +473,13 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
+    if (item?.kind === 'raft-reclaimer') {
+      const outcome = maintainRaft(game, item);
+      if (outcome?.inventoryChanged) inventoryChanged();
+      if (outcome?.message) ui.notify(outcome.message);
+      input.stopMining();
+      return;
+    }
     if (item?.kind === 'raft-sail' || item?.kind === 'raft-leak' || item?.kind === 'raft-anchor') {
       const outcome = maintainRaft(game, item);
       if (outcome) ui.notify(outcome);

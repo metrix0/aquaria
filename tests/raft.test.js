@@ -3,7 +3,7 @@ import test from 'node:test';
 import { RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, WORKBENCH } from '../src/content.js';
 import {
   RAFT_TUNING, deckCount, hasRaft, isAboardRaft, isSailingOnRaft, placeOnRaft, raftHelmsmanX, raftSpeedProfile, raftStatus,
-  removeFromRaft, toggleRaftHelm,
+  removeFromRaft, toggleRaftHelm, maintainRaft, raftMaintenanceItem,
 } from '../src/gameplay/raft.js';
 import { canCraftItem, createGame, craftItem, nearestItem, stepGame } from '../src/gameplay/simulation.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from '../src/multiplayer/raft-sync.js';
@@ -341,6 +341,8 @@ test('a lowered anchor holds the raft still and building remains usable off the 
   for (let i = 0; i < 120; i++) stepGame(game, {}, 1/60);
   game.inventory.hotbar[2] = { id: RAFT_ANCHOR.id, count: 1 };
   assert.equal(placeOnRaft(game, 2, raft.x + 2.5 * TILE, raft.y - 8).ok, true);
+  board(game, raft, 2.5);
+  assert.match(maintainRaft(game,raftMaintenanceItem(game)),/lowered/);
   const x=raft.x,y=raft.y;
   for(let i=0;i<120;i++)stepGame(game,{},1/60);
   assert.equal(raft.x,x);assert.equal(raft.y,y);assert.equal(raft.vx,0);
@@ -406,6 +408,8 @@ test('multiplayer: a lowered anchor stops the raft at the same spot for everyone
   toggleRaftHelm(a);
   a.inventory.hotbar[2] = { id: RAFT_ANCHOR.id, count: 1 };
   assert.equal(placeOnRaft(a, 2, raft.x + 2.5 * TILE, raft.y - 8).ok, true);
+  board(a, raft, 2.5);
+  assert.match(maintainRaft(a,raftMaintenanceItem(a)),/lowered/);
   for (let i = 0; i < 600; i++) frame(a, b);
   const remote = b.world.rafts[0];
   assert.equal(remote.anchor.lowered, true);

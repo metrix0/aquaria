@@ -102,7 +102,7 @@ export const ITEMS = {
   [RAFT_LOG.id]: { name: 'Raft Log', description: 'A rope-lashed log. Right-click open water to start a raft, then lay more logs beside it.' },
   [RAFT_HELM.id]: { name: "Raft Wheel", description: 'Place it on top of a raft log, then press E beside it to take the wheel and sail.' },
   [RAFT_ANCHOR.id]: { name: 'Raft Anchor', description: 'Install on a raft log. Press E to raise or lower it. Holds the raft still against wind and the ocean current.' },
-  [RAFT_RECLAIMER.id]: { name: 'Raft Reclaimer', description: 'Install on a raft log, then click it to pack your entire raft into one inventory slot.' },
+  [RAFT_RECLAIMER.id]: { name: 'Raft Reclaimer', description: 'Install on a raft log, then click it or press E to pack your entire raft into one inventory slot.' },
   [PACKED_RAFT.id]: { name: 'Packed Raft', description: 'Your entire raft, including its construction and equipment. Right-click open water to launch it again.' },
   [RAFT_SAIL.id]: { name: 'Raft Sail', description: 'Place on an open raft log. Raised sails boost speed with the wind but slow you against it. Lower with E.' },
   [TREE_SEED.id]: { name: 'Tree seed', description: 'Plant on sand for a palm tree or on dirt for a jungle tree. Grows in open air after 2 days.' },

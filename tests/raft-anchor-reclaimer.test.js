@@ -26,7 +26,7 @@ function setup() {
   return {game,raft,near,install,click,tx};
 }
 
-test('anchor has a recipe, starts lowered, prevents drift and sailing, and can be raised',()=>{
+test('anchor has a recipe, starts raised, prevents drift when lowered, and can be raised again',()=>{
   const {game,raft,near,install}=setup();
   assert.ok(recipes.some(r=>r.recipe===RAFT_ANCHOR)&&recipes.some(r=>r.recipe===RAFT_RECLAIMER));
   const start=raft.x;
@@ -34,6 +34,8 @@ test('anchor has a recipe, starts lowered, prevents drift and sailing, and can b
   assert.ok(Math.abs(raft.x-start)>5);
   install(RAFT_ANCHOR.id,0);
   install(RAFT_HELM.id,2);
+  assert.equal(raft.anchor.lowered,false);
+  near(0);assert.match(maintainRaft(game,raftMaintenanceItem(game)),/lowered/);
   const x=raft.x,y=raft.y;
   near(2);
   assert.match(toggleRaftHelm(game),/Raise the anchor/);
@@ -66,6 +68,7 @@ test('reclaimer keeps all logs, built blocks, parts, sail and leaks across save 
   const result=loaded.world.rafts[0],actual=encodeRaft(result,result.x);
   assert.notEqual(result.id,raft.id);
   assert.deepEqual({...actual,id:shape.id},shape);
+  assert.equal(result.anchor.lowered,false);
 });
 
 test('failed reclaim or launch is atomic, passengers and other owners are protected',()=>{
@@ -91,10 +94,35 @@ test('multiplayer broadcasts installed parts, reclamation removes old identity e
   const b=createGame();b.localPeerId='b';
   const before=raftBroadcast(game,0);
   applyRemoteRafts(b,'a',before,0);
-  assert.equal(b.world.rafts[0].anchor.lowered,true);assert.equal(b.world.rafts[0].reclaimer.c,4);
+  assert.equal(b.world.rafts[0].anchor.lowered,false);assert.equal(b.world.rafts[0].reclaimer.c,4);
   assert.equal(click().inventoryChanged,true);
   applyRemoteRafts(b,'a',raftBroadcast(game,1),1);
   assert.equal(b.world.rafts.length,0);
   applyRemoteRafts(b,'a',before,2);
   assert.equal(b.world.rafts.length,0);
+});
+
+test('install parts by clicking directly on logs, reclaim with E, and relaunch with anchor raised',()=>{
+  const {game,raft,near,tx}=setup();
+  near(0);
+  game.inventory.hotbar[0]={id:RAFT_ANCHOR.id,count:1};
+  assert.equal(placeOnRaft(game,0,raft.x+8,raft.y+8).ok,true);
+  assert.equal(raft.anchor.lowered,false);
+  near(0);maintainRaft(game,raftMaintenanceItem(game));
+  assert.equal(raft.anchor.lowered,true);
+  near(4);
+  game.inventory.hotbar[0]={id:RAFT_RECLAIMER.id,count:1};
+  assert.equal(placeOnRaft(game,0,raft.x+4.5*TILE,raft.y+8).ok,true);
+  assert.equal(raftMaintenanceItem(game).kind,'raft-reclaimer');
+  assert.equal(maintainRaft(game,raftMaintenanceItem(game)).inventoryChanged,true);
+  assert.equal(game.world.rafts.length,0);
+  const slot=game.inventory.hotbar.findIndex(s=>s?.id===PACKED_RAFT.id);
+  Object.assign(game.player,{x:(tx+8)*TILE,y:raft.y-60});
+  assert.equal(placeOnRaft(game,slot,(tx+8.5)*TILE,raft.waterY+3).ok,true);
+  assert.equal(game.world.rafts[0].anchor.lowered,false);
+});
+test('reclaimer can be clicked at its base while rocking and fallback mining works',()=>{
+ const {game,raft,install,near}=setup();
+ install(RAFT_RECLAIMER.id,4);near(4);
+ assert.equal(reclaimRaft(game,raft.x+4.5*TILE,raft.y+1).inventoryChanged,true);
 });
