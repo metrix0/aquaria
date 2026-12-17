@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, nearestItem } from '../src/gameplay/simulation.js';
 import { createRaft, raftSpeedProfile, RAFT_TUNING, maintainRaft, toggleRaftHelm, stepRaft, encodeRaft, decodeRaft } from '../src/gameplay/raft.js';
-import { raftWindAt } from '../src/gameplay/raft-weather.js';
+import { chooseRaftWind, stepRaftWind } from '../src/gameplay/raft-weather.js';
 import { raftBroadcast, applyRemoteRafts } from '../src/multiplayer/raft-sync.js';
 import { encodeSave, decodeSave } from '../src/save.js';
 import { TILE, WATER_ROW, COLS } from '../src/world/generation.js';
@@ -24,12 +24,10 @@ function fixture() {
 function stand(game, raft, c) {
   Object.assign(game.player, {x: raft.x + (c + .5) * TILE, y: raft.y - game.player.height, isSailingOnRaft: false, grounded: true});
 }
-test('wind reverses predictably and lowering the sail cancels a headwind', () => {
+test('lowering the sail cancels a headwind', () => {
   const raft = createRaft(100, 100, {logs: 3});
   raft.sail = {c: 2};
-  const wind = raftWindAt(10, 12);
-  assert.equal(Math.sign(wind), -Math.sign(raftWindAt(55, 12)));
-  assert.equal(Math.abs(raftWindAt(45, 12)), 0);
+  const wind = 1;
   assert.equal(raftSpeedProfile(raft, wind, Math.sign(wind)).maxSpeed, 210);
   const headwindSpeed = raftSpeedProfile(raft, wind, -Math.sign(wind)).maxSpeed;
   raft.sail.raised = false;
@@ -40,12 +38,13 @@ test('wind reverses predictably and lowering the sail cancels a headwind', () =>
 test('the actual sailing simulation slows into headwind and recovers when furled', () => {
   const {game, raft} = fixture();
   stand(game, raft, 0); toggleRaftHelm(game);
-  const tail = raftWindAt(10, game.weatherSeed) > 0 ? 10 : 55;
-  const head = tail === 10 ? 55 : 10;
+  const tail = 1;
+  const head = -1;
   const startX = raft.x;
-  const step = worldTime => {
-    raft.x = startX; raft.vx = 0;
-    for(let i=0;i<180;i++) stepRaft(game,{right:true,worldTime},1/60);
+  const step = wind => {
+    raft.x = startX; raft.vx = 2;
+    raft.wind = wind; raft.windTarget = wind; raft.windRun = 5;
+    for(let i=0;i<180;i++) stepRaft(game,{right:true,worldTime:10},1/60);
   };
   step(tail); const favorable = raft.vx;
   step(head); const opposed = raft.vx;
@@ -98,4 +97,46 @@ test('lowered sail and leaks survive save and remote revision updates', () => {
   assert.equal(maintainRaft(peer,nearestItem(peer)),'Sail raised.');
   applyRemoteRafts(game,'crew',raftBroadcast(peer,2),2);
   assert.equal(raft.sail.raised,undefined);
+});
+
+test('wind waits five sailing seconds, holds one state, and fades after stopping', () => {
+  const r = {};
+  const seed = 12;
+  let t = 0;
+  while (chooseRaftWind(t + 5, seed, 1) === 0) t += 1;
+  for (let i=0;i<19;i++) assert.equal(stepRaftWind(r,true,.25,t+i*.25,seed,1),0);
+  assert.equal(r.windTarget,undefined);
+  const initial = stepRaftWind(r,true,.25,t+5,seed,1);
+  assert.ok(Math.abs(initial) > 0 && Math.abs(initial) < .05);
+  const chosen = r.windTarget;
+  for (let i=0;i<24;i++) stepRaftWind(r,true,.25,t+6+i*.25,seed,-1);
+  assert.equal(r.wind,chosen);
+  for (let i=0;i<240;i++) stepRaftWind(r,true,.25,100+i*.25,seed,-1);
+  assert.equal(r.wind,chosen);
+  const fading = stepRaftWind(r,false,.25,200,seed,1);
+  assert.ok(Math.abs(fading) < Math.abs(chosen) && Math.abs(fading) > 0);
+  for (let i=0;i<20;i++) stepRaftWind(r,false,.25,201+i*.25,seed,1);
+  assert.equal(r.wind,0); assert.equal(r.windRun,0); assert.equal(r.windTarget,null);
+  for (let i=0;i<19;i++) assert.equal(stepRaftWind(r,true,.25,300+i*.25,seed,1),0);
+});
+test('calm is a real persistent voyage state, not an uninitialized wind', () => {
+  const seed = 12;
+  let t = 0;
+  while (chooseRaftWind(t,seed,1) !== 0) t++;
+  const r = {windRun:4.75};
+  stepRaftWind(r,true,.25,t,seed,1);
+  assert.equal(r.windTarget,0);
+  for(let i=0;i<240;i++) assert.equal(stepRaftWind(r,true,.25,t+i,seed,-1),0);
+  assert.deepEqual(new Set(Array.from({length:100},(_,i)=>Math.sign(chooseRaftWind(i,seed,1)))),new Set([-1,0,1]));
+});
+test('wind state is shared by raft authority with crew', () => {
+  const {game,raft} = fixture();
+  game.localPeerId = 'owner'; raft.wind = -.6; raft.windRun = 5; raft.windTarget = -.9;
+  const crew = createGame(); crew.localPeerId = 'crew';
+  applyRemoteRafts(crew,'owner',raftBroadcast(game,0),0);
+  const remote = crew.world.rafts[0];
+  assert.equal(remote.wind,-.6); assert.equal(remote.windRun,5); assert.equal(remote.windTarget,-.9);
+  raft.wind = -.5; raft.windTarget = null; raft.windRun = 0;
+  applyRemoteRafts(crew,'owner',raftBroadcast(game,.25),.25);
+  assert.equal(remote.wind,-.5); assert.equal(remote.windTarget,null); assert.equal(remote.windRun,0);
 });

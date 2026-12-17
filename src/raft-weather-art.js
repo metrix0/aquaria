@@ -5,38 +5,42 @@ function pixel(ctx, x, y, w, h, color) {
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
 }
 
-// Wind streaks sweep through the air above open ocean, never through the deck
-// or underwater. Their tapered arrow-like heads also read in reduced motion.
+// Sparse, soft, tapered gust ribbons in world space. No arrowheads or
+// repeated glyphs; wind fades continuously with the actual sailing state.
 export function drawRaftWind(ctx, camera, waterY, wind, time, reducedMotion, isWater) {
   const strength = Math.abs(wind);
-  if (strength < 0.035) return;
+  if (strength < 0.005) return;
   const dir = Math.sign(wind);
-  const top = Math.max(camera.y, waterY - 145);
-  const bottom = Math.min(camera.y + camera.height, waterY - 16);
-  if (bottom <= top) return;
-  const span = camera.width + 100;
-  const count = Math.min(28, Math.max(5, Math.ceil(camera.width / 25)));
+  const offset = reducedMotion ? 0 : time * dir * 48;
+  const spacing = 145;
   ctx.save();
   const alpha = ctx.globalAlpha;
-  for (let i = 0; i < count; i++) {
-    const seed = noise(i, 170);
-    const phase = reducedMotion ? seed : ((time * (0.22 + strength * 0.18) + seed) % 1 + 1) % 1;
-    const x = camera.x - 50 + (dir > 0 ? phase : 1 - phase) * span;
-    const y = waterY - 20 - noise(i, 171) * 120;
-    if (y < top || y > bottom || !isWater(x)) continue;
-    const length = Math.round(12 + noise(i, 172) * 20 + strength * 12);
-    const envelope = reducedMotion ? 0.8 : Math.min(1, phase * 8, (1 - phase) * 8);
-    ctx.globalAlpha = alpha * strength * envelope * (0.23 + seed * 0.23);
-    for (let d = 0; d < length; d += 3) {
-      const xx = x - dir * d;
-      if (!isWater(xx)) continue;
-      const dy = Math.round(Math.sin(d / length * Math.PI) * 2);
-      pixel(ctx, xx, y + dy, 3, 1, d < length * 0.55 ? '#e8f8f4' : '#a7d9df');
+  for (let lane = 0; lane < 3; lane++) {
+    const first = Math.floor((camera.x - offset - 100) / spacing);
+    const last = Math.ceil((camera.x + camera.width - offset + 100) / spacing);
+    for (let i = first; i <= last; i++) {
+      const seed = noise(i, lane + 210);
+      if (seed < 0.22) continue;
+      const x = i * spacing + noise(i, lane + 215) * 85 + offset;
+      const y = waterY - 38 - lane * 35 - noise(i, lane + 220) * 25;
+      if (y < camera.y - 8 || y > camera.y + camera.height + 8) continue;
+      const length = 38 + noise(i, lane + 225) * 44;
+      const curve = 2 + noise(i, lane + 230) * 5;
+      const pulse = reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(time * 0.8 + seed * 9);
+      for (let d = 0; d < length; d += 2) {
+        const u = d / length;
+        const xx = x - dir * d;
+        if (!isWater(xx)) continue;
+        const yy = y + Math.sin(u * Math.PI * 1.25) * curve;
+        const taper = Math.pow(Math.sin(Math.PI * u), 1.5);
+        ctx.globalAlpha = alpha * strength * pulse * taper * (0.23 + seed * 0.13);
+        pixel(ctx, xx, yy, 2, 1, '#e7f7f2');
+        if (lane === 0 && u > 0.25 && u < 0.7) {
+          ctx.globalAlpha *= 0.28;
+          pixel(ctx, xx, yy + 1, 2, 1, '#bde5e2');
+        }
+      }
     }
-    // Distinct moving tip and a small curled tail.
-    pixel(ctx, x, y - 1, 2, 1, '#f0fffb');
-    pixel(ctx, x - dir * 3, y - 2, 2, 1, '#e8f8f4');
-    pixel(ctx, x - dir * 3, y + 1, 2, 1, '#e8f8f4');
   }
   ctx.restore();
 }

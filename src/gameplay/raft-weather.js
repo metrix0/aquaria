@@ -1,16 +1,34 @@
 import { noise, clamp } from '../world/generation.js';
 
-// One shared, seeded ocean wind. Opposite prevailing directions alternate
-// every 45 seconds, with a short calm transition as the wind turns.
-export function raftWindAt(worldTime = 0, weatherSeed = 0) {
-  const period = 45;
-  const t = Math.max(0, Number.isFinite(worldTime) ? worldTime : 0);
-  const index = Math.floor(t / period);
-  const initial = noise(0, 91, weatherSeed) < 0.5 ? -1 : 1;
-  const direction = initial * (index % 2 ? -1 : 1);
-  const phase = t % period;
-  const ramp = clamp(Math.min(phase, period - phase) / 3, 0, 1);
-  return direction * ramp * (0.78 + noise(index, 92, weatherSeed) * 0.22);
+export const WIND_DELAY = 5;
+export const WIND_RISE_SECONDS = 6;
+export const WIND_FADE_SECONDS = 5;
+
+// A voyage selects one prevailing wind (including a genuine calm).
+// Direction is fixed in world space, not relative to subsequent steering.
+export function chooseRaftWind(worldTime, weatherSeed, direction) {
+  const tick = Math.floor((Number.isFinite(worldTime) ? worldTime : 0) * 10);
+  const choice = Math.floor(noise(tick, 91, weatherSeed) * 3);
+  if (choice === 0) return 0;
+  return (choice === 1 ? direction : -direction) * (0.82 + noise(tick, 92, weatherSeed) * 0.18);
+}
+
+export function stepRaftWind(raft, moving, dt, worldTime, weatherSeed, direction) {
+  if (moving) {
+    raft.windRun = Math.min(WIND_DELAY, (raft.windRun ?? 0) + dt);
+    if (raft.windRun >= WIND_DELAY && raft.windTarget == null) {
+      raft.windTarget = chooseRaftWind(worldTime, weatherSeed, direction || 1);
+    }
+  } else {
+    raft.windRun = 0;
+    raft.windTarget = null;
+  }
+  const target = raft.windTarget ?? 0;
+  const current = raft.wind ?? 0;
+  const rate = dt / (target === 0 ? WIND_FADE_SECONDS : WIND_RISE_SECONDS);
+  raft.wind = current + clamp(target - current, -rate, rate);
+  if (Math.abs(raft.wind) < 1e-9) raft.wind = 0;
+  return raft.wind;
 }
 
 export function sailRaised(raft) {

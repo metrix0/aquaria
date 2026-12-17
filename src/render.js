@@ -2,7 +2,7 @@ import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
 import { drawRaftWind, drawRaftLeak } from "./raft-weather-art.js";
-import { raftWindAt, sailRaised } from "./gameplay/raft-weather.js";
+import { sailRaised } from "./gameplay/raft-weather.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
 import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
@@ -5898,13 +5898,15 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     drawRootWave(rootWave, player);
     drawHook(hook, player);
     if (!inTemple) {
-      const wind = raftWindAt(worldTime, weatherSeed);
       const rafts = world.rafts ?? [];
-      const visibleRaft = rafts.find(raft => raft.x > camera.x - 250 && raft.x < camera.x + camera.width + 250 &&
+      const visibleRafts = rafts.filter(raft => Math.abs(raft.wind ?? 0) > 0.005 &&
+        raft.x > camera.x - 250 && raft.x < camera.x + camera.width + 250 &&
         raft.waterY >= camera.y - 20 && raft.waterY <= camera.y + camera.height + 145);
-      if (visibleRaft && !overview) drawRaftWind(ctx, camera, visibleRaft.waterY, wind, time, reducedMotion,
+      const visibleRaft = visibleRafts.find(raft => raft.id === player.raftId) ??
+        visibleRafts.sort((a, b) => Math.abs(a.x - player.x) - Math.abs(b.x - player.x))[0];
+      if (visibleRaft && !overview) drawRaftWind(ctx, camera, visibleRaft.waterY, visibleRaft.wind, time, reducedMotion,
         x => waterTileAt(world, Math.floor(x / TILE), Math.floor(visibleRaft.waterY / TILE)));
-      for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, wind, conditions);
+      for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, raft.wind ?? 0, conditions);
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);

@@ -5,7 +5,7 @@ import { COLS, TILE, clamp } from '../world/generation.js';
 import { collides, collidesTerrain } from './player.js';
 import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList, raftSpeedProfile } from './raft-body.js';
 import { shipBlocksRaft } from './pirate-body.js';
-import { raftWindAt, sailRaised } from './raft-weather.js';
+import { stepRaftWind, sailRaised } from './raft-weather.js';
 
 export { RAFT_TUNING, raftList, raftSpeedProfile };
 
@@ -484,13 +484,14 @@ export function stepRaft(game, input, dt) {
   const riding = sailing ?? rafts.find((raft) => standingOn(raft, player)) ?? null;
   const steer = sailing ? Number(Boolean(input.right)) - Number(Boolean(input.left)) : 0;
 
-  const wind = raftWindAt(input.worldTime ?? game.worldTime, game.weatherSeed);
   for (const raft of rafts) {
     const startX = raft.x;
     const startY = raft.y;
     if (isRaftAuthority(game, raft)) {
       const command = raft === sailing ? steer : 0;
-      simulate(world, raft, command, dt, wind);
+      simulate(world, raft, command, dt, raft.wind ?? 0);
+      const moving = Math.abs(raft.vx) > 1 && Math.abs(raft.x - startX) > dt;
+      stepRaftWind(raft, moving, dt, input.worldTime ?? game.worldTime, game.weatherSeed, Math.sign(raft.vx));
       advanceLeaks(game, raft, command, dt);
     } else follow(raft, game.elapsed ?? 0, dt);
     raft.wheel = (raft.wheel ?? 0) + (raft === sailing ? steer * 4 : 0) * dt + raft.vx * dt * 0.01;

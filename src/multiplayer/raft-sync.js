@@ -31,6 +31,7 @@ function encodeNet(raft) {
     sail: raft.sail ? raft.sail.c : null,
     sailLowered: raft.sail?.raised === false,
     leaks: raft.leaks ?? [],
+    wind: raft.wind ?? 0, windRun: raft.windRun ?? 0, windTarget: raft.windTarget ?? null,
   };
 }
 
@@ -42,7 +43,7 @@ export function raftBroadcast(game, now) {
   if (now - net.lastSent < SEND_EVERY) return null;
   const full = now - net.lastFull >= HEARTBEAT;
   const rafts = raftList(game.world).filter((raft) => raft.pendingSync ||
-    (isRaftAuthority(game, raft) && (full || raft.driver || Math.abs(raft.vx) > 0.5)));
+    (isRaftAuthority(game, raft) && (full || raft.driver || Math.abs(raft.vx) > 0.5 || Math.abs(raft.wind ?? 0) > 0)));
   const removed = game.world.removedRafts ?? [];
   if (!rafts.length && !removed.length) return null;
   net.lastSent = now;
@@ -95,7 +96,12 @@ export function applyRemoteRafts(game, sender, payload, now) {
       });
     }
     raft.seenAt = now;
-    if (raftAuthority(raft) === sender) raft.net = { x: data.x, y: data.y, vx: data.vx, vy: data.vy, at: now };
+    if (raftAuthority(raft) === sender) {
+      raft.net = { x: data.x, y: data.y, vx: data.vx, vy: data.vy, at: now };
+      raft.wind = Number.isFinite(data.wind) ? Math.max(-1, Math.min(1, data.wind)) : 0;
+      raft.windRun = Number.isFinite(data.windRun) ? Math.max(0, Math.min(5, data.windRun)) : 0;
+      raft.windTarget = Number.isFinite(data.windTarget) ? Math.max(-1, Math.min(1, data.windTarget)) : null;
+    }
   }
 }
 
