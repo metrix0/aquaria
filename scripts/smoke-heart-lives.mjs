@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-const port=6353, base='http://127.0.0.1:'+port;
+const port=6354, base='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
 let browser;
 try {
@@ -23,6 +23,12 @@ try {
     await page.evaluate(()=>{const g=window.__heartTest.getGame();g.world.mobs=[];g.world.caveTraps=[];g.player.health=0;});
     await page.waitForFunction(()=>document.querySelector('#life-hearts').dataset.lives==='2',null,{timeout:15000});
     assert.equal(await hearts.locator('.consumed').count(),1);
+    assert.equal(await hearts.locator('.consumed .life-shard').count(),8);
+    assert.equal(await hearts.locator('.consumed .life-spark').count(),24);
+    await page.waitForTimeout(1200);
+    const shard=hearts.locator('.consumed .life-shard').first();
+    assert.notEqual(await shard.evaluate(el=>getComputedStyle(el).transform),'none');
+    if(process.env.HEART_SCREENSHOTS) await page.screenshot({path:process.env.HEART_SCREENSHOTS+'/heart-shatter-'+viewport.width+'.png'});
     assert.equal(await hearts.locator('.full').count(),2);
     assert.equal(await hearts.isVisible(),true);
     await hearts.waitFor({state:'hidden'});
