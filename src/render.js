@@ -1,4 +1,5 @@
 import { createRaftWakePainter } from "./raft-wake-art.js";
+import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
 import { drawRaftWind, drawRaftLeak } from "./raft-weather-art.js";
 import { raftWindAt, sailRaised } from "./gameplay/raft-weather.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
@@ -789,10 +790,7 @@ export function createRenderer(canvas) {
   }
 
   function surfaceWave(x, time) {
-    return Math.round(
-      Math.sin(x * 0.062 + time * 1.8) * 1.6 +
-        Math.sin(x * 0.026 - time * 1.4) * 1.4,
-    );
+    return Math.round(oceanWave(x, time));
   }
 
   function skyBird(camera, flight, opacity) {
@@ -3765,7 +3763,7 @@ export function createRenderer(canvas) {
 
   // Lashed-log raft, anything built on it, its ship's wheel and the wake it leaves.
   const drawRaftWake = createRaftWakePainter();
-  function drawRaft(raft, world, camera, time, elapsed, reducedMotion, wind) {
+  function drawRaft(raft, world, camera, time, elapsed, reducedMotion, wind, conditions) {
     if (!raft) return;
     const left = raft.x + Math.min(...raft.cells.map((cell) => cell.c)) * TILE;
     const right = raft.x + (Math.max(...raft.cells.map((cell) => cell.c)) + 1) * TILE;
@@ -3783,6 +3781,18 @@ export function createRenderer(canvas) {
         return waterColumns.get(column);
       });
     }
+    const center = deck.length ? raft.x + (Math.min(...deck.map(cell => cell.c)) + Math.max(...deck.map(cell => cell.c)) + 1) * TILE / 2 : (left + right) / 2;
+    const span = Math.max(TILE, right - left);
+    const motion = raftVisualMotion({ span, phaseX: center - WEST_EXTENSION * TILE, time, vx: raft.vx, prevailingWind: wind, conditions, reducedMotion });
+    // Keep water/wake in world space; only the visible raft assembly rocks.
+    ctx.save();
+    ctx.globalAlpha *= 0.4;
+    rect(left + 1, raft.waterY, right - left - 2, 3, "#1d3d4a");
+    ctx.restore();
+    ctx.save();
+    ctx.translate(center, raft.y + motion.lift);
+    ctx.rotate(motion.angle);
+    ctx.translate(-center, -raft.y);
     for (const cell of raft.cells) {
       const x = Math.round(raft.x + cell.c * TILE);
       const y = Math.round(raft.y + cell.r * TILE);
@@ -3805,25 +3815,24 @@ export function createRenderer(canvas) {
         rect(x + TILE - 3, y + 3, 2, TILE - 4, colors[2]);
       }
     }
-    // The logs' shadow and reflection on the water right under the deck.
-    ctx.save();
-    ctx.globalAlpha *= 0.4;
-    rect(left + 1, raft.waterY, right - left - 2, 3, "#1d3d4a");
-    ctx.restore();
-    // Any part dipping below the waterline while bobbing looks underwater.
-    const sunk = raft.y + TILE - raft.waterY;
-    if (sunk > 0) {
+    // Tint only the submerged hull, with a horizontal waterline even as it rocks.
+    if (deck.length) {
       ctx.save();
+      ctx.beginPath();
+      for (const cell of deck) ctx.rect(Math.round(raft.x + cell.c * TILE), Math.round(raft.y + cell.r * TILE), TILE, TILE);
+      ctx.clip();
+      ctx.translate(center, raft.y);
+      ctx.rotate(-motion.angle);
+      ctx.translate(-center, -raft.y - motion.lift);
       ctx.fillStyle = "rgba(38, 104, 132, 0.5)";
-      ctx.fillRect(left, raft.waterY, right - left, sunk);
+      ctx.fillRect(left - 3, raft.waterY, right - left + 6, TILE + 4);
+      rect(left - 3, raft.waterY, right - left + 6, 1, "#9fd6dd");
       ctx.restore();
-      rect(left, raft.waterY, right - left, 1, "#9fd6dd");
     }
     for (const c of raft.leaks ?? []) drawRaftLeak(ctx, raft, c, time, reducedMotion);
     if (raft.sail) {
       const sx = Math.round(raft.x + (raft.sail.c + 0.5) * TILE);
       const sy = Math.round(raft.y);
-      const billow = wind * (5 + (reducedMotion ? 0 : Math.sin(time * 5) * 1.2));
       // Tall lashed timber mast and yardarm
       rect(sx - 2, sy - 36, 4, 36, "#4a3022");
       rect(sx - 1, sy - 36, 2, 36, "#7a5236");
@@ -3836,23 +3845,25 @@ export function createRenderer(canvas) {
         rect(sx - 8, sy - 10, 16, 3, "#f6efe0");
         for (const dx of [-6, 5]) rect(sx + dx, sy - 11, 2, 8, "#92744e");
       } else {
-      // Billowing stitched canvas sail
-      polygon([
-        [sx - 9, sy - 31],
-        [sx + 9, sy - 31],
-        [sx + 10 + billow, sy - 19],
-        [sx + 8 + billow * 0.5, sy - 7],
-        [sx - 9 + billow * 0.4, sy - 7],
-        [sx - 8 + billow * 0.8, sy - 19],
-      ], "#e7dcc4");
-      polygon([
-        [sx - 7, sy - 29],
-        [sx + 7, sy - 29],
-        [sx + 8 + billow, sy - 19],
-        [sx + 6 + billow * 0.5, sy - 9],
-        [sx - 7 + billow * 0.4, sy - 9],
-      ], "#f6efe0");
-      rect(sx - 8 + Math.round(billow * 0.6), sy - 19, 16, 1, "#c7b693");
+        // A fixed yardarm and flexible cloth, with creases following the same deformation.
+        const rows = Array.from({ length: 9 }, (_, i) => raftSailRow(motion, i / 8));
+        const point = (row, u) => [sx + row.offset + row.halfWidth * u, sy - 31 + row.y];
+        const panel = (u0, u1, color) => polygon([
+          ...rows.map(row => point(row, u0)),
+          ...rows.slice().reverse().map(row => point(row, u1)),
+        ], color);
+        panel(-1, 1, "#c7b693");
+        panel(-0.84, 0.84, "#e7dcc4");
+        panel(-0.55, 0.53, "#f6efe0");
+        const seam = rows[4];
+        const seamLeft = point(seam, -0.87);
+        const seamRight = point(seam, 0.87);
+        ctx.strokeStyle = "#c7b693";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(...seamLeft);
+        ctx.quadraticCurveTo(sx + seam.offset, seamLeft[1] + Math.abs(motion.wind) * 0.8, ...seamRight);
+        ctx.stroke();
       }
     }
     if (raft.helm) {
@@ -3885,6 +3896,7 @@ export function createRenderer(canvas) {
       ctx.restore();
       rect(hx - 2, hy - 2, 4, 4, "#c6a05c");
     }
+    ctx.restore();
   }
 
   // Ink burst from the Heart of the Kraken: a fast-spreading cloud that fades out.
@@ -5807,7 +5819,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         raft.waterY >= camera.y - 20 && raft.waterY <= camera.y + camera.height + 145);
       if (visibleRaft && !overview) drawRaftWind(ctx, camera, visibleRaft.waterY, wind, time, reducedMotion,
         x => waterTileAt(world, Math.floor(x / TILE), Math.floor(visibleRaft.waterY / TILE)));
-      for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, wind);
+      for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, wind, conditions);
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion);
