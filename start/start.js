@@ -28,6 +28,41 @@ function status(id, text = '') {
   element.hidden = !text;
 }
 
+function renderAccount(session) {
+  const address = session?.user?.email;
+  byId('signed-in-email').textContent = address || '';
+  byId('signed-in-account').hidden = !address;
+}
+
+async function watchAccount() {
+  if (!canSignIn) return;
+  try {
+    const client = await account();
+    client.auth.onAuthStateChange((_event, session) => renderAccount(session));
+  } catch {
+    // The main menu remains usable when account initialization fails.
+  }
+}
+
+byId('logout').addEventListener('click', async () => {
+  if (checking || leaving) return;
+  const button = byId('logout');
+  button.disabled = true;
+  checking = true;
+  status('menu-message');
+  try {
+    const { error } = await (await account()).auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    renderAccount(null);
+  } catch {
+    status('menu-message', 'Could not log out. Try again.');
+  } finally {
+    checking = false;
+    button.disabled = false;
+  }
+});
+void watchAccount();
+
 function enterGame() {
   if (leaving) return;
   leaving = true;
@@ -61,7 +96,7 @@ function openCreator() {
 function renderWorlds(session) {
   const list = byId('world-list');
   const saved = worlds().filter(world => localStorage.getItem(saveKey(world.id)) &&
-    (!session || !world.owner || world.owner === session.user.id))
+    (!world.owner || world.owner === session?.user.id))
     .sort((first, second) => (second.modified || 0) - (first.modified || 0));
   list.replaceChildren();
   for (const world of saved) {

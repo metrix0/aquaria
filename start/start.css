@@ -37,6 +37,24 @@ button:disabled { cursor: wait; opacity: .65; }
   min-height: 100svh;
   padding: max(24px, env(safe-area-inset-top)) clamp(28px, 9vw, 172px) max(24px, env(safe-area-inset-bottom));
 }
+.signed-in-account {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 40px);
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #091c28ed;
+  color: var(--soft);
+  font-size: 14px;
+}
+#signed-in-email { min-width: 0; overflow-wrap: anywhere; }
+#logout { flex: none; padding: 0 4px; color: var(--aqua); }
+.start-menu:has(.signed-in-account:not([hidden])) { padding-top: max(88px, env(safe-area-inset-top)); }
 .menu-content { width: min(100%, 352px); }
 .menu-brand { display: grid; place-items: center; margin: 0 0 clamp(12px, 2.5vh, 25px); }
 .brand-logo {
