@@ -67,7 +67,7 @@ function enterGame() {
   if (leaving) return;
   leaving = true;
   byId('page-fade').classList.add('visible');
-  setTimeout(() => location.assign('/'), reducedMotion.matches ? 0 : 330);
+  setTimeout(() => location.assign('/play'), reducedMotion.matches ? 0 : 330);
 }
 
 const editor = createCharacterEditor(panel, (appearance) => {

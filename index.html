@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <base href="/">
-  <script>if (/^\/playing\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("clean") === "1") document.documentElement.classList.add("clean-play");</script>
+  <script>if (/^\/play(?:ing)?\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("clean") === "1") document.documentElement.classList.add("clean-play");</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#081a24">
   <title>Aquaria</title>
