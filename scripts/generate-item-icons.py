@@ -142,6 +142,8 @@ ITEMS = {
     'copper': ore(COPPER),
     'iron': ore(IRON),
     'cobalt': ore(COBALT),
+    'yellow-gem': art('..hhh../.hhbbh./hhbbbbs/hbbbbss/.bbbss./..bss../...s...', ('#e7c742','#fff4ad','#8e681d')),
+    'orange-gem': art('...h.../..hbh../..hbs../h.hbs.h/hbhbsbs/hbhbsbs/.bhbsbs/..bsss./...s...', ('#ef873c','#ffd09a','#a74524')),
     'copper-breastplate': armor(COPPER),
     'iron-breastplate': armor(IRON),
     'cobalt-breastplate': armor(COBALT),

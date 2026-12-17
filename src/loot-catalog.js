@@ -63,7 +63,10 @@ export function itemSources() {
   for (const s of lootCatalog()) for (const entry of s.entries) {
     if (!entry.unavailable) add(entry.id, sourceLabel(s) + (entry.condition ? ' (once)' : ''));
   }
-  for (const [material, id] of Object.entries(DROPS)) add(id, 'Mining: ' + MATERIAL_IDS[material]);
+  for (const [material, id] of Object.entries(DROPS)) {
+    add(id, id === 'yellow-gem' ? 'Mining: Upper caves' :
+      id === 'orange-gem' ? 'Mining: Undergrounds' : 'Mining: ' + MATERIAL_IDS[material]);
+  }
   add('wood', 'Harvest trees');
   add('seed', 'Harvest trees');
   add('kelp', 'Harvest kelp');

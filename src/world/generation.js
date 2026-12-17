@@ -631,6 +631,47 @@ const mineVeins = caveStructures.flatMap(([kind, column, floor], index) => {
   return [];
 });
 
+// Scatter small, connected crystal clusters along natural cave faces. The
+// geometry is chosen independently of chunk boundaries and existing metal seams.
+const islandGemCells = (() => {
+  const cells = new Map();
+  const eligible = (x, y, top, bottom) => y >= top && y < bottom &&
+    (y >= OCEAN_ROWS || protectsIslandCave(x, y)) && !isDryIslandCave(x, y) &&
+    !isIslandWaterway(x, y) && !inRootGrove(x, y) && !isDungeonMasonry(x, y) &&
+    !(x >= 40 && x <= 96 && y >= 320 && y <= 347);
+  for (const [top, bottom, material] of [
+    [45, ISLAND_DEEPSTONE_ROW, MATERIAL.yellowGem],
+    [ISLAND_DEEPSTONE_ROW, ROWS - 3, MATERIAL.orangeGem],
+  ]) {
+    for (let gy = top; gy < bottom; gy += 24) {
+      for (let gx = -96; gx < 180; gx += 22) {
+        let best = null;
+        let score = -1;
+        for (let y = gy + 1; y < Math.min(gy + 23, bottom); y++) {
+          for (let x = gx + 1; x < gx + 21; x++) {
+            if (!eligible(x, y, top, bottom)) continue;
+            for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+              if (!isDryIslandCave(x - dx, y - dy)) continue;
+              const cluster = [[x, y], [x + dx, y + dy],
+                [x - dy, y + dx], [x + dx - dy, y + dy + dx]];
+              if (!cluster.every(([cx, cy]) => eligible(cx, cy, top, bottom) &&
+                  !cells.has(`${cx},${cy}`))) continue;
+              const value = noise(x, y, material * 19);
+              if (value > score) { score = value; best = cluster; }
+            }
+          }
+        }
+        if (best) {
+          for (const [x, y] of best.slice(0, 3 + Number(score > .96))) {
+            cells.set(`${x},${y}`, material);
+          }
+        }
+      }
+    }
+  }
+  return cells;
+})();
+
 function applyOres(get, set, bounds) {
   const shift = WEST_EXTENSION - ORIGINAL_WEST_EXTENSION;
   for (const { material, top, bottom, step, seed } of oreLayers) {
@@ -723,6 +764,13 @@ export function generateChunk(left, top, size) {
   }, geology, WEST_EXTENSION);
   placeShipwreck(set, geology, WEST_EXTENSION, groundAt);
   applyOres(get, set, bounds);
+  for (let y = Math.max(bounds.top, 45); y <= bounds.bottom; y++) {
+    for (let x = Math.max(bounds.left, WEST_EXTENSION - 96); x <= Math.min(bounds.right, WEST_EXTENSION + 180); x++) {
+      if (get(x, y) !== MATERIAL.stone) continue;
+      const gem = islandGemCells.get(`${x - WEST_EXTENSION},${y}`);
+      if (gem) set(x, y, gem);
+    }
+  }
   for (let x = bounds.left; x <= bounds.right; x++) {
     for (let y = Math.max(bounds.top, 80); y <= bounds.bottom; y++) {
       if (isDeepstoneAt(x, y) && get(x, y) === MATERIAL.stone) set(x, y, MATERIAL.deepstone);

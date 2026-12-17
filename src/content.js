@@ -1,6 +1,6 @@
-export const MATERIAL = Object.freeze({ air: 0, sand: 1, stone: 2, reef: 3, wood: 5, bedrock: 6, soil: 7, copper: 8, iron: 9, cobalt: 10, door: 11, deepstone: 12, workbench: 13, fireplace: 14, cauldron: 15 });
+export const MATERIAL = Object.freeze({ air: 0, sand: 1, stone: 2, reef: 3, wood: 5, bedrock: 6, soil: 7, copper: 8, iron: 9, cobalt: 10, door: 11, deepstone: 12, workbench: 13, fireplace: 14, cauldron: 15, yellowGem: 16, orangeGem: 17 });
 export const MATERIAL_IDS = Object.freeze(Object.fromEntries(Object.entries(MATERIAL).map(([id, code]) => [code, id])));
-export const ORE_MATERIALS = new Set([MATERIAL.copper, MATERIAL.iron, MATERIAL.cobalt]);
+export const ORE_MATERIALS = new Set([MATERIAL.copper, MATERIAL.iron, MATERIAL.cobalt, MATERIAL.yellowGem, MATERIAL.orangeGem]);
 export const DROPS = Object.freeze({
   [MATERIAL.sand]: 'sand',
   [MATERIAL.stone]: 'stone',
@@ -14,6 +14,8 @@ export const DROPS = Object.freeze({
   [MATERIAL.copper]: 'copper',
   [MATERIAL.iron]: 'iron',
   [MATERIAL.cobalt]: 'cobalt',
+  [MATERIAL.yellowGem]: 'yellow-gem',
+  [MATERIAL.orangeGem]: 'orange-gem',
 });
 
 const WOOD_MINING_RULE = { hand: 0.8, pickaxe: 0.5 };
@@ -30,6 +32,8 @@ export const MINING_RULES = {
   [MATERIAL.copper]: { name: 'Copper ore', tier: 1, pickaxe: 0.85 },
   [MATERIAL.iron]: { name: 'Iron ore', tier: 1, pickaxe: 1.05 },
   [MATERIAL.cobalt]: { name: 'Cobalt ore', tier: 2, pickaxe: 1.3 },
+  [MATERIAL.yellowGem]: { name: 'Yellow gem ore', tier: 1, pickaxe: 1.05 },
+  [MATERIAL.orangeGem]: { name: 'Orange gem ore', tier: 2, pickaxe: 1.45 },
   [MATERIAL.deepstone]: { name: 'Deepstone', tier: 2, pickaxe: 1.7 },
 };
 

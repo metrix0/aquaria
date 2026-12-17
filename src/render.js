@@ -101,6 +101,8 @@ const palettes = {
   [MATERIAL.copper]: ["#35464d", "#bc7659", "#704d4b", "#efae7c"],
   [MATERIAL.iron]: ["#38484f", "#9baaa4", "#586970", "#dde3c9"],
   [MATERIAL.cobalt]: ["#262e52", "#788ae9", "#434f99", "#bdceff"],
+  [MATERIAL.yellowGem]: ["#35464d", "#e7c742", "#8e681d", "#fff4ad"],
+  [MATERIAL.orangeGem]: ["#262e52", "#ef873c", "#a74524", "#ffd09a"],
   [MATERIAL.soil]: ["#6f594e", "#8e6b51", "#513f46", "#ab8056"],
 };
 
@@ -2176,7 +2178,28 @@ export function createRenderer(canvas) {
     if (oreOpacity > 0) {
       const [, mineral, shadow, glint] = palettes[material];
       ctx.globalAlpha = oreOpacity;
-      for (let i = 0; i < 3; i++) {
+      if (material === MATERIAL.yellowGem || material === MATERIAL.orangeGem) {
+        const yellow = material === MATERIAL.yellowGem;
+        const offset = Math.floor(noise(seed, ty, 171) * 3);
+        const px = x + 2 + offset, py = y + 2;
+        if (yellow) {
+          polygon([[px, py + 5], [px + 4, py], [px + 9, py + 2], [px + 11, py + 7],
+            [px + 6, py + 11], [px + 2, py + 10]], shadow);
+          polygon([[px + 1, py + 5], [px + 4, py + 1], [px + 8, py + 3],
+            [px + 9, py + 7], [px + 5, py + 9]], mineral);
+          polygon([[px + 1, py + 5], [px + 4, py + 1], [px + 5, py + 5]], glint);
+          rect(x + 2, y + 12, 2, 2, mineral);
+        } else {
+          for (const [dx, dy, h] of [[0, 4, 8], [4, 0, 12], [8, 5, 7]]) {
+            const cx = px + dx - 1, cy = py + dy;
+            polygon([[cx, cy + 3], [cx + 2, cy], [cx + 4, cy + 3],
+              [cx + 4, cy + h], [cx, cy + h]], shadow);
+            polygon([[cx, cy + 3], [cx + 2, cy], [cx + 2, cy + h - 1],
+              [cx, cy + h - 1]], mineral);
+            rect(cx + 1, cy + 3, 1, Math.max(2, h - 5), glint);
+          }
+        }
+      } else for (let i = 0; i < 3; i++) {
         const px = x + 2 + i * 4;
         const py = y + 3 + Math.floor(noise(seed, ty, 85 + i) * 8);
         const size = i === 1 ? 5 : 4;
@@ -3105,7 +3128,8 @@ export function createRenderer(canvas) {
             ctx.save();
             ctx.globalAlpha = pulse;
             const glint = material === MATERIAL.copper ? '#ffcf89'
-              : material === MATERIAL.iron ? '#c4f1f4' : '#b2c5ff';
+              : material === MATERIAL.iron ? '#c4f1f4'
+              : material === MATERIAL.cobalt ? '#b2c5ff' : palettes[material][3];
             rect(x * TILE + 5, y * TILE + 5, 4, 2, glint);
             rect(x * TILE + 7, y * TILE + 3, 1, 6, glint);
             ctx.restore();

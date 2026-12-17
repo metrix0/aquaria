@@ -115,6 +115,8 @@ export const ITEMS = {
   kelp: { name: 'Kelp', description: 'Sailors call it mermaid’s ribbon. Mermaids have lodged complaints.' },
   copper: { name: 'Copper ore', description: 'Little flecks of sunset trapped in stone.' },
   iron: { name: 'Iron ore', description: 'An old forge song calls it the bones of the earth.' },
+  'yellow-gem': { name: 'Yellow gem', description: 'A bright golden crystal found in the upper caves.' },
+  'orange-gem': { name: 'Orange gem', description: 'A warm amber crystal from the Undergrounds.' },
   cobalt: { name: 'Cobalt ore', description: 'A vein of midnight blue. The deep keeps its finest colors to itself.' },
 };
 
