@@ -32,7 +32,7 @@ export function pirateCooldownRemaining(world) {
   return state.ship ? T.encounterCooldown : state.cooldown;
 }
 
-/** Chance per roll: zero off a raft or while cooling down, then rising the longer the player stays aboard. */
+/** Chance per roll: zero before the minimum sailing time or while cooling down, then rising with sailing time. */
 export function pirateSpawnChance(state) {
   if (state.cooldown > 0 || state.aboardTime < T.minAboardSeconds) return 0;
   const ramp = Math.min(1, (state.aboardTime - T.minAboardSeconds) / T.spawnRampSeconds);
@@ -238,19 +238,29 @@ export function spawnPirateShip(game, random = Math.random, distance = T.spawnDi
 }
 
 function rollSpawn(game, state, dt, random) {
-  const { player } = game;
+  const { player, world } = game;
+  const raft = player.onRaft ? raftList(world).find(r => r.id === player.raftId) : null;
   state.cooldown = Math.max(0, state.cooldown - dt);
   // Strict rule: the chance is exactly zero unless the player stands on or steers a raft.
-  if (!player.onRaft || player.downed || player.health <= 0 || player.flightOrigin) {
+  if (!raft || player.downed || player.health <= 0 || player.flightOrigin) {
+    state.sailingRaftId = null;
     state.aboardTime = 0;
     state.rollTimer = T.spawnCheckSeconds;
     return;
   }
-  // Time aboard only builds up once the 20-minute break after the last encounter is over.
+  if (state.sailingRaftId !== raft.id) {
+    state.sailingRaftId = raft.id;
+    state.aboardTime = 0;
+    state.rollTimer = T.spawnCheckSeconds;
+  }
+  // Sailing time only builds up once the 20-minute break after the last encounter is over.
   if (state.cooldown > 0 || state.ship) {
     state.aboardTime = 0;
     return;
   }
+  // The raft wind system already distinguishes real sailing from passive drift.
+  // Stops pause the clock; switching rafts or disembarking resets it.
+  if (raft.anchor?.lowered || !(raft.windRun > 0)) return;
   state.aboardTime += dt;
   if (state.aboardTime < T.minAboardSeconds) return;
   state.rollTimer -= dt;

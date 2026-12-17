@@ -8,7 +8,7 @@ export const PIRATE_TUNING = Object.freeze({
   spawnChanceStart: 0.004, // chance per roll right after minAboardSeconds…
   spawnChanceMax: 0.03, // …rising steadily to this after spawnRampSeconds more aboard (median wait ~1.5 min)
   spawnRampSeconds: 300,
-  minAboardSeconds: 12, // time aboard before the first roll
+  minAboardSeconds: 60, // actual sailing time before the first roll
   encounterCooldown: 1200, // 20 min of play after an encounter before another can start (kept across reloads)
   spawnDistance: 26, // tiles between the raft and the ship when it appears
   // Ship and pursuit.

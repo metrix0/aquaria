@@ -4,7 +4,7 @@ import { RAFT_HELM, RAFT_LOG } from '../src/content.js';
 import { damageMob, targetMobAt } from '../src/gameplay/mobs.js';
 import { PIRATE_TUNING, shipRects, shipLengthPx } from '../src/gameplay/pirate-body.js';
 import {
-  cannonExplosion, cannonSplash, clearPirates, pirateEncounterActive, pirateSpawnChance, pirateState, spawnPirateShip,
+  cannonExplosion, cannonSplash, clearPirates, pirateEncounterActive, pirateSpawnChance, pirateState, spawnPirateShip, stepPirates,
 } from '../src/gameplay/pirates.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 import { placeOnRaft, toggleRaftHelm } from '../src/gameplay/raft.js';
@@ -75,11 +75,29 @@ test('pirate ships never spawn while the player is off a raft', () => {
   assert.equal(spawnPirateShip(game), 'Board a raft first: pirates only hunt sailors.');
 });
 
-test('aboard a raft the spawn roll can bring a ship with a captain and a skeleton crew', () => {
-  const { game } = raftAtSea();
-  withRandom(0, () => {
-    for (let i = 0; i < 60 * (PIRATE_TUNING.minAboardSeconds + 2) && !pirateState(game.world).ship; i++) stepGame(game, {}, 1 / 60);
-  });
+test('natural pirate spawns require 60 seconds of sailing, not idle time aboard', () => {
+  const { game, raft } = raftAtSea();
+  const state = pirateState(game.world);
+  assert.equal(PIRATE_TUNING.minAboardSeconds, 60);
+  const advance = (seconds) => {
+    for (let i = 0; i < seconds * 4; i++) stepPirates(game, 0.25, () => 0);
+  };
+  advance(70);
+  assert.equal(state.ship, null);
+  assert.equal(state.aboardTime, 0);
+  raft.windRun = 5;
+  advance(30);
+  assert.equal(state.ship, null);
+  raft.anchor = { lowered: true };
+  advance(70);
+  assert.equal(state.aboardTime, 30);
+  assert.equal(state.ship, null);
+  raft.anchor.lowered = false;
+  advance(29.75);
+  assert.equal(state.ship, null);
+  advance(0.25);
+  assert.ok(pirateSpawnChance(state) > 0);
+  advance(0.75);
   const ship = pirateState(game.world).ship;
   assert.ok(ship, 'ship spawned');
   assert.equal(pirateEncounterActive(game.world), true);
@@ -328,15 +346,13 @@ test('the ship sails through empty rafts but never through a raft with someone a
   assert.ok(closest <= PIRATE_TUNING.boardingDistance * TILE, 'reached the player');
 });
 
-test('the spawn chance grows the longer the player stays aboard, and waits 20 minutes after an encounter', () => {
-  const { game } = raftAtSea();
+test('the spawn chance grows with sailing time, and waits 20 minutes after an encounter', () => {
+  const { game, raft } = raftAtSea();
   const state = pirateState(game.world);
   const chanceAfter = (seconds) => {
     state.aboardTime = 0;
-    for (let i = 0; i < seconds * 60; i++) {
-      stepGame(game, {}, 1 / 60);
-      game.player.health = 100;
-    }
+    raft.windRun = 5;
+    for (let i = 0; i < seconds * 4; i++) stepPirates(game, 0.25, () => 0.999);
     return pirateSpawnChance(state);
   };
   withRandom(0.999, () => {

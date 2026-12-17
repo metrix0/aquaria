@@ -791,7 +791,7 @@ export function stepGame(game, input, dt) {
   if (!world.combatReplica) {
     const ship=world.pirates?.ship;
     const targets=world.combatTargets??[];
-    const pirateTarget=ship ? targets.filter(p=>!p.downed&&p.health>0).sort((a,b)=>Math.abs(a.x-ship.x)-Math.abs(b.x-ship.x))[0] : targets.find(p=>p.onRaft&&!p.downed);
+    const pirateTarget=ship ? targets.filter(p=>!p.downed&&p.health>0).sort((a,b)=>Math.abs(a.x-ship.x)-Math.abs(b.x-ship.x))[0] : (targets.find(p=>p.onRaft&&!p.downed&&p.health>0&&world.rafts?.some(r=>r.id===p.raftId&&!r.anchor?.lowered&&r.windRun>0)) ?? targets.find(p=>p.onRaft&&!p.downed));
     stepPirates(pirateTarget&&pirateTarget!==player?{...game,player:pirateTarget}:game, dt);
   }
   if (game.zone !== OVERWORLD_ZONE && game.worlds?.[OVERWORLD_ZONE]) {
