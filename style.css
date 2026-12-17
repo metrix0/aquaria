@@ -773,9 +773,10 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .drop-item { gap: 3px; }
 }
 
-/* Three soul hearts are separate from the ordinary HP meter. */
-#life-hearts { display:flex; justify-content:center; gap:9px; height:22px; align-items:center; }
-.life-heart { position:relative; width:22px; height:22px; isolation:isolate; }
+/* Transient life-change animation, independent of the HUD. */
+#life-hearts { position:absolute; z-index:101; top:34%; left:50%; transform:translate(-50%,-50%); pointer-events:none; display:flex; justify-content:center; gap:18px; align-items:center; animation:life-overlay 1.9s ease both; }
+@keyframes life-overlay { 0% { opacity:0; } 8%,68% { opacity:1; } 100% { opacity:0; } }
+.life-heart { position:relative; width:clamp(34px,6vw,52px); height:clamp(34px,6vw,52px); isolation:isolate; }
 .life-heart svg { width:100%; height:100%; overflow:visible; fill:#26313a; stroke:#816c77; stroke-width:1.2; filter:drop-shadow(0 2px 2px #06101c); }
 .life-heart.full svg { fill:#df526c; stroke:#ffd1b2; filter:drop-shadow(0 0 5px #f45b7a99); }
 .life-heart .heart-shine { fill:#ffd5bc; stroke:none; opacity:0; }
@@ -794,4 +795,4 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 #life-game-over p:first-child { color:#ed8193; letter-spacing:.3em; font-size:12px; }
 #life-game-over button { margin-top:18px; }
 @keyframes life-ending { from { opacity:0; } to { opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .life-heart svg,.life-heart i,#life-game-over { animation:none!important; } }
+@media (prefers-reduced-motion:reduce) { #life-hearts,.life-heart svg,.life-heart i,#life-game-over { animation:none!important; } }

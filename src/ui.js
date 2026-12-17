@@ -59,7 +59,8 @@ export function createUI(actions, version) {
     canMove: actions.canMoveInventory,
   });
   const touch = matchMedia('(pointer: coarse)').matches;
-  let toastTimer;
+  let toastTimer, lifeAnimationTimer;
+  let lifeAnimationGame;
   let ringWasCharging = false;
   let ringFlashUntil = 0;
   const ringSlot = byId('cast-ring');
@@ -476,17 +477,29 @@ export function createUI(actions, version) {
       const player = game.player;
       const hearts = byId("life-hearts");
       const lives = normalizeLives(player.lives);
-      const previous = Number(hearts.dataset.lives ?? lives);
-      hearts.dataset.lives = String(lives);
-      hearts.setAttribute("aria-label", lives + " of 3 lives");
-      [...hearts.children].forEach((heart, i) => {
-        heart.classList.toggle("full", i < lives);
-        if ((i < previous) !== (i < lives)) {
+      const sameGame = lifeAnimationGame === game;
+      const previous = sameGame ? Number(hearts.dataset.lives ?? lives) : lives;
+      lifeAnimationGame = game;
+      if (!sameGame || previous !== lives) {
+        clearTimeout(lifeAnimationTimer);
+        hearts.hidden = true;
+        hearts.dataset.lives = String(lives);
+        hearts.setAttribute("aria-label", lives + " of 3 lives");
+        const icons = [...hearts.children];
+        icons.forEach((heart, i) => {
+          heart.classList.toggle("full", i < lives);
           heart.classList.remove("consumed", "restored");
-          void heart.offsetWidth;
-          heart.classList.add(i < lives ? "restored" : "consumed");
+        });
+        if (previous !== lives) {
+          // A brief scene overlay, never a permanent part of the hotbar HUD.
+          hearts.hidden = false;
+          void hearts.offsetWidth;
+          icons.forEach((heart, i) => {
+            if ((i < previous) !== (i < lives)) heart.classList.add(i < lives ? "restored" : "consumed");
+          });
+          lifeAnimationTimer = setTimeout(() => { hearts.hidden = true; }, 1900);
         }
-      });
+      }
       byId("life-game-over").hidden = !player.downed?.gameOver;
       const manaBar = byId('mana-meter'), manaCap = player.skillBonuses?.manaCapacity || 0;
       manaBar.hidden = !manaCap;

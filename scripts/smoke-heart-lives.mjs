@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-const port=6352, base='http://127.0.0.1:'+port;
+const port=6353, base='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
 let browser;
 try {
@@ -18,20 +18,27 @@ try {
     await page.waitForFunction(()=>window.__heartTest && document.querySelector('#life-hearts').dataset.lives==='3');
     const hearts=page.locator('#life-hearts');
     assert.equal(await hearts.locator('.full').count(),3);
+    assert.equal(await hearts.isVisible(),false);
+    assert.equal(await page.locator('.hud-above-hotbar #life-hearts').count(),0);
     await page.evaluate(()=>{const g=window.__heartTest.getGame();g.world.mobs=[];g.world.caveTraps=[];g.player.health=0;});
     await page.waitForFunction(()=>document.querySelector('#life-hearts').dataset.lives==='2',null,{timeout:15000});
     assert.equal(await hearts.locator('.consumed').count(),1);
     assert.equal(await hearts.locator('.full').count(),2);
+    assert.equal(await hearts.isVisible(),true);
+    await hearts.waitFor({state:'hidden'});
     await page.evaluate(()=>{const g=window.__heartTest.getGame();g.inventory.hotbar[1]={id:'heart-gemstone',count:1};window.__heartTest.select(1);});
     await page.locator('#scene').click({button:'left',position:{x:viewport.width/2,y:viewport.height/3}});
     await page.waitForFunction(()=>document.querySelector('#life-hearts').dataset.lives==='3',null,{timeout:5000});
     assert.equal(await hearts.locator('.restored').count(),1);
+    assert.equal(await hearts.isVisible(),true);
+    await hearts.waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>window.__heartTest.getGame().inventory.hotbar[1]),null);
     await page.evaluate(()=>{const g=window.__heartTest.getGame();g.player.lives=1;g.player.health=0;g.dirty=true;});
     await page.waitForFunction(()=>!document.querySelector('#life-game-over').hidden,null,{timeout:15000});
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#life-game-over').hidden);
     assert.equal(await hearts.locator('.full').count(),0);
+    assert.equal(await hearts.isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log('PASS',viewport.width,viewport.height,'death, consumption, restore, game over, reload');
     await page.close();
