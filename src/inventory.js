@@ -98,7 +98,7 @@ export const ITEMS = {
   [TENT.id]: { name: 'Tent', description: 'A sturdy canvas shelter. Place it on dry ground to set your respawn point.' },
   [RAFT_LOG.id]: { name: 'Raft Log', description: 'A rope-lashed log. Right-click open water to start a raft, then lay more logs beside it.' },
   [RAFT_HELM.id]: { name: "Raft Wheel", description: 'Place it on top of a raft log, then press E beside it to take the wheel and sail.' },
-  [RAFT_SAIL.id]: { name: 'Raft Sail', description: 'Hoist onto an open raft log to boost raft speed. At most one sail per raft.' },
+  [RAFT_SAIL.id]: { name: 'Raft Sail', description: 'Place on an open raft log. Raised sails boost speed with the wind but slow you against it. Lower with E.' },
   [TREE_SEED.id]: { name: 'Tree seed', description: 'Plant on sand for a palm tree or on dirt for a jungle tree. Grows in open air after 2 days.' },
   [RAW_FISH.id]: { ...RAW_FISH, description: 'Fresh from the reef. Restores 5 seconds of oxygen, with a 10% chance of poison.' },
   [COOKED_FISH.id]: { ...COOKED_FISH, description: 'Seared over open coals. Safely restores 15 seconds of oxygen.' },

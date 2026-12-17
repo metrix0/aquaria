@@ -5,6 +5,7 @@ import { COLS, TILE, clamp } from '../world/generation.js';
 import { collides, collidesTerrain } from './player.js';
 import { RAFT_TUNING, raftCollides, raftHitsOtherRaft, raftList, raftSpeedProfile } from './raft-body.js';
 import { shipBlocksRaft } from './pirate-body.js';
+import { raftWindAt, sailRaised } from './raft-weather.js';
 
 export { RAFT_TUNING, raftList, raftSpeedProfile };
 
@@ -71,6 +72,8 @@ export function raftStatus(game) {
     logs: raft ? deckCount(raft) : 0,
     hasHelm: Boolean(raft?.helm),
     hasSail: Boolean(raft?.sail),
+    sailRaised: sailRaised(raft),
+    leaks: raft?.leaks?.length ?? 0,
     maxSpeed: raft ? raftSpeedProfile(raft).maxSpeed : 0,
     speed: Math.abs(raft?.vx ?? 0),
   };
@@ -89,6 +92,7 @@ export function createRaft(x, waterY, { id = newRaftId(), owner = LOCAL, logs = 
     cells: Array.from({ length: logs }, (_, c) => ({ c, r: 0, m: MATERIAL.wood, item: RAFT_LOG.id, deck: true })),
     helm: null,
     sail: null,
+    leaks: [],
   };
 }
 
@@ -257,6 +261,42 @@ export function raftHelmItem(game) {
   return best;
 }
 
+/** The closest maintainable raft part; the wheel always wins while held. */
+export function raftMaintenanceItem(game) {
+  const { player } = game;
+  if (player.isSailingOnRaft || player.downed || player.flightOrigin) return null;
+  let best = null;
+  for (const raft of raftList(game.world)) {
+    if (!standingOn(raft, player)) continue;
+    const consider = (kind, c, y, prompt) => {
+      const x = raft.x + (c + 0.5) * TILE;
+      const distance = Math.hypot(player.x - x, player.y + player.height / 2 - y);
+      if (distance <= RAFT_TUNING.wheelRange && (!best || distance < best.distance)) {
+        best = { kind, c, x, y, distance, raftId: raft.id, prompt };
+      }
+    };
+    for (const c of raft.leaks ?? []) consider('raft-leak', c, raft.y - TILE / 2, 'Patch leak');
+    if (raft.sail) consider('raft-sail', raft.sail.c, raft.y - TILE / 2,
+      sailRaised(raft) ? 'Lower sail' : 'Raise sail');
+  }
+  return best;
+}
+
+export function maintainRaft(game, item) {
+  const current = raftMaintenanceItem(game);
+  if (!current || current.kind !== item?.kind || current.raftId !== item.raftId || current.c !== item.c) return null;
+  const raft = raftList(game.world).find(r => r.id === current.raftId);
+  if (current.kind === 'raft-sail') {
+    if (sailRaised(raft)) raft.sail.raised = false;
+    else delete raft.sail.raised;
+  } else {
+    raft.leaks = (raft.leaks ?? []).filter(c => c !== current.c);
+  }
+  touch(raft);
+  game.dirty = true;
+  return current.kind === 'raft-leak' ? 'Leak patched!' : sailRaised(raft) ? 'Sail raised.' : 'Sail lowered.';
+}
+
 function letGo(game, raft) {
   const { player } = game;
   player.isSailingOnRaft = false;
@@ -313,9 +353,9 @@ function lockToHelm(raft, player) {
 
 // --- Simulation ---
 
-function simulate(world, raft, steer, dt) {
+function simulate(world, raft, steer, dt, wind) {
   const t = RAFT_TUNING;
-  const { maxSpeed, acceleration } = raftSpeedProfile(raft);
+  const { maxSpeed, acceleration } = raftSpeedProfile(raft, wind, steer || Math.sign(raft.vx));
   if (steer) {
     const against = Math.sign(raft.vx) !== 0 && Math.sign(raft.vx) !== steer;
     raft.vx += steer * acceleration * (against ? t.reverseBoost : 1) * dt;
@@ -354,6 +394,25 @@ function simulate(world, raft, steer, dt) {
     raft.y = restY;
     raft.vy = 0;
   }
+}
+
+// Leaks develop only under way, on the steering authority. They slow the
+// raft until patched, but never delete blocks or strand a player permanently.
+function advanceLeaks(game, raft, steer, dt) {
+  if (!steer || Math.abs(raft.vx) < 35) return;
+  const leaks = raft.leaks ??= [];
+  if (leaks.length >= RAFT_TUNING.maxLeaks) return;
+  const available = raft.cells.filter(cell => cell.deck && !leaks.includes(cell.c));
+  const clear = available.filter(cell => cell.c !== raft.helm?.c && cell.c !== raft.sail?.c &&
+    !cellAt(raft, cell.c, -1));
+  const candidates = clear.length ? clear : available.filter(cell => !cellAt(raft, cell.c, -1));
+  if (!candidates.length) return;
+  raft.leakTravel = (raft.leakTravel ?? 0) + dt;
+  if (raft.leakTravel < RAFT_TUNING.leakInterval) return;
+  raft.leakTravel = 0;
+  leaks.push(candidates[Math.floor(Math.random() * candidates.length)].c);
+  touch(raft);
+  game.dirty = true;
 }
 
 // The tile column a slowing raft should stop on: the next one ahead, or the nearest when still.
@@ -425,11 +484,15 @@ export function stepRaft(game, input, dt) {
   const riding = sailing ?? rafts.find((raft) => standingOn(raft, player)) ?? null;
   const steer = sailing ? Number(Boolean(input.right)) - Number(Boolean(input.left)) : 0;
 
+  const wind = raftWindAt(input.worldTime ?? game.worldTime, game.weatherSeed);
   for (const raft of rafts) {
     const startX = raft.x;
     const startY = raft.y;
-    if (isRaftAuthority(game, raft)) simulate(world, raft, raft === sailing ? steer : 0, dt);
-    else follow(raft, game.elapsed ?? 0, dt);
+    if (isRaftAuthority(game, raft)) {
+      const command = raft === sailing ? steer : 0;
+      simulate(world, raft, command, dt, wind);
+      advanceLeaks(game, raft, command, dt);
+    } else follow(raft, game.elapsed ?? 0, dt);
     raft.wheel = (raft.wheel ?? 0) + (raft === sailing ? steer * 4 : 0) * dt + raft.vx * dt * 0.01;
     if (raft !== riding) continue;
     // Riders move with their raft, whoever is steering it.
@@ -513,7 +576,7 @@ export function placeOnRaft(game, slot, wx, wy) {
     touch(raft);
     inventory.consume(inventory.hotbar, slot, 1);
     game.dirty = true;
-    return { ok: true, inventoryChanged: true, message: 'Raft Sail hoisted!' };
+    return { ok: true, inventoryChanged: true, message: 'Raft Sail hoisted! Press E beside it to lower it.' };
   }
 
   const block = ITEMS[id]?.block;
@@ -614,6 +677,7 @@ export function removeFromRaft(game, wx, wy) {
   }
   if (!inventory.add(cell.item, 1, { preferHotbar: true })) return { message: 'Inventory is full.' };
   raft.cells.splice(raft.cells.indexOf(cell), 1);
+  if (cell.deck) raft.leaks = (raft.leaks ?? []).filter(c => c !== cell.c);
   if (!raft.cells.length) {
     world.rafts.splice(world.rafts.indexOf(raft), 1);
     (world.removedRafts ??= []).push(raft.id);
@@ -633,6 +697,8 @@ export function encodeRaft(raft, offsetX) {
     cells: raft.cells.map(({ c, r, item, deck }) => [c, r, item, deck ? 1 : 0]),
     helm: raft.helm ? raft.helm.c : null,
     sail: raft.sail ? raft.sail.c : null,
+    ...(raft.sail?.raised === false ? { sailLowered: true } : {}),
+    ...(raft.leaks?.length ? { leaks: [...raft.leaks] } : {}),
   };
 }
 
@@ -652,6 +718,10 @@ export function decodeRaft(data, offsetX) {
   raft.cells = cells;
   raft.helm = Number.isInteger(data.helm) && cells.some((cell) => cell.deck && cell.c === data.helm) ? { c: data.helm } : null;
   raft.sail = Number.isInteger(data.sail) && cells.some((cell) => cell.deck && cell.c === data.sail) ? { c: data.sail } : null;
+  if (raft.sail && data.sailLowered === true) raft.sail.raised = false;
+  raft.leaks = Array.isArray(data.leaks)
+    ? [...new Set(data.leaks.filter(c => Number.isInteger(c) && cells.some(cell => cell.deck && cell.c === c)))].slice(0, RAFT_TUNING.maxLeaks)
+    : [];
   return raft;
 }
 

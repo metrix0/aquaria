@@ -29,6 +29,8 @@ function encodeNet(raft) {
     cells: raft.cells.map(({ c, r, item, deck }) => [c, r, item, deck ? 1 : 0]),
     helm: raft.helm ? raft.helm.c : null,
     sail: raft.sail ? raft.sail.c : null,
+    sailLowered: raft.sail?.raised === false,
+    leaks: raft.leaks ?? [],
   };
 }
 
@@ -76,7 +78,7 @@ export function applyRemoteRafts(game, sender, payload, now) {
   }
   for (const data of Array.isArray(payload.rafts) ? payload.rafts.slice(0, RAFT_TUNING.maxRafts) : []) {
     if (!validNet(data)) continue;
-    const shape = decodeRaft({ id: data.id, x: data.x, waterY: data.waterY, cells: data.cells, helm: data.helm, sail: data.sail }, 0);
+    const shape = decodeRaft({ id: data.id, x: data.x, waterY: data.waterY, cells: data.cells, helm: data.helm, sail: data.sail, sailLowered: data.sailLowered, leaks: data.leaks }, 0);
     if (!shape) continue;
     let raft = world.rafts.find((r) => r.id === data.id);
     if (!raft) {
@@ -89,7 +91,7 @@ export function applyRemoteRafts(game, sender, payload, now) {
     // Highest revision wins; ties go to the larger peer id so every client agrees.
     if (data.rev > raft.rev || (data.rev === raft.rev && sender > selfId(game) && raft.rev >= 0)) {
       Object.assign(raft, {
-        cells: shape.cells, helm: shape.helm, sail: shape.sail, owner: data.owner, driver: data.driver, rev: data.rev, pendingSync: false,
+        cells: shape.cells, helm: shape.helm, sail: shape.sail, leaks: shape.leaks, owner: data.owner, driver: data.driver, rev: data.rev, pendingSync: false,
       });
     }
     raft.seenAt = now;

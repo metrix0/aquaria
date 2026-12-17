@@ -12,7 +12,7 @@ import { activateClass, absorbSouls, createClassProgress, skillBonuses, SOUL_ITE
 import { rollWildChestGroupLoot } from '../world/wild-chest.js';
 import { stepRootWave } from './root-ring.js';
 import { stepKrakenHeart } from './kraken-heart.js';
-import { raftHelmItem, stepRaft } from './raft.js';
+import { raftHelmItem, raftMaintenanceItem, stepRaft } from './raft.js';
 import { clearPirates, stepPirates } from './pirates.js';
 import { activateWard, skillAttackDamage, stepClassEffects, strikeMob } from './class-effects.js';
 import { equippedHook, hasHook } from './hook.js';
@@ -1689,7 +1689,10 @@ export function nearestItem(game) {
   const { player, world } = game;
   // The ship's wheel wins while sailing so E always lets go.
   const helm = raftHelmItem(game);
-  if (helm && (player.isSailingOnRaft || helm.distance <= INTERACTION_RANGE)) return helm;
+  if (helm && player.isSailingOnRaft) return helm;
+  const maintenance = raftMaintenanceItem(game);
+  if (maintenance && (!helm || maintenance.distance <= helm.distance)) return maintenance;
+  if (helm && helm.distance <= INTERACTION_RANGE) return helm;
   let result;
   let distance = INTERACTION_RANGE;
   for (const door of world.templeDoors ?? []) {

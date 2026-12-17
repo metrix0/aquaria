@@ -5,6 +5,7 @@ import {
   RAFT_TUNING, deckCount, hasRaft, isAboardRaft, isSailingOnRaft, placeOnRaft, raftHelmsmanX, raftSpeedProfile, raftStatus,
   removeFromRaft, toggleRaftHelm,
 } from '../src/gameplay/raft.js';
+import { raftWindAt } from '../src/gameplay/raft-weather.js';
 import { canCraftItem, createGame, craftItem, nearestItem, stepGame } from '../src/gameplay/simulation.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from '../src/multiplayer/raft-sync.js';
 import { decodeSave, encodeSave } from '../src/save.js';
@@ -498,7 +499,8 @@ test('longer rafts sail slower, and at most one craftable sail boosts raft speed
   game.inventory.hotbar[sailSlot] = { id: RAFT_SAIL.id, count: 1 };
   assert.equal(placeOnRaft(game, sailSlot, shortRaft.x + 1.5 * TILE, shortRaft.y - 8).message, 'This raft already has a sail.');
 
-  // Sail boosts top speed beyond the unsailed raft.
+  // Sail boosts top speed beyond the unsailed raft with a favorable wind.
+  game.worldTime = raftWindAt(10, game.weatherSeed) > 0 ? 10 : 55;
   board(game, shortRaft, 0.5);
   toggleRaftHelm(game);
   for (let i = 0; i < 240; i++) stepGame(game, { right: true }, 1 / 60);

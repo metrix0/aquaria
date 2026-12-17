@@ -1,4 +1,5 @@
 import { TILE } from '../world/generation.js';
+import { sailRaised } from './raft-weather.js';
 
 // Balance knobs for rafts. Speeds are px/s, distances px unless noted.
 export const RAFT_TUNING = Object.freeze({
@@ -10,6 +11,10 @@ export const RAFT_TUNING = Object.freeze({
   acceleration: 70, // px/s² while steering
   lengthPenaltyPerLog: 0.06, // speed/accel penalty per log beyond minLogsForHelm
   sailSpeedMultiplier: 1.5, // speed/accel boost when a sail is hoisted
+  headwindPenalty: 0.58,
+  leakPenalty: 0.15,
+  maxLeaks: 3,
+  leakInterval: 32,
   reverseBoost: 1.8, // extra braking when steering against the current motion
   drag: 0.5, // share of speed lost per second while steering
   idleDrag: 1.4, // share of speed lost per second with nobody at the wheel
@@ -28,14 +33,17 @@ export function raftList(world) {
 }
 
 /** Effective top speed and acceleration for `raft`: longer hulls are slower; a sail boosts speed. */
-export function raftSpeedProfile(raft) {
+export function raftSpeedProfile(raft, wind = 0, direction = 0) {
   const logs = Math.max(
     RAFT_TUNING.minLogsForHelm,
     raft?.cells?.filter((cell) => cell.deck).length ?? 0,
   );
   const lengthFactor = 1 / (1 + (logs - RAFT_TUNING.minLogsForHelm) * RAFT_TUNING.lengthPenaltyPerLog);
-  const sailFactor = raft?.sail ? RAFT_TUNING.sailSpeedMultiplier : 1;
-  const scale = lengthFactor * sailFactor;
+  const sailFactor = sailRaised(raft) ? RAFT_TUNING.sailSpeedMultiplier : 1;
+  const headwind = sailRaised(raft) && direction * wind < 0
+    ? 1 - RAFT_TUNING.headwindPenalty * Math.min(1, Math.abs(wind)) : 1;
+  const damage = 1 - RAFT_TUNING.leakPenalty * Math.min(RAFT_TUNING.maxLeaks, raft?.leaks?.length ?? 0);
+  const scale = lengthFactor * sailFactor * headwind * damage;
   return {
     maxSpeed: RAFT_TUNING.maxSpeed * scale,
     acceleration: RAFT_TUNING.acceleration * scale,

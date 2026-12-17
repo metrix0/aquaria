@@ -7,7 +7,7 @@ import { Inventory, ITEMS, WOODEN_SHIELD } from './inventory.js';
 import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSouls, equipSkill, equippedSkill } from './classes.js';
 import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
-import { placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
+import { maintainRaft, placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
 import { createCombatSync } from './multiplayer/combat-sync.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from './multiplayer/raft-sync.js';
 import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
@@ -473,6 +473,12 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
+    if (item?.kind === 'raft-sail' || item?.kind === 'raft-leak') {
+      const outcome = maintainRaft(game, item);
+      if (outcome) ui.notify(outcome);
+      input.stopMining();
+      return;
+    }
     if (item?.kind === 'raft-helm') {
       const outcome = toggleRaftHelm(game);
       if (outcome) ui.notify(outcome);
@@ -1031,6 +1037,7 @@ function frame(now) {
         selectedSlot: selected,
         mining: input.holdingMine(),
         night: conditions.night,
+        worldTime,
         flightSpeedMultiplier: flightSpeedLevels[flightSpeedIndex],
         reducedMotion,
         camera,
