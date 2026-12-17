@@ -563,14 +563,17 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 .item-root-ring::before { content: ""; display: block; width: 7px; height: 5px; margin: -4px auto 0; background: #8ecb71; }
 .item-explorers-map { background: #c8ab79; box-shadow: inset 3px 1px #ebcc92, inset -3px -2px #947554; transform: rotate(-9deg); }
 #explorers-map {
-  position: absolute; z-index: 2; inset: 0; margin: 0; display: grid; place-content: center;
-  justify-items: center; gap: 8px; padding-bottom: clamp(42px, 10dvh, 82px);
-  pointer-events: none; background: #07131b70;
+  position: absolute; z-index: 4; inset: 0; margin: 0; display: grid; place-content: center;
+  justify-items: center; gap: 8px; padding: 12px 12px clamp(90px, 18dvh, 155px);
+  pointer-events: none; background: #07131bc4;
 }
 #explorers-map img {
-  display: block; max-width: min(91vw, 850px); max-height: 65dvh; object-fit: contain;
+  display: block; max-width: min(calc(100vw - 24px), 1000px); max-height: min(70dvh, calc(100dvh - 180px)); object-fit: contain;
   border: 1px solid #9a724f; box-shadow: 0 12px 40px #000a;
 }
+/* The map floats above status instruments while hotbar controls remain clickable. */
+#game:has(#explorers-map:not([hidden])) .bottom { z-index: 5; }
+#game:has(#explorers-map:not([hidden])) .hud-above-hotbar { visibility: hidden; }
 #explorers-map figcaption { color: #f3e5c8; font-size: 12px; text-shadow: 0 1px 4px #000; }
 #game:has(dialog[open]) #explorers-map { visibility: hidden; }
 /* The six regular slots define the centered hotbar; optional abilities sit outside its layout. */

@@ -46,6 +46,10 @@ try{
   await page.evaluate(()=>{document.querySelector('#craft-panel').close();document.querySelector('#explorers-map').hidden=false;});
   const map=page.locator('#explorers-map img');
   assert.ok(await map.evaluate(async img=>{await img.decode();return img.naturalWidth===1152&&img.getBoundingClientRect().width<=innerWidth;}));
+  assert.ok(await map.evaluate(img=>img.getBoundingClientRect().bottom < document.querySelector('#hotbar-slots').getBoundingClientRect().top), 'map must not overlap the hotbar');
+  assert.equal(await page.locator('.hud-above-hotbar').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+  await page.evaluate(()=>document.querySelector('#explorers-map').hidden=true);
+  assert.equal(await page.locator('.hud-above-hotbar').evaluate(el=>getComputedStyle(el).visibility),'visible');
   assert.deepEqual(errors,[]);
   console.log('PASS '+viewport.width+'x'+viewport.height+' locked crafting, all three rewards and scroll icons, learning, crafting, save roundtrip and map');
   await page.close();
