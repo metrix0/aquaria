@@ -44,7 +44,8 @@ try {
  await hit(guest,pos.hp,pos.id);
  await host.waitForFunction(()=>__mpTest.game.world.gatekeeperDefeated);
  await guest.waitForFunction(()=>__mpTest.game.world.gatekeeperDefeated&&!__mpTest.game.world.mobs.some(m=>m.kind==='gatekeeper'));
- console.log('Desktop host and mobile guest: shared gatekeeper damage and death passed');
+ for(const p of [host,guest]) await p.waitForFunction(id=>{const g=__mpTest.game;return g.classes.claimed.includes(id)||g.world.soulRewards?.some(r=>r.id===id);},pos.id);
+ console.log('Desktop host and mobile guest: shared gatekeeper damage, death and souls passed');
  const kraken=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='kraken');return {id:m.id,x:m.x,y:m.y,hp:m.health};});
  for(const p of [host,guest]) await p.evaluate(k=>Object.assign(__mpTest.game.player,{x:k.x-80,y:k.y,godMode:true}),kraken);
  await host.waitForTimeout(500);
@@ -54,7 +55,8 @@ try {
  await hit(guest,kraken.hp,kraken.id);
  await host.waitForFunction(()=>__mpTest.game.world.krakenDefeated);
  await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated);
- console.log('Kraken: shared HP and permanent defeat passed');
+ for(const p of [host,guest]) await p.waitForFunction(id=>{const g=__mpTest.game;return g.classes.claimed.includes(id)||g.world.soulRewards?.some(r=>r.id===id);},kraken.id);
+ console.log('Kraken: shared HP, permanent defeat and souls passed');
  await guest.reload();
  await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated&&__mpTest.game.world.gatekeeperDefeated);
  console.log('Guest reload: both permanent defeats preserved');
