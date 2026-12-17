@@ -78,6 +78,7 @@ export function decodeSave(data) {
       learnedRecipes: normalizeLearnedRecipes(gear.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(gear.recipeRewards),
       classes: gear.classes,
+      ...(Array.isArray(gear.openedChests) && gear.openedChests.length ? { openedChests: [...new Set(gear.openedChests.filter(id => typeof id === 'string' && id.length <= 150))].slice(0, 10000) } : {}),
       ...(Object.values(gear.addons ?? {}).some((id) => Object.hasOwn(ADDONS, id)) ? {
         addons: Object.fromEntries(['head', 'chest', 'legs', 'feet', 'hands'].map((slot) => {
           const id = gear.addons?.[slot];
@@ -141,6 +142,7 @@ export function encodeSave(game, saveTerrain = true) {
       learnedRecipes: normalizeLearnedRecipes(progress.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(progress.recipeRewards),
       classes: game.classes,
+      ...(game.openedChests?.size ? { openedChests: [...game.openedChests] } : {}),
       ...(Object.values(progress.addons ?? {}).some(Boolean) ? { addons: progress.addons } : {}),
       ...(player.glowSeconds > 0 ? { glowSeconds: player.glowSeconds } : {}),
       ...(progress.ring ? { ring: progress.ring } : {}),

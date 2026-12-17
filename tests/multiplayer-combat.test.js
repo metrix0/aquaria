@@ -47,7 +47,8 @@ test('both players damage the same gatekeeper; command retries cannot double dam
   frame(2250);
   assert.equal(guest.world.gatekeeperDefeated,true);
   assert.ok(!guest.world.mobs.some(m=>m.id===mob.id));
-  assert.ok(!host.world.soulRewards?.length);
+  assert.equal(host.world.soulRewards?.length,1);
+  assert.equal(guest.world.soulRewards?.length,1);
   const rewardCount=guest.world.soulRewards?.length??0;
   frame(2500);assert.equal(guest.world.soulRewards?.length??0,rewardCount);
   const late=createGame(), lateRoom={peerId:'late',sendCombat(){}};
@@ -84,4 +85,15 @@ test('authority transfers enemy damage to the targeted guest, not the host',()=>
   frame(1750);
   assert.equal(guest.player.health,hp-12);
   assert.equal(host.player.health,hh);
+});
+
+test('host death shares souls with every connected peer, including another zone',()=>{
+  const {host,guest,a,frame,deliver,messages}=harness();
+  a.prepare([{...guest.player,id:'guest',zone:OVERWORLD_ZONE,seenAt:2},{...guest.player,id:'far',zone:'water-temple',seenAt:2}],.016);
+  const mob=host.world.mobs.find(m=>m.kind==='gatekeeper');
+  damageMob(host.world,mob,mob.health,0,0,host.effects,{attacker:host.player});
+  assert.equal(host.world.soulRewards.length,1);
+  assert.ok(messages.some(([sender,msg])=>sender==='host'&&msg.type==='reward'&&msg.target==='far'&&msg.rewards[0].id===mob.id));
+  deliver();
+  assert.equal(guest.world.soulRewards.length,1);
 });

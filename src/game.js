@@ -19,7 +19,7 @@ import { createScreenShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
-import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activateDomeOrb, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, domeOrbAt, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, templeSignAt, toggleAutoResetWeaponCooldown, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activateDomeOrb, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, domeOrbAt, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, templeSignAt, toggleAutoResetWeaponCooldown, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -362,6 +362,7 @@ const ui = createUI({
       ui.updateCraft(game, craftingStation());
     }
     if (id === 'backpack-panel') {
+      prepareChestLoot(game, source, room ? game.wayfarerPeers ?? [] : []);
       ui.updateBackpack(game);
       ui.select(selected);
     }

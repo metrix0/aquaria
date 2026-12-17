@@ -38,6 +38,29 @@ export function createCombatSync(room, hosting, game) {
   const versions = new Map(), pending = new Map(), seen = new Map(), shadows = new Map();
   const playerEvents = new Map(), rewardsToSend=new Map(), receivedRewards=new Set();
   const world = overworld(game);
+  const temple = game.worlds?.['water-temple'];
+  const templeSouls = new Set(['coliseum-false-warden', 'coliseum-false-scholar']);
+  let roomPeers = new Map();
+  function queueSoul(reward) {
+    if (!reward || !validId(reward.id) || !['lesser','greater'].includes(reward.type)) return;
+    if (game.classes.claimed.includes(reward.id)) return;
+    const list = world.soulRewards ??= [];
+    if (list.some(r => r.id === reward.id)) return;
+    list.push(copy(reward));
+    game.dirty = true;
+  }
+  function shareSoul(reward) {
+    queueSoul(reward);
+    for (const target of room.livePeerIds?.() ?? roomPeers.keys()) {
+      if (target === room.peerId) continue;
+      const key = crypto.randomUUID();
+      const event = {type:'reward',target,key,effects:[],rewards:[copy(reward)],expires:performance.now()+10000};
+      rewardsToSend.set(key,event);
+      const {expires,...payload}=event;
+      send(payload);
+    }
+    return true;
+  }
   function send(message) { room.sendCombat(message); }
   function enqueue(command) {
     const key = crypto.randomUUID();
@@ -46,6 +69,14 @@ export function createCombatSync(room, hosting, game) {
   }
   function bind() {
     world.combatReplica = !hosting;
+    world.shareSoulReward = hosting ? shareSoul : null;
+    if (temple) temple.shareSoulReward = reward => {
+      if (!templeSouls.has(reward.id) || reward.type !== 'lesser') return false;
+      if (hosting) return shareSoul(reward);
+      queueSoul(reward);
+      enqueue({type:'temple-soul',reward});
+      return true;
+    };
     world.combatPoisonReward=hosting?(target,effect,reward)=>{
       if(target===room.peerId||!shadows.has(target))return false;
       const key=crypto.randomUUID();
@@ -76,6 +107,7 @@ export function createCombatSync(room, hosting, game) {
 
   function prepare(peers, dt) {
     if (!hosting) return;
+    roomPeers = new Map(peers.map(peer => [peer.id,peer]));
     const players = [];
     if (game.world === world) {
       game.player.netPeerId = room.peerId;
@@ -179,6 +211,12 @@ export function createCombatSync(room, hosting, game) {
     const key=sender+':'+msg.key;
     if(seen.has(key)){send(seen.get(key));return;}
     const ack={type:'ack',target:sender,key:msg.key};
+    if (msg.type === 'temple-soul') {
+      const peer = roomPeers.get(sender);
+      if (!peer) return;
+      if (peer.zone === 'water-temple' && templeSouls.has(msg.reward?.id) && msg.reward.type === 'lesser') shareSoul(msg.reward);
+      seen.set(key,ack);send(ack);return;
+    }
     const peer=shadows.get(sender);
     if(!peer) return;
     if(peer.downed||peer.health<=0){seen.set(key,ack);send(ack);return;}
@@ -186,12 +224,10 @@ export function createCombatSync(room, hosting, game) {
     if(msg.type==='hit' && mob && validNumber(msg.damage,0,1000) && validNumber(msg.angle,-Math.PI*4,Math.PI*4) &&
       (msg.knockback===null||validNumber(msg.knockback,0,1000)) &&
       Math.hypot(peer.x-mob.x,peer.y-mob.y)<MAX_RANGE) {
-      const rewards=world.soulRewards??=[];
-      const oldRewards=rewards.length, effects=[];
+      const effects=[];
       damageMob(world,mob,msg.damage,msg.angle,msg.knockback??undefined,effects,{melee:msg.melee===true,attacker:peer});
-      ack.rewards=rewards.splice(oldRewards);
       ack.effects=effects.map(e=>copy(e));
-      // The last hitter receives the loot once; other players only get the visual feedback.
+      // Ordinary loot stays with the last hitter; the death hook shares souls separately.
       for(const effect of effects) {
         const {drop,...visual}=effect;
         game.effects.push(visual);
@@ -224,7 +260,10 @@ export function createCombatSync(room, hosting, game) {
     if(!msg || typeof msg!=='object' || sender===room.peerId) return;
     if(hosting) {
       if(msg.type==='request'){lastFull=-Infinity;lastState=-Infinity;}
-      else if(['hit','status','action'].includes(msg.type)) command(sender,msg);
+      else if(msg.type==='reward-received') {
+        if(rewardsToSend.get(msg.key)?.target===sender) rewardsToSend.delete(msg.key);
+      }
+      else if(['hit','status','action','temple-soul'].includes(msg.type)) command(sender,msg);
       return;
     }
     if(!['state','meta','ack','player','reward'].includes(msg.type)) return;
@@ -235,6 +274,7 @@ export function createCombatSync(room, hosting, game) {
       if(msg.target!==room.peerId) return;
       if(msg.type==='ack'&&!pending.delete(msg.key))return;
       if(msg.type==='reward'){
+        send({type:'reward-received',key:msg.key});
         if(receivedRewards.has(msg.key))return;
         receivedRewards.add(msg.key);
       }
@@ -248,8 +288,7 @@ export function createCombatSync(room, hosting, game) {
         }
         game.effects.push(effect);
       }
-      world.soulRewards??=[];
-      for(const reward of msg.rewards??[]) world.soulRewards.push(reward);
+      for(const reward of msg.rewards??[]) queueSoul(reward);
       return;
     }
     if(msg.type==='player') {
@@ -326,5 +365,5 @@ export function createCombatSync(room, hosting, game) {
     }
   }
   return {prepare,tick,receive,action:(action,value)=>world.remoteMobAction?.(action,value),
-    close(){world.combatReplica=false;world.remoteMobDamage=null;world.remoteMobStatus=null;world.remoteMobAction=null;world.combatPoisonReward=null;world.combatTargets=null;delete game.player.netPeerId;}};
+    close(){world.combatReplica=false;world.remoteMobDamage=null;world.remoteMobStatus=null;world.remoteMobAction=null;world.combatPoisonReward=null;world.shareSoulReward=null;if(temple)temple.shareSoulReward=null;world.combatTargets=null;delete game.player.netPeerId;}};
 }
