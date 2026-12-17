@@ -47,7 +47,8 @@ test('both players damage the same gatekeeper; command retries cannot double dam
   frame(2250);
   assert.equal(guest.world.gatekeeperDefeated,true);
   assert.ok(!guest.world.mobs.some(m=>m.id===mob.id));
-  assert.ok(!host.world.soulRewards?.length);
+  assert.equal(host.world.soulRewards?.length,1);
+  assert.equal(guest.world.soulRewards?.length,1);
   const rewardCount=guest.world.soulRewards?.length??0;
   frame(2500);assert.equal(guest.world.soulRewards?.length??0,rewardCount);
   const late=createGame(), lateRoom={peerId:'late',sendCombat(){}};

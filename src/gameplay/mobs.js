@@ -810,7 +810,8 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     if (rewardType) {
       world.soulRewards ??= [];
       soulReward={ id: mob.id ?? mob.kind + ':' + Math.floor(mob.homeX || mob.x), type: rewardType };
-      world.soulRewards.push(soulReward);
+      if (world.shareSoulReward?.(soulReward)) soulReward = undefined;
+      else world.soulRewards.push(soulReward);
     }
     if (mob.kind === 'kraken') {
       clearKrakenState(mob);

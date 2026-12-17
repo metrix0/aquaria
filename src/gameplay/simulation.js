@@ -27,7 +27,7 @@ import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '..
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
-import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
+import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
@@ -73,6 +73,7 @@ export function createGame(snapshot) {
     world: overworld,
     overworldReturn: null,
     classes: createClassProgress(snapshot?.progress?.classes),
+    openedChests: new Set(snapshot?.progress?.openedChests ?? []),
     inventory: new Inventory(snapshot?.inventory),
     progress: {
       learnedRecipes: normalizeLearnedRecipes(snapshot?.progress?.learnedRecipes),
@@ -231,6 +232,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     chests: restoreChests(world, undefined, undefined, previous.weatherSeed),
     progress: { snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [] },
     classes: createClassProgress(),
+    openedChests: new Set(),
     player,
     dirty: true,
     elapsed: 0,
@@ -812,15 +814,16 @@ export function stepGame(game, input, dt) {
   advanceTempleGate(game, dt, input.reducedMotion);
   advanceColiseumTrial(game, dt, input.reducedMotion);
   let soulMessage = null;
-  for (const reward of [...(world.soulRewards ?? [])]) {
+  const rewardWorlds = new Set([world, game.worlds?.[OVERWORLD_ZONE] ?? world]);
+  for (const rewardWorld of rewardWorlds) for (const reward of [...(rewardWorld.soulRewards ?? [])]) {
     if (game.classes.claimed.includes(reward.id)) {
-      world.soulRewards.splice(world.soulRewards.indexOf(reward), 1);
+      rewardWorld.soulRewards.splice(rewardWorld.soulRewards.indexOf(reward), 1);
       continue;
     }
     const soulItem = SOUL_ITEMS[reward.type];
     if (!game.inventory.add(soulItem, 1)) continue;
     game.classes.claimed.push(reward.id);
-    world.soulRewards.splice(world.soulRewards.indexOf(reward), 1);
+    rewardWorld.soulRewards.splice(rewardWorld.soulRewards.indexOf(reward), 1);
     game.dirty = true;
     soulMessage = 'A ' + (reward.type === 'greater' ? 'Greater' : 'Lesser') + ' Soul entered your backpack.';
   }
@@ -989,6 +992,29 @@ const EQUIP_SLOTS = {
   }])),
 };
 
+// Apply the cooperative bonus to existing supplies once, without rerolling unique rewards.
+export function prepareChestLoot(game, chest, peers = []) {
+  if (chest?.kind !== 'chest') return 0;
+  const slots = game.chests.get(chest.id);
+  if (!slots) return 0;
+  const opened = game.openedChests ??= new Set();
+  if (opened.has(chest.id)) return 0;
+  opened.add(chest.id);
+  game.dirty = true;
+  if (!peers.some(peer => !peer.downed && Math.hypot(
+    (peer.targetX ?? peer.x) - game.player.x,
+    (peer.targetY ?? peer.y) - game.player.y
+  ) <= 100 * TILE)) return 0;
+  const eligible = slots.filter(stack => stack && isStackable(stack.id)
+    && ![HEART_GEMSTONE, 'kraken-heart', ...Object.values(SOUL_ITEMS)].includes(stack.id)
+    && ITEMS[stack.id]?.type !== 'recipe');
+  if (!eligible.length) return 0;
+  const total = eligible.reduce((sum, stack) => sum + stack.count, 0);
+  const extra = Math.max(1, Math.round(total * .2));
+  eligible.reduce((best, stack) => stack.count > best.count ? stack : best).count += extra;
+  return extra;
+}
+
 export function moveInventoryStack(game, chestId, from, to) {
   const slots = game.chests.get(chestId);
   const equipStacks = Object.fromEntries(Object.entries(EQUIP_SLOTS).map(([group, config]) => {
@@ -998,6 +1024,9 @@ export function moveInventoryStack(game, chestId, from, to) {
   const groups = { hotbar: game.inventory.hotbar, backpack: game.inventory.backpack, chest: slots, ...equipStacks };
   const source = groups[from.group];
   const target = groups[to.group];
+  const isSoul = stack => Object.values(SOUL_ITEMS).includes(stack?.id);
+  if (from.group !== to.group && ((to.group === 'chest' && isSoul(source?.[from.index])) ||
+      (from.group === 'chest' && isSoul(target?.[to.index])))) return false;
   const fromEquip = Object.hasOwn(EQUIP_SLOTS, from.group);
   const toEquip = Object.hasOwn(EQUIP_SLOTS, to.group);
 
