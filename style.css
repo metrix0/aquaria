@@ -772,3 +772,26 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .drops-table td, .drops-table th { padding: 6px 3px; font-size: 11px; }
   .drop-item { gap: 3px; }
 }
+
+/* Three soul hearts are separate from the ordinary HP meter. */
+#life-hearts { display:flex; justify-content:center; gap:9px; height:22px; align-items:center; }
+.life-heart { position:relative; width:22px; height:22px; isolation:isolate; }
+.life-heart svg { width:100%; height:100%; overflow:visible; fill:#26313a; stroke:#816c77; stroke-width:1.2; filter:drop-shadow(0 2px 2px #06101c); }
+.life-heart.full svg { fill:#df526c; stroke:#ffd1b2; filter:drop-shadow(0 0 5px #f45b7a99); }
+.life-heart .heart-shine { fill:#ffd5bc; stroke:none; opacity:0; }
+.life-heart.full .heart-shine { opacity:.9; }
+.life-heart i { position:absolute; inset:0; pointer-events:none; border-radius:50%; }
+.life-heart.consumed svg { animation:life-shatter 1.2s cubic-bezier(.2,.65,.3,1) both; }
+.life-heart.consumed i { animation:life-embers 1.2s ease-out both; }
+.life-heart.restored svg { animation:life-rekindle .95s ease-out both; }
+.life-heart.restored i { animation:life-embers .95s ease-out both; }
+@keyframes life-shatter { 0% { fill:#df526c; stroke:#ffd1b2; transform:scale(1); } 22% { fill:#fff2dc; stroke:white; transform:scale(1.65) rotate(-9deg); filter:drop-shadow(0 0 13px #ff4166); } 38% { fill:#ff315a; transform:scale(.85) rotate(12deg); } 55% { opacity:0; transform:scale(.2) rotate(-18deg); } 77% { opacity:.15; transform:scale(.8); } 100% { opacity:1; transform:scale(1); } }
+@keyframes life-embers { 0% { opacity:0; box-shadow:0 0 0 0 #ffdfac; } 22% { opacity:1; box-shadow:0 0 0 2px #ffdfac, 0 -10px 0 -9px white, 10px 0 0 -9px #ff7c9c, -10px 4px 0 -9px #ffaf7e; } 100% { opacity:0; transform:scale(2.8); box-shadow:0 0 0 1px #ff638c, 0 -15px 0 -9px white, 15px 0 0 -9px #ff7c9c, -15px 8px 0 -9px #ffaf7e; } }
+@keyframes life-rekindle { 0% { opacity:0; transform:scale(.2); } 45% { fill:#fff2d8; transform:scale(1.65); filter:drop-shadow(0 0 16px #ff93ab); } 75% { transform:scale(.9); } 100% { transform:scale(1); } }
+#life-game-over { position:absolute; inset:0; z-index:100; display:grid; place-items:center; text-align:center; background:#080d18ed; animation:life-ending .8s 1s both; }
+#life-game-over > div { padding:28px; max-width:92%; }
+#life-game-over h2 { color:#ffd3c3; font-size:clamp(30px,6vw,56px); margin:12px 0; }
+#life-game-over p:first-child { color:#ed8193; letter-spacing:.3em; font-size:12px; }
+#life-game-over button { margin-top:18px; }
+@keyframes life-ending { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .life-heart svg,.life-heart i,#life-game-over { animation:none!important; } }

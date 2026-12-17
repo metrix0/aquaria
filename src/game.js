@@ -966,7 +966,7 @@ else if (sessionStorage.getItem('aquaria.openRoom')) {
 }
 setInterval(() => { if (save === soloSave) void syncWorlds().catch(() => {}); }, 15000);
 document.querySelector('#pause-room').onclick = () => { ui.close('pause-panel'); ui.open('room-panel'); };
-document.querySelector('#pause-account').onclick = () => { storeProgress(); location.assign('/start/?continue=game-options'); };
+document.querySelector('#pause-account').onclick = document.querySelector('#life-menu').onclick = () => { storeProgress(); location.assign('/start/?continue=game-options'); };
 
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
 document.addEventListener('visibilitychange', () => performanceStats.reset());

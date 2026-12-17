@@ -1,3 +1,4 @@
+import { rollHeartGemstone } from '../lives.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
@@ -821,6 +822,11 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
     }
     if (mob.kind === 'ghost' && mob.resident) removeGhostMinions(world, mob.id);
     const drop = rollMobLoot(mob, options.random ?? Math.random);
+    const gem = !mob.ghostMinion && !mob.krakenMinion ? rollHeartGemstone(options.random ?? Math.random) : null;
+    if (gem) {
+      const rare = { x: mob.x, y: cy, color: "#ff7f9c", count: 20, spread: 44, message: "An ancient heart gleams!", drop: gem };
+      if (!(options.poisonTick && mob.combatLastHitter && world.combatPoisonReward?.(mob.combatLastHitter, rare))) effects?.push(rare);
+    }
     effect = {
       x: mob.x,
       y: cy,

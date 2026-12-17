@@ -1,3 +1,4 @@
+import { MAX_LIVES } from '../lives.js';
 import { CORAL_LUNG_REFILL, coralLungBreath, coralLungContains, coralLungIntact } from '../world/coral-lungs.js';
 import { beneficial, harmful } from './effect-potency.js';
 import { ARMOR, FEET_GEAR, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
@@ -153,7 +154,7 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
   const point = respawnPoint(world);
   let y = point.y;
   while (y > 0 && collides(world, point.x, y)) y = Math.max(0, y - TILE);
-  return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
+  return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, lives: MAX_LIVES, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
 }
 
 export function takeDamage(player, damage, fractional = false) {

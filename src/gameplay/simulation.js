@@ -1,3 +1,4 @@
+import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemstone } from '../lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
@@ -172,6 +173,7 @@ export function createGame(snapshot) {
     Object.hasOwn(FEET_GEAR, snapshot?.feet) ? snapshot.feet : null);
 
   const position = snapshot?.player;
+  game.player.lives = normalizeLives(position?.lives);
   if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
     const { player } = game;
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
@@ -192,6 +194,10 @@ export function createGame(snapshot) {
   activateWard(game.player, true);
   game.world.soulRewards = snapshot?.world?.soulRewards ?? [];
   game.player.glowSeconds = Math.max(0, snapshot?.progress?.glowSeconds ?? 0);
+  if (game.player.lives === 0) {
+    game.player.health = 0;
+    game.player.downed = { id: crypto.randomUUID(), remaining: 0, progress: 0, gameOver: true };
+  }
   syncMobs(world, game.player);
   return game;
 }
@@ -692,7 +698,7 @@ function stepDroppedChests(game, dt) {
     if (!game.chests.has(item.id)) {
       const newLoot = item.chestType === 'wild'
         ? rollWildChestGroupLoot(game.world.items.filter((fixture) => fixture.chestType === 'wild'), game.weatherSeed).get(item.id)
-        : [item.loot];
+        : [item.loot, chestHeartGemstone(item.id, game.weatherSeed)].filter(Boolean);
       game.chests.set(item.id, restoreSlots(newLoot, CHEST_SIZE));
       game.dirty = true;
     }
@@ -726,6 +732,7 @@ export function stepGame(game, input, dt) {
     player.beastDrinkTime = player.beastTime = player.feastSelecting = player.spinachTime = player.carrotTime = player.hyperBeamTime = 0;
     player.feastPulse = null;
     game.elapsed += dt;
+    if (player.downed.gameOver) return;
     settleDowned(world, player, dt);
     const state = advanceRevival(player, input.multiplayer ? (game.wayfarerPeers ?? []) : [], dt, input.now ?? 0);
     if (state === 'revive') {
@@ -873,6 +880,12 @@ export function stepGame(game, input, dt) {
 }
 
 function respawnAfterDeath(game) {
+    const lives = loseLife(game.player);
+    if (!lives) {
+      game.player.downed = { ...game.player.downed, remaining: 0, progress: 0, reviver: null, gameOver: true };
+      game.dirty = true;
+      return "Your last heart has shattered.";
+    }
     if (game.zone !== OVERWORLD_ZONE && game.worlds?.[OVERWORLD_ZONE]) {
       game.zone = OVERWORLD_ZONE;
       game.world = game.worlds[OVERWORLD_ZONE];
@@ -880,6 +893,7 @@ function respawnAfterDeath(game) {
     const { world, player } = game;
     const atTent = Boolean(world.tent && activeTent(world)?.placed);
     game.player = spawn(world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
+    game.player.lives = lives;
     game.player.addons = game.progress.addons;
     game.player.perfectArmor = player.perfectArmor;
     game.player.damageSequence = player.damageSequence;
@@ -921,7 +935,7 @@ function restoreChests(world, saved, pendingWreckLoot, worldSeed) {
     const hasSavedSlots = Array.isArray(savedSlots);
     const initialLoot = item.chestType === 'wild'
       ? wildContents.get(item.id)
-      : world.harvested.has(item.id) ? [] : [item.loot, ...wreckChestRareLoot(item.id, worldSeed)];
+      : world.harvested.has(item.id) ? [] : [item.loot, ...wreckChestRareLoot(item.id, worldSeed), chestHeartGemstone(item.id, worldSeed)].filter(Boolean);
     const slots = restoreSlots(hasSavedSlots ? savedSlots : initialLoot, CHEST_SIZE);
     if (item.bonusLoot) {
       const savedCount = pendingWreckLoot?.[item.id];
@@ -1861,6 +1875,12 @@ export function useUtilityItem(game, slot, target) {
   if (learned) return learned;
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
+  if (held === HEART_GEMSTONE) {
+    if (!restoreLife(game.player)) return { message: "You cannot restore a heart right now." };
+    inventory.consume(inventory.hotbar, slot, 1);
+    game.dirty = true;
+    return { inventoryChanged: true, message: "A heart has been restored." };
+  }
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
   if (held === RAFT_LOG.id) return { message: 'Right-click open water to lay a raft log.' };
   if (held === RAFT_HELM.id) return { message: "Right-click a raft log to place the Raft Wheel." };
@@ -2048,7 +2068,9 @@ export function applyTerrain(game, tx, ty, material) {
   if (!editTile(world, tx, ty, material)) return;
   if (world.harvested.size !== harvested) game.dirty = true;
   if (material && collides(world, player.x, player.y, player.height)) {
+    if (player.downed) return;
     game.player = spawn(game.world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
+    game.player.lives = normalizeLives(player.lives);
     game.player.addons = game.progress.addons;
     game.player.skillBonuses = skillBonuses(game.classes);
     activateWard(game.player, true);

@@ -1,3 +1,4 @@
+import { chestHeartGemstone } from '../lives.js';
 import { WILD_CHEST_LOOT_TABLES } from '../loot.js';
 export { WILD_CHEST_CATEGORIES, WILD_CHEST_LOOT_TABLES } from '../loot.js';
 
@@ -69,6 +70,10 @@ export function rollWildChestGroupLoot(chests, worldSeed, tables = WILD_CHEST_LO
       // Slot zero belongs to the per-chest utility guarantee. Preserve it.
       stacks[stacks.length - 1] = stackFrom(entry, random);
     }
+  }
+  for (const chest of chests) {
+    const gem = chestHeartGemstone(chest.id, worldSeed);
+    if (gem) contents.get(chest.id).push(gem);
   }
   return contents;
 }

@@ -73,6 +73,7 @@
           </div>
           <strong id="health-label" class="health-number">100</strong>
         </div>
+        <div id="life-hearts" role="img" aria-label="3 of 3 lives" title="Remaining lives"><span class="life-heart full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.8 12.7C-1 7.7 5.6.7 12 7c6.4-6.3 13 0.7 8.2 5.7Z"/><path class="heart-shine" d="M5 8 7 5 10 6 7 7 6 10Z"/></svg><i></i></span><span class="life-heart full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.8 12.7C-1 7.7 5.6.7 12 7c6.4-6.3 13 0.7 8.2 5.7Z"/><path class="heart-shine" d="M5 8 7 5 10 6 7 7 6 10Z"/></svg><i></i></span><span class="life-heart full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.8 12.7C-1 7.7 5.6.7 12 7c6.4-6.3 13 0.7 8.2 5.7Z"/><path class="heart-shine" d="M5 8 7 5 10 6 7 7 6 10Z"/></svg><i></i></span></div>
         <div id="status-tooltip" role="tooltip" hidden><strong aria-hidden="true"></strong><em></em></div>
       </div>
         <div class="warden-skills" id="warden-skills" hidden aria-label="Warden abilities">
@@ -306,6 +307,7 @@
       <div class="dialog-head"><h2 id="skilltree-title">The Soul Constellations</h2><button type="button" data-close aria-label="Close skill tree">×</button></div>
       <div id="skilltree-content"></div>
     </dialog>
+    <div id="life-game-over" hidden><div><p>THE LAST HEART</p><h2>Lost to the depths</h2><p>Your three lives have been consumed.</p><button id="life-menu" class="primary">Main Menu</button></div></div>
     <dialog id="pause-panel" aria-labelledby="pause-title">
       <div class="dialog-head"><h2 id="pause-title">Paused</h2><button data-close aria-label="Close pause menu">×</button></div>
       <p>Your progress is saved in this browser.</p>

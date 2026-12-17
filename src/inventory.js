@@ -1,3 +1,4 @@
+import { HEART_GEMSTONE } from './lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK } from './breath-flask.js';
 import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
 import { decodeRaft, encodeRaft } from './gameplay/raft.js';
@@ -51,6 +52,7 @@ export const HOOKS = Object.freeze(Object.fromEntries(
 export const WOODEN_SHIELD = { id: 'wooden-shield', name: 'Wooden shield', station: WORKBENCH.id, cost: { wood: 4, copper: 2 }, description: 'Equip in your off-hand to use Shield Rush.' };
 
 export const ITEMS = {
+  [HEART_GEMSTONE]: { name: "Heart Gemstone", description: "An impossibly rare crimson crystal. Use from your hotbar to restore one life, up to three hearts." },
   ...SPELL_ITEMS,
   ...RECIPE_SCROLLS,
   [WOODEN_SHIELD.id]: WOODEN_SHIELD,

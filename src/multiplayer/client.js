@@ -166,7 +166,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         roomCodePattern.test(payload.feastPulse.id ?? '') && Number.isFinite(payload.feastPulse.x) && Number.isFinite(payload.feastPulse.y)
         ? {id:payload.feastPulse.id,food:payload.feastPulse.food,x:payload.feastPulse.x+poseOffset,y:payload.feastPulse.y,remaining:clamp(Number(payload.feastPulse.remaining)||0,0,1.5)} : null,
       downed: roomCodePattern.test(payload.downed?.id ?? '') && Number.isFinite(payload.downed?.remaining)
-        ? { id: payload.downed.id, remaining: clamp(payload.downed.remaining, 0, 20),
+        ? { id: payload.downed.id, gameOver: payload.downed.gameOver === true, remaining: clamp(payload.downed.remaining, 0, 20),
             progress: Number.isFinite(payload.downed.progress) ? clamp(payload.downed.progress, 0, 3) : 0,
             reviver: roomCodePattern.test(payload.downed.reviver ?? '') ? payload.downed.reviver : null } : null,
       reviveTarget: roomCodePattern.test(payload.reviveTarget ?? '') ? payload.reviveTarget : null,

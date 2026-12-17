@@ -12,7 +12,7 @@ export function withinReviveRange(a, b) {
 
 export function nearestDowned(player, peers = []) {
   if (player.downed || player.health <= 0 || player.flightOrigin) return null;
-  return peers.filter(peer => peer.downed && withinReviveRange(player, peer))
+  return peers.filter(peer => peer.downed && !peer.downed.gameOver && withinReviveRange(player, peer))
     .sort((a, b) => Math.hypot(a.x-player.x, a.y-player.y)-Math.hypot(b.x-player.x, b.y-player.y))[0] ?? null;
 }
 

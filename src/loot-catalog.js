@@ -1,3 +1,4 @@
+import { HEART_GEMSTONE, HEART_DROP_CHANCE } from './lives.js';
 import { DROPS, MATERIAL_IDS } from './content.js';
 import { SOUL_ITEMS } from './classes.js';
 import { ITEMS, EQUIPMENT_ITEMS } from './inventory.js';
@@ -42,6 +43,7 @@ export function createLootCatalog() {
     mobs.set(kind, group);
   }
   result.push(...mobs.values());
+  result.push(source("Universal bonus", "Enemies and loot chests", null, [{ id: HEART_GEMSTONE, category: "utilities", rarity: "Epic", min: 1, max: 1, chance: HEART_DROP_CHANCE }], "Independent bonus roll, in addition to normal loot."));
   for (const s of result) for (const entry of s.entries) {
     if (!entry.unavailable && !Object.hasOwn(catalogItems, entry.id)) throw new Error('Unknown loot item: ' + entry.id);
     if (!Object.hasOwn(DROP_TYPES, entry.category) || !RARITIES.includes(entry.rarity)) throw new Error('Invalid loot metadata: ' + entry.id);

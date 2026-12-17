@@ -1,3 +1,4 @@
+import { normalizeLives } from './lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, breathFlaskCooldown, breathFlaskTimeLabel } from './breath-flask.js';
 import { advanceSkyView, skyInterfaceOpacity } from './sky-camera.js';
 import { ARMOR } from './content.js';
@@ -473,6 +474,20 @@ export function createUI(actions, version) {
       setText('health-label', String(health));
       const healthTrack = fields['health-fill'].parentElement;
       const player = game.player;
+      const hearts = byId("life-hearts");
+      const lives = normalizeLives(player.lives);
+      const previous = Number(hearts.dataset.lives ?? lives);
+      hearts.dataset.lives = String(lives);
+      hearts.setAttribute("aria-label", lives + " of 3 lives");
+      [...hearts.children].forEach((heart, i) => {
+        heart.classList.toggle("full", i < lives);
+        if ((i < previous) !== (i < lives)) {
+          heart.classList.remove("consumed", "restored");
+          void heart.offsetWidth;
+          heart.classList.add(i < lives ? "restored" : "consumed");
+        }
+      });
+      byId("life-game-over").hidden = !player.downed?.gameOver;
       const manaBar = byId('mana-meter'), manaCap = player.skillBonuses?.manaCapacity || 0;
       manaBar.hidden = !manaCap;
       if (manaCap) {
@@ -537,7 +552,7 @@ export function createUI(actions, version) {
         const state = down ?? ally.downed;
         const seconds = Math.ceil(state.remaining);
         const percent = Math.min(100, Math.floor(state.progress / REVIVE_SECONDS * 100));
-        const action = down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
+        const action = down?.gameOver ? "No lives remaining" : down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
           : (state.reviver ? 'Reviving · ' + percent + '% · timer paused' : (touch ? 'Hold interact' : 'Hold E') + ' to revive · ' + seconds + 's');
         prompt.hidden = false;
         prompt.querySelector('kbd').hidden = true;

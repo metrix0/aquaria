@@ -1,3 +1,4 @@
+import { normalizeLives } from './lives.js';
 import { breathFlaskCooldown, normalizeBreathFlaskCooldown } from './breath-flask.js';
 import { normalizeCoralMarks } from './world/ocean-layout.js';
 import { normalizeLearnedRecipes, normalizeRecipeRewards } from './recipe-scrolls.js';
@@ -71,7 +72,7 @@ export function decodeSave(data) {
     weatherSeed: Number.isInteger(data.weatherSeed) && data.weatherSeed >= 0 && data.weatherSeed < 0x80000000 ? data.weatherSeed : undefined,
     player: {
       x: player?.x + WEST_EXTENSION * TILE, y: player?.y,
-      health: player?.health, oxygen: player?.oxygen, crawling: player?.crawling === true,
+      health: player?.health, lives: normalizeLives(player?.lives), oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
       learnedRecipes: normalizeLearnedRecipes(gear.learnedRecipes),
@@ -122,7 +123,7 @@ export function encodeSave(game, saveTerrain = true) {
   const { x, y, height } = player.downed ? { ...respawnPoint(world), height: PLAYER_SIZE.height }
     : game.world !== world ? { ...(returnPoint ?? respawnPoint(world)), height: PLAYER_SIZE.height }
     : (player.flightOrigin ?? player);
-  const position = { x: x - WEST_EXTENSION * TILE, y, health: player.downed ? 100 : player.health, oxygen: player.downed ? undefined : player.oxygen };
+  const position = { x: x - WEST_EXTENSION * TILE, y, health: player.downed ? 100 : player.health, lives: Math.max(0, normalizeLives(player.lives) - (player.downed && !player.downed.gameOver ? 1 : 0)), oxygen: player.downed ? undefined : player.oxygen };
   if (player.armor) { position.armor = player.armor; if (player.perfectArmor) position.perfectArmor = true; }
   if (player.feet) position.feet = player.feet;
   if (height === CRAWL_HEIGHT) position.crawling = true;

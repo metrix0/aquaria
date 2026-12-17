@@ -4933,6 +4933,10 @@ test('breaking first-island tent collects it, placing sets respawn point, and de
   assert.ok(Math.abs(reloaded.player.x - (placeTx + 0.5) * TILE) < 1, 'should respawn at placed tent');
   assert.equal(reloaded.player.y, placeFloor * TILE - reloaded.player.height);
 
+  // Restore one life so the third death can still exercise the tent fallback.
+  assert.equal(reloaded.player.lives, 1);
+  reloaded.player.lives = 2;
+
   // 5. Break the placed tent -> returns to inventory and future death falls back to first island.
   const breakPlaced = planTileAction(reloaded, targetTile(reloaded, (placeTx + 0.5) * TILE, (placeFloor - 0.5) * TILE), false);
   assert.equal(breakPlaced?.item, TENT.id);
