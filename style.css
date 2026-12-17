@@ -285,6 +285,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   clip-path: none; transform: none; image-rendering: pixelated;
 }
 .item.item-sprite::before, .item.item-sprite::after { content: none; display: none; }
+html.clean-play .bottom > footer { display: none; }
+.clean-touch-menu { display: none; }
+@media (pointer: coarse) {
+  html.clean-play .clean-touch-menu { position: absolute; z-index: 3; top: max(8px, env(safe-area-inset-top)); right: 8px; left: 8px; display: flex; justify-content: flex-end; gap: 4px; pointer-events: none; }
+  .clean-touch-menu button { pointer-events: auto; min-height: 38px; border: 1px solid var(--line); border-radius: 4px; background: #122d3ae8; padding: 4px 7px; font-size: 12px; }
+}
 footer { width: 100%; min-height: 51px; background: #08151df5; border-top: 1px solid #4864646b; display: flex; justify-content: space-between; align-items: center; padding: 8px 25px max(8px, env(safe-area-inset-bottom)); }
 .performance-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 3px 8px; color: #b8cbc1; font: 10px var(--mono); font-variant-numeric: tabular-nums; border-left: 1px solid var(--line); }
 .performance-stats span { white-space: nowrap; }

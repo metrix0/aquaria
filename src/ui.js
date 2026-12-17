@@ -306,6 +306,10 @@ export function createUI(actions, version) {
   byId('backpack-class').addEventListener('click', () => open('skilltree-panel'));
   byId('debug-souls').addEventListener('click', actions.grantDebugSouls);
   byId('pause')?.addEventListener('click', () => open('pause-panel'));
+  for (const button of document.querySelectorAll('.clean-touch-menu [data-menu]')) {
+    const panels = { character: 'customize-panel', backpack: 'backpack-panel', craft: 'craft-panel', pause: 'pause-panel' };
+    button.addEventListener('click', () => open(panels[button.dataset.menu]));
+  }
   byId('multiplayer').addEventListener('click', () => open('room-panel'));
   byId('resume').addEventListener('click', () => byId('pause-panel').close());
   byId('reset-world').addEventListener('click', actions.restart);

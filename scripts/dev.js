@@ -21,7 +21,7 @@ const mimeTypes = {
 
 const server = createServer(async (req, res) => {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  const relative = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const relative = ['/', '/play', '/play/', '/playing', '/playing/'].includes(urlPath) ? 'index.html' : urlPath.replace(/^\/+/, '');
   const filePath = path.resolve(distDir, relative);
   if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403);

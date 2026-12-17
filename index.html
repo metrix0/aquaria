@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <base href="/">
+  <script>if (/^\/playing\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("clean") === "1") document.documentElement.classList.add("clean-play");</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#081a24">
   <title>Aquaria</title>
@@ -41,6 +43,9 @@
       <figcaption>Switch items to put the map away</figcaption>
     </figure>
 
+    <nav class="clean-touch-menu" aria-label="Game menus">
+      <button type="button" data-menu="character">Character</button><button type="button" data-menu="backpack">Backpack</button><button type="button" data-menu="craft">Crafting</button><button type="button" data-menu="pause">Pause</button>
+    </nav>
     <div class="bottom">
       <section class="inventory" aria-label="Hotbar">
       <div class="hud-above-hotbar" aria-label="Player status">
