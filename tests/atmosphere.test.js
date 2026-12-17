@@ -272,6 +272,7 @@ function findStormStrike(seed, wantHit) {
 function createSeededGame(seed) {
   const game = createGame();
   game.weatherSeed = seed;
+  game.world.mobs = [];
   return game;
 }
 
