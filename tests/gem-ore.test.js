@@ -13,7 +13,7 @@ test('gem growths populate both cave layers, above solid floors without ore bloc
   const growths = world.items.filter(g => activeGemGrowth(world, g));
   for (const id of ['yellow-gem','orange-gem']) {
     const gems = growths.filter(g => g.gem === id);
-    assert.ok(gems.length >= 20 && gems.length <= 40, 'rarer clusters');
+    assert.ok(gems.length >= 15 && gems.length <= 26, 'rarer clusters');
     assert.ok(gems.some(g => g.width === 3));
     assert.ok(gems.some(g => Math.ceil(g.height/TILE) === 3));
     assert.ok(gems.some(g => g.width === 1));

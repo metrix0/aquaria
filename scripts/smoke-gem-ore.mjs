@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
-const port=6328, base='http://127.0.0.1:'+port;
+const port=Number(process.env.AQUARIA_TEST_PORT ?? 6328), base='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
 let browser;
 try {

@@ -659,7 +659,7 @@ const islandGemGrowths = (() => {
         if (!best) continue;
         const [column, floor] = best, tx = column + WEST_EXTENSION;
         // Keep existing anchor IDs where possible, but leave long gaps between deposits.
-        if (noise(column, floor, 771) > .52 ||
+        if (noise(column, floor, 771) > .30 ||
             growths.some(g => Math.hypot(g.tx - tx, g.floor - floor) < 17)) continue;
         const desiredWidth = 1 + Math.floor(noise(column, floor, 772) * 3);
         const desiredHeight = 1 + Math.floor(noise(column, floor, 773) * 3);

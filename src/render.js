@@ -1,3 +1,4 @@
+import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
 import { drawRaftWind, drawRaftLeak } from "./raft-weather-art.js";
@@ -3562,34 +3563,7 @@ export function createRenderer(canvas) {
       const { x, y } = item;
       if (item.kind === "gem-growth") {
         if (item.floor < top || item.floor > bottom + 3 || !activeGemGrowth(world, item)) continue;
-        const yellow = item.gem === 'yellow-gem';
-        const floor = item.floor * TILE;
-        const [dark, middle, face, shine] = yellow
-          ? ['#9d6415', '#f0bb28', '#ffdf55', '#fff6b5']
-          : ['#9a321b', '#f36b25', '#ff9d43', '#ffdeb0'];
-        const spikes = [];
-        // A broad base of smaller crystals surrounds the dominant tall prism.
-        const count = item.width * 2 + 1;
-        for (let i = 0; i < count; i++) {
-          const center = Math.floor(count / 2);
-          const distance = Math.abs(i - center) / center;
-          const dx = Math.round((i - center) * (item.width*TILE-(item.width === 1 ? 6 : 10)) / (count-1));
-          const h = i === center ? item.height :
-            Math.max(7, Math.round(item.height * (.8 - distance*.35 + noise(item.tx,i,item.floor)*.12)));
-          const w = i === center ? (yellow ? 5 : 4) + (item.width - 1) : 3 + Number(item.width > 1);
-          const lean = i === center ? (yellow ? 0 : 1) : Math.sign(i-center)*Math.min(4,Math.round(distance*4));
-          spikes.push([dx,h,w,lean]);
-        }
-        spikes.sort((a,b) => a[1]-b[1]);
-        for (const [dx,h,w,lean] of spikes) {
-          const cx=x+dx, tip=cx+lean, crown=floor-h;
-          polygon([[cx-w,floor],[cx-w,crown+5],[tip,crown],[cx+w,crown+5],[cx+w,floor]],dark);
-          polygon([[cx-w+1,floor-1],[cx-w+1,crown+5],[tip,crown+1],[cx,crown+5],[cx,floor-1]],face);
-          polygon([[cx,crown+5],[tip,crown+1],[cx+w-1,crown+5],[cx+w-1,floor-1],[cx,floor-1]],middle);
-          rect(cx-w+1,crown+6,1,Math.max(2,h-9),shine);
-          rect(tip,crown+2,1,2,shine);
-        }
-        rect(x-item.width*TILE/2+1,floor-1,item.width*TILE-2,1,dark);
+        drawGemGrowth(polygon, rect, item, TILE);
       } else if (item.kind === "kelp") {
         for (let leaf = 0; leaf < 3; leaf++) {
           const stemHeight =
