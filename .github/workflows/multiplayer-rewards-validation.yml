@@ -1,0 +1,37 @@
+name: Multiplayer rewards validation
+on:
+  push:
+    branches: [multiplayer-rewards-validation-8de6acc]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4fa5f3c04ff37d674b6febc153f107d9de474b0e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+  feature:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test tests/multiplayer-combat.test.js tests/multiplayer-rewards.test.js tests/classes.test.js tests/wild-chest.test.js
+      - run: npm run build
+      - run: npx playwright install --with-deps chrome
+      - run: |
+          PORT=6002 node scripts/dev.js > /tmp/aquaria-dev.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://localhost:6002/ >/dev/null && break; sleep 1; done
+          node scripts/smoke-multiplayer-combat.mjs
+      - run: npm test
+        if: always()
