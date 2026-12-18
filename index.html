@@ -142,6 +142,15 @@
           <button id="hide-cave-shadows" class="shadows" type="button" aria-label="Hide cave shadows" aria-pressed="false">Shadows</button>
           <div class="god-mode-anchor">
             <button id="god-mode" class="god-mode" type="button" aria-pressed="false" aria-keyshortcuts="G"><kbd>G</kbd> God mode</button>
+            <button id="god-mode-more" class="god-mode-more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="god-mode-menu" aria-label="God mode options">&gt;</button>
+            <div id="god-mode-menu" class="god-mode-menu" role="group" aria-label="God mode options" hidden>
+              <button type="button" class="god-mode-option" data-cheat="infinityHealth" aria-pressed="false">Infinity Health</button>
+              <button type="button" class="god-mode-option" data-cheat="infinityMana" aria-pressed="false">Infinity Mana</button>
+              <button type="button" class="god-mode-option" data-cheat="infinityBreath" aria-pressed="false">Infinity Breath</button>
+              <button type="button" class="god-mode-option" data-cheat="infinityDamage" aria-pressed="false">Infinity Damage</button>
+              <button type="button" class="god-mode-option" data-cheat="noCooldown" aria-pressed="false">No Cooldown</button>
+              <button type="button" class="god-mode-option" data-cheat="noDebuff" aria-pressed="false">No debuff</button>
+            </div>
             <div id="flight-speed" class="footer-stepper flight-speed" role="group" aria-label="God mode flight speed" hidden>
               <button id="flight-slower" type="button" aria-label="Decrease flight speed">−</button>
               <output id="flight-speed-value" aria-label="Flight speed multiplier">Speed 1×</output>
@@ -160,7 +169,6 @@
           <button id="classes" type="button" aria-haspopup="dialog" aria-controls="classes-panel">Classes</button>
           <button id="skilltree" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel">Skill Tree</button>
           <button id="debug-souls" type="button" title="Refill both attuned soul balances to 100,000">∞ Souls</button>
-          <button id="reset-cooldown" type="button" aria-pressed="false" title="Automatically reset weapon cooldowns">Reset Cooldown</button>
           <div class="footer-stepper" role="group" aria-label="Camera zoom">
             <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (Z)" aria-keyshortcuts="Z"><kbd>Z</kbd> −</button>
             <output id="camera-zoom" aria-label="Zoom level">100%</output>

@@ -37,6 +37,7 @@ import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatek
 import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT } from "./gameplay/enemies/kraken.js";
+import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
@@ -57,7 +58,7 @@ import {
   worldTopRow,
   worldWaterRow,
 } from "./world.js";
-import { DOME_ORB_TELEPORT_SECONDS, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, templeVictoryLightLevel } from "./world/water-temple-interior.js";
+import { WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, templeVictoryLightLevel } from "./world/water-temple-interior.js";
 import { drawClassChamber } from "./class-chamber-art.js";
 import {
   COLS,
@@ -4039,33 +4040,8 @@ export function createRenderer(canvas) {
   }
 
   // Coils and snapping beak drawn over the player while the Kraken devours them.
-  function drawKrakenCapture(world, player) {
-    for (const mob of world.mobs ?? []) {
-      const grab = mob.kind === "kraken" ? mob.devour : null;
-      if (!grab?.phase || grab.phase === "lash") continue;
-      const px = Math.round(player.x);
-      const py = Math.round(player.y + player.height / 2);
-      const squeeze = grab.phase === "wrap" ? grab.progress : 1;
-      const turn = grab.phase === "pull" ? grab.progress : grab.phase === "bite" ? 1 : 0;
-      for (let c = 0; c < 3; c++) {
-        const cy = py - 9 + c * 8;
-        const w = Math.round(22 - squeeze * 6);
-        const shift = Math.round(Math.sin(turn * 7 + c * 1.3) * 2);
-        const left = px - Math.floor(w / 2) + shift;
-        rect(left - 1, cy - 3, w + 2, 6, "#2d1429");
-        rect(left, cy - 2, w, 4, c % 2 ? "#7e4268" : "#491f3d");
-        rect(left, cy - 2, w - 3, 1, "#b0667d");
-        rect(left + 2, cy + 1, 2, 1, "#da9292");
-        rect(left + w - 5, cy + 1, 2, 1, "#da9292");
-      }
-      if (grab.phase === "bite") {
-        const gap = Math.round((1 - Math.min(1, grab.progress * 1.7)) * 16);
-        polygon([[px - 20, py - 2 - gap], [px + 2, py - 22 - gap], [px + 20, py - 6 - gap], [px + 4, py - 4 - gap]], "#140e1c");
-        polygon([[px - 16, py - 3 - gap], [px + 2, py - 18 - gap], [px + 15, py - 7 - gap], [px + 3, py - 5 - gap]], "#e0bda3");
-        polygon([[px - 20, py + 2 + gap], [px + 4, py + 4 + gap], [px + 18, py + 16 + gap], [px - 2, py + 18 + gap]], "#140e1c");
-        polygon([[px - 16, py + 3 + gap], [px + 3, py + 5 + gap], [px + 13, py + 14 + gap], [px - 2, py + 15 + gap]], "#a87375");
-      }
-    }
+  function renderKrakenCapture(world, player) {
+    drawKrakenCapture(ctx, rect, polygon, world, player);
   }
 
   function drawRootWave(wave, player) {
@@ -4246,7 +4222,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 480 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
@@ -4923,473 +4899,15 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(8, -2, 2, 2, "#192b3e");
         rect(9, -2, 1, 1, "#fff5f9");
       } else if (mob.kind === "kraken" && dyingKraken) {
-        const progress = clamp(1 - mob.deathTime / KRAKEN_DEATH_DURATION, 0, 1);
-        const headY = -44;
-        ctx.scale(1.8, 1.8);
-        if (progress < 0.42) {
-          // Stage 1: violent trembling, inward gravitational suction, and glowing fissures as head collapses.
-          const collapse = progress / 0.42;
-          const scale = Math.max(0.14, 1 - collapse * 0.82);
-          const jx = Math.round(Math.sin(time * 70) * (2 + collapse * 5));
-          const jy = Math.round(Math.cos(time * 58) * (1 + collapse * 4));
-          for (let s = 0; s < 14; s++) {
-            const a = (s / 14) * Math.PI * 2 + collapse * 3.2;
-            const r = (1 - collapse) * (68 + (s % 3) * 18);
-            rect(Math.round(Math.cos(a) * r) - 2, Math.round(headY + Math.sin(a) * r) - 2, 4, 4, s % 2 ? "#da9292" : "#8bdfd0");
-          }
-          ctx.save();
-          ctx.translate(jx, headY + jy);
-          ctx.scale(scale, scale);
-          ctx.translate(0, -headY);
-          polygon([[-32, -38], [-22, -96], [2, -118], [34, -114], [48, -74], [44, 24], [-40, 28]], "#192b3e");
-          rect(-28, -90, 68, 56, "#491f3d");
-          rect(-18, -110, 52, 24, "#491f3d");
-          rect(-22, -88, 56, 52, "#7e4268");
-          rect(-42, -40, 82, 64, "#2d1429");
-          rect(-38, -36, 74, 56, "#491f3d");
-          rect(-34, -32, 64, 48, "#7e4268");
-          rect(-32, -18, 16, 14, "#111d2f");
-          rect(-30, -16, 12, 10, "#ff9b80");
-          rect(-28, -14, 8, 6, "#f8dca5");
-          // Glowing fracture cracks slicing inward across the imploding skull.
-          for (let c = 0; c < 5; c++) {
-            const cy = -88 + c * 22;
-            rect(-28 + (c % 2) * 10, cy, Math.round(24 + collapse * 36), 3, c % 2 ? "#f8dca5" : "#8bdfd0");
-          }
-          ctx.restore();
-        } else {
-          // Stage 2: singularity flash, shockwave rings, and scattering pixel debris.
-          const burst = (progress - 0.42) / 0.58;
-          if (burst < 0.28) {
-            const coreR = Math.max(2, Math.round((1 - burst / 0.28) * 18));
-            ctx.fillStyle = "#2d1429";
-            ctx.beginPath();
-            ctx.arc(0, headY, coreR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#8bdfd0";
-            ctx.beginPath();
-            ctx.arc(0, headY, Math.max(1, Math.round(coreR * 0.55)), 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.save();
-          ctx.globalAlpha *= Math.max(0, 1 - burst);
-          const ringR = Math.round(8 + burst * 145);
-          ctx.strokeStyle = "#8bdfd0";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(0, headY, ringR, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = "#f8dca5";
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(0, headY, Math.max(2, Math.round(ringR * 0.68)), 0, Math.PI * 2);
-          ctx.stroke();
-          for (let d = 0; d < 18; d++) {
-            const a = (d / 18) * Math.PI * 2 + 0.3;
-            const dist = Math.round(burst * (45 + (d % 4) * 28));
-            const px = Math.round(Math.cos(a) * dist);
-            const py = Math.round(headY + Math.sin(a) * dist);
-            const sz = Math.max(2, Math.round((1 - burst) * 6));
-            rect(px - 2, py - 2, sz, sz, d % 3 === 0 ? "#da9292" : d % 3 === 1 ? "#7e4268" : "#f8dca5");
-          }
-          ctx.restore();
-        }
+        drawKrakenDeath(ctx, rect, polygon, mob, time, KRAKEN_DEATH_DURATION);
       } else if (mob.kind === "kraken") {
-        const rage = (mob.windup ?? 0) > 0 || (mob.actionTime ?? 0) > 0;
-        const breathe = Math.round(Math.sin(time * 2.1) * 2);
-        // Sample one or more quadratic curves into a single centerline.
-        const curvePoints = (curves) => {
-          const pts = [];
-          for (const [x0, y0, cx, cy, x1, y1] of curves) {
-            const steps = Math.max(6, Math.ceil((Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy)) / 4));
-            for (let i = pts.length ? 1 : 0; i <= steps; i++) {
-              const t = i / steps;
-              const mt = 1 - t;
-              pts.push({ x: mt * mt * x0 + 2 * mt * t * cx + t * t * x1, y: mt * mt * y0 + 2 * mt * t * cy + t * t * y1 });
-            }
-          }
-          return pts;
-        };
-        const traceBand = (outer, inner) => {
-          ctx.beginPath();
-          ctx.moveTo(outer[0][0], outer[0][1]);
-          for (let i = 1; i < outer.length; i++) ctx.lineTo(outer[i][0], outer[i][1]);
-          for (let i = inner.length - 1; i >= 0; i--) ctx.lineTo(inner[i][0], inner[i][1]);
-          ctx.closePath();
-        };
-        // One continuous, tapering tentacle: outline, shaded underside, lit ridge, suckers and a rounded tip.
-        const drawTentacle = (pts, s0, s1, cup = "#da9292") => {
-          const n = pts.length;
-          if (n < 2) return;
-          const normals = [];
-          let up = 0;
-          for (let i = 0; i < n; i++) {
-            const a = pts[Math.max(0, i - 1)];
-            const c = pts[Math.min(n - 1, i + 1)];
-            const len = Math.hypot(c.x - a.x, c.y - a.y) || 1;
-            normals.push([-(c.y - a.y) / len, (c.x - a.x) / len]);
-            up += normals[i][1];
-          }
-          const lit = up > 0 ? -1 : 1;
-          const width = (i) => Math.max(1.2, (s0 + (s1 - s0) * (i / (n - 1))) / 2);
-          const edge = (k) => pts.map((p, i) => [p.x + normals[i][0] * width(i) * k * lit, p.y + normals[i][1] * width(i) * k * lit]);
-          const tip = pts[n - 1];
-          ctx.save();
-          ctx.lineJoin = "round";
-          ctx.lineCap = "round";
-          traceBand(edge(1), edge(-1));
-          ctx.fillStyle = "#491f3d";
-          ctx.fill();
-          ctx.strokeStyle = "#2d1429";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(tip.x, tip.y, width(n - 1) + 0.5, 0, Math.PI * 2);
-          ctx.fill();
-          traceBand(edge(0.92), edge(-0.3));
-          ctx.fillStyle = "#7e4268";
-          ctx.fill();
-          traceBand(edge(0.78), edge(0.3));
-          ctx.fillStyle = "#b0667d";
-          ctx.fill();
-          if (cup) {
-            for (let i = 3; i < n - 2; i += 3) {
-              const w = width(i);
-              const r = w * 0.3;
-              if (r < 0.9) break;
-              const sx = pts[i].x - normals[i][0] * w * 0.58 * lit;
-              const sy = pts[i].y - normals[i][1] * w * 0.58 * lit;
-              ctx.fillStyle = cup;
-              ctx.beginPath();
-              ctx.arc(sx, sy, r, 0, Math.PI * 2);
-              ctx.fill();
-              if (r >= 1.6) {
-                ctx.fillStyle = "#491f3d";
-                ctx.beginPath();
-                ctx.arc(sx, sy, r * 0.45, 0, Math.PI * 2);
-                ctx.fill();
-              }
-            }
-          }
-          ctx.restore();
-        };
-        const pixelTentacle = (x0, y0, cx, cy, x1, y1, s0, s1, dark, mid, cup) =>
-          drawTentacle(curvePoints([[x0, y0, cx, cy, x1, y1]]), s0, s1, cup);
-        const whipTentacle = (x0, y0, x1, y1, whipPhase, swingDir, s0, s1) => {
-          const dx = x1 - x0;
-          const dy = y1 - y0;
-          const len = Math.hypot(dx, dy) || 1;
-          const nx = -dy / len;
-          const ny = dx / len;
-          const swingAmp = Math.cos(whipPhase * Math.PI) * 44 * swingDir;
-          const waveAmp = Math.sin(whipPhase * Math.PI) * 22 * swingDir;
-          const steps = Math.max(8, Math.ceil(len / 4));
-          const pts = [];
-          for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            const swing = swingAmp * Math.sin(t * Math.PI * 0.72);
-            const wave = Math.sin(t * Math.PI * 2.4 - whipPhase * Math.PI * 4) * waveAmp * (1 - t * 0.2);
-            pts.push({ x: x0 + dx * t + nx * (swing + wave), y: y0 + dy * t + ny * (swing + wave) });
-          }
-          drawTentacle(pts, s0, s1);
-          const tip = pts[pts.length - 1];
-          ctx.fillStyle = "#b0667d";
-          ctx.beginPath();
-          ctx.arc(tip.x, tip.y, 4, 0, Math.PI * 2);
-          ctx.fill();
-          rect(tip.x - 2, tip.y - 2, 4, 4, "#f0c88b");
-        };
-
-        const enraged = Boolean(mob.enraged);
-        const glow = enraged ? "#ff6b7a" : "#8bdfd0";
-
-        // Dark ink haze that the Kraken lurks in.
-        const haze = ctx.createRadialGradient(0, -70, 20, 0, -70, 250);
-        haze.addColorStop(0, enraged ? "rgba(60, 10, 24, 0.42)" : "rgba(16, 8, 26, 0.4)");
-        haze.addColorStop(1, "rgba(16, 8, 26, 0)");
-        ctx.fillStyle = haze;
-        ctx.fillRect(-250, -320, 500, 500);
-
-        // Each arm unfurls from the skirt and curls back on its own current; rage makes them writhe.
-        // Arms trail behind the body while it swims, so movement reads through the whole silhouette.
-        const dragX = -clamp(mob.roamVx ?? 0, -80, 80) * 0.45;
-        const dragY = -clamp(mob.roamVy ?? 0, -80, 80) * 0.35;
-        for (let i = 0; i < 8; i++) {
-          const side = i % 2 ? 1 : -1;
-          const row = Math.floor(i / 2);
-          const wave = Math.sin(time * (enraged ? 1.5 : .85) + i * 1.7);
-          const curl = Math.sin(time * (enraged ? 2.1 : 1.15) + i * 2.3);
-          const lag = 0.6 + row * 0.15;
-          const elbowX = side * (82 + row * 33) + dragX * lag;
-          const elbowY = 140 - row * 46 + wave * 14 + dragY * lag;
-          const tipX = elbowX + side * (30 + wave * 16) + dragX * 0.5;
-          const tipY = elbowY - 54 - row * 9 + curl * 10 + dragY * 0.5;
-          drawTentacle(curvePoints([
-            [side * 20, 24, side * (36 + row * 18), elbowY + 66, elbowX, elbowY],
-            [elbowX, elbowY, tipX + side * (24 + curl * 10), tipY + 8, tipX, tipY],
-          ]), 32 - row * 3, 3);
-          // Bioluminescent lures pulse at every arm tip.
-          ctx.save();
-          ctx.globalAlpha *= 0.45 + 0.4 * Math.sin(time * 2.2 + i * 0.9);
-          rect(Math.round(tipX) - 3, Math.round(tipY) - 3, 6, 6, glow);
-          ctx.restore();
-        }
-        if (mob.devour) {
-          // The capture tentacle lashes from the beak, then reels the player back in.
-          const grab = mob.devour;
-          const tx = Math.round(player.x - mob.x);
-          const ty = Math.round(player.y + player.height / 2 - mob.y);
-          const reach = grab.phase === "lash" ? 1 - Math.pow(1 - (grab.progress ?? 0), 3) : 1;
-          const tipX = Math.round(KRAKEN_MOUTH.x + (tx - KRAKEN_MOUTH.x) * reach);
-          const tipY = Math.round(KRAKEN_MOUTH.y + (ty - KRAKEN_MOUTH.y) * reach);
-          const sag = Math.min(90, Math.hypot(tipX - KRAKEN_MOUTH.x, tipY - KRAKEN_MOUTH.y) * 0.25);
-          pixelTentacle(KRAKEN_MOUTH.x, KRAKEN_MOUTH.y, (KRAKEN_MOUTH.x + tipX) / 2, Math.max(KRAKEN_MOUTH.y, tipY) + sag,
-            tipX, tipY, 24, 9, "#491f3d", "#7e4268", "#da9292");
-          if (grab.phase === "lash") {
-            rect(tipX - 5, tipY - 5, 10, 10, "#2d1429");
-            rect(tipX - 4, tipY - 4, 8, 8, "#da9292");
-          }
-        }
-
-        // Attack tentacles always grow from the head, so they never float free of the body.
-        const reach = mob.tentacleReach ?? 0;
-        const ox = KRAKEN_TENTACLE_ROOT.x;
-        const oy = KRAKEN_TENTACLE_ROOT.y;
-        const winding = (mob.windup ?? 0) > 0 && (mob.attackMode === "tackle" || mob.attackMode === "grab");
-        if (winding && mob.aim) {
-          // Telegraph: a dashed strike line and a closing reticle on the locked target.
-          const charge = clamp(1 - mob.windup / (mob.windupTotal || 0.52), 0, 1);
-          const ax = Math.round(mob.aim.x - mob.x);
-          const ay = Math.round(mob.aim.y - mob.y);
-          const hot = mob.attackMode === "grab" ? "#ff6b6b" : "#ffb36b";
-          ctx.save();
-          ctx.globalAlpha *= 0.3 + charge * 0.6;
-          ctx.strokeStyle = hot;
-          ctx.lineWidth = 2;
-          ctx.setLineDash?.([6, 5]);
-          ctx.beginPath();
-          ctx.moveTo(ox, oy);
-          ctx.lineTo(ax, ay);
-          ctx.stroke();
-          ctx.setLineDash?.([]);
-          const ring = 26 - charge * 14;
-          ctx.beginPath();
-          ctx.arc(ax, ay, ring, 0, Math.PI * 2);
-          ctx.stroke();
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            rect(ax + dx * (ring + 2) - 1, ay + dy * (ring + 2) - 1, 3, 3, hot);
-          }
-          ctx.restore();
-        }
-        if (mob.attackMode === "tackle" && (mob.windup ?? 0) > 0) {
-          const coil = Math.min(1, 1 - mob.windup / (mob.windupTotal || 0.52));
-          for (const dir of [-1, 1]) {
-            pixelTentacle(ox, oy + dir * 8, ox - 28, oy + dir * (28 + Math.round(coil * 14)), ox - 44, oy + dir * (12 + Math.round(coil * 10)), 10, 5, "#491f3d", "#7e4268", "#da9292");
-          }
-        } else if (mob.attackMode === "grab" && (mob.windup ?? 0) > 0) {
-          // The grabbing arm rears back, curling tighter as the strike charges.
-          const coil = Math.min(1, 1 - mob.windup / (mob.windupTotal || KRAKEN_GRAB_WINDUP));
-          pixelTentacle(ox, oy, ox - 30, oy - 30 - coil * 16, ox - 18 + coil * 10, oy - 52 - coil * 12, 12, 5, "#491f3d", "#7e4268", "#da9292");
-        } else if (reach > 0 && mob.tentacleTarget) {
-          const tx = Math.round(ox + (mob.tentacleTarget.x - mob.x - ox) * reach);
-          const ty = Math.round(oy + (mob.tentacleTarget.y - mob.y - oy) * reach);
-          if (mob.attackMode === "tackle") {
-            const whipPhase = mob.tacklePhase ?? (1 - (mob.actionTime ?? 0) / 0.6);
-            whipTentacle(ox, oy - 10, tx, ty - 4, whipPhase, -1, 10, 4);
-            whipTentacle(ox, oy + 10, tx, ty + 4, whipPhase, 1, 10, 4);
-          } else if (mob.attackMode === "grab") {
-            const midX = Math.round((ox + tx) * 0.5);
-            const midY = Math.round(oy + (ty - oy) * 0.5 - 14);
-            pixelTentacle(ox, oy, midX, midY, tx, ty, 12, 6, "#491f3d", "#7e4268", "#da9292");
-            if (mob.grabbing) {
-              // The tip wraps the player; a pulsing ring marks it as the spot to strike.
-              ctx.save();
-              ctx.lineCap = "round";
-              ctx.strokeStyle = "#2d1429";
-              ctx.lineWidth = 7;
-              ctx.beginPath();
-              ctx.arc(tx, ty, 11, -2.6, 2.2);
-              ctx.stroke();
-              ctx.strokeStyle = "#7e4268";
-              ctx.lineWidth = 4;
-              ctx.beginPath();
-              ctx.arc(tx, ty, 11, -2.6, 2.2);
-              ctx.stroke();
-              const pulse = 0.5 + 0.5 * Math.sin(time * 9);
-              ctx.globalAlpha *= 0.45 + pulse * 0.5;
-              ctx.strokeStyle = "#f8dca5";
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(tx, ty, 18 + pulse * 4, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
-            } else {
-              ctx.fillStyle = "#da9292";
-              ctx.beginPath();
-              ctx.arc(tx, ty, 4, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-
-        // Windup telegraph: a hot pulse where the attacking arm gathers.
-        if ((mob.windup ?? 0) > 0 && (mob.attackMode === "tackle" || mob.attackMode === "grab")) {
-          const charge = 1 - mob.windup / (mob.windupTotal || 0.52);
-          ctx.save();
-          ctx.globalAlpha *= 0.35 + charge * 0.6;
-          ctx.strokeStyle = "#ff9b80";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(-6, 4, 10 + (1 - charge) * 26, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Larger pixel-art Kraken mantle & head matching Aquaria cephalopod style.
-        const devourPhase = mob.devour?.phase;
-        const jaw = devourPhase === "pull" ? Math.round((mob.devour.progress ?? 0) * 7)
-          : devourPhase === "bite" ? Math.round((1 - (mob.devour.progress ?? 0)) * 8)
-          : devourPhase ? 2 : rage ? 2 : 0;
-        const finFlap = Math.round(Math.sin(time * (enraged ? 3.2 : 1.6)) * 4);
-        // Lean into the swim and squeeze the mantle when jetting backwards.
-        const swim = clamp((mob.roamVx ?? 0) / 70, -1, 1);
-        const jet = Math.max(0, swim);
-        ctx.save();
-        ctx.rotate(swim * 0.07);
-        ctx.scale(1.8 * (1 - jet * 0.05), 1.8 * (1 + jet * 0.06));
-        if ((mob.poison ?? 0) > 0 && "filter" in ctx) {
-          ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
-        }
-        // Rippling mantle fins behind the head.
-        polygon([[34, -112 + breathe], [62, -128 + breathe - finFlap], [70, -100 + breathe + finFlap], [46, -90 + breathe]], "#2d1429");
-        polygon([[36, -108 + breathe], [58, -121 + breathe - finFlap], [63, -101 + breathe + finFlap], [46, -94 + breathe]], "#491f3d");
-        polygon([[-20, -98 + breathe], [-46, -112 + breathe + finFlap], [-50, -86 + breathe - finFlap], [-26, -80 + breathe]], "#2d1429");
-        polygon([[-22, -95 + breathe], [-42, -105 + breathe + finFlap], [-45, -88 + breathe - finFlap], [-26, -84 + breathe]], "#491f3d");
-        // Mantle: a swept-back dome, shaded from a light source above and to the left.
-        const b = breathe;
-        polygon([[-36, -30], [-38, -62 + b], [-30, -92 + b], [-12, -116 + b], [14, -126 + b], [40, -120 + b],
-          [56, -98 + b], [58, -68 + b], [50, -42], [40, -28]], "#2d1429");
-        polygon([[-33, -32], [-35, -62 + b], [-27, -90 + b], [-10, -112 + b], [14, -122 + b], [38, -116 + b],
-          [53, -96 + b], [55, -68 + b], [47, -44], [38, -31]], "#491f3d");
-        polygon([[-30, -36], [-31, -62 + b], [-24, -88 + b], [-8, -108 + b], [13, -117 + b], [33, -112 + b],
-          [44, -94 + b], [44, -70 + b], [34, -50], [16, -38]], "#7e4268");
-        polygon([[-24, -52 + b], [-25, -76 + b], [-17, -96 + b], [-2, -108 + b], [14, -111 + b], [4, -98 + b],
-          [-8, -82 + b], [-14, -62 + b]], "#b0667d");
-        polygon([[-30, -66 + b], [-27, -88 + b], [-12, -110 + b], [12, -120 + b], [8, -116 + b], [-10, -106 + b],
-          [-24, -86 + b], [-27, -66 + b]], "#da9292");
-        // Mottled skin and the folds where mantle meets head.
-        polygon([[18, -96 + b], [28, -100 + b], [32, -90 + b], [22, -86 + b]], "#5d2a4b");
-        polygon([[30, -74 + b], [40, -78 + b], [42, -66 + b], [32, -64 + b]], "#5d2a4b");
-        polygon([[6, -60 + b], [16, -64 + b], [18, -56 + b], [8, -54 + b]], "#5d2a4b");
-        polygon([[-30, -40], [0, -46 + b], [30, -44 + b], [46, -40], [30, -36], [0, -40]], "#2d1429");
-        // Head: a heavy, rounded skull below the mantle.
-        polygon([[-46, -38], [-48, -12], [-42, 12], [-26, 28], [12, 30], [34, 22], [44, -2], [42, -32], [20, -40], [-20, -40]], "#2d1429");
-        polygon([[-43, -35], [-45, -12], [-39, 10], [-24, 25], [12, 27], [32, 19], [41, -2], [39, -30], [18, -37], [-20, -37]], "#491f3d");
-        polygon([[-40, -32], [-41, -12], [-35, 6], [-20, 18], [10, 20], [28, 12], [34, -6], [32, -28], [14, -33], [-20, -34]], "#7e4268");
-        polygon([[-20, -6], [-14, -28], [8, -30], [24, -22], [26, -6], [14, 8], [-6, 10]], "#b0667d");
-        polygon([[-38, -30], [-20, -34], [14, -33], [10, -30], [-18, -31], [-36, -27]], "#da9292");
-        // Siphon jutting from the side of the head.
-        polygon([[28, 0], [46, -8], [52, 2], [34, 10]], "#2d1429");
-        polygon([[31, 1], [45, -5], [49, 2], [35, 7]], "#7e4268");
-        polygon([[45, -5], [50, -7], [53, 1], [49, 2]], "#140e1c");
-        // Heavy brow that hoods the eye.
-        polygon([[-42, -28], [-26, -32], [-8, -26], [-12, -21], [-28, -25], [-40, -22]], "#351c36");
-        const eyeDx = (player?.x ?? mob.x - 100) - (mob.x - 24);
-        const eyeDy = (player ? player.y + 11 : mob.y - 11) - (mob.y - 11);
-        const eyeDist = Math.hypot(eyeDx, eyeDy) || 1;
-        const lookX = Math.round(clamp((eyeDx / eyeDist) * 2.4, -2, 2));
-        const lookY = Math.round(clamp((eyeDy / eyeDist) * 2.2, -2, 2));
-        rect(-36, -24, 24, 6, "#2d1429");
-        rect(-34, -22, 20, 3, "#491f3d");
-        rect(-32, -18, 16, 14, "#111d2f");
-        rect(-30, -16, 12, 10, rage ? "#ff9b80" : "#f1f3e5");
-        rect(-28 + lookX, -14 + lookY, 8, 6, rage ? "#f8dca5" : "#efc27e");
-        rect(-27 + lookX, -13 + lookY, 5, 4, "#192b3e");
-        rect(-25 + lookX, -14 + lookY, 2, 2, "#f1f3e5");
-        // Serrated mantle ridges and a hooked, ivory-edged beak.
-        for (let i = 0; i < 6; i++) {
-          const y = -102 + i * 13 + breathe;
-          const x = 32 + Math.min(i, 3) * 3;
-          polygon([[x - 6,y + 9],[x + 14,y - 12],[x + 7,y + 12],[x,y + 18]], "#351c36");
-          polygon([[x,y + 8],[x + 14,y - 12],[x + 4,y + 9]], "#b0667d");
-        }
-        polygon([[-48,7],[-34,2],[-18,7],[-20,19 + jaw],[-37,25 + jaw],[-47,17 + jaw]], "#140e1c");
-        if (jaw > 0) polygon([[-46,9],[-22,9],[-24,14 + jaw],[-44,16 + jaw]], "#0b0710");
-        polygon([[-48,7],[-34,2],[-23,6],[-37,9],[-41,16]], "#e0bda3");
-        polygon([[-44,24 + jaw],[-32,16 + jaw],[-22,13 + jaw],[-27,22 + jaw]], "#a87375");
-        if ("filter" in ctx) ctx.filter = "none";
-        // Glowing photophores along the mantle; they burn red once the Kraken is enraged.
-        const spots = [[-4, -96], [12, -104], [28, -100], [-14, -76], [36, -86], [6, -80], [24, -70], [-20, -54], [38, -56], [10, 2], [-30, 0], [20, -14]];
-        for (let s = 0; s < spots.length; s++) {
-          ctx.save();
-          ctx.globalAlpha *= 0.4 + 0.45 * Math.max(0, Math.sin(time * (enraged ? 4.4 : 2.1) + s * 1.3));
-          rect(spots[s][0], spots[s][1] + breathe, 3, 3, glow);
-          ctx.restore();
-        }
-        if (enraged) {
-          // Throbbing veins and a burning eye halo.
-          ctx.save();
-          ctx.globalAlpha *= 0.5 + 0.35 * Math.sin(time * 6);
-          for (let v = 0; v < 4; v++) {
-            const vx = -10 + v * 12;
-            rect(vx, -96 + breathe + (v % 2) * 6, 2, 10, "#e0516a");
-            rect(vx + 2, -86 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
-            rect(vx, -78 + breathe + (v % 2) * 6, 2, 8, "#e0516a");
-          }
-          rect(-36, -22, 24, 2, "#ff6b6b");
-          rect(-36, -4, 24, 2, "#ff6b6b");
-          rect(-36, -22, 2, 20, "#ff6b6b");
-          rect(-14, -22, 2, 20, "#ff6b6b");
-          ctx.restore();
-        }
-        // Slow, heavy blink while idle.
-        if (!rage && !devourPhase && time % 5.3 < 0.16) {
-          rect(-32, -18, 16, 14, "#7e4268");
-          rect(-32, -12, 16, 2, "#2d1429");
-        }
-        if (mob.hurt > 0) {
-          ctx.save();
-          ctx.globalAlpha *= Math.min(0.45, mob.hurt * 1.4);
-          polygon([[-28, -34], [-18, -108 + breathe], [30, -112 + breathe], [42, -74 + breathe], [38, 18], [-36, 22]], "#f8e8ea");
-          ctx.restore();
-        }
-        ctx.restore();
-        // Bubbles escaping the beak.
-        for (let b = 0; b < 5; b++) {
-          const rise = (time * (enraged ? 0.9 : 0.55) + b * 0.21) % 1;
-          const bx = Math.round(KRAKEN_MOUTH.x - 6 + Math.sin(rise * 9 + b) * 5);
-          const by = Math.round(KRAKEN_MOUTH.y - rise * 130);
-          ctx.save();
-          ctx.globalAlpha *= 0.7 * (1 - rise);
-          rect(bx - 1, by - 1, 3 + (b % 2), 3 + (b % 2), "#cfe9f2");
-          ctx.restore();
-        }
-        if ((mob.sonarTime ?? 0) > 0) {
-          const elapsed = 1.2 - mob.sonarTime;
-          const headY = -58 + breathe;
-          ctx.save();
-          for (let r = 0; r < 3; r++) {
-            const ringPhase = (elapsed - r * 0.22) / 0.72;
-            if (ringPhase <= 0 || ringPhase >= 1) continue;
-            const radius = Math.round(18 + ringPhase * 150);
-            ctx.globalAlpha = Math.sin(ringPhase * Math.PI) * 0.9;
-            ctx.strokeStyle = r % 2 === 0 ? "#8bdfd0" : "#f8dca5";
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.arc(0, headY, radius, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.strokeStyle = "#da9292";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(0, headY, Math.max(4, radius - 3), 0, Math.PI * 2);
-            ctx.stroke();
-            for (let p = 0; p < 8; p++) {
-              const a = (p / 8) * Math.PI * 2 + ringPhase * 1.2;
-              rect(Math.cos(a) * radius - 1, headY + Math.sin(a) * radius - 1, 2, 2, "#f1f3e5");
-            }
-          }
-          ctx.restore();
-        }
+        drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, {
+          waterY: WATER,
+          KRAKEN_MOUTH,
+          KRAKEN_TENTACLE_ROOT,
+          KRAKEN_GRAB_WINDUP,
+          clamp,
+        });
       }
       ctx.restore();
 
@@ -5422,7 +4940,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
       const barY = mob.kind === "kraken"
-        ? -226
+        ? KRAKEN_BAR_Y
         : mob.kind === "bone-parasite" ? -20
         : mob.kind === "worm" || mob.kind === "lionfish"
           ? -16
@@ -6173,20 +5691,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const y=mob.y+spec.centerY-spec.height/2-6;
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
-    const domeTeleport = world.domeTeleport;
-    const teleportProgress = domeTeleport ? Math.max(0, Math.min(1, domeTeleport.elapsed / DOME_ORB_TELEPORT_SECONDS)) : 0;
-    if (domeTeleport) {
-      const px = Math.round(player.x);
-      const beamTop = Math.round(player.y - 36 - teleportProgress * 26);
-      const beamBottom = Math.round(Math.max(player.y + player.height + 10, domeTeleport.startY + player.height));
-      const beamHalf = 9 + Math.round(teleportProgress * 5);
-      ctx.save();
-      ctx.globalAlpha = 0.16 + teleportProgress * 0.24;
-      rect(px - beamHalf, beamTop, beamHalf * 2, beamBottom - beamTop, '#7af5eb');
-      ctx.globalAlpha = 0.22 + teleportProgress * 0.26;
-      rect(px - 4, beamTop + 4, 8, beamBottom - beamTop - 4, '#d8fffb');
-      ctx.restore();
-    }
     drawCharacter(player, player.appearance, {
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
@@ -6198,37 +5702,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       reducedMotion,
       swimming: playerInWater(world, player),
     });
-    if (domeTeleport) {
-      const px = Math.round(player.x);
-      const py = Math.round(player.y + player.height * 0.55);
-      ctx.save();
-      for (let i = 0; i < 3; i++) {
-        const phase = ((reducedMotion ? 0.3 : time * 1.9) + i * 0.33) % 1;
-        const ry = Math.round(player.y + player.height - phase * (player.height + 16));
-        const rx = 11 + Math.round(Math.sin(phase * Math.PI) * 5);
-        ctx.globalAlpha = (1 - Math.abs(phase - 0.5) * 1.4) * (0.45 + teleportProgress * 0.45);
-        rect(px - rx, ry, rx * 2, 1, i === 1 ? '#e5c887' : '#8ef7ea');
-      }
-      if (!reducedMotion) {
-        for (let i = 0; i < 4; i++) {
-          const angle = time * 4.8 + i * Math.PI * 0.5;
-          const sx = Math.round(px + Math.cos(angle) * 13);
-          const sy = Math.round(py + Math.sin(angle) * 6 - i * 2);
-          ctx.globalAlpha = 0.75;
-          rect(sx - 1, sy - 1, 2, 2, i % 2 === 0 ? '#ffffff' : '#7af5eb');
-        }
-      }
-      if (teleportProgress > 0.65) {
-        const burst = (teleportProgress - 0.65) / 0.35;
-        ctx.globalAlpha = burst * 0.72;
-        ctx.fillStyle = '#d8fffb';
-        ctx.beginPath();
-        ctx.arc(px, py, 12 + burst * 28, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    if (!inTemple) drawKrakenCapture(world, player);
+    if (!inTemple) renderKrakenCapture(world, player);
     drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {
       const emoji = actor.emoji;

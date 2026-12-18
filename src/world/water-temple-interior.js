@@ -204,11 +204,27 @@ export function createColiseumPedestal() {
   };
 }
 
+export const PISTON_HELM_OFFSET_Y = 24;
+export const PISTON_HELM_SIZE = 34;
+
+export function syncPistonHelm(helm, pistonY) {
+  if (!helm) return;
+  const y = pistonY - PISTON_HELM_OFFSET_Y;
+  const half = PISTON_HELM_SIZE * 0.5;
+  helm.y = y;
+  helm.bounds = {
+    x: helm.x - half,
+    y: y - half,
+    width: PISTON_HELM_SIZE,
+    height: PISTON_HELM_SIZE,
+  };
+}
+
 export function createPistonHelm() {
   const floor = WATER_TEMPLE_INTERIOR.lowerFloorRow;
-  const column = WATER_TEMPLE_INTERIOR.pistonLeftCol + WATER_TEMPLE_INTERIOR.pistonWidthTiles * 0.5;
+  const column = WATER_TEMPLE_INTERIOR.pistonLeftCol + WATER_TEMPLE_INTERIOR.pistonWidthTiles - 1.25;
   const x = column * TILE;
-  return {
+  const helm = {
     id: 'temple-piston-helm',
     kind: 'piston-helm',
     name: 'Ancient Stone Helm',
@@ -216,16 +232,13 @@ export function createPistonHelm() {
     column,
     floor,
     x,
-    y: floor * TILE - 38,
+    y: floor * TILE - PISTON_HELM_OFFSET_Y,
     angle: 0,
     spinSpeed: 0,
-    bounds: {
-      x: x - 28,
-      y: floor * TILE - 66,
-      width: 56,
-      height: 56,
-    },
+    bounds: null,
   };
+  syncPistonHelm(helm, floor * TILE);
+  return helm;
 }
 
 export function isTempleGateSolidAt(world, tx, ty) {
@@ -261,27 +274,25 @@ export const CLASS_STATUES = Object.freeze(STARTER_CLASS_IDS.map((classId, index
   });
 }));
 
-export const DOME_ORB_TELEPORT_SECONDS = 1.65;
-
-export function createDomeTeleportOrb() {
+export function createTempleTelescope() {
   const column = WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols - 2.5;
   const floor = WATER_TEMPLE_INTERIOR.upperFloorRow;
   const x = column * TILE;
   const floorY = floor * TILE;
   return {
-    id: 'dome-teleport-orb',
-    kind: 'dome-orb',
-    name: 'Return Orb',
-    prompt: 'Return to spawn',
+    id: 'temple-telescope',
+    kind: 'telescope',
+    name: 'Ocean Telescope',
+    prompt: 'Look through telescope',
     column,
     floor,
     x,
-    y: floorY - 34,
+    y: floorY - 30,
     bounds: {
       x: x - 20,
-      y: floorY - 56,
+      y: floorY - 52,
       width: 40,
-      height: 56,
+      height: 52,
     },
   };
 }
@@ -368,10 +379,10 @@ export function createWaterTempleWorld() {
     x: exitX - width / 2, y: lowerFloorRow * TILE - height, width, height };
   const colPedestal = createColiseumPedestal();
   const pistonHelm = createPistonHelm();
-  const domeOrb = createDomeTeleportOrb();
+  const telescope = createTempleTelescope();
   return {
     zone: WATER_TEMPLE_ZONE, cols, rows, waterRow, immutableTerrain: true, grid, flooded,
-    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonHelm, domeOrb, ...CLASS_STATUES],
+    items: [TEMPLE_ANCIENT_SIGN, colPedestal, pistonHelm, telescope, ...CLASS_STATUES],
     templeDoors: [{ id: 'water-temple-exit-door', kind: 'temple-door', targetZone: OVERWORLD_ZONE,
       name: 'Water Temple Exit', prompt: 'Exit Water Temple', tx: exitColumn, floor: lowerFloorRow,
       x: exitX, y: lowerFloorRow * TILE - 16, bounds: exitBounds }],
@@ -384,7 +395,7 @@ export function createWaterTempleWorld() {
     statueAwakening: null, signAwakening: null, sanctuaryLit: false, signActivated: false,
     trees: [], caveMushrooms: [], doors: new Map(), tent: null, mobs: [],
     caveTraps: [], caveClimbs: [], caveStructures: [], mineDecks: [], projectiles: [], vents: [],
-    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonHelm.id, domeOrb.id, ...CLASS_STATUES.map(s => s.id)]),
+    fixtureIds: new Set([TEMPLE_ANCIENT_SIGN.id, colPedestal.id, pistonHelm.id, telescope.id, ...CLASS_STATUES.map(s => s.id)]),
     harvested: new Set(), pendingWreckLoot: new Map(), chunks: new Map(), edits: new Map(), recentChunk: null,
     spawnPoint: { x: (exitColumn + 4) * TILE, floorY: lowerFloorRow * TILE, facing: 1 },
   };

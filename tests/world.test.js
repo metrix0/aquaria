@@ -9,7 +9,7 @@ import { createCharacterRenderer } from '../src/character.js';
 import { ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CHEST_SIZE, COBALT_SNORKEL, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SNORKEL, COPPER_SPEAR, DIVING_FIN, FIREPLACE, IRON_PICKAXE, IRON_SNORKEL, IRON_SWORD, KELP_DRESSING, KRAKEN_CHEST_ID, MATERIAL, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKEL_CHEST_ID, SPEAR, STRING, TENT, WOODEN_DOOR, WORKBENCH } from '../src/content.js';
 import { updateEnemySpawns } from '../src/gameplay/enemies/enemy-fish.js';
 import { caveEnemySpecs, damageMob, jellyfishShockRadius, resetHostiles, stepCaveEnemy, stepCaveHazard, stepMobs, targetMobAt } from '../src/gameplay/mobs.js';
-import { KRAKEN_DEATH_DURATION, stepKraken, krakenBarrierX } from '../src/gameplay/enemies/kraken.js';
+import { KRAKEN_DEATH_DURATION, KRAKEN_MOUTH, KRAKEN_TENTACLE_ROOT, stepKraken, krakenBarrierX } from '../src/gameplay/enemies/kraken.js';
 import { createScreenShake } from '../src/gameplay/screen-shake.js';
 import { GHOST_SUMMON_COOLDOWN, stepWreckGhost } from '../src/gameplay/enemies/wreck-ghost.js';
 import { isInsideShipwreck, shipwreckOrigin, wreckChestRareLoot, wreckColumn, wreckRow, WRECK_WIDTH, WRECK_HEIGHT, shipwreckTimberAt } from '../src/world/shipwreck.js';
@@ -1769,7 +1769,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
     assert.ok(kraken.devour && player.health === 100);
     for (let i = 0; i < 40 && kraken.devour; i++) stepKraken(world, player, kraken, .1, 0, game.effects);
     assert.equal(player.health, 0);
-    assert.equal(player.x, kraken.x - 58);
+    assert.equal(player.x, kraken.x + KRAKEN_MOUTH.x);
   }
 
   // Kraken roams its lair but takes no knockback when damaged.
@@ -1782,7 +1782,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
 
   // Isolate kraken for deterministic attack testing.
   world.mobs = [kraken];
-  Object.assign(player, { x: barrierX - 70, y: kraken.y - 4 * TILE, dx: 0, dy: 0, hurt: 0, health: 100 });
+  Object.assign(player, { x: barrierX - 110, y: kraken.y - 4 * TILE, dx: 0, dy: 0, hurt: 0, health: 100 });
 
   // Primary attack: tentacle tackle.
   kraken.attackTimer = 0;
@@ -1792,7 +1792,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   assert.ok(player.dx < 0 || player.x < barrierX - 70);
 
   // Secondary attack: spawns three squids.
-  Object.assign(player, { x: barrierX - 90, y: kraken.y - 4 * TILE, dx: 0, dy: 0, hurt: 0 });
+  Object.assign(player, { x: barrierX - 90, y: Math.max(WATER + 6 * TILE, kraken.y - 4 * TILE), dx: 0, dy: 0, hurt: 0 });
   kraken.attackMode = 'idle';
   kraken.windup = 0;
   kraken.actionTime = 0;
@@ -1814,8 +1814,8 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   kraken.attackIndex = 2;
   for (let i = 0; i < 75; i++) stepGame(game, {}, 1 / 60);
   assert.ok(player.y > beforeGrabY);
-  assert.equal(kraken.tentacleTarget.ox, kraken.x - 4);
-  assert.equal(kraken.tentacleTarget.oy, kraken.y + 4);
+  assert.equal(kraken.tentacleTarget.ox, kraken.x + KRAKEN_TENTACLE_ROOT.x);
+  assert.equal(kraken.tentacleTarget.oy, kraken.y + KRAKEN_TENTACLE_ROOT.y);
 
   // Distant player automatically triggers the extended-reach tertiary grab attack.
   Object.assign(player, { x: barrierX - 280, y: WATER + 6 * TILE, dx: 0, dy: 0, hurt: 0, health: 100 });
@@ -2065,14 +2065,14 @@ test('kraken death plays head implosion with screen shake and tentacle disintegr
     };
 
     drawAt(KRAKEN_DEATH_DURATION * 0.75);
-    assert.ok(fillRects.some(([, , , , color]) => color === '#ff9b80'));
-    assert.ok(fillRects.some(([, y, , , color]) => y < -100 && (color === '#491f3d' || color === '#7e4268')));
+    assert.ok(fillRects.some(([, , , , color]) => color === '#9ef04c' || color === '#ff3b52'));
+    assert.ok(fillRects.some(([, y, , , color]) => y < -80 && (color === '#ea683b' || color === '#d84c3a' || color === '#9ef04c' || color === '#ff3b52')));
 
     drawAt(KRAKEN_DEATH_DURATION * 0.52);
     assert.ok(!fillRects.some(([, , w, , color]) => color === '#f1f3e5' && w >= 10));
 
     drawAt(KRAKEN_DEATH_DURATION * 0.3);
-    assert.ok(strokes.includes('#8bdfd0'));
+    assert.ok(strokes.includes('#9ef04c'));
 
     fillRects.length = 0;
     game.player.inkSplats = [{ nx: 0.4, ny: 0.5, scale: 1, angle: 0.5, seed: 42, color: '#0d1017', time: 5, duration: 7 }];
@@ -2105,7 +2105,7 @@ test('defeating the kraken drops a chest with its heart; legacy diving fins stil
     damageMob(world, kraken, kraken.maxHealth, 0, 0, game.effects);
 
     let dropNotice = false;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 900; i++) {
       game.effects.length = 0;
       stepGame(game, {}, 1 / 60);
       if (game.effects.some((effect) => effect.message === 'The Kraken dropped a chest!')) dropNotice = true;

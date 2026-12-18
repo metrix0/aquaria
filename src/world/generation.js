@@ -1033,7 +1033,7 @@ export function generateMobs() {
     { id: 'fish-western-wreck', kind: 'fish', x: wreckColumn(23) * TILE, y: wreckRow(12) * TILE, span: 72, speed: 28, variant: 1, phase: 3.5 },
     ...schools,
     { id: 'gatekeeper-ancient', kind: 'gatekeeper', x: 67.5 * TILE, y: 345 * TILE, span: 0, speed: 0, phase: 0 },
-    { id: 'kraken-east', kind: 'kraken', x: KRAKEN_COLUMN * TILE, y: 40 * TILE, span: 0, speed: 0, phase: 0, respawnDelay: 120 },
+    { id: 'kraken-east', kind: 'kraken', x: KRAKEN_COLUMN * TILE, y: (WATER_ROW + 7) * TILE, span: 0, speed: 0, phase: 0, respawnDelay: 120 },
   ].map((mob, index) => {
     const x = mob.x + WEST_EXTENSION * TILE;
     const y = mob.kind === 'crab' ? groundAt(Math.floor(x / TILE)) * TILE : mob.y;

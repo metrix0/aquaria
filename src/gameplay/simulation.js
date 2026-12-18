@@ -25,11 +25,11 @@ import { MONOLITH_MINING_RULE, monolithAt, rootedMonolithAt, stepJungleMonoliths
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, gemGrowthAt, rootedGemGrowthAt, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
-import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, DOME_ORB_TELEPORT_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
+import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, syncPistonHelm, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
@@ -100,8 +100,16 @@ export function createGame(snapshot) {
     enemies: { spawnIn: 14, hitCooldown: 0 },
     attack: null,
     autoResetWeaponCooldown: false,
+    cheats: {
+      infinityHealth: false,
+      infinityMana: false,
+      infinityBreath: false,
+      infinityDamage: false,
+      noCooldown: false,
+      noDebuff: false,
+    },
     readingTempleSign: false,
-    domeTeleport: null,
+    usingTelescope: false,
     stormStrike: null,
     projectiles: [],
     effects: [],
@@ -248,8 +256,16 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     enemies: { spawnIn: 14, hitCooldown: 0 },
     attack: null,
     autoResetWeaponCooldown: false,
+    cheats: {
+      infinityHealth: false,
+      infinityMana: false,
+      infinityBreath: false,
+      infinityDamage: false,
+      noCooldown: false,
+      noDebuff: false,
+    },
     readingTempleSign: false,
-    domeTeleport: null,
+    usingTelescope: false,
     stormStrike: null,
     projectiles: [],
     effects: [],
@@ -414,12 +430,47 @@ export function resetWeaponCooldowns(game) {
   game.attack = null;
   game.morningstarCooldown = 0;
   game.spellReadyAt = {};
+  if (game.player) game.player.wardenCooldowns = {};
 }
 
 export function toggleAutoResetWeaponCooldown(game, enabled = !game.autoResetWeaponCooldown) {
   game.autoResetWeaponCooldown = Boolean(enabled);
+  if (game.cheats) game.cheats.noCooldown = game.autoResetWeaponCooldown;
   if (game.autoResetWeaponCooldown) resetWeaponCooldowns(game);
   return game.autoResetWeaponCooldown;
+}
+
+const CHEAT_KEYS = ['infinityHealth', 'infinityMana', 'infinityBreath', 'infinityDamage', 'noCooldown', 'noDebuff'];
+
+export function toggleCheat(game, key, enabled) {
+  if (!CHEAT_KEYS.includes(key)) return false;
+  game.cheats ??= {
+    infinityHealth: false,
+    infinityMana: false,
+    infinityBreath: false,
+    infinityDamage: false,
+    noCooldown: false,
+    noDebuff: false,
+  };
+  const next = typeof enabled === 'boolean' ? enabled : !game.cheats[key];
+  game.cheats[key] = next;
+  if (key === 'noCooldown') {
+    toggleAutoResetWeaponCooldown(game, next);
+  } else if (game.player) {
+    game.player[key] = next;
+    if (key === 'infinityHealth' && next) {
+      game.player.health = MAX_HEALTH;
+      game.player.downed = null;
+    } else if (key === 'infinityMana' && next) {
+      const cap = game.player.skillBonuses?.manaCapacity || 0;
+      if (cap) game.player.mana = cap;
+    } else if (key === 'infinityBreath' && next) {
+      game.player.oxygen = oxygenCapacity(game);
+    } else if (key === 'noDebuff' && next) {
+      clearPlayerDebuffs(game.player);
+    }
+  }
+  return next;
 }
 
 export function useSpell(game, slot, wx, wy) {
@@ -723,9 +774,7 @@ function stepDroppedChests(game, dt) {
 }
 
 export function stepGame(game, input, dt) {
-  const pistonRiding = Boolean(game.world?.coliseumPiston?.status === 'rising' && game.world?.coliseumPiston?.riding);
-  const domeTeleporting = Boolean(game.domeTeleport);
-  if (game.readingTempleSign || pistonRiding || domeTeleporting) {
+  if (game.readingTempleSign || game.usingTelescope) {
     input = { ...input, left: false, right: false, up: false, down: false, jump: false, mining: false };
   }
   const { player, world } = game;
@@ -763,14 +812,10 @@ export function stepGame(game, input, dt) {
   // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
   const moveInput = stepRaft(game, input, dt);
   stepJungleMonoliths(world, player, dt);
-  const fallDamage = (pistonRiding || domeTeleporting) ? 0 : movePlayer(world, player, moveInput, dt);
-  advanceColiseumPiston(game, dt, input.reducedMotion);
-  const teleportNote = advanceDomeTeleport(game, dt, input.reducedMotion);
-  if (teleportNote) {
-    game.elapsed += dt;
-    finishWardenStep(player, dt);
-    return teleportNote;
-  }
+  if (player.noDebuff) clearPlayerDebuffs(player);
+  const prevPlayerBottom = player.y + player.height;
+  let fallDamage = movePlayer(world, player, moveInput, dt);
+  if (advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump)) fallDamage = 0;
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
@@ -780,7 +825,13 @@ export function stepGame(game, input, dt) {
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
   game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : Math.max(0, (game.morningstarCooldown ?? 0) - dt);
-  if (game.autoResetWeaponCooldown) game.spellReadyAt = {};
+  if (game.autoResetWeaponCooldown) {
+    game.spellReadyAt = {};
+    player.wardenCooldowns = {};
+  }
+  if (player.infinityHealth) player.health = MAX_HEALTH;
+  if (player.infinityBreath) player.oxygen = capacity;
+  if (player.infinityMana && player.skillBonuses?.manaCapacity) player.mana = player.skillBonuses.manaCapacity;
   if (game.morningstarDraw) {
     const d = game.morningstarDraw;
     if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id || game.inventory.hotbar[d.slot]?.quality !== d.quality) {
@@ -866,6 +917,7 @@ export function stepGame(game, input, dt) {
   }
   stepKrakenHeart(game, dt, game.effects);
   const { fatalLightning } = stepStormLightning(game, input);
+  if (player.noDebuff) clearPlayerDebuffs(player);
   finishWayfarer(game,dt);
   if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
     player.health = 0;
@@ -1285,7 +1337,7 @@ export function templeSignAt(game, worldX, worldY) {
 /** Nearby statues attune a starter class after their awakening animation. */
 export function beginClassStatueAwakening(game, item) {
   const world = game.world;
-  if (world.zone !== WATER_TEMPLE_ZONE || game.player.downed || world.statueAwakening || world.coliseumPiston?.riding) return false;
+  if (world.zone !== WATER_TEMPLE_ZONE || game.player.downed || world.statueAwakening) return false;
   const statue = world.items.find(s => s.kind === 'class-statue' && s.id === item?.id);
   if (!statue || itemDistance(game.player, statue) >= INTERACTION_RANGE) return false;
   // Reopening an already attuned class never resets its combat state.
@@ -1293,7 +1345,7 @@ export function beginClassStatueAwakening(game, item) {
   return true;
 }
 
-/** Spin the wall-mounted ancient helm to drive the piston upward (or recall it downward when already raised). */
+/** Spin the piston-mounted ancient helm to raise or lower the stone piston while letting players move freely. */
 export function activatePistonHelm(game, item) {
   const world = game.world;
   const piston = world?.coliseumPiston;
@@ -1303,36 +1355,18 @@ export function activatePistonHelm(game, item) {
   if (piston.status !== 'idle' && piston.status !== 'raised') return false;
   const helm = world.items.find(entry => entry.kind === 'piston-helm' && (!item || entry.id === item.id));
   if (!helm || templeDoorDistance(game.player, helm) > INTERACTION_RANGE + 16) return false;
-  const { player } = game;
-  const leftEdge = piston.tx * TILE;
-  const rightEdge = (piston.tx + piston.widthTiles) * TILE;
   if (piston.status === 'idle') {
-    const onPiston = player.x >= leftEdge - 6 && player.x <= rightEdge + 6 &&
-      Math.abs(player.y + player.height - piston.y) <= 20;
     piston.status = 'rising';
     piston.elapsed = 0;
-    piston.windup = onPiston ? 0 : 0.45;
+    piston.windup = 0;
     piston.progress = 0;
     piston.y = piston.bottomFloor * TILE;
-    piston.riding = onPiston;
+    piston.riding = false;
+    syncPistonHelm(helm, piston.y);
     helm.spinSpeed = 5.8;
-    if (onPiston) {
-      player.hook = null;
-      player.climb = null;
-      player.flightOrigin = null;
-      player.dx = 0;
-      player.dy = 0;
-      player.fallDistance = 0;
-      player.grounded = true;
-      player.x = clamp(player.x, leftEdge + 14, rightEdge - 14);
-      player.y = piston.y - player.height;
-      game.attack = null;
-      game.bowDraw = null;
-      game.morningstarDraw = null;
-    }
     game.effects?.push({
       x: helm.x, y: helm.y, color: '#8ef7ea', count: 16, spread: 72,
-      shake: { intensity: 6.5, duration: COLISEUM_PISTON_SECONDS + piston.windup, frequency: 24 },
+      shake: { intensity: 6.5, duration: COLISEUM_PISTON_SECONDS, frequency: 24 },
     });
     return true;
   }
@@ -1340,6 +1374,7 @@ export function activatePistonHelm(game, item) {
   piston.elapsed = 0;
   piston.windup = 0;
   piston.riding = false;
+  syncPistonHelm(helm, piston.y);
   helm.spinSpeed = -5.8;
   helm.prompt = 'Spin ancient helm';
   game.effects?.push({
@@ -1349,8 +1384,8 @@ export function activatePistonHelm(game, item) {
   return true;
 }
 
-/** Advance wall-helm rotation and the rising/lowering stone piston (leaving the wall helm behind). */
-export function advanceColiseumPiston(game, dt, reducedMotion = false) {
+/** Advance the moving piston, its attached right-side helm, and free-moving passengers standing on it. */
+export function advanceColiseumPiston(game, dt, reducedMotion = false, prevPlayerBottom = game.player.y + game.player.height, jumped = false) {
   const world = game.world;
   const piston = world?.coliseumPiston;
   if (!piston || (piston.status !== 'rising' && piston.status !== 'lowering')) return false;
@@ -1364,22 +1399,13 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
   const rightEdge = (piston.tx + piston.widthTiles) * TILE;
   const startY = piston.bottomFloor * TILE;
   const targetY = piston.topFloor * TILE;
+  const oldY = piston.y;
+  const wasOnPiston = !player.downed && !player.flightOrigin && !jumped &&
+    player.x >= leftEdge - 6 && player.x <= rightEdge + 6 &&
+    Math.abs(prevPlayerBottom - oldY) <= 18;
+  piston.riding = false;
 
   if (piston.status === 'rising') {
-    if (!piston.riding && !player.downed && player.x >= leftEdge + 2 && player.x <= rightEdge - 2 &&
-        Math.abs(player.y + player.height - piston.y) <= 20) {
-      piston.riding = true;
-      piston.windup = 0;
-      player.hook = null;
-      player.climb = null;
-      player.flightOrigin = null;
-      player.dx = 0;
-      player.dy = 0;
-      player.fallDistance = 0;
-      player.grounded = true;
-      player.x = clamp(player.x, leftEdge + 14, rightEdge - 14);
-      player.y = piston.y - player.height;
-    }
     if (piston.windup > 0) {
       piston.windup = Math.max(0, piston.windup - stepDt);
       return false;
@@ -1389,20 +1415,23 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
     const eased = linear >= 1 ? 1 : linear < 0.82 ? (linear / 0.82) * 0.91 : 0.91 + 0.09 * Math.sin(((linear - 0.82) / 0.18) * Math.PI * 0.5);
     piston.progress = eased;
     piston.y = startY + (targetY - startY) * eased;
-    if (piston.riding) {
-      player.dx = 0;
+    syncPistonHelm(helm, piston.y);
+    if (wasOnPiston) {
+      player.y = piston.y - player.height;
       player.dy = 0;
       player.fallDistance = 0;
       player.grounded = true;
-      player.x = clamp(player.x, leftEdge + 14, rightEdge - 14);
-      player.y = piston.y - player.height;
     }
     if (linear >= 1) {
       piston.status = 'raised';
       piston.progress = 1;
       piston.y = targetY;
-      if (piston.riding) player.y = targetY - player.height;
-      piston.riding = false;
+      syncPistonHelm(helm, targetY);
+      if (wasOnPiston) {
+        player.y = targetY - player.height;
+        player.dy = 0;
+        player.grounded = true;
+      }
       if (helm) {
         helm.spinSpeed = 0;
         helm.prompt = 'Lower ancient piston';
@@ -1416,9 +1445,9 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
         spread: 110,
         shake: { intensity: 7.5, duration: 0.45, frequency: 28 },
       });
-      return true;
+      return wasOnPiston;
     }
-    return false;
+    return wasOnPiston;
   }
 
   // Lowering back down
@@ -1427,17 +1456,25 @@ export function advanceColiseumPiston(game, dt, reducedMotion = false) {
   const linear = clamp(piston.elapsed / lowerDuration, 0, 1);
   piston.progress = 1 - linear;
   piston.y = startY + (targetY - startY) * piston.progress;
+  syncPistonHelm(helm, piston.y);
+  if (wasOnPiston) {
+    player.y = piston.y - player.height;
+    player.dy = 0;
+    player.fallDistance = 0;
+    player.grounded = true;
+  }
   if (linear >= 1) {
     piston.status = 'idle';
     piston.progress = 0;
     piston.y = startY;
+    syncPistonHelm(helm, startY);
     if (helm) {
       helm.spinSpeed = 0;
       helm.prompt = 'Spin ancient helm';
     }
-    return true;
+    return wasOnPiston;
   }
-  return false;
+  return wasOnPiston;
 }
 
 /** Activate the middle pedestal inside the Ancient Coliseum to begin the trial. */
@@ -1570,104 +1607,48 @@ export function pistonHelmAt(game, worldX, worldY) {
   return null;
 }
 
-/** Interact with the Glass Dome's floating magic orb to levitate and teleport back to spawnpoint. */
-export function activateDomeOrb(game, item) {
+/** Interact with the Glass Dome's telescope to open the eastward horizon view. */
+export function activateTelescope(game, item) {
   const world = game.world;
-  if (world?.zone !== WATER_TEMPLE_ZONE || game.player?.downed || game.domeTeleport || world.statueAwakening || world.coliseumPiston?.riding || game.readingTempleSign) {
+  if (world?.zone !== WATER_TEMPLE_ZONE || game.player?.downed || world.statueAwakening || game.readingTempleSign) {
     return false;
   }
-  const orb = world.items.find(entry => entry.kind === 'dome-orb' && (!item || entry.id === item.id));
-  if (!orb || templeDoorDistance(game.player, orb) > INTERACTION_RANGE + 16) return false;
+  if (game.usingTelescope) return true;
+  const scope = world.items.find(entry => entry.kind === 'telescope' && (!item || entry.id === item.id));
+  if (!scope || templeDoorDistance(game.player, scope) > INTERACTION_RANGE + 16) return false;
   const { player } = game;
   player.hook = null;
   player.climb = null;
   player.dx = 0;
   player.dy = 0;
-  player.fallDistance = 0;
-  player.grounded = false;
+  player.facing = 1;
   game.attack = null;
   game.bowDraw = null;
   game.morningstarDraw = null;
-  game.domeTeleport = {
-    orbId: orb.id,
-    orbX: orb.x,
-    orbY: orb.y,
-    startX: player.x,
-    startY: player.y,
-    elapsed: 0,
-  };
-  world.domeTeleport = game.domeTeleport;
-  game.effects?.push({
-    x: orb.x,
-    y: orb.y,
-    color: '#7af5eb',
-    count: 18,
-    spread: 76,
-    shake: { intensity: 3.5, duration: DOME_ORB_TELEPORT_SECONDS, frequency: 20 },
-  });
+  game.usingTelescope = true;
+  world.usingTelescope = true;
   return true;
 }
 
-export function domeOrbAt(game, worldX, worldY) {
-  if (game.zone !== WATER_TEMPLE_ZONE || game.domeTeleport || game.world?.statueAwakening || game.world?.coliseumPiston?.riding) {
+export function exitTelescope(game) {
+  if (!game?.usingTelescope) return false;
+  game.usingTelescope = false;
+  if (game.world) game.world.usingTelescope = false;
+  return true;
+}
+
+export function telescopeAt(game, worldX, worldY) {
+  if (game.zone !== WATER_TEMPLE_ZONE || game.usingTelescope || game.world?.statueAwakening) {
     return null;
   }
   for (const item of game.world.items ?? []) {
-    if (item.kind !== 'dome-orb' || !item.bounds) continue;
+    if (item.kind !== 'telescope' || !item.bounds) continue;
     const b = item.bounds;
     if (worldX >= b.x - 4 && worldX <= b.x + b.width + 4 && worldY >= b.y - 4 && worldY <= b.y + b.height + 4) {
       if (templeDoorDistance(game.player, item) <= INTERACTION_RANGE + 16) return item;
     }
   }
   return null;
-}
-
-export function advanceDomeTeleport(game, dt, reducedMotion = false) {
-  const state = game.domeTeleport;
-  if (!state) return null;
-  state.elapsed += Math.max(0, dt) * (reducedMotion ? 4 : 1);
-  if (game.world) game.world.domeTeleport = state;
-  const progress = clamp(state.elapsed / DOME_ORB_TELEPORT_SECONDS, 0, 1);
-  const { player } = game;
-  const pull = 1 - (1 - Math.min(1, progress * 1.4)) ** 2;
-  const lift = 38 * (1 - (1 - progress) ** 3);
-  const wobble = reducedMotion ? 0 : Math.sin(progress * Math.PI * 3) * (1 - progress * 0.4) * 2.5;
-  player.x = state.startX + (state.orbX - state.startX) * pull;
-  player.y = Math.max(TILE, state.startY - lift - wobble);
-  player.dx = 0;
-  player.dy = 0;
-  player.fallDistance = 0;
-  player.grounded = false;
-  if (state.elapsed < DOME_ORB_TELEPORT_SECONDS) return null;
-  game.domeTeleport = null;
-  if (game.world) game.world.domeTeleport = null;
-  transitionZone(game, OVERWORLD_ZONE);
-  const overworld = game.worlds[OVERWORLD_ZONE];
-  const target = respawnPoint(overworld);
-  let ry = target.y;
-  while (ry > TILE && collides(overworld, target.x, ry, player.width, player.height)) ry -= TILE;
-  player.x = target.x;
-  player.y = ry;
-  player.dx = 0;
-  player.dy = 0;
-  player.fallDistance = 0;
-  player.grounded = false;
-  player.facing = 1;
-  if (player.flightOrigin) player.flightOrigin = { x: player.x, y: player.y };
-  game.morningstarDraw = null;
-  game.rootWave = null;
-  game.inkCloud = null;
-  syncMobs(overworld, player);
-  game.dirty = true;
-  game.effects?.push({
-    x: player.x,
-    y: player.y + player.height * 0.5,
-    color: '#88f7ec',
-    count: 26,
-    spread: 96,
-    shake: { intensity: 4.5, duration: 0.35, frequency: 24 },
-  });
-  return target.atTent ? 'Teleported to camp.' : 'Teleported to spawn.';
 }
 
 export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
@@ -1690,8 +1671,8 @@ export function transitionZone(game, targetZone) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
   if (game.world.statueAwakening) game.world.statueAwakening = null;
-  if (game.world) game.world.domeTeleport = null;
-  game.domeTeleport = null;
+  if (game.world) game.world.usingTelescope = false;
+  game.usingTelescope = false;
   game.readingTempleSign = false;
   game.zone = targetZone;
   game.world = nextWorld;
@@ -1758,12 +1739,12 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'dome-orb') continue;
+    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'telescope') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
     if (item.kind === 'coliseum-pedestal' && world.coliseumTrial && world.coliseumTrial.status !== 'idle') continue;
     if (item.kind === 'piston-helm' && world.coliseumPiston?.status !== 'idle' && world.coliseumPiston?.status !== 'raised') continue;
-    if (item.kind === 'dome-orb' && game.domeTeleport) continue;
-    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' || item.kind === 'dome-orb' ? templeDoorDistance(player, item) : itemDistance(player, item);
+    if (item.kind === 'telescope' && game.usingTelescope) continue;
+    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' || item.kind === 'telescope' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;

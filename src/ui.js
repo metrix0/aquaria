@@ -326,8 +326,25 @@ export function createUI(actions, version) {
   zoomIn.addEventListener('click', () => actions.zoomBy(1));
   const godMode = byId('god-mode');
   godMode.addEventListener('click', actions.toggleGodMode);
-  const resetCooldown = byId('reset-cooldown');
-  resetCooldown?.addEventListener('click', actions.toggleResetCooldown);
+  const godModeMore = byId('god-mode-more');
+  const godModeMenu = byId('god-mode-menu');
+  const cheatButtons = [...(godModeMenu?.querySelectorAll('[data-cheat]') ?? [])];
+  function toggleGodModeMenu(open) {
+    if (!godModeMenu || !godModeMore) return;
+    const next = typeof open === 'boolean' ? open : godModeMenu.hidden;
+    godModeMenu.hidden = !next;
+    godModeMore.setAttribute('aria-expanded', String(next));
+  }
+  godModeMore?.addEventListener('click', () => toggleGodModeMenu());
+  for (const button of cheatButtons) {
+    button.addEventListener('click', () => {
+      actions.toggleCheat?.(button.dataset.cheat);
+    });
+  }
+  document.addEventListener('click', (event) => {
+    if (!godModeMenu || godModeMenu.hidden) return;
+    if (!event.target.closest?.('.god-mode-anchor')) toggleGodModeMenu(false);
+  });
   const emotesButton = byId('emotes');
   const emoteBar = byId('emote-bar');
   const danceButton = byId('emote-dance');
@@ -378,10 +395,15 @@ export function createUI(actions, version) {
     godMode(enabled) {
       godMode.setAttribute('aria-pressed', String(enabled));
       flightSpeed.hidden = !enabled;
+      godModeMenu?.classList.toggle('above-flight', Boolean(enabled));
     },
-    resetCooldown(enabled) {
-      resetCooldown?.setAttribute('aria-pressed', String(Boolean(enabled)));
+    setCheats(cheats) {
+      for (const button of cheatButtons) {
+        const key = button.dataset.cheat;
+        button.setAttribute('aria-pressed', String(Boolean(cheats?.[key])));
+      }
     },
+    toggleGodModeMenu,
     toggleEmotes,
     dancing(enabled) {
       danceButton?.setAttribute('aria-pressed', String(enabled));

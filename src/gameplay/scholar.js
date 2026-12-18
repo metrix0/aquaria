@@ -19,6 +19,7 @@ export { beneficial, harmful } from './effect-potency.js';
 export const tomeEffect = (p, amount) => amount * (1 + (p.skillBonuses?.tomePower || 0));
 export function spendTomeCooldown(p, cooldown, normalRemaining = 0) {
   if (!Number.isFinite(cooldown) || cooldown < 0) return { allowed: false, cooldown: normalRemaining };
+  if (p.infinityMana) return { allowed: true, cooldown: 0, manaSpent: 0 };
   if (p.skillBonuses?.manaCapacity && (p.mana || 0) >= cooldown) {
     p.mana -= cooldown;
     return { allowed: true, cooldown: normalRemaining, manaSpent: cooldown };
@@ -51,14 +52,16 @@ export function useScholarSkill(game, id, wx, wy, camera) {
   p.wardenCooldowns ??= {};
   if (p.wardenCooldowns[id] > 0) return 'Skill is recharging.';
   if (id === 'hyperBeam') {
-    const mana = p.mana || 0;
+    const cap = p.skillBonuses?.manaCapacity || 0;
+    const mana = p.infinityMana ? Math.max(p.mana || 0, cap || 20) : (p.mana || 0);
     if (mana < 5 || !camera) return 'Need at least 5 mana.';
     const x = p.x, y = p.y + p.height / 2;
     const angle = Math.atan2(wy - y, wx - x), dx = Math.cos(angle), dy = Math.sin(angle);
     let reach = screenRange(x,y,dx,dy,camera);
     if (!reach) return 'Aim within the screen.';
     for (let d = 4; d < reach; d += 4) if (solidAt(game.world, Math.floor((x+dx*d)/TILE),Math.floor((y+dy*d)/TILE))) { reach = d; break; }
-    p.mana = 0; p.hyperBeamTime = .65; p.facing = dx < 0 ? -1 : 1;
+    if (!p.infinityMana) p.mana = 0;
+    p.hyperBeamTime = .65; p.facing = dx < 0 ? -1 : 1;
     p.hyperBeam = { x, y, endX: x+dx*reach, endY: y+dy*reach };
     for (const mob of [...game.world.mobs]) {
       if (mob.health <= 0 || mob.respawn > 0) continue;
@@ -97,7 +100,11 @@ export function confuseOnHit(game,mob) {
 }
 export function stepScholar(game,dt) {
   const p=game.player, cap=p.skillBonuses?.manaCapacity || 0;
-  if (cap) { const old=p.mana; p.mana=clamp((p.mana ?? cap)+dt*.1,0,cap); if(old!==p.mana) game.dirty=true; }
+  if (cap) {
+    const old=p.mana;
+    p.mana = p.infinityMana ? cap : clamp((p.mana ?? cap)+dt*.1,0,cap);
+    if(old!==p.mana) game.dirty=true;
+  }
   for (const key of ['beastTime','hyperBeamTime','spinachTime','carrotTime']) p[key]=Math.max(0,(p[key]||0)-dt);
   if (p.beastDrinkTime > 0) {
     if (playerImmobilized(p) || p.flightOrigin || !p.skillBonuses?.beastFlask) p.beastDrinkTime = 0;

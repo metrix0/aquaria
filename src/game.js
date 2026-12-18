@@ -21,7 +21,7 @@ import { createScreenShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
-import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activateDomeOrb, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, domeOrbAt, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, templeDoorAt, templeSignAt, toggleAutoResetWeaponCooldown, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -30,6 +30,7 @@ import { useWayfarerSkill } from './gameplay/wayfarer.js';
 import { useWardenSkill, updateWardenAllies, wardenAttackBlocked } from './gameplay/warden.js';
 import { connectRoom, roomCode } from './multiplayer/client.js';
 import { createRenderer } from './render.js';
+import { createTelescopeOverlay } from './telescope-view.js';
 import { createPerformanceStats } from './performance-stats.js';
 import { encodeSave, decodeSave, createBrowserSave } from './save.js';
 import { consumeNewGame, createIslandReveal } from './start-flow.js';
@@ -319,6 +320,8 @@ function switchView() {
   input.pointer.active = false;
   miningSwing = null;
   ui.godMode(false);
+  ui.setCheats(game.cheats);
+  ui.toggleGodModeMenu(false);
   particles.length = 0;
   screenShake.clear();
   select(0);
@@ -403,7 +406,7 @@ const ui = createUI({
   zoomBy,
   hideCaveShadows: (hidden) => { caveShadowsHidden = hidden; },
   toggleGodMode: toggleGodModeState,
-  toggleResetCooldown: toggleResetCooldownState,
+  toggleCheat: toggleCheatState,
   emitEmoji,
   dance: toggleDance,
   adjustFlightSpeed,
@@ -468,11 +471,38 @@ function dismissTempleSign() {
   return true;
 }
 
+const telescopeOverlay = createTelescopeOverlay({
+  onClose: () => {
+    if (exitTelescope(game)) {
+      input.clear();
+      input.stopMining();
+    }
+  },
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && game.usingTelescope) {
+    event.preventDefault();
+    event.stopPropagation();
+    exitTelescope(game);
+    input.clear();
+    input.stopMining();
+  }
+}, true);
+window.addEventListener('resize', () => {
+  telescopeOverlay.resize();
+});
+
 const input = bindInput(canvas, camera, {
   blocked: ui.activePanel,
   chestOpen: ui.openChestId,
   interact() {
-    if (editPending || game.player.downed || game.domeTeleport || game.world.statueAwakening || game.world.coliseumPiston?.riding || nearestDowned(game.player, game.wayfarerPeers)) return;
+    if (editPending || game.player.downed || game.world.statueAwakening || nearestDowned(game.player, game.wayfarerPeers)) return;
+    if (game.usingTelescope) {
+      exitTelescope(game);
+      input.clear();
+      input.stopMining();
+      return;
+    }
     if (game.readingTempleSign) {
       if (dismissTempleSign()) input.stopMining();
       return;
@@ -527,11 +557,10 @@ const input = bindInput(canvas, camera, {
       }
       return;
     }
-    if (item?.kind === 'dome-orb') {
-      if (activateDomeOrb(game, item)) {
+    if (item?.kind === 'telescope') {
+      if (activateTelescope(game, item)) {
         input.clear();
         input.stopMining();
-        flushEffects();
       }
       return;
     }
@@ -573,7 +602,7 @@ const input = bindInput(canvas, camera, {
     else this.useHook();
   },
   useHook() {
-    if (editPending || game.domeTeleport || game.world.coliseumPiston?.riding) return;
+    if (editPending || game.usingTelescope) return;
     const { pointer } = input;
     const shot = pointer.active
       ? useGrapplingHook(game, pointer.x + camera.x, pointer.y + camera.y)
@@ -581,7 +610,7 @@ const input = bindInput(canvas, camera, {
     if (shot) game.dirty = true;
   },
   interactAtPointer() {
-    if (game.player.downed || game.domeTeleport || game.world.statueAwakening || game.world.coliseumPiston?.riding) return true;
+    if (game.player.downed || game.usingTelescope || game.world.statueAwakening) return true;
     const { pointer } = input;
     const worldX = pointer.x + camera.x;
     const worldY = pointer.y + camera.y;
@@ -620,9 +649,9 @@ const input = bindInput(canvas, camera, {
     if (helm && !editPending && activatePistonHelm(game, helm)) {
       input.clear(); input.stopMining(); flushEffects(); return true;
     }
-    const domeOrb = domeOrbAt(game, worldX, worldY);
-    if (domeOrb && !editPending && activateDomeOrb(game, domeOrb)) {
-      input.clear(); input.stopMining(); flushEffects(); return true;
+    const scope = telescopeAt(game, worldX, worldY);
+    if (scope && !editPending && activateTelescope(game, scope)) {
+      input.clear(); input.stopMining(); return true;
     }
     const statue = game.world.items.find(item => {
       if (item.kind !== 'class-statue' || !item.bounds) return false;
@@ -642,7 +671,7 @@ const input = bindInput(canvas, camera, {
     return false;
   },
   castSkill(slot) {
-    if (game.player.downed || game.domeTeleport || game.readingTempleSign || game.world.coliseumPiston?.riding || editPending) return;
+    if (game.player.downed || game.usingTelescope || game.readingTempleSign || editPending) return;
     const skill = equippedSkill(game.classes, slot);
     if (!skill) return;
     const resolved = skill.ability;
@@ -657,7 +686,7 @@ const input = bindInput(canvas, camera, {
     else input.stopMining();
   },
   castRing() {
-    if (editPending || game.domeTeleport || game.readingTempleSign || game.world.coliseumPiston?.riding || wardenAttackBlocked(game.player)) return;
+    if (editPending || game.usingTelescope || game.readingTempleSign || wardenAttackBlocked(game.player)) return;
     const { pointer } = input;
     const cast = pointer.active
       ? useRootRing(game, pointer.x + camera.x, pointer.y + camera.y)
@@ -665,7 +694,7 @@ const input = bindInput(canvas, camera, {
     if (cast) storeProgress();
   },
   beginBow() {
-    if (game.domeTeleport || game.readingTempleSign || game.world.coliseumPiston?.riding) return true;
+    if (game.usingTelescope || game.readingTempleSign) return true;
     const weaponId = ITEMS[game.inventory.hotbar[selected]?.id]?.weapon?.id;
     if (weaponId !== BOW.id && weaponId !== MORNINGSTAR.id) return false;
     if (editPending || playerImmobilized(game.player)) return true;
@@ -692,7 +721,7 @@ const input = bindInput(canvas, camera, {
   },
   cancelBow: () => { game.bowDraw = null; game.morningstarDraw = null; },
   fend() {
-    if (game.domeTeleport || game.readingTempleSign || game.world.coliseumPiston?.riding) return true;
+    if (game.usingTelescope || game.readingTempleSign) return true;
     if (wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
     if (editPending || playerImmobilized(game.player)) return false;
     const { pointer } = input;
@@ -776,7 +805,7 @@ const input = bindInput(canvas, camera, {
 });
 
 function teleportMenu() {
-  if (game.player.downed || game.domeTeleport || game.world.statueAwakening || editPending) return;
+  if (game.player.downed || game.usingTelescope || game.world.statueAwakening || editPending) return;
   ui.toggleEmotes(false);
   ui.open('teleport-panel');
 }
@@ -835,10 +864,19 @@ function toggleGodModeState() {
   }
 }
 
-function toggleResetCooldownState() {
-  const enabled = toggleAutoResetWeaponCooldown(game);
-  ui.resetCooldown(enabled);
-  ui.notify('Auto weapon cooldown reset: ' + (enabled ? 'ON' : 'OFF'));
+const CHEAT_LABELS = {
+  infinityHealth: 'Infinity Health',
+  infinityMana: 'Infinity Mana',
+  infinityBreath: 'Infinity Breath',
+  infinityDamage: 'Infinity Damage',
+  noCooldown: 'No Cooldown',
+  noDebuff: 'No debuff',
+};
+
+function toggleCheatState(key) {
+  const enabled = toggleCheat(game, key);
+  ui.setCheats(game.cheats);
+  ui.notify((CHEAT_LABELS[key] ?? key) + ': ' + (enabled ? 'ON' : 'OFF'));
 }
 
 function emitEmoji(symbol) {
@@ -861,13 +899,9 @@ function resetCameraFraming() {
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
   const horizontalAnchor = camera.width / camera.height < 0.8 ? 0.36 : 0.42;
-  const pistonRiding = world.zone === WATER_TEMPLE_ZONE && world.coliseumPiston?.status === 'rising' && world.coliseumPiston?.riding;
-  const pistonCenterX = pistonRiding
-    ? (world.coliseumPiston.tx + world.coliseumPiston.widthTiles * 0.5) * TILE - camera.width / 2
-    : null;
   const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
     ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
-    : pistonCenterX ?? (player.x - camera.width * horizontalAnchor);
+    : (player.x - camera.width * horizontalAnchor);
   const x = clamp(focusX, 0, Math.max(0, worldCols(world) * TILE - camera.width));
   const swimming = !player.flightOrigin && !player.climb && playerInWater(world, player);
   const transitionDelay = 2;
@@ -1093,7 +1127,7 @@ function frame(now) {
       if (miningSwing.phase >= 1) miningSwing = null;
     }
     const heldItem = game.inventory.hotbar[selected]?.id;
-    if (playerImmobilized(game.player) || game.domeTeleport || game.world.coliseumPiston?.riding || wardenAttackBlocked(game.player) || game.player.counterTime>0) {
+    if (playerImmobilized(game.player) || game.usingTelescope || wardenAttackBlocked(game.player) || game.player.counterTime>0) {
       input.stopMining();
       miningSwing = null;
     } else if (game.attack) {
@@ -1163,6 +1197,11 @@ function frame(now) {
     caveShadowsHidden, chests: game.chests, openChestId: ui.openChestId(), shake, drowning,
   });
   const drawEnd = performance.now();
+  telescopeOverlay.sync(game, {
+    time: reducedMotion ? 0 : time,
+    night: conditions?.night ?? 0,
+    reducedMotion,
+  });
   arrival?.reveal();
   if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {
     x: Math.floor(game.player.x / TILE),

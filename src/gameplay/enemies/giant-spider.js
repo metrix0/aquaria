@@ -26,7 +26,7 @@ export const giantSpiderSpec = {
 };
 
 export function lockPlayerInWeb(player, moveMask = 0, effects, x = player.x, y = player.y) {
-  if (!player || player.downed || player.flightOrigin || (player.webGrace ?? 0) > 0) return false;
+  if (!player || player.downed || player.flightOrigin || player.noDebuff || (player.webGrace ?? 0) > 0) return false;
   player.webbed = true;
   player.webStruggle = 0;
   player.webIdleTimer = 0;

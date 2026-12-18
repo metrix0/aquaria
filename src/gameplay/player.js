@@ -32,10 +32,34 @@ export function playerImmobilized(player) {
 }
 
 /**
- * Applies confusion unless the player is within post-confusion invincibility frames.
+ * Clears all active negative status effects (debuffs) from the player without affecting buffs.
+ */
+export function clearPlayerDebuffs(player) {
+  if (!player) return;
+  player.bleed = 0;
+  player.bleedTick = 0;
+  player.poison = 0;
+  player.poisonTick = 0;
+  player.blindness = 0;
+  player.stun = 0;
+  player.confused = 0;
+  player.confusedStyle = null;
+  player.neurotoxin = 0;
+  player.monolithSlow = 0;
+  player.monolithTether = null;
+  player.markedTime = 0;
+  player.webbed = false;
+  player.webStruggle = 0;
+  player.webIdleTimer = 0;
+  player.webShake = 0;
+  if (Array.isArray(player.inkSplats)) player.inkSplats.length = 0;
+}
+
+/**
+ * Applies confusion unless the player is immune or within post-confusion invincibility frames.
  */
 export function applyConfusion(player, duration, style = null) {
-  if ((player.confusedGrace ?? 0) > 0) return false;
+  if (player.noDebuff || (player.confusedGrace ?? 0) > 0) return false;
   player.confused = Math.max(player.confused ?? 0, harmful(player,duration));
   if (style) player.confusedStyle = style;
   return true;
@@ -178,7 +202,7 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
 }
 
 export function takeDamage(player, damage, fractional = false) {
-  if (player.downed || player.rushTime > 0) return 0;
+  if (player.downed || player.rushTime > 0 || player.infinityHealth) return 0;
   player.recordRemoteDamage?.(damage, fractional);
   const protection = (ARMOR[player.armor]?.protection ?? 0) + (player.armor && player.perfectArmor ? .05 : 0);
   const bonuses = player.skillBonuses || {};
@@ -612,7 +636,7 @@ export function movePlayer(world, player, input, dt) {
 }
 
 function stepOverTimeDebuff(player, dt, effects, key, tickKey, color) {
-  if (player.flightOrigin || !(player[key] > 0)) {
+  if (player.flightOrigin || player.noDebuff || !(player[key] > 0)) {
     if (player[key]) player[key] = 0;
     player[tickKey] = 0;
     return 0;
@@ -646,6 +670,10 @@ export function stepPoison(player, dt, effects) {
 }
 
 export function updateOxygen(world, player, dt, maxOxygen, _hitReady, elapsed = 0) {
+  if (player.infinityBreath) {
+    player.oxygen = maxOxygen;
+    return false;
+  }
   if (player.flightOrigin) return false;
   const headInWater = playerHeadInWater(world, player);
   const atVent = headInWater && world.vents.some(({ x, y }) => Math.hypot(player.x - x, player.y + 5 - (y - TILE)) < 30);

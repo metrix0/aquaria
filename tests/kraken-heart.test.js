@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ADDONS } from '../src/content.js';
 import {
-  KRAKEN_DEVOUR_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_MOUTH, KRAKEN_ROAM, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, KRAKEN_VERTICAL_REACH, krakenBarrierX, krakenTerritoryX, stepKraken,
+  KRAKEN_DEVOUR_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_MOUTH, KRAKEN_ROAM, KRAKEN_SURFACE_Y, KRAKEN_TENTACLE_ROOT, KRAKEN_TERRITORY, KRAKEN_VERTICAL_REACH, krakenBarrierX, krakenTerritoryX, stepKraken,
 } from '../src/gameplay/enemies/kraken.js';
 import { KRAKEN_HEART, inkCooldown, stepKrakenHeart } from '../src/gameplay/kraken-heart.js';
 import { damageMob, stepMobs, targetMobAt } from '../src/gameplay/mobs.js';
@@ -157,7 +157,7 @@ test('kraken roams inside its lair box, presses toward the player and keeps the 
     player.health = 100;
     stepKraken(world, player, kraken, 1 / 60, 10 + i / 60, effects);
     assert.ok(kraken.x >= minX - 1e-6 && kraken.x <= maxX + 1e-6, 'x stays inside the lair');
-    assert.ok(Math.abs(kraken.y - kraken.homeY) <= KRAKEN_ROAM.vertical * TILE + 1e-6, 'y stays inside the lair');
+    assert.ok(kraken.y >= KRAKEN_SURFACE_Y - 10 - 1e-6 && kraken.y <= WATER + 28 * TILE + 1e-6, 'y stays within surface-to-abyss bounds');
     closest = Math.min(closest, kraken.x);
     world.mobs = world.mobs.filter((mob) => mob === kraken);
   }

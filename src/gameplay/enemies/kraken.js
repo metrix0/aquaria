@@ -5,11 +5,17 @@ import { COLS, MOB_HEALTH, ROWS, TILE, WATER, clamp, groundAt } from '../../worl
 import { playerWaterborne, takeDamage } from '../player.js';
 
 export const KRAKEN_BARRIER_OFFSET = 38;
-export const KRAKEN_MOUTH = Object.freeze({ x: -58, y: 22 });
+export const KRAKEN_MOUTH = Object.freeze({ x: -8, y: -96 });
 export const KRAKEN_DEATH_DURATION = 1.9;
 const KRAKEN_TACKLE_RANGE = 190;
 const KRAKEN_GRAB_RANGE = 410;
 export const KRAKEN_ENGAGE_RANGE = 420;
+// Waterline posture heights: surfaced towers above the ocean; submerged patrols the deep.
+export const KRAKEN_SURFACE_Y = WATER + 112;
+export const KRAKEN_SUBMERGED_Y = WATER + 22 * TILE;
+const KRAKEN_WATERLINE_Y = WATER + 176;
+const KRAKEN_MAX_Y = WATER + 28 * TILE;
+const KRAKEN_MIN_Y = KRAKEN_SURFACE_Y - 10;
 
 // Balance knobs for the Kraken's territory. Distances are in blocks, times in seconds.
 export const KRAKEN_TERRITORY = Object.freeze({
@@ -25,8 +31,8 @@ export const KRAKEN_DEVOUR_DURATION = KRAKEN_DEVOUR.lash + KRAKEN_DEVOUR.wrap + 
 export const KRAKEN_ROAM = Object.freeze({ forward: 5, back: 3, vertical: 4, speed: 78 });
 // Where attack tentacles leave the head (relative to the Kraken), how far up/down they can reach,
 // and how long the grab is telegraphed before it lashes out.
-export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -4, y: 4 });
-export const KRAKEN_VERTICAL_REACH = 320;
+export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -8, y: -96 });
+export const KRAKEN_VERTICAL_REACH = 560;
 export const KRAKEN_GRAB_WINDUP = 0.75;
 
 // Any hit on the Kraken or its gripping arm makes it let go and recoil.
@@ -121,16 +127,16 @@ function stepTerritoryWarning(mob, player, px, py, time, effects) {
 
 export const krakenSpec = {
   name: 'kraken',
-  width: 84,
-  height: 144,
-  radius: 95,
-  centerY: -36,
+  width: 220,
+  height: 340,
+  radius: 185,
+  centerY: -120,
   damage: 5,
   healthDamage: 24,
   message: 'Crushed by the Kraken!',
   material: MATERIAL.bedrock,
   maxHealth: MOB_HEALTH.kraken,
-  color: '#833c66',
+  color: '#ea683b',
 };
 
 // Anchored to the lair, so the territory edge stays put while the Kraken moves.
@@ -138,40 +144,135 @@ export function krakenBarrierX(mob) {
   return (mob.homeX ?? mob.x) - KRAKEN_BARRIER_OFFSET;
 }
 
-// Spring toward a target inside the lair box: drift while idle, press toward the player when
-// engaged, coil back before striking, hold still mid-attack and back off afterwards.
-function stepKrakenRoam(mob, px, py, dt, time, engaged) {
-  const { forward, back, vertical, speed } = KRAKEN_ROAM;
+function computeSubmergeProgress(y) {
+  return clamp((y - KRAKEN_SURFACE_Y) / (KRAKEN_SUBMERGED_Y - KRAKEN_SURFACE_Y), 0, 1);
+}
+
+function triggerWaterlineSplash(mob, breaching, effects) {
+  mob.splashTimer = 0.9;
+  effects?.push({
+    x: mob.x,
+    y: WATER + 6,
+    color: breaching ? '#e6f7ff' : '#8bdfd0',
+    count: breaching ? 34 : 26,
+    spread: breaching ? 150 : 120,
+    shake: { intensity: breaching ? 7.5 : 5.5, duration: breaching ? 0.45 : 0.32, frequency: 32 },
+  });
+}
+
+function nextStanceDuration(stance, time, engaged, enraged) {
+  if (stance === 'surfaced') {
+    if (engaged) return enraged ? 5 : 6.5;
+    return 12 + Math.sin(time * 0.7) * 2;
+  }
+  if (engaged) return enraged ? 6 : 8;
+  return 10 + Math.cos(time * 0.7) * 2;
+}
+
+// Advances the surface/breach/dive/submerged stance machine without blocking combat timers.
+function stepKrakenStance(mob, playerInWater, py, dt, time, engaged) {
+  if (mob.stance === undefined) {
+    mob.stance = mob.y <= KRAKEN_WATERLINE_Y ? 'surfaced' : 'submerged';
+  }
+  mob.stanceTimer ??= nextStanceDuration(mob.stance === 'surfaced' ? 'surfaced' : 'submerged', time, engaged, mob.enraged);
+  mob.splashTimer = Math.max(0, (mob.splashTimer ?? 0) - dt);
+
+  const surfacePlayer = engaged && (!playerInWater || py <= WATER + 6 * TILE);
+  const deepPlayer = engaged && playerInWater && py > WATER + 10 * TILE;
+
+  if (surfacePlayer) {
+    if (mob.stance === 'submerged' || mob.stance === 'diving') {
+      mob.stance = 'breaching';
+    } else if (mob.stance === 'surfaced') {
+      mob.stanceTimer = Math.max(mob.stanceTimer, 4);
+    }
+    return { surfacePlayer, deepPlayer };
+  }
+
+  if (mob.stance === 'surfaced' || mob.stance === 'submerged') {
+    mob.stanceTimer = Math.max(0, mob.stanceTimer - dt);
+    if (mob.stanceTimer === 0) {
+      mob.stance = mob.stance === 'surfaced' ? 'diving' : 'breaching';
+    }
+  }
+  return { surfacePlayer, deepPlayer };
+}
+
+// Spring toward a target inside the lair box: horizontally bounded to homeX, vertically able to
+// breach high above the ocean surface or dive deep underwater.
+function stepKrakenRoam(mob, px, py, playerInWater, dt, time, engaged, effects) {
+  const { forward, back, speed } = KRAKEN_ROAM;
   const minX = mob.homeX - forward * TILE;
   const maxX = mob.homeX + back * TILE;
-  const minY = mob.homeY - vertical * TILE;
-  const maxY = mob.homeY + vertical * TILE;
+  const minY = KRAKEN_MIN_Y;
+  const maxY = KRAKEN_MAX_Y;
   mob.roamVx ??= 0;
   mob.roamVy ??= 0;
   mob.retreat = Math.max(0, (mob.retreat ?? 0) - dt);
+
+  const { surfacePlayer, deepPlayer } = stepKrakenStance(mob, playerInWater, py, dt, time, engaged);
+  const prevY = mob.y;
+  const diveTargetY = engaged && deepPlayer
+    ? clamp(py - 40, KRAKEN_SUBMERGED_Y - 3 * TILE, maxY)
+    : KRAKEN_SUBMERGED_Y;
+
   if ((mob.actionTime ?? 0) > 0) {
     mob.roamVx *= Math.max(0, 1 - dt * 10);
     mob.roamVy *= Math.max(0, 1 - dt * 10);
   } else {
     let tx = mob.homeX + Math.sin(time * 0.37 + 1.3) * TILE * 0.8;
-    let ty = mob.homeY + Math.sin(time * 0.52) * TILE * 0.9;
     if (engaged) {
       const press = mob.enraged ? 1 : 0.75;
       tx = px >= mob.x - 24
         ? Math.min(maxX, px + 3 * TILE)
         : minX + (1 - press) * forward * TILE + Math.sin(time * 0.9) * TILE * 0.5;
-      ty = clamp(py - 40, minY, maxY);
     }
     if ((mob.windup ?? 0) > 0) tx = Math.min(maxX, mob.x + TILE * 0.8);
     if (mob.retreat > 0) tx = maxX;
+
+    let ty = KRAKEN_SUBMERGED_Y;
+    let maxVy = speed * (mob.enraged ? 1.35 : 1) * 0.6;
+    if (mob.stance === 'breaching') {
+      ty = KRAKEN_MIN_Y;
+      maxVy = mob.enraged ? 185 : 145;
+    } else if (mob.stance === 'surfaced') {
+      ty = clamp(KRAKEN_SURFACE_Y + Math.sin(time * 1.1) * 8 - (mob.enraged ? 6 : 0), minY, KRAKEN_SURFACE_Y + 12);
+      maxVy = speed * 0.55;
+    } else if (mob.stance === 'diving') {
+      ty = diveTargetY;
+      maxVy = mob.enraged ? 160 : 125;
+    } else {
+      ty = engaged && !surfacePlayer
+        ? clamp(py - 40, KRAKEN_WATERLINE_Y + 2 * TILE, maxY)
+        : clamp(KRAKEN_SUBMERGED_Y + Math.sin(time * 0.52) * TILE * 1.4, KRAKEN_WATERLINE_Y + 4 * TILE, maxY);
+      maxVy = speed * (mob.enraged ? 1.35 : 1) * 0.6;
+    }
+
     const pace = speed * (mob.enraged ? 1.35 : 1);
     mob.roamVx += ((tx - mob.x) * 5 - mob.roamVx * 3.6) * dt;
-    mob.roamVy += ((ty - mob.y) * 4 - mob.roamVy * 3.6) * dt;
+    mob.roamVy += ((ty - mob.y) * 4.5 - mob.roamVy * 3.6) * dt;
     mob.roamVx = clamp(mob.roamVx, -pace, pace);
-    mob.roamVy = clamp(mob.roamVy, -pace * 0.6, pace * 0.6);
+    mob.roamVy = clamp(mob.roamVy, -maxVy, maxVy);
   }
+
   mob.x = clamp(mob.x + mob.roamVx * dt, minX, maxX);
   mob.y = clamp(mob.y + mob.roamVy * dt, minY, maxY);
+
+  if (mob.stance === 'breaching' && mob.y <= KRAKEN_SURFACE_Y + 6) {
+    mob.stance = 'surfaced';
+    mob.stanceTimer = nextStanceDuration('surfaced', time, engaged, mob.enraged);
+  } else if (mob.stance === 'diving' && mob.y >= diveTargetY - 10) {
+    mob.stance = 'submerged';
+    mob.stanceTimer = nextStanceDuration('submerged', time, engaged, mob.enraged);
+  }
+
+  const breachedLine = prevY > KRAKEN_WATERLINE_Y && mob.y <= KRAKEN_WATERLINE_Y;
+  const plungedLine = prevY <= KRAKEN_WATERLINE_Y && mob.y > KRAKEN_WATERLINE_Y;
+  if ((breachedLine || plungedLine) && mob.splashTimer <= 0.3) {
+    triggerWaterlineSplash(mob, breachedLine, effects);
+  }
+
+  mob.submergeProgress = computeSubmergeProgress(mob.y);
 }
 
 function chestRestY(world, x, startY) {
@@ -275,7 +376,7 @@ function spawnKrakenSquids(world, mob, px, py, effects) {
 function unleashInkBurst(world, mob, player, px, py, effects) {
   const projectiles = world.projectiles ?? (world.projectiles = []);
   const ox = mob.x + KRAKEN_TENTACLE_ROOT.x;
-  const oy = mob.y + KRAKEN_TENTACLE_ROOT.y;
+  const oy = Math.max(WATER + 38, mob.y + KRAKEN_TENTACLE_ROOT.y);
   const boltCount = mob.enraged ? 10 : 8;
   const baseAngle = Math.atan2(py - oy, px - ox);
   const colors = ['#07080d', '#141821', '#261435'];
@@ -295,7 +396,7 @@ function unleashInkBurst(world, mob, player, px, py, effects) {
     });
   }
   const dist = Math.hypot(px - mob.x, py - (mob.y + krakenSpec.centerY));
-  if (!player.flightOrigin && dist <= 135) {
+  if (!player.flightOrigin && dist <= 220) {
     const away = px >= mob.x ? 1 : -1;
     player.hurt = Math.max(player.hurt ?? 0, 0.9);
     player.dx = away * 195;
@@ -373,6 +474,12 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   if (enraged && !mob.enraged) {
     mob.enraged = true;
     mob.sonarTime = 1.2;
+    if (mob.stance === 'submerged' || mob.stance === 'diving' || mob.stance === undefined) {
+      mob.stance = 'breaching';
+    }
+    if (mob.y <= KRAKEN_WATERLINE_Y + 8 * TILE || mob.stance === 'breaching') {
+      mob.splashTimer = Math.max(mob.splashTimer ?? 0, 0.9);
+    }
     effects.push({ x: mob.x, y: mob.y - 60, color: '#e0516a', count: 26, spread: 120,
       message: 'The Kraken is enraged!', shake: { intensity: 6, duration: .5, frequency: 30 } });
   }
@@ -382,7 +489,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   const inRange = !player.flightOrigin && Math.abs(mob.x - px) <= KRAKEN_ENGAGE_RANGE &&
     Math.abs(py - mob.y) <= KRAKEN_VERTICAL_REACH;
   mob.engaged = inRange;
-  stepKrakenRoam(mob, px, py, dt, time, inRange);
+  stepKrakenRoam(mob, px, py, playerInWater, dt, time, inRange, effects);
   // Every attack tentacle grows out of the Kraken's head, wherever it has drifted to.
   const originX = mob.x + KRAKEN_TENTACLE_ROOT.x;
   const originY = mob.y + KRAKEN_TENTACLE_ROOT.y;

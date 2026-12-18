@@ -1,5 +1,5 @@
 import { TILE } from './world/generation.js';
-import { DOME_ORB_TELEPORT_SECONDS, STATUE_AWAKEN_SECONDS, WATER_TEMPLE_INTERIOR, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
+import { STATUE_AWAKEN_SECONDS, WATER_TEMPLE_INTERIOR, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel } from './world/water-temple-interior.js';
 
 // Player-scale sculptures with directional stone facets and recessed architectural depth.
 const C = { black:'#101922', dark:'#243543', stone:'#435962', mid:'#637d82', light:'#91a3a0',
@@ -1095,85 +1095,6 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       rect(pcx - 36, bottomPitY - 14, 72, 4, '#6e5b42');
     }
   }
-  // Draw wall-mounted ship helm before the moving piston column & platform so the rising piston passes cleanly over it.
-  for (const helm of world.items.filter(item => item.kind === 'piston-helm')) {
-    if (!visible(helm.x - 40, 100)) continue;
-    const hx = helm.x;
-    const hy = helm.y;
-    if (hy + 48 < (bounds.top - 2) * TILE || hy - 48 > (bounds.bottom + 2) * TILE) continue;
-    const spinning = Boolean(piston && (piston.status === 'rising' || piston.status === 'lowering'));
-    const helmLit = spinning || piston?.status === 'raised';
-    const floorY = helm.floor * TILE;
-
-    // Carved stone binnacle pedestal & bronze transmission shaft feeding vertically into the piston beneath
-    rect(hx - 14, hy - 22, 28, Math.max(24, floorY - (hy - 22)), '#15222b');
-    rect(hx - 11, hy - 20, 22, Math.max(20, floorY - (hy - 20)), '#243543');
-    rect(hx - 5, hy + 8, 10, Math.max(8, floorY - (hy + 8)), '#182630');
-    rect(hx - 2, hy + 10, 4, Math.max(6, floorY - (hy + 12)), helmLit ? '#8ef7ea' : C.gold);
-    rect(hx - 18, floorY - 6, 36, 6, C.dark);
-    rect(hx - 15, floorY - 8, 30, 3, C.stone);
-    rect(hx - 11, floorY - 9, 22, 2, C.gold);
-
-    // Recessed circular stone & bronze wall escutcheon behind the ship's helm
-    disc(hx, hy, 23, '#131f27');
-    ring(hx, hy, 22, C.stone, 2);
-    ring(hx, hy, 18.5, '#5e4f3a', 1.5);
-
-    // Rotating 8-spoked ancient Water Temple ship's helm
-    // Use local canvas calls because translated local coords bypass visible()'s world x-bounds check.
-    const lRect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-    const lDisc = (x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); };
-    const lRing = (x, y, r, color, width = 2) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(helm.angle || 0);
-
-    // 8 lathe-turned handles extending through and well past the rim (King Spoke at s === 0)
-    for (let s = 0; s < 8; s++) {
-      const isKingSpoke = s === 0;
-      ctx.save();
-      ctx.rotate((s * Math.PI) / 4 - Math.PI / 2);
-      // Inner spoke shaft from hub to rim
-      lRect(5, -2, 13, 4, '#243543');
-      lRect(5, -1, 13, 1.5, C.mid);
-      // Bronze collar where spoke pierces the rim
-      lRect(16, -2.5, 4, 5, isKingSpoke ? C.gilt : C.gold);
-      // Outer turned ship-helm grip extending beyond the rim
-      lRect(20, -1.5, 5, 3, isKingSpoke ? '#8c7249' : '#435962');
-      lRect(22, -2.2, 3, 4.4, isKingSpoke ? C.gilt : C.stone);
-      // Pommel knob at the tip of the handle
-      lDisc(26.5, 0, isKingSpoke ? 3.2 : 2.6, isKingSpoke ? C.gilt : C.gold);
-      lDisc(26.5, -0.5, 1.2, isKingSpoke ? (helmLit ? '#8ef7ea' : '#f4e2ba') : C.gilt);
-      ctx.restore();
-    }
-
-    // Thick beveled outer ship-wheel felloe ring & inner brass trim
-    lRing(0, 0, 17, '#1d2d37', 5);
-    lRing(0, 0, 17.5, C.stone, 1.5);
-    lRing(0, 0, 15.5, C.light, 1);
-    lRing(0, 0, 13.5, C.gold, 1.5);
-
-    // Sculpted bronze center boss / hub with aqua temple core
-    lDisc(0, 0, 7.5, '#192832');
-    lRing(0, 0, 7, C.gold, 2);
-    lRing(0, 0, 4.5, C.gilt, 1);
-    ctx.beginPath();
-    ctx.moveTo(0, -3.8);
-    ctx.lineTo(3.8, 0);
-    ctx.lineTo(0, 3.8);
-    ctx.lineTo(-3.8, 0);
-    ctx.closePath();
-    ctx.fillStyle = helmLit ? '#8ef7ea' : C.gilt;
-    ctx.fill();
-    ctx.restore();
-
-    if (helmLit) {
-      ctx.save();
-      ctx.globalAlpha = spinning ? 0.24 : 0.12;
-      disc(hx, hy, 21, '#6ef4e6');
-      ctx.restore();
-    }
-  }
   if (showPiston) {
     // Massive carved stone-and-tarnished-bronze temple monolith piston column
     const platBottom = piston.y + TILE;
@@ -1247,6 +1168,71 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       rect(sx - 1, py + 5, 2, TILE - 9, C.recess);
       rect(sx - 4, py + 7, 2, 2, '#2d414a');
     }
+    // Draw smaller ancient helm mounted onto the right side of the moving piston slab.
+    for (const helm of world.items.filter(item => item.kind === 'piston-helm')) {
+      const hx = helm.x;
+      const hy = py - 24;
+      if (!visible(hx - 24, 48)) continue;
+      if (hy + 28 < (bounds.top - 2) * TILE || hy - 28 > (bounds.bottom + 2) * TILE) continue;
+      const spinning = piston.status === 'rising' || piston.status === 'lowering';
+      const helmLit = spinning || piston.status === 'raised';
+
+      // Compact stone binnacle mount anchored directly into the top of the piston slab
+      rect(hx - 8, hy - 12, 16, Math.max(14, py - (hy - 12)), '#15222b');
+      rect(hx - 6, hy - 10, 12, Math.max(10, py - (hy - 10)), '#243543');
+      rect(hx - 2, hy + 5, 4, Math.max(5, py - (hy + 6)), helmLit ? '#8ef7ea' : C.gold);
+      rect(hx - 11, py - 4, 22, 4, C.dark);
+      rect(hx - 9, py - 6, 18, 2, C.stone);
+      rect(hx - 7, py - 7, 14, 1, C.gold);
+
+      // Backing plate
+      disc(hx, hy, 14, '#131f27');
+      ring(hx, hy, 13.5, C.stone, 1.5);
+      ring(hx, hy, 11, '#5e4f3a', 1);
+
+      const lRect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+      const lDisc = (x, y, r, color) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); };
+      const lRing = (x, y, r, color, width = 1.5) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(helm.angle || 0);
+
+      for (let s = 0; s < 8; s++) {
+        const isKingSpoke = s === 0;
+        ctx.save();
+        ctx.rotate((s * Math.PI) / 4 - Math.PI / 2);
+        lRect(3, -1.2, 8, 2.4, '#243543');
+        lRect(3, -0.6, 8, 1, C.mid);
+        lRect(10, -1.6, 2.5, 3.2, isKingSpoke ? C.gilt : C.gold);
+        lRect(12.5, -1, 3.5, 2, isKingSpoke ? '#8c7249' : '#435962');
+        lDisc(16.5, 0, isKingSpoke ? 2.1 : 1.6, isKingSpoke ? C.gilt : C.gold);
+        lDisc(16.5, -0.3, 0.8, isKingSpoke ? (helmLit ? '#8ef7ea' : '#f4e2ba') : C.gilt);
+        ctx.restore();
+      }
+
+      lRing(0, 0, 10.5, '#1d2d37', 3.2);
+      lRing(0, 0, 11, C.stone, 1);
+      lRing(0, 0, 8.5, C.gold, 1);
+
+      lDisc(0, 0, 4.8, '#192832');
+      lRing(0, 0, 4.4, C.gold, 1.2);
+      ctx.beginPath();
+      ctx.moveTo(0, -2.5);
+      ctx.lineTo(2.5, 0);
+      ctx.lineTo(0, 2.5);
+      ctx.lineTo(-2.5, 0);
+      ctx.closePath();
+      ctx.fillStyle = helmLit ? '#8ef7ea' : C.gilt;
+      ctx.fill();
+      ctx.restore();
+
+      if (helmLit) {
+        ctx.save();
+        ctx.globalAlpha = spinning ? 0.24 : 0.12;
+        disc(hx, hy, 13, '#6ef4e6');
+        ctx.restore();
+      }
+    }
   }
   for (const pedestal of world.items.filter(item => item.kind === 'coliseum-pedestal')) {
     if (!visible(pedestal.x - 32, 64)) continue;
@@ -1280,51 +1266,88 @@ export function drawClassChamber(ctx, world, bounds, time, activeClass, reducedM
       ctx.restore();
     }
   }
-  for (const orb of world.items.filter(item => item.kind === 'dome-orb')) {
-    if (!visible(orb.x - 40, 80)) continue;
-    const x = orb.x;
-    const floorY = orb.floor * TILE;
-    const active = world.domeTeleport?.orbId === orb.id ? world.domeTeleport : null;
-    const p = active ? clamp(active.elapsed / DOME_ORB_TELEPORT_SECONDS, 0, 1) : 0;
-    const bob = reducedMotion ? 0 : Math.sin(time * (active ? 5.6 : 2.5)) * (active ? 2 : 3.5);
-    const oy = orb.y + bob - (active ? p * 8 : 0);
-    // Low carved slate and gilded-bronze focus dish resting on the dome terrace beneath the orb.
-    rect(x - 18, floorY - 3, 36, 3, '#172d38');
-    rect(x - 16, floorY - 4, 32, 1, '#587e85');
-    rect(x - 13, floorY - 6, 26, 3, '#9f875c');
-    rect(x - 11, floorY - 7, 22, 1, '#c9ab78');
-    rect(x - 7, floorY - 7, 14, 2, '#3ea8b5');
-    rect(x - 4, floorY - 7, 8, 1, active ? '#e2fffc' : '#9ef8ee');
-    // Vertical astral tether beam from focus dish into the hovering orb.
+  for (const scope of world.items.filter(item => item.kind === 'telescope')) {
+    if (!visible(scope.x - 40, 80)) continue;
+    const x = Math.round(scope.x);
+    const floorY = Math.round(scope.floor * TILE);
+    const inUse = world.usingTelescope;
+    // Carved stone & bronze plinth anchoring the telescope on the dome terrace.
+    rect(x - 16, floorY - 4, 32, 4, '#172d38');
+    rect(x - 14, floorY - 5, 28, 1, '#587e85');
+    rect(x - 11, floorY - 9, 22, 4, '#39525a');
+    rect(x - 9, floorY - 10, 18, 1, '#789694');
+    // Tripod / pedestal bronze legs angled up to the yoke mount.
+    poly([[x - 11, floorY - 9], [x - 7, floorY - 9], [x - 2, floorY - 28], [x - 4, floorY - 28]], '#6e5737');
+    poly([[x + 7, floorY - 9], [x + 11, floorY - 9], [x + 4, floorY - 28], [x + 2, floorY - 28]], '#4d3c27');
+    rect(x - 2, floorY - 30, 4, 21, '#9f804e');
+    rect(x - 1, floorY - 30, 1, 20, '#d9be82');
+    // Central swivel yoke and gear wheel.
+    disc(x, floorY - 30, 5, '#4d3c27');
+    disc(x, floorY - 30, 3.5, '#c2a266');
+    disc(x, floorY - 30, 1.5, '#f0deb0');
+    // Brass spyglass barrel angled slightly upward, facing east across the ocean.
+    // Eyepiece (west / left side)
+    poly([
+      [x - 17, floorY - 28],
+      [x - 11, floorY - 30],
+      [x - 10, floorY - 26],
+      [x - 16, floorY - 24],
+    ], '#5c472c');
+    rect(x - 18, floorY - 28, 2, 4, '#d9be82');
+    // Main mid-barrel
+    poly([
+      [x - 11, floorY - 31],
+      [x + 6, floorY - 37],
+      [x + 8, floorY - 30],
+      [x - 10, floorY - 25],
+    ], '#9b7b46');
+    // Highlight stripe along top edge of barrel
+    poly([
+      [x - 10, floorY - 31],
+      [x + 6, floorY - 37],
+      [x + 6.5, floorY - 35],
+      [x - 9.5, floorY - 29],
+    ], '#e0c688');
+    // Brass collar rings
+    poly([
+      [x - 5, floorY - 33],
+      [x - 3, floorY - 33.7],
+      [x - 1.5, floorY - 27.5],
+      [x - 3.5, floorY - 26.8],
+    ], '#f2dfa8');
+    poly([
+      [x + 4, floorY - 37],
+      [x + 6, floorY - 37.7],
+      [x + 8, floorY - 30],
+      [x + 6, floorY - 29.3],
+    ], '#6e5430');
+    // Wide objective hood (east / right side)
+    poly([
+      [x + 6, floorY - 38.5],
+      [x + 17, floorY - 43],
+      [x + 20, floorY - 32.5],
+      [x + 8, floorY - 29],
+    ], '#b89452');
+    poly([
+      [x + 6.5, floorY - 38],
+      [x + 16.5, floorY - 42.2],
+      [x + 17.5, floorY - 39.2],
+      [x + 7.5, floorY - 35.5],
+    ], '#f2dfb2');
+    // Objective glass lens glint
+    poly([
+      [x + 17, floorY - 42.5],
+      [x + 19.5, floorY - 41.5],
+      [x + 21.5, floorY - 33.5],
+      [x + 19.5, floorY - 32.5],
+    ], inUse ? '#d8fffb' : '#5fd7d4');
+    // Subtle glint sparkle on the glass lens
+    const glint = reducedMotion ? 0.55 : 0.35 + Math.max(0, Math.sin(time * 2.2)) * 0.55;
     ctx.save();
-    ctx.globalAlpha = active ? 0.34 + p * 0.3 : 0.16;
-    const beamHalf = active ? 5 + Math.round(p * 3) : 3;
-    rect(x - beamHalf, oy, beamHalf * 2, floorY - 7 - oy, '#7af5eb');
-    ctx.globalAlpha = active ? 0.35 + p * 0.35 : 0.2;
-    disc(x, oy, active ? 22 + p * 9 : 17, '#6ef4e6');
+    ctx.globalAlpha = inUse ? 0.9 : glint;
+    disc(x + 19, floorY - 38, inUse ? 5 : 3.2, '#b8fff8');
+    rect(x + 18, floorY - 40, 2, 2, '#ffffff');
     ctx.restore();
-    // Celestial rune ring & orbiting diamond motes around the floating orb.
-    ring(x, oy, active ? 14 + p * 3 : 12.5, active ? '#c4fff8' : '#7fd8d4', 1.5);
-    const orbitSpeed = reducedMotion ? 0 : time * (active ? 5.4 : 1.9);
-    const orbitRadius = active ? 15 + p * 3 : 13.5;
-    for (let i = 0; i < 4; i++) {
-      const a = orbitSpeed + i * Math.PI * 0.5;
-      const mx = Math.round(x + Math.cos(a) * orbitRadius);
-      const my = Math.round(oy + Math.sin(a) * (orbitRadius * 0.72));
-      diamond(mx, my, 2, i % 2 === 0 ? '#8af7eb' : '#e5c887');
-    }
-    // Luminous faceted magic sphere core.
-    disc(x, oy, 9, '#194957');
-    disc(x, oy, 7.5, '#2b8e9c');
-    disc(x - 1, oy - 1, 5.5, '#6df0e4');
-    disc(x - 1.5, oy - 1.5, 2.5, '#e8fffd');
-    rect(x - 3, oy - 4, 2, 2, '#ffffff');
-    if (active && !reducedMotion) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0.15, (1 - p) * 0.55);
-      ring(x, oy, 10 + p * 26, '#e8fffd', 2);
-      ctx.restore();
-    }
   }
   for(const {tx,floor:row} of world.braziers??[]){
     const x=(tx+.5)*TILE,y=row*TILE;

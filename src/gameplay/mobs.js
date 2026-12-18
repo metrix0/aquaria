@@ -669,6 +669,9 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   if (world.remoteMobDamage) return world.remoteMobDamage(mob,damage,angle,knockback,effects,options);
   if(world.combatTargets && options.attacker?.netPeerId && !options.poisonTick) mob.combatLastHitter=options.attacker.netPeerId;
   const dir = Math.cos(angle) >= 0 ? 1 : -1;
+  if (options.attacker?.infinityDamage) {
+    damage = Math.max(damage, Math.max(99999, spec.maxHealth * 10, mob.health * 10));
+  }
   if (mob.markedTime > 0) damage *= 1.1;
   const hadTemper = mob.kind === 'false-warden' && mob.health < spec.maxHealth * 0.5;
   if (hadTemper) damage *= 0.8;

@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 
 import { MATERIAL } from '../src/content.js';
 import { PLAYER_SIZE, respawnPoint } from '../src/gameplay/player.js';
-import { activateColiseumPedestal, activateDomeOrb, activatePistonHelm, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, coliseumPedestalAt, createGame, domeOrbAt, exitTempleSign, nearestItem, stepGame, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
+import { activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, advanceTempleGate, beginClassStatueAwakening, coliseumPedestalAt, createGame, exitTelescope, exitTempleSign, nearestItem, stepGame, telescopeAt, templeDoorAt, templeSignAt, transitionZone } from '../src/gameplay/simulation.js';
 import { damageMob } from '../src/gameplay/mobs.js';
 import { connectRoom } from '../src/multiplayer/client.js';
 import { editTile, solidAt, tileAt, waterTileAt } from '../src/world.js';
 import { TILE, WEST_EXTENSION, WORLD_VERSION, groundAt } from '../src/world/generation.js';
 import { waterTempleDoorBounds } from '../src/world/water-temple.js';
-import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, DOME_ORB_TELEPORT_SECONDS, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel, templeVictoryLightLevel } from '../src/world/water-temple-interior.js';
+import { COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_AWAKEN_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, OVERWORLD_ZONE, SIGN_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, TEMPLE_SIGN_TEXT, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumLightLevel, coliseumSymbolLevel, sanctuaryLightLevel, sanctuaryBrazierLevel, templeVictoryLightLevel } from '../src/world/water-temple-interior.js';
 import { drawClassChamber } from '../src/class-chamber-art.js';
+import { drawTelescopeScene } from '../src/telescope-view.js';
 
 const NO_INPUT = {
   left: false,
@@ -402,14 +403,16 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(gateHeightTiles, 6);
   assert.equal(solidAt(game.world, cols - 1, lowerFloorRow - 1), true);
 
-  // No pedestal on the piston; a fixed ancient helm on the wall spins to raise/lower the piston.
+  // Smaller ancient helm is mounted on the right side of the piston and moves with it.
   assert.equal(game.world.items.some(i => i.kind === 'piston-pedestal'), false);
   const helm = game.world.items.find(i => i.kind === 'piston-helm');
   assert.ok(helm);
-  assert.equal(helm.column, pistonLeftCol + pistonWidthTiles * 0.5);
-  assert.equal(helm.x, (pistonLeftCol + pistonWidthTiles * 0.5) * TILE);
-  const wallHelmY = helm.y;
-  game.player.x = helm.x + 12;
+  assert.equal(helm.column, pistonLeftCol + pistonWidthTiles - 1.25);
+  assert.equal(helm.x, (pistonLeftCol + pistonWidthTiles - 1.25) * TILE);
+  assert.ok(helm.x > (pistonLeftCol + pistonWidthTiles * 0.5) * TILE, 'helm sits on the right side of the piston');
+  assert.ok(helm.bounds.width < 56 && helm.bounds.height < 56, 'helm is smaller than before');
+  const startHelmY = helm.y;
+  game.player.x = helm.x - 16;
   game.player.y = lowerFloorRow * TILE - game.player.height;
   assert.equal(nearestItem(game)?.id, helm.id);
   assert.equal(solidAt(game.world, pistonRoomCenterCol, upperFloorRow), false);
@@ -418,28 +421,30 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(activatePistonHelm(game, helm), true);
   const piston = game.world.coliseumPiston;
   assert.equal(piston.status, 'rising');
+  assert.equal(piston.riding, false, 'using the piston does not lock the player into riding mode');
   assert.ok(game.effects.some(e => e.shake && e.shake.intensity > 0 && e.shake.duration >= COLISEUM_PISTON_SECONDS));
 
-  // Stepping onto the rising piston during windup locks movement and carries the player upward; helm spins on the wall without rising.
-  for (let i = 0; i < 6; i++) {
-    stepGame(game, { ...NO_INPUT, right: true }, 0.05);
-  }
-  assert.equal(piston.riding, true);
+  // Player can move freely horizontally while riding the rising piston, and the helm rises attached to it.
   const startY = game.player.y;
-  stepGame(game, { ...NO_INPUT, left: true, jump: true }, COLISEUM_PISTON_SECONDS * 0.45);
+  const startX = game.player.x;
+  for (let i = 0; i < 6; i++) {
+    stepGame(game, { ...NO_INPUT, left: true }, 0.05);
+  }
   assert.equal(piston.status, 'rising');
-  assert.equal(piston.riding, true);
-  assert.ok(piston.progress > 0 && piston.progress < 1);
-  assert.ok(game.player.y < startY - 200);
-  assert.equal(helm.y, wallHelmY);
+  assert.equal(piston.riding, false);
+  assert.ok(game.player.x < startX - 10, 'player can walk left while standing on the rising piston');
+  assert.ok(game.player.y < startY, 'rising piston carries the player upward');
+  assert.equal(helm.y, piston.y - 24, 'helm stays attached to the moving piston');
+  assert.ok(helm.y < startHelmY, 'helm moves upward with the piston');
   assert.ok(Math.abs(helm.angle) > 1);
 
-  // Piston docks into the upper chamber floor gap, solidifies the floor, and enables all three class statues.
+  // Piston docks into the upper chamber floor gap, solidifies the floor, and keeps helm mounted at the top.
   stepGame(game, NO_INPUT, COLISEUM_PISTON_SECONDS);
   assert.equal(piston.status, 'raised');
   assert.equal(piston.riding, false);
   assert.equal(piston.progress, 1);
   assert.equal(piston.y, upperFloorRow * TILE);
+  assert.equal(helm.y, upperFloorRow * TILE - 24);
   assert.equal(game.player.y, upperFloorRow * TILE - game.player.height);
   assert.equal(solidAt(game.world, pistonRoomCenterCol, upperFloorRow), true);
 
@@ -450,15 +455,16 @@ test('Right wall gate opens into extended corridor with proximity gate leading i
   assert.equal(beginClassStatueAwakening(game, upperStatues[1]), true);
   game.world.statueAwakening = null;
 
-  // Lowering the piston again from the wall helm spins the helm in reverse and reopens the upper floor shaft.
+  // Lowering the piston again from the attached helm spins it in reverse and brings it back down to the lower floor.
   game.player.x = helm.x;
-  game.player.y = lowerFloorRow * TILE - game.player.height;
+  game.player.y = upperFloorRow * TILE - game.player.height;
   assert.equal(activatePistonHelm(game, helm), true);
   assert.equal(piston.status, 'lowering');
   assert.ok(helm.spinSpeed < 0);
   stepGame(game, NO_INPUT, COLISEUM_PISTON_SECONDS);
   assert.equal(piston.status, 'idle');
   assert.equal(piston.y, lowerFloorRow * TILE);
+  assert.equal(helm.y, lowerFloorRow * TILE - 24);
 
   // Re-reading and exiting an already-open sign does not restart the opening animation.
   assert.equal(advanceTempleGate(game, 0.05), false);
@@ -541,62 +547,77 @@ test('Coliseum trial chains False Warden -> Wayfarer symbol & False Wayfarer -> 
   assert.equal(game.world.coliseumExitGate.status, 'open');
 });
 
-test('Glass dome floating magic orb levitates the player and teleports them to their Overworld spawnpoint', () => {
+test('Glass dome telescope replaces return orb and shows horizon view of first island and fogged jungle island', () => {
   const game = createGame();
   const overworld = game.worlds[OVERWORLD_ZONE];
   const expectedSpawn = respawnPoint(overworld);
 
   assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
-  const orb = game.world.items.find(i => i.kind === 'dome-orb');
+  assert.equal(game.world.items.find(i => i.kind === 'dome-orb'), undefined);
+  const scope = game.world.items.find(i => i.kind === 'telescope');
   const statues = game.world.items.filter(i => i.kind === 'class-statue');
-  assert.ok(orb);
-  assert.equal(orb.floor, WATER_TEMPLE_INTERIOR.upperFloorRow);
-  assert.ok(orb.x > statues[2].x);
-  assert.ok(orb.y < orb.floor * TILE - 16);
+  assert.ok(scope);
+  assert.equal(scope.floor, WATER_TEMPLE_INTERIOR.upperFloorRow);
+  assert.ok(scope.x > statues[2].x);
+  assert.ok(scope.y < scope.floor * TILE - 16);
 
-  const startY = orb.floor * TILE - game.player.height;
-  game.player.x = orb.x - 10;
+  const startY = scope.floor * TILE - game.player.height;
+  game.player.x = scope.x - 10;
   game.player.y = startY;
   const focused = nearestItem(game);
-  assert.equal(focused?.kind, 'dome-orb');
-  assert.equal(focused?.prompt, 'Return to spawn');
-  assert.equal(domeOrbAt(game, orb.x, orb.y)?.id, orb.id);
+  assert.equal(focused?.kind, 'telescope');
+  assert.equal(focused?.prompt, 'Look through telescope');
+  assert.equal(telescopeAt(game, scope.x, scope.y)?.id, scope.id);
 
-  game.effects.length = 0;
-  assert.equal(activateDomeOrb(game, orb), true);
-  assert.ok(game.domeTeleport);
-  assert.equal(game.world.domeTeleport, game.domeTeleport);
-  assert.ok(game.effects.some(e => e.color === '#7af5eb' && e.shake));
+  assert.equal(activateTelescope(game, scope), true);
+  assert.equal(game.usingTelescope, true);
+  assert.equal(game.world.usingTelescope, true);
 
-  // Mid-animation: movement input is locked and the player levitates smoothly above the floor toward the orb.
-  stepGame(game, { ...NO_INPUT, left: true, jump: true }, DOME_ORB_TELEPORT_SECONDS * 0.45);
+  // Movement input is locked while looking through the telescope.
+  const lockedX = game.player.x;
+  stepGame(game, { ...NO_INPUT, left: true, right: true, jump: true }, 0.35);
+  assert.equal(game.player.x, lockedX);
   assert.equal(game.zone, WATER_TEMPLE_ZONE);
-  assert.ok(game.domeTeleport);
-  assert.ok(game.player.y < startY - 15);
-  assert.ok(game.player.x > orb.x - 10);
+  assert.equal(game.usingTelescope, true);
 
-  // Completing the levitation teleports the player back to Overworld spawnpoint instead of overworldReturn (temple door).
-  const note = stepGame(game, NO_INPUT, DOME_ORB_TELEPORT_SECONDS * 0.7);
-  assert.equal(note, 'Teleported to spawn.');
-  assert.equal(game.zone, OVERWORLD_ZONE);
-  assert.equal(game.domeTeleport, null);
-  assert.equal(game.player.x, expectedSpawn.x);
-  assert.ok(game.player.y <= expectedSpawn.y);
+  // Closing the telescope releases the view cleanly.
+  assert.equal(exitTelescope(game), true);
+  assert.equal(game.usingTelescope, false);
+  assert.equal(game.world.usingTelescope, false);
 
-  // When a tent is placed as spawnpoint, the dome orb teleports directly to the tent spawnpoint.
-  const tentCol = Math.floor(expectedSpawn.x / TILE) + 4;
-  const tentRow = groundAt(tentCol) - 1;
-  overworld.tent = { placed: true, tx: tentCol, ty: tentRow };
-  const tentSpawn = respawnPoint(overworld);
-  assert.equal(tentSpawn.atTent, true);
-  assert.equal(transitionZone(game, WATER_TEMPLE_ZONE), true);
-  game.player.x = orb.x;
-  game.player.y = startY;
-  assert.equal(activateDomeOrb(game, orb), true);
-  const campNote = stepGame(game, { ...NO_INPUT, reducedMotion: true }, DOME_ORB_TELEPORT_SECONDS);
-  assert.equal(campNote, 'Teleported to camp.');
-  assert.equal(game.zone, OVERWORLD_ZONE);
-  assert.equal(game.player.x, tentSpawn.x);
+  // Zone transitions also close an active telescope view.
+  assert.equal(activateTelescope(game, scope), true);
+  assert.equal(transitionZone(game, OVERWORLD_ZONE), true);
+  assert.equal(game.usingTelescope, false);
+
+  // Horizon telescope scene renders FIRST ISLAND and fogged JUNGLE ISLAND, without the Kraken.
+  const makeMockCtx = () => {
+    const labels = [];
+    const noop = () => {};
+    const grad = { addColorStop: noop };
+    return {
+      labels,
+      ctx: {
+        save: noop, restore: noop, clearRect: noop, fillRect: noop,
+        beginPath: noop, closePath: noop, clip: noop, fill: noop, stroke: noop,
+        arc: noop, ellipse: noop, moveTo: noop, lineTo: noop, quadraticCurveTo: noop, bezierCurveTo: noop,
+        translate: noop, rotate: noop,
+        createLinearGradient: () => grad,
+        createRadialGradient: () => grad,
+        fillText: (text) => labels.push(String(text)),
+        set fillStyle(_) {}, set strokeStyle(_) {}, set lineWidth(_) {}, set lineCap(_) {},
+        set globalAlpha(_) {}, set font(_) {}, set textAlign(_) {}, set textBaseline(_) {},
+      },
+    };
+  };
+
+  const dayDraw = makeMockCtx();
+  drawTelescopeScene(dayDraw.ctx, 960, 640, { time: 1.5, night: 0, tentPlaced: true });
+  assert.equal(dayDraw.labels.length, 0);
+
+  const nightDraw = makeMockCtx();
+  drawTelescopeScene(nightDraw.ctx, 960, 640, { time: 1.5, night: 0.8, tentPlaced: false });
+  assert.equal(nightDraw.labels.length, 0);
 });
 
 test('Upper Class Chamber does not draw dangling exterior pillars outside tower walls around y = 33', () => {
