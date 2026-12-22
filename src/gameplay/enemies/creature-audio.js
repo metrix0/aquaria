@@ -10,7 +10,6 @@ let shipHistory;
 let gateGrab = false;
 let blastHistory = new Map();
 let clock = 0;
-let idleAfter = 0;
 let alertAfter = 0;
 let emitterSerial = 0;
 const emitters = new WeakMap();
@@ -96,8 +95,8 @@ const fields = [
   'ghostAttack', 'ghostTimer', 'ghostSummonSerial', 'atHelm', 'respawn', 'health',
 ];
 
-function snapshot(mob, near, nextIdle) {
-  const state = { kind: kindFor(mob), near, nextIdle, devour: mob.devour?.phase };
+function snapshot(mob, near) {
+  const state = { kind: kindFor(mob), near, devour: mob.devour?.phase };
   for (const field of fields) state[field] = mob[field];
   const attack = mob.wardenAttack ?? mob.wayfarerAttack ?? mob.falseScholarAttack;
   state.championAttack = attack?.kind;
@@ -250,7 +249,7 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
     shipHistory = undefined;
     gateGrab = false;
     blastHistory = new Map();
-    idleAfter = alertAfter = clock;
+    alertAfter = clock;
   }
   clock += dt;
   const queue = eventsByWorld.get(world);
@@ -259,17 +258,19 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
   if (!switched && queue) for (const event of queue) audible(event, player, play);
 
   for (const mob of world.mobs ?? []) {
-    const kind = kindFor(mob);
-    if (!catalog[cueFor(kind, 'idle')]) continue;
-    const d = Math.hypot(mob.x - player.x, mob.y - (player.y + player.height / 2));
-    const previous = history.get(mob);
-    if (d > 850) {
+    // Cheap squared-distance cull before allocating snapshots or resolving IDs.
+    const dx = mob.x - player.x, dy = mob.y - (player.y + player.height / 2);
+    const d2 = dx * dx + dy * dy;
+    if (d2 > 600 * 600) {
       history.delete(mob);
       continue;
     }
+    const kind = kindFor(mob);
+    if (!catalog[cueFor(kind, 'idle')]) continue;
+    const d = Math.sqrt(d2);
+    const previous = history.get(mob);
     const near = d < (peaceful.has(kind) ? 110 : 215);
-    const nextIdle = previous?.nextIdle ?? clock + 2 + ((mob.phase ?? 0) % 3);
-    const current = snapshot(mob, near, nextIdle);
+    const current = snapshot(mob, near);
     history.set(mob, current);
     if (previous && !switched) {
       const special = specialAction(previous, current);
@@ -279,17 +280,12 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
         else if (special) audible(eventFor(mob, special), player, play);
         else if (telegraphed(previous, current)) audible(eventFor(mob, 'telegraph'), player, play);
         else if (attackReleased(previous, current)) audible(eventFor(mob, 'attack'), player, play);
-        else if (near && !previous.near && clock >= alertAfter) {
+        else if (near && !previous.near && !peaceful.has(kind) &&
+                 (current.engaged || current.awakened || current.aggroTimer > 0 || current.cultAggro) && clock >= alertAfter) {
           audible(eventFor(mob, 'alert'), player, play);
-          alertAfter = clock + 1.5;
+          alertAfter = clock + 4;
         }
       }
-    }
-    if (mob.health > 0 && !mob.respawn && near && clock >= nextIdle && clock >= idleAfter &&
-        !current.windup && !current.engaged && !current.awakened && !current.aggroTimer && !current.flee) {
-      audible(eventFor(mob, 'idle'), player, play);
-      current.nextIdle = clock + 8 + ((mob.phase ?? 0) % 5);
-      idleAfter = clock + 3.4;
     }
   }
 

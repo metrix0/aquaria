@@ -22,7 +22,7 @@ import { wakeMimic } from './gameplay/enemies/mimic.js';
 import { stepMobs, targetMobAt } from './gameplay/mobs.js';
 import { spawnEnemyNear } from './gameplay/enemy-spawner.js';
 import { spawnPirateShip } from './gameplay/pirates.js';
-import { createScreenShake } from './gameplay/screen-shake.js';
+import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
@@ -177,7 +177,10 @@ function emitEffect({ x, y, material, color, count, spread, message, shake }) {
       life: 0.25 + Math.random() * 0.4, material, color,
     });
   }
-  if (shake) screenShake.trigger(shake);
+  // A global camera shake is only justified by a nearby impact.
+  // World mobs (notably the roaming Kraken) can act far off screen.
+  const localShake = nearbyShake(shake, x, y, game.player);
+  if (localShake) screenShake.trigger(localShake);
   if (message) ui.notify(message);
 }
 
@@ -939,7 +942,7 @@ function resetCameraFraming() {
 
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
-  const horizontalAnchor = camera.width / camera.height < 0.8 ? 0.36 : 0.42;
+  const horizontalAnchor = 0.5; // Keep the character centered at every normal zoom/aspect ratio.
   const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
     ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
     : (player.x - camera.width * horizontalAnchor);
@@ -1063,6 +1066,8 @@ let zoneGame = game;
 let zoneTracker = createZoneTracker(zoneAt(game.player));
 let last = performance.now();
 let accumulator = 0;
+let lastWorldAudioAt = -Infinity;
+let lastAudioGame, lastAudioPlaying;
 const timestep = 1 / 60;
 function frame(now) {
   const frameStart = performance.now();
@@ -1206,9 +1211,16 @@ function frame(now) {
     if (enteredZone) zoneTitle.show(enteredZone);
   }
   if (!playing) stepCreatureAudio(game, dt, false);
-  audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
-  environmentAudio.update(game, conditions, { worldTime, playing });
-  updateWorldAudio(game, playing);
+  // Background tabs keep the last score/ambience running without selecting
+  // new tracks or advancing transient world audio while gameplay is paused.
+  if (!document.hidden) audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
+  if (!document.hidden && (game !== lastAudioGame || playing !== lastAudioPlaying || now - lastWorldAudioAt >= 100)) {
+    lastAudioGame = game;
+    lastAudioPlaying = playing;
+    lastWorldAudioAt = now;
+    environmentAudio.update(game, conditions, { worldTime, playing });
+    updateWorldAudio(game, playing);
+  }
   const activeZone = game.zone ?? OVERWORLD_ZONE;
   const snorkel = equippedSnorkel(game)?.id ?? null;
   const held = game.inventory.hotbar[selected]?.id;

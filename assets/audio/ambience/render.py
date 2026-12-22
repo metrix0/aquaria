@@ -17,6 +17,7 @@ RATE = 48000
 OUTPUT = Path(__file__).resolve().parent
 SOURCES = Path(sys.argv[1])
 SELECTED_EFFECTS = set(sys.argv[2:])
+VOICE_FREE_BEDS = {"cave", "underground", "jungle-temple", "mermaid", "water-temple", "shipwreck"}
 RNG = np.random.default_rng(5072)
 
 
@@ -150,7 +151,7 @@ def encode(name, data, *, ambient=True, peak=-5):
 
 
 def bed(name, length, layers, *, space=0, decay=.8, events=()):
-    if SELECTED_EFFECTS:
+    if SELECTED_EFFECTS or name in VOICE_FREE_BEDS:
         return
     total = np.zeros((samples(length), 2), dtype='f4')
     for (names, highpass, lowpass, options), weight in layers:
@@ -255,3 +256,7 @@ effect('gull-3', 'gull', .42, 3.55, 480, 6500, speed=1.04, peak=-11, fade_out=.3
 effect('bird-1', 'bird2', 1.8, 3.3, 550, 9300, peak=-12, fade_out=.45)
 effect('bird-2', 'bird2', 11.6, 3.4, 650, 9600, peak=-12, fade_out=.45)
 effect('bird-3', 'bird2', 23.7, 4.0, 500, 8500, peak=-12, fade_out=.55)
+
+# Never reintroduce the original cave field recording.
+if not SELECTED_EFFECTS:
+    subprocess.run([sys.executable, str(OUTPUT / "render-voice-free-caves.py")], check=True)

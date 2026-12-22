@@ -5,12 +5,15 @@ const defaults = { master: .8, music: .65, ambience: .65, sfx: .85, ui: .75, mut
 const buses = ['music', 'ambience', 'sfx', 'ui'];
 const asset = (file) => new URL('../../assets/audio/' + file, import.meta.url).href;
 const MAX_VOICES = 32;
-const MAX_CACHE = 64 * 1024 * 1024;
+const MAX_CACHE = 24 * 1024 * 1024;
+const MAX_PENDING_SFX = 4;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createAudioEngine({ registry = catalog, random = Math.random, contextFactory = () => {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
   return Context ? new Context() : null;
-}, storage, fetcher = globalThis.fetch?.bind(globalThis) } = {}) {
+}, storage, fetcher = globalThis.fetch?.bind(globalThis),
+  mediaFactory = typeof globalThis.Audio === 'function' ? () => new Audio() : null } = {}) {
   let settings = { ...defaults };
   try {
     storage ??= globalThis.localStorage;
@@ -30,7 +33,8 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   };
   function applyMix() {
     if (!ctx) return;
-    ramp(master.gain, hidden || settings.muted ? 0 : settings.master);
+    // Keep the continuous score and ambience audible in background tabs.
+    ramp(master.gain, settings.muted ? 0 : settings.master);
     for (const bus of buses) ramp(mix[bus].gain, settings[bus]);
   }
   async function unlock() {
@@ -57,7 +61,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   async function load(file) {
     if (cache.has(file)) { const b = cache.get(file); cache.delete(file); cache.set(file, b); return b; }
     if (pending.has(file)) return pending.get(file);
-    if (!fetcher || (failures.get(file) ?? 0) > Date.now()) return null;
+    if (!fetcher || pending.size >= MAX_PENDING_SFX || (failures.get(file) ?? 0) > Date.now()) return null;
     const task = (async () => {
       try {
         const response = await fetcher(asset(file));
@@ -81,23 +85,47 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     return files[Math.floor(random() * files.length)];
   }
   function cleanup(v) {
+    if (!v || v.cleaned) return;
+    v.cleaned = true;
     voices.delete(v);
+    if (v.media) {
+      v.media.pause();
+      v.media.removeAttribute('src');
+      v.media.load();
+    }
     for (const n of v.nodes) try { n.disconnect(); } catch {}
   }
   function stop(v, fade = .12) {
-    if (!v || v.stopping) return;
+    if (!v || v.stopping || v.cleaned) return;
     v.stopping = true;
     ramp(v.gain.gain, 0, fade);
-    try { v.source.stop(ctx.currentTime + Math.max(.02, fade) + .01); } catch { cleanup(v); }
+    if (v.media) {
+      setTimeout(() => cleanup(v), Math.max(20, fade * 1000 + 10));
+    } else {
+      try { v.source.stop(ctx.currentTime + Math.max(.02, fade) + .01); } catch { cleanup(v); }
+    }
   }
   function spatial(v) {
     const p = v.position;
     const distance = p ? Math.hypot(p.x - listener.x, p.y - listener.y) : 0;
     const radius = Math.max(1, v.radius);
     const attenuation = p ? Math.pow(clamp(1 - distance / radius), 1.5) : 1;
-    ramp(v.spatialGain.gain, attenuation, .05);
-    if (v.pan) ramp(v.pan.pan, p ? clamp((p.x - listener.x) / (radius * .55), -1, 1) : 0, .05);
-    if (v.filter) ramp(v.filter.frequency, listener.underwater ? 1250 : 20000, .18);
+    if (v.spatialGain && Math.abs((v.attenuation ?? -1) - attenuation) > .01) {
+      v.attenuation = attenuation;
+      ramp(v.spatialGain.gain, attenuation, .05);
+    }
+    const pan = p ? clamp((p.x - listener.x) / (radius * .55), -1, 1) : 0;
+    if (v.pan && Math.abs((v.panTarget ?? -2) - pan) > .015) {
+      v.panTarget = pan;
+      ramp(v.pan.pan, pan, .05);
+    }
+    // Only positional effects need an underwater tint, and the transition
+    // should not swallow the player's own foley, instruments, or UI.
+    const frequency = listener.underwater ? 4800 : 20000;
+    if (v.filter && v.filterTarget !== frequency) {
+      v.filterTarget = frequency;
+      ramp(v.filter.frequency, frequency, .3);
+    }
   }
   function start(buffer, cue, opts = {}) {
     if (!buffer || disposed || ctx.state !== 'running' || hidden && !opts.loop) return null;
@@ -108,7 +136,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     }
     const source = ctx.createBufferSource(), gain = ctx.createGain(), spatialGain = ctx.createGain();
     const bus = mix[cue.bus] ? cue.bus : 'sfx';
-    const pan = ctx.createStereoPanner?.(), filter = bus === 'sfx' || bus === 'ambience' ? ctx.createBiquadFilter() : null;
+    const pan = ctx.createStereoPanner?.(), filter = bus === 'sfx' && opts.position ? ctx.createBiquadFilter() : null;
     source.buffer = buffer; source.loop = !!opts.loop;
     if (source.loop && Number.isFinite(cue.loopStart)) source.loopStart = cue.loopStart;
     if (source.loop && Number.isFinite(cue.loopEnd) && cue.loopEnd > source.loopStart && cue.loopEnd <= buffer.duration) source.loopEnd = cue.loopEnd;
@@ -117,17 +145,17 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     source.connect(gain); gain.connect(spatialGain);
     let tail = spatialGain;
     if (pan) { tail.connect(pan); tail = pan; }
-    if (filter) { filter.type = 'lowpass'; filter.frequency.value = listener.underwater ? 1250 : 20000; tail.connect(filter); tail = filter; }
+    if (filter) { filter.type = 'lowpass'; filter.frequency.value = listener.underwater ? 4800 : 20000; tail.connect(filter); tail = filter; }
     tail.connect(mix[bus]);
     const v = { source, gain, spatialGain, pan, filter, nodes: [source, gain, spatialGain, ...(pan ? [pan] : []), ...(filter ? [filter] : [])],
-      loop: !!opts.loop, priority: cue.priority ?? 0, position: opts.position, radius: cue.radius ?? 360 };
+      bus, cue, loop: !!opts.loop, priority: cue.priority ?? 0, position: opts.position, radius: cue.radius ?? 360 };
     voices.add(v); source.onended = () => cleanup(v); spatial(v);
     ramp(gain.gain, clamp((cue.gain ?? 1) * (opts.gain ?? 1), 0, 2), opts.fade ?? .015);
     source.start(); return v;
   }
   async function play(id, opts = {}) {
     const key = resolveCue(id, registry), cue = registry[key];
-    if (!cue || !ctx || ctx.state !== 'running' || hidden || disposed || settings.muted) return false;
+    if (!cue || cue.bus === 'music' || !ctx || ctx.state !== 'running' || hidden || disposed || settings.muted || settings.master <= 0 || settings[cue.bus] <= 0) return false;
     if (opts.position && Math.hypot(opts.position.x - listener.x, opts.position.y - listener.y) >= (cue.radius ?? 360)) return false;
     const now = ctx.currentTime, cooldownKey = opts.emitter ? key + ':' + opts.emitter : key;
     if (now - (lastPlayed.get(cooldownKey) ?? -Infinity) < (cue.cooldown ?? .07)) return false;
@@ -138,36 +166,88 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     if (disposed || settings.muted || ctx.currentTime - now > .5) return false;
     return !!start(buffer, cue, opts);
   }
+  // Long score/ambience loops are streamed, never inflated into 20-40 MB
+  // PCM buffers on the game thread. The same Web Audio mixer still owns gain.
+  async function openStream(file, cue, layer) {
+    if (!mediaFactory || !ctx.createMediaElementSource) return null;
+    const media = mediaFactory();
+    media.preload = 'auto';
+    media.loop = true;
+    media.src = asset(file);
+    let v;
+    try {
+      const source = ctx.createMediaElementSource(media);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(gain);
+      gain.connect(mix[cue.bus]);
+      v = { media, source, gain, nodes: [source, gain], bus: cue.bus, cue, loop: true, priority: 5 };
+      layer.pendingStream = v;
+      await media.play();
+      return v;
+    } catch {
+      if (v) cleanup(v);
+      else { media.pause(); media.removeAttribute('src'); media.load(); }
+      return null;
+    }
+  }
   async function reconcile(name, layer) {
     if (!ctx || ctx.state !== 'running' || disposed) return;
     const key = resolveCue(layer.id, registry), cue = registry[key];
     if (!cue) { stop(layer.voice, layer.fade); layer.voice = null; layer.ready = true; return; }
     const file = choose(cue); if (!file) { layer.ready = true; return; }
     layer.loading = true;
-    const buffer = await load(file);
+    const streamed = (cue.bus === 'music' || cue.bus === 'ambience') &&
+      cue.loopStart == null && cue.loopEnd == null && mediaFactory && ctx.createMediaElementSource;
+    let next = streamed ? await openStream(file, cue, layer) : null;
+    const buffer = streamed ? null : await load(file);
+    if (layers.get(name) !== layer || disposed) { cleanup(next); return; }
+    if (!next && !buffer) { layer.loading = false; layer.retryAt = Date.now() + 3000; return; }
+    // A score change may briefly go quiet, but two songs must never overlap.
+    // Other ambience layers may crossfade independently.
+    if (cue.bus === 'music') {
+      const old = [...voices].filter(v => v.bus === 'music');
+      for (const v of old) stop(v, .18);
+      if (old.length) await wait(210);
+      for (const v of old) {
+        if (!v.media) { try { v.source.stop(); } catch {} }
+        cleanup(v);
+      }
+      if (layers.get(name) !== layer || disposed) { cleanup(next); return; }
+    }
+    if (next) {
+      layer.pendingStream = null;
+      voices.add(next);
+      ramp(next.gain.gain, clamp((cue.gain ?? 1) * layer.gain, 0, 2), cue.bus === 'music' ? Math.min(.8, layer.fade) : layer.fade);
+    } else {
+      next = start(buffer, cue, { loop: true, fade: cue.bus === 'music' ? Math.min(.8, layer.fade) : layer.fade, gain: layer.gain });
+    }
     layer.loading = false;
-    if (layers.get(name) !== layer || disposed) return;
-    if (!buffer) { stop(layer.voice, layer.fade); layer.voice = null; layer.retryAt = Date.now() + 30000; return; }
-    const next = start(buffer, cue, { loop: true, fade: layer.fade, gain: layer.gain });
     if (!next) { layer.retryAt = Date.now() + 500; return; }
-    stop(layer.voice, layer.fade); layer.voice = next; layer.ready = true;
+    stop(layer.voice, layer.fade);
+    next.id = layer.id;
+    layer.voice = next;
+    layer.ready = true;
   }
   function setLoop(name, id, { fade = 1.5, gain = 1 } = {}) {
     if (disposed) return;
     const previous = layers.get(name);
     if (previous && previous.id === id) {
-      if (previous.gain !== gain && previous.voice && !previous.voice.stopping) {
-        const cue = registry[resolveCue(id, registry)];
+      if (previous.gain !== gain && previous.voice && !previous.voice.stopping && !previous.voice.cleaned) {
+        const cue = previous.voice.cue ?? registry[resolveCue(id, registry)];
         ramp(previous.voice.gain.gain, clamp((cue?.gain ?? 1) * gain, 0, 2), .35);
       }
       previous.gain = gain; if (!previous.ready && !previous.loading && (previous.retryAt ?? 0) <= Date.now()) void reconcile(name, previous); return;
     }
+    if (previous?.pendingStream) cleanup(previous.pendingStream);
     const layer = { id, voice: previous?.voice, fade, gain, loading: false, ready: false };
     layers.set(name, layer); void reconcile(name, layer);
   }
   function setListener(next) {
+    const moved = Math.abs((next.x ?? listener.x) - listener.x) > .5 || Math.abs((next.y ?? listener.y) - listener.y) > .5;
+    const changed = next.underwater !== undefined && next.underwater !== listener.underwater;
     listener = { ...listener, ...next };
-    for (const v of voices) if (v.position || v.filter) spatial(v);
+    if (moved || changed) for (const v of voices) if (!v.stopping && (v.position || v.filter)) spatial(v);
   }
   function setSettings(next) {
     for (const k of ['master', ...buses]) if (Number.isFinite(next[k])) settings[k] = clamp(next[k]);
@@ -175,7 +255,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     try { storage?.setItem('aquaria.audio.v1', JSON.stringify(settings)); } catch {}
     applyMix(); return { ...settings };
   }
-  function setHidden(value) { hidden = !!value; applyMix(); }
+  function setHidden(value) { hidden = !!value; }
   // Legacy procedural sounds use the same mixer, never create another context.
   function synth(frequencies, { duration = 1, howl = false, gain: level = .2 } = {}) {
     if (!ctx || ctx.state !== 'running' || hidden || settings.muted || disposed || voices.size >= MAX_VOICES) return;
@@ -198,11 +278,12 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   }
   function dispose() {
     disposed = true;
-    for (const v of voices) stop(v, .03);
+    for (const layer of layers.values()) cleanup(layer.pendingStream);
+    for (const v of voices) { if (v.media) cleanup(v); else stop(v, .03); }
     layers.clear(); cache.clear(); pending.clear(); failures.clear();
     if (ctx) void ctx.close().catch(() => {});
   }
-  return { unlock, play, setLoop, setListener, setHidden, setSettings, getSettings: () => ({ ...settings }), getState: () => ({ unlocked: ctx?.state === 'running', voices: voices.size, cacheBytes, layers: [...layers].map(([name, l]) => ({name, id:l.id, playing:!!l.voice && !l.voice.stopping})) }), synth, dispose };
+  return { unlock, play, setLoop, setListener, setHidden, setSettings, getSettings: () => ({ ...settings }), getState: () => ({ unlocked: ctx?.state === 'running', voices: voices.size, musicVoices: [...voices].filter(v => v.bus === 'music' && !v.cleaned).length, streamingVoices: [...voices].filter(v => v.media && !v.cleaned).length, cacheBytes, layers: [...layers].map(([name, l]) => ({name, id:l.id, playing:!!l.voice && l.voice.id === l.id && !l.voice.stopping && !l.voice.cleaned})) }), synth, dispose };
 }
 export const audio = createAudioEngine();
 export const playSound = (id, options) => { void audio.play(id, options); };

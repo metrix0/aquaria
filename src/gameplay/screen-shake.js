@@ -45,3 +45,12 @@ export function createScreenShake() {
 
   return { trigger, step, clear, activeCount };
 }
+
+// Nearby combat and special interactions retain their full punch; an unseen
+// event across the world cannot move the player's camera.
+export function nearbyShake(shake, x, y, player) {
+  if (!shake || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const distance = Math.hypot(x - player.x, y - (player.y + player.height / 2));
+  const strength = Math.max(0, 1 - Math.max(0, distance - 135) / 175);
+  return strength > 0 ? { ...shake, intensity: (shake.intensity ?? 6) * strength } : null;
+}

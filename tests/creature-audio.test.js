@@ -108,3 +108,10 @@ test('pause and distance suppress stale attacks', () => {
   game.player.x = 5000; bat.attackTimer = 0; tick(); bat.attackTimer = 1.15; tick();
   assert.equal(sounds.length, 1);
 });
+
+test('quiet friendly creatures do not generate periodic phantom audio', () => {
+  const fish = mob('fish', { phase: 0 });
+  const { tick, sounds } = fixture([fish]);
+  for (let i=0; i<1500; i++) tick();
+  assert.equal(sounds.length, 0);
+});

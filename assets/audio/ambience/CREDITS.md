@@ -49,3 +49,15 @@ The **Freesound** entries below are [CC0 1.0](https://creativecommons.org/public
 `render.py` describes the full offline arrangement, EQ, source-speed modifications, overlapping field-recording edits, positional accents, chamber reflections, loudness normalization and Vorbis encoding. Supply the source files named above in a local directory and run `python render.py <directory>` with FFmpeg, NumPy and SciPy. The random edits use a fixed seed. Source files and PCM intermediates are intentionally excluded from the shipped pack.
 
 Area and weather loops are stereo 48 kHz Ogg Vorbis, with circular edits and room tails. They target -24 LUFS-I and leave dynamic headroom for music and gameplay. The event clips are mono 48 kHz Ogg Vorbis, mastered for the existing positional sound bus. The underwater layer uses a narrow, low hydrophone bed to complement area detail at its reduced catalog gain.
+
+## Voice-free cave replacement
+
+The original cave field recording was removed from all six soundscapes using it
+after a player reported audible speech in the cave. The revised `cave`,
+`underground`, `jungle-temple`, `mermaid`, `water-temple` and `shipwreck`
+beds are newly authored nonverbal environments combining physically modeled
+droplets, filtered air and diffuse circular chamber reflections with the
+isolated water bubble/swim-stroke Foley documented in
+[the movement source ledger](../movement/CREDITS.md). They contain no
+location or vocal recordings and no music. Reproduce them with
+`python assets/audio/ambience/render-voice-free-caves.py`.

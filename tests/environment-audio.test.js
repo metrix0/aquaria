@@ -90,7 +90,7 @@ test('the full ambience catalog is available and special landmark beds use the d
   game.player.x = (WEST_EXTENSION + 150) * TILE;
   game.player.y = WATER + 8;
   checkArea('ocean');
-  assert.equal(layers.get('underwater'), 'ambience.underwater');
+  assert.equal(layers.get('underwater'), null, 'the ocean bed already supplies underwater ambience');
 
   game.player.x = (WEST_EXTENSION + shipwreckOrigin.column + 2) * TILE;
   game.player.y = (shipwreckOrigin.row + 2) * TILE;

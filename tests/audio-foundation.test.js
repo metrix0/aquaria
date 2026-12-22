@@ -45,3 +45,12 @@ test('all registered packs have unique cue IDs and real local files', async () =
     }
   }
 });
+
+test('distant effects do not shake the local player camera', async () => {
+  const { nearbyShake } = await import('../src/gameplay/screen-shake.js');
+  const player = { x: 16568, y: 169, height: 22 };
+  const impulse = { intensity: 5.5, duration: .32, frequency: 32 };
+  assert.equal(nearbyShake(impulse, 29193, 262, player), null);
+  assert.deepEqual(nearbyShake(impulse, player.x, player.y, player), impulse);
+  assert.ok(nearbyShake(impulse, player.x + 230, player.y, player).intensity < impulse.intensity);
+});

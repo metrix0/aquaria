@@ -31,8 +31,19 @@ try {
       const report=await page.evaluate(async()=>{const {audio}=await import('/src/audio/engine.js');let rms=0;for(let i=0;i<16;i++){rms=Math.max(rms,window.__rms());await new Promise(r=>setTimeout(r,100));}return {rms,state:audio.getState()};});
       console.log(viewport.width,path,JSON.stringify(report));
       assert(report.rms>.001,'Master output is silent');
+      assert.equal(report.state.musicVoices,1,'More than one music voice (or no score)');
+      assert(report.state.streamingVoices >= 1,'Long music loops not streamed');
+      const background = await page.evaluate(async()=>{
+        const {audio}=await import('/src/audio/engine.js');
+        audio.setHidden(true);
+        let rms=0;for(let i=0;i<10;i++){rms=Math.max(rms,window.__rms());await new Promise(r=>setTimeout(r,100));}
+        audio.setHidden(false);
+        return {rms,state:audio.getState()};
+      });
+      assert(background.rms>.001,'Background tab muted the continuous music');
+      assert.equal(background.state.musicVoices,1);
       assert.deepEqual(errors,[]);
-      assert(requests.every(([status])=>status===200||status===304),JSON.stringify(requests));
+      assert(requests.every(([status])=>status===200||status===206||status===304),JSON.stringify(requests));
     }
     console.log('Audio requests:',JSON.stringify(requests));
     await page.close();

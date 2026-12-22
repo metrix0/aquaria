@@ -50,16 +50,19 @@ export function musicFor({ area, night, boss, combat, downed, arrival }, registr
 export function createAudioDirector(engine = audio, registry = catalog) {
   let previousGame, previousHealth, previousDowned, previousUnderwater, previousBoss, previousAttack, previousCombatSerial;
   let combatUntil = 0, area, pendingArea, areaSince = 0, next = 0;
+  let stableUnderwater = false, pendingUnderwater = false, waterSince = 0;
   function update(game, conditions, { now, arrival = false, playing = true } = {}) {
     if (!Number.isFinite(now) || now < next) return;
     next = now + 100;
     const p = game.player, underwater = playerHeadInWater(game.world, p);
     if (previousGame !== game) {
       previousGame = game; previousHealth = p.health; previousDowned = !!p.downed;
-      previousUnderwater = underwater; previousBoss = null; previousAttack = game.attack; previousCombatSerial = game.audioCombatSerial;
+      previousUnderwater = underwater; stableUnderwater = pendingUnderwater = underwater; waterSince = now; previousBoss = null; previousAttack = game.attack; previousCombatSerial = game.audioCombatSerial;
       combatUntil = 0; area = null; pendingArea = null;
     }
-    engine.setListener({ x: p.x, y: p.y + p.height / 2, underwater });
+    if (underwater !== pendingUnderwater) { pendingUnderwater = underwater; waterSince = now; }
+    if (now - waterSince >= 450) stableUnderwater = pendingUnderwater;
+    engine.setListener({ x: p.x, y: p.y + p.height / 2, underwater: stableUnderwater });
     if (playing) {
       if (p.health < previousHealth) { combatUntil = now + 8000; void engine.play('sfx.player.hurt'); }
       if ((game.attack && game.attack !== previousAttack) || game.audioCombatSerial !== previousCombatSerial) combatUntil = now + 8000;
@@ -76,7 +79,9 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const combat = now < combatUntil;
     engine.setLoop('score', musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival }, registry), { fade: boss ? .85 : 2.4, gain: playing ? 1 : .65 });
     engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8 });
-    engine.setLoop('underwater', underwater ? 'ambience.underwater' : null, { fade: .7 });
+    // The ocean and underwater areas already have their own pressure beds.
+    // Do not stack an unrelated muffled layer over them.
+    engine.setLoop('underwater', null, { fade: .6 });
     engine.setLoop('weather', !underwater && ['island','sailing','jungle'].includes(area) && conditions.rain > .04 ? 'ambience.rain' : null, { fade: 1.2, gain: Math.min(1, conditions.rain ?? 0) });
   }
   return { update };
