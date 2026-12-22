@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { ROOT_RING } from '../inventory.js';
 import { solidAt } from '../world.js';
 import { TILE } from '../world/generation.js';
@@ -35,6 +36,7 @@ export function useRootRing(game, targetX, targetY) {
     age: 0, length: 0, fade: 0, finished: false,
   };
   game.dirty = true;
+  combatSound('relic.root-ring.cast');
   return true;
 }
 
@@ -80,6 +82,7 @@ export function stepRootWave(game, dt) {
       const angle = wave.angle ?? (wave.facing > 0 ? 0 : Math.PI);
       if (game.world.mobs.includes(mob) && damageMob(game.world, mob, 3, angle, 0, game.effects)) {
         game.effects.push({ x: mob.x, y: mob.y + mobSpec(mob).centerY, color: '#93c879', count: 13, spread: 45 });
+        combatSound('relic.root-ring.squeeze', mob);
       }
     }
     wave.fade = Math.min(1, Math.max(0, 1 - (wave.age - wave.fadeAt) / TRAIL_FADE));
@@ -103,6 +106,7 @@ export function stepRootWave(game, dt) {
     mob.rootBaseY = mob.y;
     mob.grounded = false;
     wave.target = mob;
+    combatSound('relic.root-ring.bind', mob);
     wave.squeezeAt = wave.age + ROOT_SQUEEZE_TIME;
     wave.finished = true;
   }

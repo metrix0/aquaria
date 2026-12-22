@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { rollHeartGemstone } from '../lives.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
@@ -510,7 +511,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
       mob.poisonTick = (mob.poisonTick ?? 1) - dt;
       while (mob.poisonTick <= 0 && mob.poison > 0 && mob.health > 0) {
         mob.poisonTick += 1;
-        damageMob(world, mob, 1, 0, 0, effects, { poisonTick: true });
+        if (damageMob(world, mob, 1, 0, 0, effects, { poisonTick: true }) && !world.combatTargets && !localPlayer.godMode) combatSound('poison.tick', mob);
       }
       if (mob.poison === 0) mob.poisonTick = 0;
       if (mob.health <= 0) continue;

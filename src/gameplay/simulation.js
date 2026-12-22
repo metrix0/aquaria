@@ -1,3 +1,4 @@
+import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
 import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemstone } from '../lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
@@ -305,7 +306,10 @@ function stepProjectiles(game, dt) {
       const ty = Math.floor(arrow.y / TILE);
       if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) || solidAt(world, tx, ty)) {
         if (arrow.spell) { arrow.x=prevX; arrow.y=prevY; spellImpact(game,arrow); }
-        else effects.push({ x: arrow.x, y: arrow.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
+        else {
+          combatSurfaceSound(tileAt(world, tx, ty), arrow);
+          effects.push({ x: arrow.x, y: arrow.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
+        }
         removed = true;
         break;
       }
@@ -320,12 +324,13 @@ function stepProjectiles(game, dt) {
           const damage = arrow.damage + ((mob.rooted || 0) > 0 ? arrow.rootedDamage || 0 : 0);
           if (arrow.spell) {
             spellImpact(game,arrow,mob);
-          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true);
+          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true, 'arrow');
           arrow.hitMobs?.add(mob);
           if (arrow.poisonDuration > 0 && mob.health > 0) {
             mob.poison = Math.max(mob.poison ?? 0, arrow.poisonDuration);
             world.remoteMobStatus?.(mob,['poison']);
             mob.poisonTick = mob.poisonTick ?? 1;
+            combatSound('poison.apply', mob);
           }
           if ((arrow.pierce || 0) > 0) {
             arrow.pierce--;
@@ -506,6 +511,7 @@ export function useSpell(game, slot, wx, wy) {
       splash: spell.splash ? skillAttackDamage(player,power(spell.splash),false,false) : undefined,
       pierce: spell.pierce ?? 0, hitMobs: new Set(), knockback: 110, life: 1.2 });
     game.effects.push({x:x+dx*8,y:y+dy*8,color:spell.color,count:8,spread:48});
+    combatSound('spell.' + item.spell + '.cast');
   }
   if (item.form === 'scroll') game.inventory.consume(game.inventory.hotbar, slot, 1);
   else if (!payment.manaSpent && !game.autoResetWeaponCooldown) (game.spellReadyAt ??= {})[item.spell] = game.elapsed + payment.cooldown;
@@ -544,6 +550,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
       knockback: weapon.knockback,
       flail: { progress: 0, angle, maxRange, hitMobs: new Set(), wallHit: false, blockedDist: null },
     };
+    combatSound('melee.morningstar.swing');
     return { handled: true };
   }
   if (weapon?.id !== BOW.id) {
@@ -555,6 +562,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
       kind: weapon?.id ?? 'melee', angle, facing, timer: duration, duration,
       tier: item?.pickaxe, emptyHand: !itemId, damage: skillAttackDamage(game.player, (weapon?.damage ?? 1) * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, Boolean(weapon)), knockback: weapon?.knockback, hitMobs: new Set(),
     };
+    if (!item?.pickaxe) combatSound(meleeCue(game.attack.kind, 'swing'));
     return { handled: true };
   }
 
@@ -570,6 +578,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     return { handled: true, message: 'Out of arrows. Craft more in Crafting.' };
   }
   game.inventory.spend(ammo.id, 1);
+  combatSound('bow.release');
   game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
   game.dirty = true;
   const buffs = game.player.skillBonuses || {};
@@ -602,6 +611,7 @@ export function beginBowDraw(game, slot, wx, wy) {
   if (!game.inventory.count(ARROW.id) && !game.inventory.count(POISON_ARROW.id)) return { message: 'Out of arrows. Craft more in Crafting.' };
   game.bowDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimBow(game, wx, wy);
+  combatSound('bow.draw');
   return true;
 }
 export function aimBow(game, wx, wy) {
@@ -629,6 +639,7 @@ export function beginMorningstarSwing(game, slot, wx, wy) {
   if (game.attack || game.bowDraw || game.morningstarDraw || (game.morningstarCooldown ?? 0) > 0 || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimMorningstar(game, wx, wy);
+  combatSound('melee.morningstar.windup');
   return true;
 }
 export function aimMorningstar(game, wx, wy) {
@@ -674,7 +685,7 @@ function stepMorningstarSpinHits(game, draw, dt) {
       : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 6;
     if (hit) {
       draw.hitCooldowns.set(mob, 0.32);
-      strikeMob(game, mob, damage, draw.angle, 90);
+      strikeMob(game, mob, damage, draw.angle, 90, false, MORNINGSTAR.id);
     }
   }
 }
@@ -699,6 +710,7 @@ function stepAttack(game, dt) {
       const sx = handX + Math.cos(flail.angle) * dist;
       const sy = handY + Math.sin(flail.angle) * dist;
       if (solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) {
+        if (!flail.wallHit) combatSurfaceSound(tileAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE)), { x: sx, y: sy });
         blockedDist = Math.max(0, dist - 4);
         break;
       }
@@ -728,7 +740,7 @@ function stepAttack(game, dt) {
         : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 7;
       if (hit) {
         flail.hitMobs.add(mob);
-        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback);
+        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback, false, MORNINGSTAR.id);
       }
     }
     return;
@@ -744,7 +756,7 @@ function stepAttack(game, dt) {
     if (spec && overlapsMob(hitbox, mob, spec)) {
       attack.hitMobs.add(mob);
       const before = mob.health;
-      strikeMob(game, mob, attack.damage, angle, attack.knockback);
+      strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind);
       if (attack.emptyHand && mob.health < before) confuseOnHit(game,mob);
     }
   }

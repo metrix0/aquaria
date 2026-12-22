@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { TILE, clamp } from '../world/generation.js';
 import { solidAt } from '../world.js';
 import { damageMob, mobSpec } from './mobs.js';
@@ -62,6 +63,7 @@ export function useScholarSkill(game, id, wx, wy, camera) {
     for (let d = 4; d < reach; d += 4) if (solidAt(game.world, Math.floor((x+dx*d)/TILE),Math.floor((y+dy*d)/TILE))) { reach = d; break; }
     if (!p.infinityMana) p.mana = 0;
     p.hyperBeamTime = .65; p.facing = dx < 0 ? -1 : 1;
+    combatSound('skill.hyper-beam');
     p.hyperBeam = { x, y, endX: x+dx*reach, endY: y+dy*reach };
     for (const mob of [...game.world.mobs]) {
       if (mob.health <= 0 || mob.respawn > 0) continue;
@@ -76,14 +78,16 @@ export function useScholarSkill(game, id, wx, wy, camera) {
     }
   } else if (id === 'beastFlask') {
     p.beastDrinkTime = BEAST_DRINK_SECONDS;
+    combatSound('skill.beast-flask.drink');
     p.wardenCooldowns[id] = 40;
     game.attack = game.bowDraw = null;
   } else if (id === 'feast') {
-    if (!p.feastSelecting) { p.feastSelecting = 1; p.feastCycle = 0; return null; }
+    if (!p.feastSelecting) { p.feastSelecting = 1; p.feastCycle = 0; combatSound('skill.feast.select'); return null; }
     const food = feastChoice(p);
     p.feastSelecting = 0;
     p.wardenCooldowns[id] = 30;
     applyFeast(p,food);
+    combatSound('skill.feast.' + food);
     p.feastPulse = { id: globalThis.crypto.randomUUID(), food, x:p.x, y:p.y+p.height/2, remaining:1.5 };
     game.effects.push({ x:p.x,y:p.y+8,color:'#b4dda1',count:14,spread:65,message:food[0].toUpperCase()+food.slice(1)+'!' });
   } else return 'Unknown skill.';
@@ -94,7 +98,8 @@ export function confuseOnHit(game,mob) {
   const p=game.player;
   if (!p.skillBonuses?.confusingTouch || (p.wardenCooldowns?.confusingTouch || 0)>0 || mob.health<=0 || ['kraken','crab','fish','mermaid'].includes(mob.kind) || mob.kind.startsWith('ambient-')) return false;
   p.wardenCooldowns ??= {}; p.wardenCooldowns.confusingTouch=12;
-  mob.scholarConfused=5; mob.scholarAttack=0; game.world.remoteMobStatus?.(mob,['scholarConfused','scholarAttack']);
+  mob.scholarConfused=5; mob.scholarAttack=0;
+  combatSound('skill.confusing-touch', mob); game.world.remoteMobStatus?.(mob,['scholarConfused','scholarAttack']);
   game.effects.push({x:mob.x,y:mob.y,color:'#9ae17d',count:8,spread:30});
   return true;
 }
@@ -112,6 +117,7 @@ export function stepScholar(game,dt) {
       p.beastDrinkTime = Math.max(0, p.beastDrinkTime - dt);
       if (!p.beastDrinkTime) {
         p.beastTime = beneficial(p, 10);
+        combatSound('skill.beast-flask.transform');
         game.effects.push({x:p.x,y:p.y+8,color:'#b7d78b',count:18,spread:60});
       }
     }
@@ -128,6 +134,9 @@ export function receiveFeasts(game) {
     if(!pulse || peer.downed || game.receivedFeasts.has(pulse.id)) continue;
     game.receivedFeasts.add(pulse.id);
     if(game.receivedFeasts.size>256) game.receivedFeasts.delete(game.receivedFeasts.values().next().value);
-    if(Math.hypot(p.x-pulse.x,p.y+p.height/2-pulse.y)<=FEAST_RADIUS) applyFeast(p,pulse.food);
+    if(!p.downed && Math.hypot(p.x-pulse.x,p.y+p.height/2-pulse.y)<=FEAST_RADIUS) {
+      applyFeast(p,pulse.food);
+      if (FEAST_FOODS.includes(pulse.food)) combatSound('skill.feast.' + pulse.food);
+    }
   }
 }

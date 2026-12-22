@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { MAX_LIVES } from '../lives.js';
 import { CORAL_LUNG_REFILL, coralLungBreath, coralLungContains, coralLungIntact } from '../world/coral-lungs.js';
 import { beneficial, harmful } from './effect-potency.js';
@@ -202,7 +203,10 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
 }
 
 export function takeDamage(player, damage, fractional = false) {
-  if (player.downed || player.rushTime > 0 || player.infinityHealth) return 0;
+  if (player.downed || player.rushTime > 0 || player.infinityHealth) {
+    if (player.rushTime > 0 && damage > 0 && !fractional && !player.remoteCombat && !player.downed) combatSound('shield.block');
+    return 0;
+  }
   player.recordRemoteDamage?.(damage, fractional);
   const protection = (ARMOR[player.armor]?.protection ?? 0) + (player.armor && player.perfectArmor ? .05 : 0);
   const bonuses = player.skillBonuses || {};
@@ -216,6 +220,12 @@ export function takeDamage(player, damage, fractional = false) {
     player.wardShield = Math.max(0, (player.wardShield || 0) - shield);
     player.wardCooldown = 6;
     loss -= shield;
+    if (shield > 0 && damage >= 1 && !fractional && !player.remoteCombat && !player.godMode) combatSound('ward');
+  }
+  if (!fractional && damage >= 1 && rawLoss <= damage - .5 && !player.remoteCombat && !player.godMode) {
+    if (brace || player.allyAegis) combatSound('shield.block');
+    else if (protection) combatSound('impact.armor');
+    else combatSound('resist');
   }
   if (loss > 0) player.damageSequence = (player.damageSequence ?? 0) + 1;
   player.health = Math.max(0, player.health - loss);
