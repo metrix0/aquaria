@@ -1,182 +1,280 @@
 import { WATER, clamp } from './world/generation.js';
-import { KRAKEN_MOUTH } from './gameplay/enemies/kraken.js';
-import { krakenPose } from './gameplay/enemies/kraken-pose.js';
+import { KRAKEN_MOUTH, KRAKEN_TENTACLE_ROOT } from './gameplay/enemies/kraken.js';
+import { KRAKEN_PIXEL as PX, armRadius, bodyArms, sampleFluidArm, strikeArms } from './gameplay/enemies/kraken-pose.js';
 
-export const KRAKEN_BAR_Y = -343;
-const PX = 2;
-const INK = '#251d40';
-const DEEP = '#352953';
-const BODY_SHADOW = '#50348b';
-const BODY_MID = '#6942b5';
-const BODY_LIT = '#9268d6';
-const WET_SPEC = '#d4b5fa';
-const PAD = '#b575b6';
-const EYE_OUTER = '#8bdfd0';
-const FLARE = '#da9292';
-const PEARL = '#f1f3e5';
-const GOLD = '#f0c88b';
+export const KRAKEN_BAR_Y = -368;
+
+const C_INK = 1;
+const C_DEEP = 2;
+const C_SPOT = 3;
+const C_SHADOW = 4;
+const C_SKIN = 5;
+const C_RIDGE = 6;
+const C_SPEC = 7;
+const C_PAD_DARK = 8;
+const C_PAD = 9;
+const C_PAD_LIT = 10;
+const C_EYE_OUTER = 11;
+const C_EYE_INNER = 12;
+const C_FLARE = 13;
+const C_FOAM_MID = 14;
+const C_FOAM_BRIGHT = 15;
+
+const PALETTE = [
+  null,
+  '#251d40', // ink
+  '#392750', // deep folds
+  '#432874', // mantle spots
+  '#50348b', // rear arms
+  '#6942b5', // violet skin
+  '#9268d6', // raised ridges
+  '#d4b5fa', // wet sheen
+  '#7e4268', // shaded underside
+  '#b575b6', // suction pads
+  '#f3b5c2', // sucker rims
+  '#8bdfd0', // sea-glass eyes
+  '#f1f3e5', // eye glint
+  '#da9292', // coral flare
+  '#86cbd8', // foam
+  '#e3f5f8',
+];
+
+// Lighten only the skin on impact so the silhouette and eyes stay visible.
+const HIT_PALETTE = PALETTE.slice();
+HIT_PALETTE[C_SKIN] = '#8962c9';
+HIT_PALETTE[C_RIDGE] = '#ba94e6';
+
+const INK = PALETTE[C_INK];
+const BODY_SHADOW = PALETTE[C_SHADOW];
+const BODY_MID = PALETTE[C_SKIN];
+const BODY_LIT = PALETTE[C_RIDGE];
+const WET_SPEC = PALETTE[C_SPEC];
+const PAD = PALETTE[C_PAD];
+const EYE_OUTER = PALETTE[C_EYE_OUTER];
+const FLARE = PALETTE[C_FLARE];
 
 function setAlpha(ctx, a) {
   ctx.globalAlpha = a;
 }
 
-// Shade each continuous arm along its curved spine. A darker, cooler set
-// of bands pushes the arms behind the hood back into the water.
-function drawArm(rect, polygon, arm, flash) {
-  const { points, side, rear } = arm;
-  const ribs = points.map((p, i) => {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const length = Math.hypot(dx, dy) || 1;
-    return { ...p, nx: -side * dy / length, ny: side * dx / length };
-  });
-  const edge = (p, fraction, extra = 0) => {
-    const offset = p.radius * fraction + extra;
-    return [p.x + p.nx * offset, p.y + p.ny * offset];
-  };
-  function stripe(from, to, color, padding = 0) {
-    const strip = [];
-    for (const p of ribs) strip.push(edge(p, from, -padding));
-    for (let i = ribs.length - 1; i >= 0; i--) strip.push(edge(ribs[i], to, padding));
-    polygon(strip, color);
-  }
-  stripe(-1, 1, INK, 2);
-  stripe(-1, 1, rear ? DEEP : BODY_SHADOW);
-  stripe(-.94, .47, rear ? '#51417d' : flash ? '#9465c4' : BODY_MID);
-  stripe(-.82, -.42, rear ? '#685595' : flash ? WET_SPEC : BODY_LIT);
-  stripe(.53, .95, rear ? '#73507c' : PAD);
+const BUF_W = 180;
+const BUF_H = 138;
+const BUF_OX = 90;
+const BUF_OY = 96;
 
-  let nextCup = 24, distance = 0;
-  for (let i = 1; i < ribs.length; i++) {
-    const end = ribs[i], prev = ribs[i - 1];
-    const length = Math.hypot(end.x - prev.x, end.y - prev.y);
-    distance += length;
-    if (distance < nextCup || end.radius < 5 || !length) continue;
-    // Interpolate along the spine. Snapping to the next sample makes suckers
-    // jump several pixels whenever the arm stretches.
-    const u = 1 - (distance - nextCup) / length;
-    const p = {
-      x: prev.x + (end.x - prev.x) * u,
-      y: prev.y + (end.y - prev.y) * u,
-      nx: prev.nx + (end.nx - prev.nx) * u,
-      ny: prev.ny + (end.ny - prev.ny) * u,
-      radius: prev.radius + (end.radius - prev.radius) * u,
-    };
-    nextCup += p.radius * .86 + 4;
-    const [x, y] = edge(p, .8);
-    const r = p.radius * .29;
-    const cup = (a, b) => [x + r * (a * p.nx - b * p.ny), y + r * (a * p.ny + b * p.nx)];
-    polygon([cup(-.9,-.65),cup(-.45,-1.1),cup(.56,-.97),cup(1.1,-.3),cup(.97,.63),cup(.13,1.1),cup(-.78,.65)], INK);
-    polygon([cup(-.66,-.4),cup(-.12,-.85),cup(.63,-.52),cup(.75,.35),cup(-.08,.8),cup(-.59,.47)], rear ? PAD : '#f1b8c6');
-    if (r > 3) polygon([cup(-.45,-.3),cup(.25,-.44),cup(.28,.33),cup(-.3,.39)], DEEP);
-    if (!rear && r > 3) {
-      const [sx, sy] = edge(p, -.65);
-      rect(sx - 1, sy, 3, 2, WET_SPEC);
-      const [mx, my] = edge(p, -.14);
-      rect(mx - 2, my, 4, 3, BODY_SHADOW);
-      rect(mx + 3, my - 3, 2, 2, BODY_LIT);
+function createPixelBuffer(w, h, originX, originY) {
+  const data = new Uint8Array(w * h);
+  const inBounds = (x, y) => x >= 0 && x < w && y >= 0 && y < h;
+  const set = (x, y, c) => {
+    const ix = Math.round(x + originX);
+    const iy = Math.round(y + originY);
+    if (inBounds(ix, iy)) data[iy * w + ix] = c;
+  };
+  const disc = (cx, cy, r, c) => {
+    if (r <= 0.35) { set(cx, cy, c); return; }
+    const ri = Math.ceil(r);
+    const r2 = r * r;
+    for (let dy = -ri; dy <= ri; dy++) {
+      for (let dx = -ri; dx <= ri; dx++) {
+        if (dx * dx + dy * dy <= r2) set(cx + dx, cy + dy, c);
+      }
+    }
+  };
+  const blotch = (cx, cy, rx, ry, angle, c) => {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rad = Math.ceil(Math.max(rx, ry));
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const lx = dx * cos + dy * sin;
+        const ly = -dx * sin + dy * cos;
+        if ((lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1) {
+          set(cx + dx, cy + dy, c);
+        }
+      }
+    }
+  };
+  const line = (x0, y0, x1, y1, c) => {
+    let ix0 = Math.round(x0);
+    let iy0 = Math.round(y0);
+    const ix1 = Math.round(x1);
+    const iy1 = Math.round(y1);
+    const dx = Math.abs(ix1 - ix0);
+    const dy = Math.abs(iy1 - iy0);
+    const sx = ix0 < ix1 ? 1 : -1;
+    const sy = iy0 < iy1 ? 1 : -1;
+    let err = dx - dy;
+    while (true) {
+      set(ix0, iy0, c);
+      if (ix0 === ix1 && iy0 === iy1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; ix0 += sx; }
+      if (e2 < dx) { err += dx; iy0 += sy; }
+    }
+  };
+  const stampLayer = (layerData) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const c = layerData[idx];
+        if (c !== 0) {
+          data[idx] = c;
+          continue;
+        }
+        if (
+          (x > 0 && layerData[idx - 1]) ||
+          (x < w - 1 && layerData[idx + 1]) ||
+          (y > 0 && layerData[idx - w]) ||
+          (y < h - 1 && layerData[idx + w])
+        ) {
+          data[idx] = C_INK;
+        }
+      }
+    }
+  };
+  const flush = (rect, pal = PALETTE) => {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let x = 0;
+      while (x < w) {
+        const c = data[row + x];
+        if (c === 0) { x++; continue; }
+        let end = x + 1;
+        while (end < w && data[row + end] === c) end++;
+        rect((x - originX) * PX, (y - originY) * PX, (end - x) * PX, PX, pal[c]);
+        x = end;
+      }
+    }
+  };
+  return { w, h, data, set, disc, blotch, line, stampLayer, flush };
+}
+
+/**
+ * Paint a sweeping, unbroken, flame-tipped arm with underside ribbon
+ * and dark navy-teal cupped suckers spaced cleanly by arc length (never by unstable index!).
+ */
+function paintArm(mainBuf, pts, {
+  r0 = 6.5,
+  r1 = 1.1,
+  underSide = 1,
+  suckerSpacing = 6.5,
+  showSuckers = true,
+  back = false,
+  targetLayer = null,
+} = {}) {
+  const layer = targetLayer ?? createPixelBuffer(mainBuf.w, mainBuf.h, mainBuf.originX ?? BUF_OX, mainBuf.originY ?? BUF_OY);
+  const n = pts.length;
+  const normals = [];
+  const cumLen = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (i > 0) cumLen[i] = cumLen[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    normals.push([-dy / len, dx / len]);
+  }
+  const totalLen = cumLen[n - 1] || 1;
+  const radAt = i => pts[i].radius ?? armRadius(r0, r1, pts[i].t);
+
+  // 1) Underside ribbon.
+  if (showSuckers) {
+    for (let i = 0; i < n; i++) {
+      const r = radAt(i);
+      if (r < 1.2) continue;
+      const nx = normals[i][0];
+      const ny = normals[i][1];
+      layer.disc(pts[i].x + nx * r * 0.32 * underSide, pts[i].y + ny * r * 0.32 * underSide, r * 0.86, back ? C_PAD_DARK : C_PAD);
     }
   }
+
+  // 2) Main muscle ridge.
+  for (let i = 0; i < n; i++) {
+    const r = radAt(i);
+    const nx = normals[i][0];
+    const ny = normals[i][1];
+    const off = showSuckers ? -0.22 * underSide : 0;
+    layer.disc(pts[i].x + nx * r * off, pts[i].y + ny * r * off, r * 0.9, back ? C_SHADOW : C_SKIN);
+  }
+
+  // 3) Lit ridge & sparse base speckles.
+  if (!back) {
+    for (let i = 0; i < n; i++) {
+      const t = pts[i].t;
+      if (t > 0.82) break;
+      const r = radAt(i);
+      if (r < 2.2) continue;
+      const nx = normals[i][0];
+      const ny = normals[i][1];
+      layer.disc(pts[i].x - nx * r * 0.42 * underSide, pts[i].y - ny * r * 0.42 * underSide, r * 0.44, C_RIDGE);
+    }
+    let nextDot = 5;
+    for (let i = 0; i < n; i++) {
+      if (cumLen[i] > totalLen * 0.42) break;
+      if (cumLen[i] >= nextDot) {
+        const r = radAt(i);
+        if (r >= 2.8) layer.set(pts[i].x, pts[i].y, C_SPOT);
+        nextDot += 8.5;
+      }
+    }
+  }
+
+  // 4) Arc-length-spaced suction cups (even spacing on BOTH short & 480px lunges!).
+  if (showSuckers) {
+    let nextSucker = Math.max(6, suckerSpacing);
+    for (let i = 1; i < n - 1; i++) {
+      if (cumLen[i] < nextSucker) continue;
+      if (cumLen[i] > totalLen - 6) break;
+      nextSucker += suckerSpacing;
+      const r = radAt(i);
+      const sr = r * 0.4;
+      if (sr < 1.35) continue;
+      const nx = normals[i][0];
+      const ny = normals[i][1];
+      const sx = pts[i].x + nx * r * 0.72 * underSide;
+      const sy = pts[i].y + ny * r * 0.72 * underSide;
+      layer.disc(sx, sy, sr + 0.55, C_INK);
+      layer.disc(sx, sy, sr * 0.72, C_PAD_LIT);
+      if (sr >= 1.85) layer.set(sx + nx * 0.3 * underSide, sy + ny * 0.3 * underSide, C_INK);
+    }
+  }
+
+  if (!targetLayer) mainBuf.stampLayer(layer.data);
 }
 
-function drawMantle(ctx, rect, polygon, mob, player, t, still, flash) {
-  const breath = still ? 0 : Math.sin(t * 1.65);
-  const windup = mob.windup > 0;
-  const recoil = still ? 0 : Math.sin(Math.PI * Math.min(1, (mob.hurt || 0) / .32)) * 5;
-  const lean = still ? 0 : clamp((mob.roamVx || 0) * -.12, -10, 10) + recoil;
-  const lift = breath * 6 + recoil;
-  // Pivot at the beak. The crown lags the cheeks, which stay attached to the arms.
-  function paint(points, color) {
-    polygon(points.map(([x,y]) => {
-      const weight = clamp((-y - 100) / 160, 0, 1);
-      return [x + lean * weight + x * breath * weight * .035, y + lift * weight];
-    }), color);
+/**
+ * Render an attack tentacle into a tightly-fitted DYNAMIC pixel buffer so even a 480px grab
+ * or full-screen devour reel is 100% unclipped, crisp, continuous, and bead-free!
+ */
+function renderDynamicAttackArm(rect, pts, opts = {}) {
+  const pad = Math.ceil((opts.r0 ?? 6) + 5);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
   }
-  const mid = flash ? '#9668cb' : BODY_MID;
-  const lit = flash ? '#c29de9' : BODY_LIT;
-  const crest = mob.enraged ? FLARE : EYE_OUTER;
-
-  // Paired fin webs fan out behind the mantle.
-  for (const side of [-1,1]) {
-    const fin = (points, color) => paint(points.map(([x,y]) => [19 + x * side, y]), color);
-    const flare = breath * 5;
-    fin([[32,-203],[78,-229],[113+flare,-261],[106,-218],[122,-225],[105,-188],[122,-188],[94,-159],[60,-145]], INK);
-    fin([[46,-196],[83,-228],[108+flare,-252],[99,-210],[114,-218],[99,-184],[113,-184],[84,-156]], BODY_SHADOW);
-    fin([[65,-193],[106+flare,-248],[94,-210]],lit);
-    fin([[67,-181],[111,-214],[92,-187]],'#8460ad');
-    fin([[65,-167],[111,-182],[86,-169]],mid);
-    fin([[78,-223],[106+flare,-248],[95,-232]],WET_SPEC);
-  }
-  const shell = [[-69,-147],[-64,-190],[-52,-219],[-31,-247],[4,-269],[43,-279],[73,-273],[93,-253],[106,-220],[106,-188],[94,-155],[66,-120],[20,-98],[-40,-104]];
-  paint(shell,INK);
-  paint([[-64,-151],[-59,-191],[-46,-218],[-25,-244],[5,-265],[43,-274],[70,-269],[90,-249],[101,-221],[101,-191],[91,-159],[64,-126],[25,-108],[-40,-114]],DEEP);
-  paint([[-63,-158],[-58,-193],[-46,-218],[-26,-244],[7,-265],[43,-274],[68,-268],[85,-248],[94,-216],[84,-183],[61,-153],[9,-126]],BODY_SHADOW);
-  paint([[-61,-160],[-57,-193],[-44,-219],[-24,-244],[8,-264],[42,-273],[61,-268],[73,-248],[72,-219],[53,-190],[8,-150]],mid);
-  paint([[-56,-193],[-45,-219],[-23,-244],[10,-264],[43,-272],[57,-267],[29,-256],[4,-239],[-14,-216],[-27,-189],[-45,-176]],lit);
-  paint([[-47,-209],[-27,-239],[6,-261],[35,-268],[4,-254],[-20,-236]],WET_SPEC);
-  paint([[-40,-209],[-28,-224],[-34,-210],[-45,-197]],'#b692e0');
-  for (const [x,y] of [[-30,-214],[-22,-227],[-18,-230],[-3,-243],[10,-252],[14,-253],[23,-259]]) {
-    rect(x + lean * .8, y + lift * .8, 3, 2, PEARL);
-  }
-  // Furrows taper toward the bridge of the nose.
-  paint([[-22,-173],[-10,-215],[16,-242],[49,-259],[25,-241],[3,-210],[-7,-175]],BODY_SHADOW);
-  paint([[-13,-189],[7,-222],[24,-235],[5,-205],[0,-183]],lit);
-  paint([[3,-170],[34,-210],[54,-253],[50,-223],[40,-199],[18,-175]],'#58378d');
-  paint([[24,-177],[50,-209],[62,-245],[61,-222],[45,-191]],lit);
-  for (const [x,y,r] of [[73,-232,4],[78,-219,6],[67,-210,3],[72,-199,5],[59,-191,3],[87,-204,3],[82,-188,4],[-44,-190,3],[-34,-198,2]]) {
-    paint([[x-r,y],[x-1,y-r],[x+r,y-1],[x+r-1,y+r-1],[x-2,y+r]],DEEP);
-    paint([[x-r+1,y],[x,y-r+1],[x+r-1,y],[x,y+r-2]],r > 4 ? crest : lit);
-  }
-  if (mob.poison > 0 && 'filter' in ctx) {
-    ctx.save();
-    ctx.filter = 'sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)';
-    paint(shell, '#6942b577');
-    ctx.filter = 'none';
-    ctx.restore();
-  }
-
-  // Deep eye sockets, overlapping cheek plates and a hooked ivory beak.
-  paint([[-77,-172],[-55,-185],[-25,-178],[-7,-163],[24,-181],[64,-178],[78,-162],[68,-125],[34,-97],[-2,-84],[-49,-106],[-70,-131]],INK);
-  for (const side of [-1,1]) {
-    const cheek = (points, color) => paint(points.map(([x,y]) => [-7 + side * x, y]), color);
-    cheek([[4,-135],[37,-127],[72,-154],[64,-124],[37,-99],[12,-97]],BODY_SHADOW);
-    cheek([[9,-131],[34,-131],[67,-151],[54,-126],[28,-115],[11,-119]],mid);
-    cheek([[13,-129],[34,-128],[60,-144],[46,-129],[28,-122]],lit);
-    cheek([[28,-110],[56,-125],[40,-110]],DEEP);
-    cheek([[4,-158],[25,-177],[55,-187],[76,-184],[62,-162],[21,-145],[7,-146]],INK);
-    cheek([[5,-161],[27,-177],[56,-184],[70,-181],[51,-165],[15,-151]],mid);
-    cheek([[9,-161],[32,-177],[54,-182],[43,-175],[22,-162]],lit);
-    cheek([[16,-160],[43,-172],[36,-166]],WET_SPEC);
-    const eye = windup ? FLARE : mob.enraged ? GOLD : EYE_OUTER;
-    cheek([[12,-146],[51,-162],[47,-147],[36,-138],[21,-138]],eye);
-    cheek([[15,-146],[48,-159],[40,-148],[27,-143]],PEARL);
-    const look = windup && mob.aim ? mob.aim : player;
-    const cx = -7 + side * 32;
-    const gaze = Math.atan2(look.y - mob.y + 149, look.x - mob.x - cx);
-    const px = cx + Math.round(Math.cos(gaze) * 6);
-    const py = -149 + Math.round(Math.sin(gaze) * 3);
-    rect(px - 3,py - 5,6,11,INK);
-    rect(px - 2,py,5,4,'#192b3e');
-    rect(px - 3,py - 4,3,3,PEARL);
-    cheek([[57,-145],[65,-153],[62,-144],[56,-139]],crest);
-  }
-  paint([[-19,-157],[-7,-146],[5,-158],[9,-129],[-7,-112],[-24,-130]],DEEP);
-  paint([[-17,-154],[-7,-146],[1,-153],[-4,-132],[-9,-121],[-16,-135]],lit);
-  paint([[-25,-112],[-11,-125],[8,-120],[16,-106],[10,-89],[-9,-78],[-21,-90]],INK);
-  paint([[-21,-110],[-10,-121],[5,-117],[10,-108],[-2,-104],[-12,-91]],'#784266');
-  paint([[-21,-110],[-10,-121],[3,-116],[-9,-112],[-12,-97]],'#da9292');
-  paint([[-17,-111],[-10,-119],[-5,-117]],PEARL);
-  paint([[11,-105],[9,-93],[-7,-84],[0,-96]],PAD);
-  for (const side of [-1,1]) {
-    const curl = (points, color) => paint(points.map(([x,y]) => [-7 + side * x, y]), color);
-    curl([[11,-117],[29,-126],[36,-103],[23,-77],[7,-69],[17,-92]],INK);
-    curl([[14,-115],[26,-121],[32,-103],[21,-81],[15,-77],[22,-97]],mid);
-    curl([[16,-115],[24,-119],[27,-103],[22,-95]],lit);
-    curl([[23,-89],[27,-101],[29,-97]],crest);
-  }
+  const ix0 = Math.floor(minX) - pad;
+  const iy0 = Math.floor(minY) - pad;
+  const w = Math.max(8, Math.ceil(maxX) + pad - ix0 + 1);
+  const h = Math.max(8, Math.ceil(maxY) + pad - iy0 + 1);
+  const buf = createPixelBuffer(w, h, -ix0, -iy0);
+  buf.originX = -ix0;
+  buf.originY = -iy0;
+  const layer = createPixelBuffer(w, h, -ix0, -iy0);
+  paintArm(buf, pts, { ...opts, targetLayer: layer });
+  buf.stampLayer(layer.data);
+  buf.flush(rect, PALETTE);
 }
 
+/**
+ * Capture coils & snapping jaws over the player during devour.
+ */
 export function drawKrakenCapture(ctx, rect, polygon, world, player) {
   for (const mob of world.mobs ?? []) {
     const grab = mob.kind === 'kraken' ? mob.devour : null;
@@ -246,12 +344,29 @@ export function drawKrakenDeath(ctx, rect, polygon, mob, time, deathDuration) {
     ctx.scale(scale, scale);
     ctx.translate(0, -headY);
 
-    ctx.save();
-    ctx.scale(.5, .5);
-    const pose = krakenPose(mob, time);
-    for (const arm of pose.body) drawArm(rect, polygon, arm, false);
-    drawMantle(ctx, rect, polygon, mob, mob, time, false, true);
-    ctx.restore();
+    polygon(
+      [
+        [-38, -22], [-30, -82], [6, -138], [52, -148], [80, -110],
+        [68, -46], [28, -20], [-20, -10],
+      ],
+      INK,
+    );
+    polygon(
+      [
+        [-32, -26], [-24, -78], [10, -130], [48, -140], [72, -106],
+        [60, -50], [24, -26], [-18, -16],
+      ],
+      BODY_SHADOW,
+    );
+    polygon(
+      [
+        [-22, -38], [-16, -78], [12, -122], [44, -128], [60, -96],
+        [44, -56], [10, -34],
+      ],
+      BODY_MID,
+    );
+    rect(-12, -62, 14, 6, EYE_OUTER);
+    rect(12, -64, 14, 6, EYE_OUTER);
     for (let c = 0; c < 5; c++) {
       const cy = -124 + c * 22;
       const w = Math.round(34 + collapse * 44);
@@ -308,40 +423,183 @@ export function drawKrakenDeath(ctx, rect, polygon, mob, time, deathDuration) {
 }
 
 export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, options = {}) {
+  const waterY = options.waterY ?? WATER;
   const mouth = options.KRAKEN_MOUTH ?? KRAKEN_MOUTH;
+  const tentacleRoot = options.KRAKEN_TENTACLE_ROOT ?? KRAKEN_TENTACLE_ROOT;
+  const clampFn = options.clamp ?? clamp;
+
   const t = reducedMotion ? 0 : mob.poseTime ?? time;
   const enraged = Boolean(mob.enraged);
-  const relWaterY = (options.waterY ?? WATER) - mob.y;
-  const submerge = mob.submergeProgress ?? clamp(-relWaterY / 350, 0, 1);
+  const relWaterY = waterY - mob.y;
+  const submerge = clampFn(
+    mob.submergeProgress ?? (relWaterY <= -160 ? 1 : relWaterY >= 20 ? 0 : (20 - relWaterY) / 180),
+    0,
+    1,
+  );
   const surfaced = relWaterY > -200 && relWaterY < 90;
   const splashTimer = mob.splashTimer ?? 0;
-  const flash = mob.hurt > .22;
-  const { body, strikes } = krakenPose(mob, t, reducedMotion);
-  for (const arm of body) drawArm(rect, polygon, arm, flash);
-  for (const arm of strikes) drawArm(rect, polygon, arm, flash);
-  drawMantle(ctx, rect, polygon, mob, player, t, reducedMotion, flash);
 
-  if (mob.grabbing && mob.tentacleTarget) {
-    const x = mob.tentacleTarget.x - mob.x, y = mob.tentacleTarget.y - mob.y;
-    for (let i = -1; i <= 1; i++) {
-      rect(x - 11, y + i * 7 - 3, 22, 6, INK);
-      rect(x - 9, y + i * 7 - 2, 18, 4, i ? BODY_LIT : PAD);
-    }
-  } else if (mob.attackMode === 'tackle' && mob.tentacleReach > .8 && strikes.length) {
-    const tip = strikes[0].points.at(-1);
-    rect(tip.x - 2, tip.y - 2, 4, 4, GOLD);
+  // The simulation already bobs the entire boss. Keep the face on its hitbox,
+  // and convert trailing motion from world pixels to the coarser art grid.
+  const pulse = reducedMotion ? 0 : Math.sin(t * 1.6 + 0.6) * 0.9;
+  const hy = -28;
+  const hx = 0;
+  // Live art-space origin directly beneath the scowling eyes where attack arms erupt naturally.
+  const atkOxArt = tentacleRoot.x / PX;
+  const atkOyArt = tentacleRoot.y / PX;
+  const atkOxWorld = atkOxArt * PX;
+  const atkOyWorld = atkOyArt * PX;
+
+  // Note: No dark rectangular haze box! Only a subtle, fully unclipped radial glow when enraged
+  // deep underwater (rect strictly encloses diameter + margin so edges always hit alpha = 0).
+  if (enraged && submerge > 0.5) {
+    const rad = 320;
+    const cyGlow = (hy - 12) * PX;
+    const glow = ctx.createRadialGradient(0, cyGlow, 32, 0, cyGlow, rad);
+    glow.addColorStop(0, 'rgba(130, 69, 184, 0.22)');
+    glow.addColorStop(1, 'rgba(130, 69, 184, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-rad - 4, cyGlow - rad - 4, (rad + 4) * 2, (rad + 4) * 2);
   }
 
+  // Layer the rear arms, mantle and foreground arms on one pixel grid.
+  const buf = createPixelBuffer(BUF_W, BUF_H, BUF_OX, BUF_OY);
+  buf.originX = BUF_OX;
+  buf.originY = BUF_OY;
+
+  const arms = bodyArms(mob, t, reducedMotion);
+  for (const arm of arms) {
+    if (arm.back) paintArm(buf, arm.pixels, arm);
+  }
+
+  // 2) BULBOUS SWEPT-BACK MANTLE + SCOWLING FACE
+  const head = createPixelBuffer(BUF_W, BUF_H, BUF_OX, BUF_OY);
+  head.blotch(hx + 22, hy - 18, 17 + pulse * 0.6, 15 + pulse * 0.4, -0.58, C_DEEP);
+  head.blotch(hx + 18, hy - 22, 18 + pulse * 0.6, 16 + pulse * 0.4, -0.62, C_SPOT);
+  head.blotch(hx + 12, hy - 26, 20 + pulse * 0.7, 17 + pulse * 0.5, -0.65, C_SKIN);
+  head.blotch(hx + 1, hy - 10, 15, 11, -0.25, C_SKIN);
+  head.blotch(hx + 12, hy - 8, 14, 10, 0.25, C_SKIN);
+  head.blotch(hx - 4, hy - 14, 9, 8, -0.35, C_SKIN);
+  head.blotch(hx + 11, hy - 31, 14 + pulse * 0.4, 11 + pulse * 0.3, -0.68, C_RIDGE);
+  head.blotch(hx + 6, hy - 24, 11, 8, -0.62, C_RIDGE);
+  // Follow the rounded crown with short, stepped reflections.
+  head.line(hx + 3, hy - 35, hx + 10, hy - 40, C_SPEC);
+  head.line(hx + 10, hy - 40, hx + 16, hy - 41, C_SPEC);
+  head.line(hx + 1, hy - 32, hx - 1, hy - 29, C_SPEC);
+  head.set(hx + 19, hy - 40, C_SPEC);
+
+  const dots = [
+    [22, -32, 1.4], [26, -28, 1.8], [28, -22, 1.6], [24, -18, 2.0],
+    [19, -20, 1.4], [22, -26, 1.2], [30, -26, 1.3], [16, -24, 1.1],
+    [26, -14, 1.5], [18, -14, 1.2], [29, -18, 1.3], [14, -18, 1.0],
+    [21, -12, 1.3], [15, -28, 1.1], [24, -36, 1.1],
+  ];
+  for (const [dx, dy, dr] of dots) head.disc(hx + dx, hy + dy, dr, C_SPOT);
+  head.disc(hx + 30, hy - 20, 1.5, C_DEEP);
+  head.disc(hx + 28, hy - 12, 1.7, C_DEEP);
+  head.disc(hx + 24, hy - 9, 1.3, C_INK);
+  head.blotch(hx + 6, hy + 4, 8, 6, 0.2, C_DEEP);
+  head.blotch(hx + 5, hy + 6, 5, 4, 0.1, C_INK);
+  buf.stampLayer(head.data);
+
+  // Fierce scowling brow & slanted glowing eyes.
+  const exL = Math.round(hx - 6);
+  const eyL = Math.round(hy - 11);
+  const exR = Math.round(hx + 6);
+  const eyR = Math.round(hy - 10);
+  buf.line(exL - 4, eyL - 3, exL + 3, eyL, C_INK);
+  buf.line(exL - 3, eyL - 4, exL + 3, eyL - 1, C_RIDGE);
+  buf.line(exR + 4, eyR - 3, exR - 3, eyR, C_INK);
+  buf.line(exR + 3, eyR - 4, exR - 3, eyR - 1, C_RIDGE);
+  const striking = mob.attackMode === 'tackle' || mob.attackMode === 'grab';
+  const winding = striking && mob.windup > 0;
+  const eyeC = winding ? C_FLARE : enraged ? C_EYE_INNER : C_EYE_OUTER;
+  for (const [x, y, tilt] of [[exL, eyL, 0.38], [exR, eyR, -0.32]]) {
+    buf.blotch(x, y, 4.5, 2.4, tilt, C_INK);
+    buf.blotch(x, y, 3.5, 1.6, tilt, eyeC);
+    buf.set(x - 1, y - 1, C_EYE_INNER);
+  }
+
+  for (const arm of arms) {
+    if (!arm.back) paintArm(buf, arm.pixels, arm);
+  }
+  buf.flush(rect, mob.hurt > .22 ? HIT_PALETTE : PALETTE);
+
+  // Follow the locked aim during the windup. Keep the warning on the boss.
+  const look = winding && mob.aim ? mob.aim : player;
+  const gaze = Math.atan2(look.y - mob.y - (hy - 11) * PX, look.x - mob.x);
+  for (const [x, y] of [[exL, eyL], [exR, eyR]]) {
+    const dx = Math.round(Math.cos(gaze) * 5);
+    const dy = Math.round(Math.sin(gaze) * 3);
+    rect(x * PX + dx, y * PX + dy, 5, 4, '#192b3e');
+  }
+
+  // Use the combat path for the entire strike, including grip release.
+  const strikes = strikeArms(mob);
+  for (const { points, side } of strikes) {
+    const pixels = points.map(({ x, y, radius }, i) => ({
+      x: x / PX, y: y / PX, radius: radius / PX, t: i / (points.length - 1),
+    }));
+    renderDynamicAttackArm(rect, pixels, { r0: pixels[0].radius, underSide: side });
+  }
+  if (strikes.length) {
+    const { x: txWorld, y: tyWorld } = strikes[0].points.at(-1);
+    const reach = mob.tentacleReach ?? 0;
+    if (mob.attackMode === 'tackle' && reach > 0.8) {
+      rect(Math.round(txWorld) - 2, Math.round(tyWorld) - 2, 4, 4, '#f0c88b');
+    } else if (mob.grabbing) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const [width, color] of [[8, INK], [4, BODY_MID]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(txWorld, tyWorld, 13, -2.5, 2.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (reach > 0.8) {
+      rect(Math.round(txWorld) - 6, Math.round(tyWorld) - 6, 12, 12, INK);
+      rect(Math.round(txWorld) - 3, Math.round(tyWorld) - 3, 6, 6, FLARE);
+    }
+  }
+
+  // Devour capture tentacle (unclipped dynamic pixel buffer from jaw hollow directly to player!).
   if (mob.devour) {
-    const reach = mob.devour.phase === 'lash' ? 1 - (1 - mob.devour.progress) ** 3 : 1;
-    const dx = (player.x - mob.x - mouth.x) * reach;
-    const dy = (player.y + player.height / 2 - mob.y - mouth.y) * reach;
-    const sag = Math.min(85, Math.hypot(dx, dy) * .24);
-    const points = Array.from({ length: 45 }, (_, i) => {
-      const u = i / 44;
-      return { x: mouth.x + dx * u, y: mouth.y + dy * u + Math.sin(u * Math.PI) * sag, radius: 20 - 12 * u };
-    });
-    drawArm(rect, polygon, { side: 1, points }, flash);
+    const grab = mob.devour;
+    const txWorld = Math.round(player.x - mob.x);
+    const tyWorld = Math.round(player.y + player.height / 2 - mob.y);
+    const reachD = grab.phase === 'lash' ? 1 - Math.pow(1 - (grab.progress ?? 0), 3) : 1;
+    const tipX = (atkOxWorld + (txWorld - atkOxWorld) * reachD) / PX;
+    const tipY = (atkOyWorld + (tyWorld - atkOyWorld) * reachD) / PX;
+    const sag = Math.min(28, Math.hypot(tipX - atkOxArt, tipY - atkOyArt) * 0.25);
+    const pts = sampleFluidArm(
+      [atkOxArt, atkOyArt],
+      [atkOxArt + (tipX - atkOxArt) * 0.35, Math.max(atkOyArt, tipY) + sag],
+      [atkOxArt + (tipX - atkOxArt) * 0.72, Math.max(atkOyArt, tipY) + sag * 0.5],
+      [tipX, tipY],
+      { time: t, amp: 1.3, enraged },
+    );
+    renderDynamicAttackArm(rect, pts, { r0: 6.4, r1: 2.6, underSide: 1, suckerSpacing: 6.5 });
+    if (grab.phase === 'lash') {
+      rect(Math.round(tipX * PX) - 5, Math.round(tipY * PX) - 5, 10, 10, INK);
+      rect(Math.round(tipX * PX) - 3, Math.round(tipY * PX) - 3, 6, 6, FLARE);
+    }
+  }
+
+  // Tint the existing mantle spots without covering the eyes or arms.
+  if ((mob.poison ?? 0) > 0 && 'filter' in ctx) {
+    ctx.save();
+    try {
+      ctx.filter = 'sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)';
+      for (const [dx, dy, radius] of dots) {
+        const r = Math.round(radius);
+        rect((hx + dx - r) * PX, (hy + dy - r) * PX, (2 * r + 1) * PX, (2 * r + 1) * PX, BODY_MID);
+      }
+    } finally {
+      ctx.filter = 'none';
+      ctx.restore();
+    }
   }
 
   // ── Subtle organic pixel waterline ripples right along the surging 2x tentacles ──
@@ -357,12 +615,12 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
       const ry = wy + (reducedMotion ? 0 : Math.round(Math.sin(t * 2.6 + i * 1.4)) * PX);
       const bx = rx + (i % 2 ? waveShift : -waveShift);
       setAlpha(ctx, 0.36);
-      rect(bx, ry, rw, PX, '#86cbd8');
+      rect(bx, ry, rw, PX, PALETTE[C_FOAM_MID]);
       setAlpha(ctx, 0.5);
-      rect(bx + PX * 2, ry - PX, Math.max(PX * 2, rw - PX * 4), PX, '#e3f5f8');
+      rect(bx + PX * 2, ry - PX, Math.max(PX * 2, rw - PX * 4), PX, PALETTE[C_FOAM_BRIGHT]);
     }
     if (splashTimer > 0) {
-      const burst = clamp(splashTimer / 0.9, 0, 1);
+      const burst = clampFn(splashTimer / 0.9, 0, 1);
       setAlpha(ctx, burst * 0.85);
       for (let d = 0; d < 14; d++) {
         const side = d % 2 === 0 ? -1 : 1;
@@ -373,7 +631,7 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
           Math.round((wy - rise) / PX) * PX,
           PX * 2,
           PX * 2,
-          d % 3 === 0 ? '#e3f5f8' : '#86cbd8',
+          d % 3 === 0 ? PALETTE[C_FOAM_BRIGHT] : PALETTE[C_FOAM_MID],
         );
       }
     }
@@ -382,11 +640,10 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
 
   // Rising bubbles when submerged or breaching.
   const bubbleCount = submerge > 0.4 ? 6 : 3;
-  for (let b = 0; relWaterY < mouth.y && b < bubbleCount; b++) {
+  for (let b = 0; b < bubbleCount; b++) {
     const rise = ((reducedMotion ? 0.2 : t * (enraged ? 0.85 : 0.5)) + b * 0.19) % 1;
     const bx = Math.round((mouth.x + Math.sin(rise * 8 + b) * 10) / PX) * PX;
     const byPx = Math.round((mouth.y - rise * (submerge > 0.4 ? 130 : 70)) / PX) * PX;
-    if (byPx < relWaterY) continue;
     ctx.save();
     setAlpha(ctx, 0.48 * (1 - rise));
     rect(bx, byPx, PX * (1 + (b % 2)), PX * (1 + (b % 2)), '#cfe9f2');
@@ -396,7 +653,7 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   // Expanding sonar ring on enrage / summon / ink nova.
   if ((mob.sonarTime ?? 0) > 0) {
     const elapsed = 1.2 - mob.sonarTime;
-    const headY = -152;
+    const headY = (hy - 12) * PX;
     ctx.save();
     for (let r = 0; r < 2; r++) {
       const ringPhase = (elapsed - r * 0.25) / 0.72;
@@ -406,7 +663,7 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
       ctx.strokeStyle = r === 0 ? EYE_OUTER : FLARE;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, headY, radius, 0, Math.PI * 2);
+      ctx.arc(hx * PX, headY, radius, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

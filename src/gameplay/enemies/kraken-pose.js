@@ -1,14 +1,18 @@
-// Control points in world pixels relative to the Kraken. Each arm curls back
-// on itself so the thin tips can trail the heavier muscle at the base.
+import { clamp } from '../../world/generation.js';
+
+export const KRAKEN_PIXEL = 4;
+
+// The four rear and five front arms use the original sprite's pixel grid.
 const arms = [
-  { rear: true, side: 1, radius: 24, path: [[-24,-117],[-104,-158],[-129,-220],[-118,-269],[-145,-296],[-165,-286],[-159,-268]] },
-  { rear: true, side: -1, radius: 26, path: [[32,-126],[127,-163],[166,-218],[164,-261],[139,-274],[124,-257],[135,-244]] },
-  { rear: true, side: -1, radius: 24, path: [[36,-108],[123,-96],[196,-126],[227,-185],[212,-221],[190,-217],[186,-198]] },
-  { rear: true, side: 1, radius: 21, path: [[-20,-105],[-98,-111],[-174,-155],[-199,-212],[-179,-233],[-164,-226],[-164,-211]] },
-  { side: -1, radius: 28, path: [[-27,-110],[-91,-77],[-173,-84],[-226,-135],[-254,-130],[-259,-99],[-237,-87],[-228,-99]] },
-  { side: 1, radius: 28, path: [[24,-114],[99,-63],[179,-46],[229,-72],[253,-55],[248,-24],[223,-19],[217,-33]] },
-  { side: -1, radius: 30, path: [[-13,-101],[-45,-53],[-113,-9],[-171,-20],[-187,-50],[-171,-66],[-153,-57],[-155,-44]] },
-  { side: 1, radius: 27, path: [[14,-101],[23,-49],[82,12],[143,21],[168,-4],[152,-24],[134,-20],[132,-7]] },
+  { path: [[-14, -38], [-28, -50], [-16, -72], [-24, -82]], phase: 0.2, speed: 2.1, amp: 3.8, r0: 4.8, r1: 1.1, underSide: -1, showSuckers: false, back: true },
+  { path: [[22, -32], [46, -42], [36, -66], [52, -80]], phase: 1.5, speed: 2.0, amp: 4.2, r0: 5.2, r1: 1.1, underSide: 1, showSuckers: false, back: true },
+  { path: [[-14, -30], [-40, -42], [-54, -64], [-40, -70]], phase: 2.8, speed: 2.2, amp: 4.4, r0: 5.0, r1: 1.1, underSide: 1, suckerSpacing: 7, back: true },
+  { path: [[18, -26], [46, -24], [66, -40], [76, -54]], phase: 3.6, speed: 1.9, amp: 4.2, r0: 5.8, r1: 1.1, underSide: 1, suckerSpacing: 7, back: true },
+  { path: [[16, -30], [40, -10], [58, -4], [76, -18]], phase: 0.9, speed: 2.0, amp: 4.5, r0: 6.6, r1: 1.1, underSide: 1, suckerSpacing: 7 },
+  { path: [[10, -24], [34, -2], [50, 0], [58, -20]], phase: 2.2, speed: 2.2, amp: 4.6, r0: 7.0, r1: 1.1, underSide: 1, suckerSpacing: 7 },
+  { path: [[-1, -24], [-8, -2], [14, 10], [34, -10]], phase: 3.1, speed: 2.1, amp: 4.8, r0: 7.6, r1: 1.1, underSide: 1, suckerSpacing: 7 },
+  { path: [[-6, -26], [-24, 0], [-54, 8], [-68, -22]], phase: 4.0, speed: 2.3, amp: 5.0, r0: 8.0, r1: 1.1, underSide: 1, suckerSpacing: 7 },
+  { path: [[-12, -30], [-36, -18], [-66, -24], [-74, -50]], phase: 5.1, speed: 2.25, amp: 4.8, r0: 6.4, r1: 1.1, underSide: -1, suckerSpacing: 7 },
 ];
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -38,26 +42,68 @@ function sample(path, radius, tip = 2) {
   return points;
 }
 
-function idleArm(arm, index, mob, time, still) {
-  const phase = time * 1.55 + index * 2.4;
-  const path = arm.path.map(([x, y], i) => {
-    const u = i / (arm.path.length - 1);
-    const lag = still ? 0 : u * .17;
-    const wave = phase - u * 3.7;
-    // A slow contraction draws the arms inward as the mantle expands.
-    const sweep = still ? 0 : Math.sin(time * 1.65 - u * 2.4) * u;
-    const flex = still ? 0 : u * (mob.enraged ? 23 : 17);
-    // Roll each tip around its own bend, with a delay along the last joints.
-    const [pivotX, pivotY] = arm.path[arm.path.length - 3];
-    const angle = still ? 0 : Math.max(0, u - .65) * 1.85 * Math.sin(phase - u * 4);
-    const turnX = (x - pivotX) * (Math.cos(angle) - 1) - (y - pivotY) * Math.sin(angle);
-    const turnY = (y - pivotY) * (Math.cos(angle) - 1) + (x - pivotX) * Math.sin(angle);
-    return [
-      x + turnX + flex * Math.sin(wave) - x * sweep * .055 - (mob.roamVx || 0) * lag,
-      y + turnY + flex * Math.cos(wave * .8 + index) + sweep * 9 - (mob.roamVy || 0) * lag,
-    ];
-  });
-  return { rear: arm.rear, side: arm.side, points: sample(path, arm.radius) };
+function cubicPt(p0, p1, p2, p3, t) {
+  const mt = 1 - t;
+  const mt2 = mt * mt;
+  const t2 = t * t;
+  return [
+    mt2 * mt * p0[0] + 3 * mt2 * t * p1[0] + 3 * mt * t2 * p2[0] + t2 * t * p3[0],
+    mt2 * mt * p0[1] + 3 * mt2 * t * p1[1] + 3 * mt * t2 * p2[1] + t2 * t * p3[1],
+  ];
+}
+
+// Scale sampling density with the control polygon to keep the pixel stroke continuous.
+function approxCubicLength(p0, p1, p2, p3) {
+  return (
+    Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) +
+    Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) +
+    Math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+  );
+}
+
+export function sampleFluidArm(p0, p1, p2, p3, {
+  steps = 0,
+  time = 0,
+  phase = 0,
+  speed = 2.0,
+  amp = 4.6,
+  dragX = 0,
+  dragY = 0,
+  enraged = false,
+} = {}) {
+  const s = speed * 0.75;
+  const a = amp * (enraged ? 1 : 0.8);
+  const len = approxCubicLength(p0, p1, p2, p3);
+  const count = Math.max(steps || 28, Math.ceil(len * 1.15));
+  const pts = [];
+  for (let i = 0; i <= count; i++) {
+    const t = i / count;
+    const [bx, by] = cubicPt(p0, p1, p2, p3, t);
+    const flex = Math.pow(t, 1.35);
+    const whip = Math.sin(time * s + phase - t * 4.4) * a * flex;
+    const lift = Math.cos(time * (s * 0.82) + phase * 1.3 - t * 3.1) * (a * 0.72) * flex;
+    const midSwell = Math.sin(t * Math.PI) * Math.sin(time * (s * 0.72) + phase) * (a * 0.35);
+    pts.push({
+      x: bx + whip + midSwell + dragX * flex * 0.5,
+      y: by + lift - midSwell * 0.25 + dragY * flex * 0.35,
+      t,
+    });
+  }
+  return pts;
+}
+
+export function bodyArms(mob, time, still = false) {
+  const lag = still ? 0 : (.22 + (mob.submergeProgress ?? 0) * .12) / KRAKEN_PIXEL;
+  const dragX = -clamp(mob.roamVx ?? 0, -100, 100) * lag;
+  const dragY = -clamp(mob.roamVy ?? 0, -150, 150) * lag;
+  return arms.map(arm => ({
+    ...arm,
+    pixels: sampleFluidArm(...arm.path, { ...arm, time: still ? 0 : time, dragX, dragY, enraged: mob.enraged }),
+  }));
+}
+
+export function armRadius(r0, r1, t) {
+  return r1 + (r0 - r1) * Math.pow(1 - t, 1.18);
 }
 
 export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -8, y: -96 });
@@ -98,7 +144,11 @@ export function strikeArms(mob) {
 }
 
 export function krakenPose(mob, time, still = false) {
-  const body = arms.map((arm, i) => idleArm(arm, i, mob, time, still));
+  const body = bodyArms(mob, time, still).map(({ pixels, r0, r1 }) => ({
+    points: pixels.map(({ x, y, t }) => ({
+      x: x * KRAKEN_PIXEL, y: y * KRAKEN_PIXEL, radius: armRadius(r0, r1, t) * KRAKEN_PIXEL,
+    })),
+  }));
   const strikes = strikeArms(mob);
   return { body, strikes };
 }
@@ -115,11 +165,10 @@ export function combatSegments(mob) {
   }
   const { body, strikes } = krakenPose(mob, mob.poseTime ?? 0);
   const parts = [
-    { x: mob.x + 22, y: mob.y - 197, radius: 76 },
-    { x: mob.x - 5, y: mob.y - 142, radius: 69 },
-    { x: mob.x + 51, y: mob.y - 154, radius: 48 },
-    { x: mob.x - 70, y: mob.y - 200, radius: 24 },
-    { x: mob.x + 103, y: mob.y - 204, radius: 24 },
+    { x: mob.x + 48, y: mob.y - 216, radius: 72 },
+    { x: mob.x + 88, y: mob.y - 184, radius: 62 },
+    { x: mob.x, y: mob.y - 152, radius: 54 },
+    { x: mob.x + 46, y: mob.y - 144, radius: 44 },
   ];
   for (const arm of [...body, ...strikes]) {
     let last;

@@ -184,6 +184,24 @@ test('Kraken warns with its eyes and arms without drawing lines or crosshairs on
   }
 });
 
+test('Kraken damage preserves the pixel silhouette and both eyes', () => {
+  const mob = { x: 1000, y: KRAKEN_SURFACE_Y, submergeProgress: 0 };
+  const player = { x: mob.x - 180, y: mob.y - 156 };
+  function frame(hurt) {
+    const { ctx } = makeMockCtx();
+    const silhouette = [];
+    const pupils = [];
+    drawKrakenBoss(ctx, (x, y, w, h, color) => {
+      silhouette.push([x, y, w, h]);
+      if (color === '#192b3e') pupils.push([x, y]);
+    }, () => assert.fail('unexpected overlay on the face'), { ...mob, hurt }, player, 1.2, false);
+    assert.deepEqual(pupils, [[-29, -156], [19, -152]]);
+    return silhouette;
+  }
+  const idle = frame(0);
+  for (const hurt of [.32, .24, .16, .08]) assert.deepEqual(frame(hurt), idle);
+});
+
 test('Reworked Kraken renders surfaced foam, violet skin, sea-glass eyes, poison tint on head only, death & capture', () => {
   const { ctx, rect, polygon, colors, filters } = makeMockCtx();
   const baseMob = {
