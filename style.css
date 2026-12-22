@@ -1146,80 +1146,99 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   border-color: #f0d8a0;
 }
 
-/* A single compact plate keeps the waterline visible during the encounter. */
+/* Keep the waterline clear. The portrait and the end jewel share the windup cue. */
 .boss-bar {
-  --edge: #aa99e2;
+  --rim: #ad91e3;
+  --gem: #8affef;
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   width: min(364px, 100% - 24px);
-  padding: 6px 14px 8px 64px;
+  padding: 6px 24px 8px 64px;
   z-index: 12;
   pointer-events: none;
   user-select: none;
   filter: drop-shadow(0 3px #08122377);
   transition: opacity 280ms ease;
-  font: bold 14px/18px var(--mono);
-  color: #fff6df;
+  font: bold 15px/18px var(--mono);
+  color: #fff4cf;
+  text-shadow: 0 2px #090e21;
 }
 .boss-bar::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 0 0 26px;
-  background: linear-gradient(#262741, #101b30);
-  border: 3px solid #101429;
-  box-shadow: inset 0 0 0 2px #564c85, inset 0 4px var(--edge);
-  clip-path: polygon(0 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px,
-    calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px),
-    calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 0 100%);
+  inset: 0 20px 0 26px;
+  border-block: 3px solid #101429;
+  background:
+    linear-gradient(90deg, #ffdf94 12%, var(--rim) 30% 75%, #ffdf94 96%) top / 100% 2px no-repeat,
+    linear-gradient(90deg, #bd7e51 12%, #685397 30% 75%, #bd7e51 96%) bottom / 100% 2px no-repeat,
+    linear-gradient(#323052, #191d38 55%, #101429);
 }
-.kraken-portrait {
+.kraken-portrait, .kraken-finial {
   position: absolute;
-  width: 68px;
-  left: -4px;
   top: 50%;
   transform: translateY(-50%);
 }
-.kraken-gleam { fill: #a1fff2; }
-.boss-bar.winding .kraken-gleam { fill: #ffdc86; filter: drop-shadow(0 0 2px #ffc444); }
-.boss-bar-header { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
-.boss-bar-name { letter-spacing: .16em; }
-#kraken-hp-label { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: #e6e4ff; }
-#kraken-enraged-tag { font-size: 10px; color: #ffdc86; text-transform: uppercase; letter-spacing: .07em; }
+.kraken-portrait { width: 68px; left: -4px; }
+.kraken-finial { width: 32px; right: 0; }
+.kraken-gleam { fill: var(--gem); }
+.boss-bar.winding { --gem: #ffcf5b; }
+.boss-bar.winding .kraken-gleam { filter: drop-shadow(0 0 2px #ffc444); }
+.boss-bar-header { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.boss-bar-name { letter-spacing: .14em; }
+.boss-bar-header::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, var(--rim), transparent);
+  opacity: .55;
+}
+#kraken-hp-label { order: 1; font-size: 13px; font-variant-numeric: tabular-nums; color: #f5eeff; }
+#kraken-enraged-tag {
+  font-size: 11px;
+  color: #ffda82;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
 #kraken-hp-track {
   position: relative;
-  height: 12px;
-  background: #322a50;
-  border: 2px solid #0a0e20;
-  box-shadow: 0 1px #665882;
+  height: 14px;
+  background: linear-gradient(#17162e, #39305b);
+  border: 2px solid #090d21;
+  box-shadow: 0 1px #8670ac;
 }
 #kraken-hp-track::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(to left, #130d3580 1px, transparent 1px) 0 0 / 10% 100%;
+  background: linear-gradient(to left, #10092f94 1px, #ffffff30 1px 2px, transparent 2px) 0 0 / 10% 100%;
 }
 #kraken-hp-ghost, #kraken-hp-fill { position: absolute; inset: 0; }
-#kraken-hp-ghost { background: #ffdc86; transition: width .4s ease-out .16s; }
+#kraken-hp-ghost {
+  background: linear-gradient(#fff5ce 20%, #ffc573 20% 70%, #d68253 70%);
+  transition: width .45s ease-out .18s;
+}
 #kraken-hp-fill {
-  background: linear-gradient(#ebd4ff 20%, #bc94ff 20% 50%, #9665eb 50% 80%, #6846bc 80%);
-  box-shadow: inset -2px 0 #f5e8ff;
+  background: linear-gradient(#f2dbff 20%, #c68bff 20% 50%, #9961f5 50% 80%, #693ac0 80%);
+  box-shadow: inset -3px 0 #fbf1ff, inset -6px 0 #ffffff52;
   transition: width 95ms linear;
 }
-.boss-bar.enraged { --edge: #f3bc79; }
+.boss-bar.enraged { --rim: #ffbe6e; }
 .boss-bar.enraged #kraken-hp-fill {
-  background: linear-gradient(#fff1be 20%, #dfabff 20% 50%, #b372f0 50% 80%, #8945bb 80%);
+  background: linear-gradient(#fff1be 20%, #eb9cff 20% 50%, #c060ec 50% 80%, #933fc2 80%);
 }
-.boss-bar.hurt #kraken-hp-fill { filter: brightness(1.22); }
+.boss-bar.hurt #kraken-hp-fill { filter: brightness(1.25); }
 #game:has(#kraken-boss-bar:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 56px); }
 @media (max-width: 420px), (max-height: 500px) {
-  .boss-bar { top: max(6px, env(safe-area-inset-top)); padding: 5px 12px 7px 59px; font-size: 12px; }
+  .boss-bar { top: max(6px, env(safe-area-inset-top)); padding: 5px 23px 7px 59px; font-size: 13px; }
   .kraken-portrait { width: 63px; left: -3px; }
-  .boss-bar-header { gap: 6px; }
+  .boss-bar::before { right: 18px; }
+  .kraken-finial { width: 30px; }
+  .boss-bar-header { gap: 5px; }
   #kraken-enraged-tag { font-size: 9px; }
-  #kraken-hp-label { font-size: 11px; }
+  #kraken-hp-label { font-size: 12px; }
 }
 /* Keep the fight clear between the touch menu and the player's meters. */
 @media (max-width: 619px) and (min-height: 580px) and (orientation: portrait) {
