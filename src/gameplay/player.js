@@ -492,7 +492,7 @@ function playClimbStride(player, state, previousY, kind) {
   }
 }
 
-function playTravelSounds(world, player, state, { previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal, vertical, impact, dt }) {
+function travelFeedback(world, player, state, { previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal, vertical, impact, dt, onStride }) {
   if (playerImmobilized(player)) return resetStride(state);
   const dx = Math.abs(player.x - previousX);
   const dy = Math.abs(player.y - previousY);
@@ -501,6 +501,7 @@ function playTravelSounds(world, player, state, { previousX, previousY, wasGroun
     const distance = Math.hypot(dx, dy);
     if (movementStride(state, 'swim', distance, submerged ? 49 : 48)) {
       playSound(submerged ? 'sfx.movement.swim.stroke' : 'sfx.movement.swim.surface');
+      if (submerged) onStride?.(player, 'swim');
       if (submerged && ++state.strokes % 3 === 0) playSound('sfx.movement.bubbles');
     }
     return;
@@ -509,13 +510,17 @@ function playTravelSounds(world, player, state, { previousX, previousY, wasGroun
     if (!wasGrounded && impact >= 40) {
       resetStride(state);
       playSound(impact >= 260 ? 'sfx.movement.land.heavy' : impact >= 135 ? 'sfx.movement.land.medium' : 'sfx.movement.land.light');
-      playSound('sfx.movement.footstep.' + footMaterial(world, player), { gain: .65 });
+      const surface = footMaterial(world, player);
+      playSound('sfx.movement.footstep.' + surface, { gain: .65 });
+      onStride?.(player, surface, impact);
       return;
     }
     const running = !crawling && dt > 0 && dx / dt >= 120;
     if (movementStride(state, 'ground', dx, crawling ? 25 : running ? 33 : 30)) {
       const pace = crawling ? 'crawl' : running ? 'run' : 'footstep';
-      playSound('sfx.movement.' + pace + '.' + footMaterial(world, player));
+      const surface = footMaterial(world, player);
+      playSound('sfx.movement.' + pace + '.' + surface);
+      if (!crawling) onStride?.(player, surface);
     }
     if (running) {
       state.effortDistance += dx;
@@ -537,7 +542,7 @@ export function playPistonMovement(world, player, { supported, previousX, previo
     return;
   }
   state.pistonStride ??= { mode: null, distance: 0, effortDistance: 0, strokes: 0 };
-  playTravelSounds(world, player, state.pistonStride, {
+  travelFeedback(world, player, state.pistonStride, {
     previousX, previousY, wasGrounded, impact, dt,
     bodyInWater: playerInWater(world, player),
     crawling: player.height === CRAWL_HEIGHT,
@@ -829,8 +834,8 @@ export function movePlayer(world, player, input, dt) {
   }
 
   if (jumpCue && player.y < previousY && !playerImmobilized(player)) playSound(jumpCue);
-  playTravelSounds(world, player, soundState, {
-    previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal,
+  travelFeedback(world, player, soundState, {
+    previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal, onStride: input.onStride,
     vertical: Number(Boolean(down)) - Number(Boolean(up)), impact, dt,
   });
 

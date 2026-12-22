@@ -1,3 +1,4 @@
+import { drawParticles } from './particles.js';
 import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
@@ -5748,21 +5749,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
     drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
     arrows(playerArrows, camera, !reducedMotion && !overview);
-    for (const bit of particles) {
-      if (bit.bubbleRadius) continue;
-      const palette = palettes[bit.material] ?? woodPalette;
-      if (bit.chip == null || reducedMotion || overview) {
-        rect(bit.x, bit.y, 2, 2, bit.color ?? palette[1]);
-      } else if (bit.material === MATERIAL.sand || bit.material === MATERIAL.soil) {
-        rect(bit.x, bit.y, 1 + bit.chip % 2, 1, bit.color ?? palette[bit.chip % 4]);
-      } else if (palette === woodPalette || bit.color) {
-        rect(bit.x, bit.y, 3, 1, bit.color ?? palette[1]);
-        rect(bit.x + Math.sign(bit.dx), bit.y + 1, 2, 1, bit.color ?? palette[2]);
-      } else {
-        rect(bit.x, bit.y, 2, 2, palette[bit.chip % 3]);
-        rect(bit.x, bit.y, ORE_MATERIALS.has(bit.material) ? 3 : 1, 1, palette[3]);
-      }
-    }
+    drawParticles(ctx, rect, particles, palettes, woodPalette, reducedMotion || overview);
     for (const remote of peers) {
       if (
         remote.x < camera.x - 16 ||

@@ -1,5 +1,6 @@
 import { createAudioDirector } from './audio/director.js';
 import { bossArrival, cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
+import { emitBreath, emitBurst, emitStride, updateParticles } from './particles.js';
 import { createCombatFeedback } from './combat-feedback.js';
 import { createEnvironmentAudio } from './world/environment-audio.js';
 import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
@@ -159,13 +160,11 @@ function startMiningSwing({ tx, ty, tier, duration }) {
 
 function showTileEffect({ tx, ty, before, amount, item }) {
   if (amount < 0) return;
-  for (let i = 0; i < (reducedMotion ? 2 : 8); i++) {
-    particles.push({
-      x: tx * TILE + 8, y: ty * TILE + 8, dx: (Math.random() - 0.5) * 55, chip: i,
-      dy: Math.random() * -44, life: 0.25 + Math.random() * 0.35, material: before,
-      color: item === 'kelp' ? '#72a78a' : undefined,
-    });
-  }
+  const x = (tx + .5) * TILE, y = (ty + .5) * TILE;
+  emitBurst(particles, {
+    x, y, mining: true, count: 10, spread: 60, material: before,
+    color: item === 'kelp' ? '#72a78a' : undefined,
+  }, inWater(game.world, x, y), reducedMotion);
 }
 
 function craftingStation() {
@@ -182,17 +181,12 @@ function inventoryChanged() {
   storeProgress();
 }
 
-function emitEffect({ x, y, material, color, count, spread, message, shake, contact }) {
+function emitEffect(effect) {
+  const { x, y, count, message, shake, contact } = effect;
   if (contact) combatFeedback.hit(contact, game, camera, time);
   const visible = x >= camera.x - 96 && x <= camera.x + camera.width + 96 &&
     y >= camera.y - 96 && y <= camera.y + camera.height + 96;
-  const bits = !visible ? 0 : reducedMotion ? Math.min(2, count) : contact ? Math.ceil(count / 2) : count;
-  for (let i = 0; i < bits; i++) {
-    particles.push({
-      x, y, dx: (Math.random() - 0.5) * spread, dy: (Math.random() - 0.65) * spread,
-      life: 0.25 + Math.random() * 0.4, material, color,
-    });
-  }
+  if (visible && count) emitBurst(particles, effect, inWater(game.world, x, y), reducedMotion);
   // A global camera shake is only justified by a nearby impact.
   // World mobs (notably the roaming Kraken) can act far off screen.
   const localShake = nearbyShake(shake, x, y, game.player);
@@ -1015,19 +1009,8 @@ function updateViewport() {
   updateCamera(0, true);
 }
 
-function updateParticles(dt) {
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const particle = particles[i];
-    particle.life -= dt;
-    if (particle.life <= 0) particles.splice(i, 1);
-    else {
-      particle.x += particle.dx * dt;
-      particle.y += particle.dy * dt;
-      if (particle.bubbleRadius) {
-        if (!inWater(game.world, particle.x, particle.y)) particles.splice(i, 1);
-      } else particle.dy += 42 * dt;
-    }
-  }
+function showStride(player, surface, impact) {
+  emitStride(particles, player, surface, impact);
 }
 
 function updateDrowningWarning(dt) {
@@ -1046,13 +1029,7 @@ function updateDrowningWarning(dt) {
   nextBreathBubble = time + 0.8 - urgency * 0.55;
 
   const count = reducedMotion ? 1 : 2 + Math.ceil(urgency * 3);
-  for (let i = 0; i < count; i++) {
-    particles.push({
-      x: player.x + player.facing * (4 + i), y: player.y + 7 + i, startY: player.y + 7 + i,
-      dx: player.facing * (5 + i * 5), dy: -20 - i * 7,
-      life: 0.55 + i * 0.12, bubbleRadius: i % 2 ? 3 : 2,
-    });
-  }
+  emitBreath(particles, player, count);
 }
 
 window.addEventListener('blur', storeProgress);
@@ -1165,6 +1142,7 @@ function frame(now) {
         worldTime,
         flightSpeedMultiplier: flightSpeedLevels[flightSpeedIndex],
         reducedMotion,
+        onStride: reducedMotion ? undefined : showStride,
         camera,
       }, timestep);
       stepCreatureAudio(game, timestep, true);
@@ -1190,7 +1168,7 @@ function frame(now) {
       accumulator -= timestep;
     }
     stepBelfry(game,dt,emitEffect);
-    updateParticles(dt);
+    updateParticles(particles, game.world, dt);
     updateDrowningWarning(dt);
     bosses.update(game, time);
     updateCamera(dt);
