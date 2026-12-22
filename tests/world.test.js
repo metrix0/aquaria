@@ -1875,6 +1875,7 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
     const fillRects = [];
     const makeCtx = (track) => ({
       save: noop, restore: noop, scale: noop, rotate: noop, setTransform: noop,
+      getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }),
       beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop,
       quadraticCurveTo: noop, rect: noop, strokeRect: noop, clip: noop, drawImage: noop,
       fillRect(x, y, w, h) {
@@ -1932,9 +1933,9 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
         `${kind} was not rendered`,
       );
       if (kind === 'kraken') {
-        assert.ok(fillStyles.includes('#491f3d'));
-        assert.ok(fillStyles.includes('#7e4268'));
-        assert.ok(fillStyles.includes('#da9292'));
+        assert.ok(fillStyles.includes('#251d40'));
+        assert.ok(fillStyles.includes('#6942b5'));
+        assert.ok(fillStyles.includes('#9268d6'));
 
         const renderAtPlayerY = (py) => {
           fillRects.length = 0;
@@ -1950,7 +1951,7 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
           });
           return fillRects.find(([, , w, h, color]) => w === 5 && h === 4 && color === '#192b3e');
         };
-        const upPupil = renderAtPlayerY(mob.y - 120);
+        const upPupil = renderAtPlayerY(mob.y - 240);
         const downPupil = renderAtPlayerY(mob.y + 120);
         assert.ok(upPupil && downPupil && downPupil[1] > upPupil[1]);
 
@@ -2065,14 +2066,14 @@ test('kraken death plays head implosion with screen shake and tentacle disintegr
     };
 
     drawAt(KRAKEN_DEATH_DURATION * 0.75);
-    assert.ok(fillRects.some(([, , , , color]) => color === '#9ef04c' || color === '#ff3b52'));
-    assert.ok(fillRects.some(([, y, , , color]) => y < -80 && (color === '#ea683b' || color === '#d84c3a' || color === '#9ef04c' || color === '#ff3b52')));
+    assert.ok(fillRects.some(([, , , , color]) => color === '#8bdfd0' || color === '#da9292'));
+    assert.ok(fillRects.some(([, y, , , color]) => y < -80 && (color === '#6942b5' || color === '#50348b' || color === '#8bdfd0' || color === '#da9292')));
 
     drawAt(KRAKEN_DEATH_DURATION * 0.52);
     assert.ok(!fillRects.some(([, , w, , color]) => color === '#f1f3e5' && w >= 10));
 
     drawAt(KRAKEN_DEATH_DURATION * 0.3);
-    assert.ok(strokes.includes('#9ef04c'));
+    assert.ok(strokes.includes('#8bdfd0'));
 
     fillRects.length = 0;
     game.player.inkSplats = [{ nx: 0.4, ny: 0.5, scale: 1, angle: 0.5, seed: 42, color: '#0d1017', time: 5, duration: 7 }];
@@ -4163,10 +4164,12 @@ test('lionfish drops poison needles, crafts into poison arrows, poisons enemies 
         scale: noop, rotate: noop, setTransform: noop,
         beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop,
         quadraticCurveTo: noop, rect: noop, strokeRect: noop, clip: noop, drawImage: noop,
-        fill: noop, stroke: noop, translate: noop,
+        stroke: noop, translate: noop,
         createLinearGradient: () => ({ addColorStop: noop }),
         createRadialGradient: () => ({ addColorStop: noop }),
-        fillRect() {
+        getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }),
+        fillRect() { this.fill(); },
+        fill() {
           if (this.filter && this.filter !== 'none') filters.push(this.filter);
           fillColors.push(this.fillStyle);
         },
@@ -4236,7 +4239,7 @@ test('lionfish drops poison needles, crafts into poison arrows, poisons enemies 
       caveShadowsHidden: true,
       openChestId: null,
     });
-    assert.ok(filters.length > 0 && filters.length < 40, `only Kraken head should be tinted, got ${filters.length} filtered rects`);
+    assert.ok(filters.length > 0 && filters.length < 40, `only Kraken head should be tinted, got ${filters.length} filtered fills`);
     assert.ok(fillColors.includes('#66cc4b'), 'poison icon renders above Kraken head');
   } finally {
     globalThis.Path2D = prevPath2D;

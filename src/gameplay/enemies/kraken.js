@@ -136,7 +136,7 @@ export const krakenSpec = {
   message: 'Crushed by the Kraken!',
   material: MATERIAL.bedrock,
   maxHealth: MOB_HEALTH.kraken,
-  color: '#ea683b',
+  color: '#6942b5',
 };
 
 // Anchored to the lair, so the territory edge stays put while the Kraken moves.
@@ -178,7 +178,6 @@ function stepKrakenStance(mob, playerInWater, py, dt, time, engaged) {
   mob.splashTimer = Math.max(0, (mob.splashTimer ?? 0) - dt);
 
   const surfacePlayer = engaged && (!playerInWater || py <= WATER + 6 * TILE);
-  const deepPlayer = engaged && playerInWater && py > WATER + 10 * TILE;
 
   if (surfacePlayer) {
     if (mob.stance === 'submerged' || mob.stance === 'diving') {
@@ -186,7 +185,7 @@ function stepKrakenStance(mob, playerInWater, py, dt, time, engaged) {
     } else if (mob.stance === 'surfaced') {
       mob.stanceTimer = Math.max(mob.stanceTimer, 4);
     }
-    return { surfacePlayer, deepPlayer };
+    return;
   }
 
   if (mob.stance === 'surfaced' || mob.stance === 'submerged') {
@@ -195,7 +194,6 @@ function stepKrakenStance(mob, playerInWater, py, dt, time, engaged) {
       mob.stance = mob.stance === 'surfaced' ? 'diving' : 'breaching';
     }
   }
-  return { surfacePlayer, deepPlayer };
 }
 
 // Spring toward a target inside the lair box: horizontally bounded to homeX, vertically able to
@@ -210,49 +208,45 @@ function stepKrakenRoam(mob, px, py, playerInWater, dt, time, engaged, effects) 
   mob.roamVy ??= 0;
   mob.retreat = Math.max(0, (mob.retreat ?? 0) - dt);
 
-  const { surfacePlayer, deepPlayer } = stepKrakenStance(mob, playerInWater, py, dt, time, engaged);
+  stepKrakenStance(mob, playerInWater, py, dt, time, engaged);
   const prevY = mob.y;
-  const diveTargetY = engaged && deepPlayer
-    ? clamp(py - 40, KRAKEN_SUBMERGED_Y - 3 * TILE, maxY)
-    : KRAKEN_SUBMERGED_Y;
+  // Aim for the same depth through the dive and patrol so we don't immediately double back.
+  const diveTargetY = engaged
+    ? clamp(py - krakenSpec.centerY, KRAKEN_SUBMERGED_Y - 3 * TILE, maxY)
+    : KRAKEN_SUBMERGED_Y + Math.sin(time * 0.52) * TILE * 1.4;
 
   if ((mob.actionTime ?? 0) > 0) {
-    mob.roamVx *= Math.max(0, 1 - dt * 10);
-    mob.roamVy *= Math.max(0, 1 - dt * 10);
+    const coast = Math.exp(-5 * dt);
+    mob.roamVx *= coast;
+    mob.roamVy *= coast;
   } else {
     let tx = mob.homeX + Math.sin(time * 0.37 + 1.3) * TILE * 0.8;
     if (engaged) {
       const press = mob.enraged ? 1 : 0.75;
-      tx = px >= mob.x - 24
-        ? Math.min(maxX, px + 3 * TILE)
-        : minX + (1 - press) * forward * TILE + Math.sin(time * 0.9) * TILE * 0.5;
+      // A fixed stand-off from the player avoids flipping targets as the head passes them.
+      const front = Math.max(minX, mob.homeX - press * forward * TILE + Math.sin(time * 0.9) * TILE * 0.5);
+      tx = clamp(px + 3 * TILE, front, maxX);
     }
     if ((mob.windup ?? 0) > 0) tx = Math.min(maxX, mob.x + TILE * 0.8);
     if (mob.retreat > 0) tx = maxX;
 
-    let ty = KRAKEN_SUBMERGED_Y;
+    let ty = diveTargetY;
     let maxVy = speed * (mob.enraged ? 1.35 : 1) * 0.6;
     if (mob.stance === 'breaching') {
-      ty = KRAKEN_MIN_Y;
+      ty = KRAKEN_SURFACE_Y;
       maxVy = mob.enraged ? 185 : 145;
     } else if (mob.stance === 'surfaced') {
       ty = clamp(KRAKEN_SURFACE_Y + Math.sin(time * 1.1) * 8 - (mob.enraged ? 6 : 0), minY, KRAKEN_SURFACE_Y + 12);
       maxVy = speed * 0.55;
     } else if (mob.stance === 'diving') {
-      ty = diveTargetY;
       maxVy = mob.enraged ? 160 : 125;
-    } else {
-      ty = engaged && !surfacePlayer
-        ? clamp(py - 40, KRAKEN_WATERLINE_Y + 2 * TILE, maxY)
-        : clamp(KRAKEN_SUBMERGED_Y + Math.sin(time * 0.52) * TILE * 1.4, KRAKEN_WATERLINE_Y + 4 * TILE, maxY);
-      maxVy = speed * (mob.enraged ? 1.35 : 1) * 0.6;
     }
 
     const pace = speed * (mob.enraged ? 1.35 : 1);
-    mob.roamVx += ((tx - mob.x) * 5 - mob.roamVx * 3.6) * dt;
-    mob.roamVy += ((ty - mob.y) * 4.5 - mob.roamVy * 3.6) * dt;
-    mob.roamVx = clamp(mob.roamVx, -pace, pace);
-    mob.roamVy = clamp(mob.roamVy, -maxVy, maxVy);
+    // Ease into the speed limit and brake before reaching the destination.
+    const response = 1 - Math.exp(-6 * dt);
+    mob.roamVx += (clamp((tx - mob.x) * 1.6, -pace, pace) - mob.roamVx) * response;
+    mob.roamVy += (clamp((ty - mob.y) * 1.8, -maxVy, maxVy) - mob.roamVy) * response;
   }
 
   mob.x = clamp(mob.x + mob.roamVx * dt, minX, maxX);
@@ -501,7 +495,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
   if (mob.windup > 0) {
     mob.windup = Math.max(0, mob.windup - dt);
     mob.tentacleReach = -0.22;
-    // The aim was locked when the windup began: leaving the marked line dodges the strike.
+    // The strike stays locked to the original position so the player can dodge.
     const aim = mob.aim ?? { x: px, y: py };
     mob.tentacleTarget = { x: aim.x, y: aim.y, ox: originX, oy: originY };
     if (mob.windup === 0) {

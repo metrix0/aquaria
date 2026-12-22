@@ -110,7 +110,45 @@ test('Kraken spawns surfaced above the waterline, dives underwater, and breaches
   assert.ok(kraken.y <= KRAKEN_SURFACE_Y + 24, 'sits at the waterline when surfaced');
 });
 
-test('Reworked Kraken renders surfaced foam, dusky-purple/sage palette, acid-green eyes, poison tint on head only, death & capture', () => {
+test('Kraken settles beside a stationary player without reversing at close range', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find((m) => m.kind === 'kraken');
+  mob.attackTimer = 60;
+  Object.assign(player, { x: mob.x - 40, y: WATER + 12 });
+  for (let i = 0; i < 360; i++) {
+    stepKraken(world, player, mob, 1 / 60, i / 60, []);
+    if (i >= 240) assert.ok(Math.abs(mob.roamVx) < 0.2, 'should coast to rest');
+  }
+});
+
+test('Kraken dive settles at patrol depth without bouncing back up', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find((m) => m.kind === 'kraken');
+  Object.assign(mob, { stance: 'diving', attackTimer: 60 });
+  Object.assign(player, { x: mob.x - 240, y: WATER + 18 * TILE });
+  for (let i = 0; i < 360; i++) {
+    const y = mob.y;
+    stepKraken(world, player, mob, 1 / 60, i / 60, []);
+    assert.ok(mob.y >= y - 0.05, 'no upward reversal after the dive');
+  }
+  assert.equal(mob.stance, 'submerged');
+});
+
+test('Kraken warns with its eyes and arms without drawing lines or crosshairs on the player', () => {
+  for (const attackMode of ['grab', 'tackle']) {
+    const { ctx, rect, polygon, colors } = makeMockCtx();
+    const player = { x: 610, y: WATER, height: 22 };
+    const mob = { x: 1000, y: KRAKEN_SURFACE_Y, aim: player, attackMode, windup: 0.2 };
+    ctx.stroke = () => assert.fail('unexpected aim line or ring');
+    drawKrakenBoss(ctx, (x, y, w, h, color) => {
+      assert.ok(x > -350, 'no marker pixels near the player');
+      rect(x, y, w, h, color);
+    }, polygon, mob, player, 1, false);
+    assert.ok(colors.includes('#da9292'), 'eyes signal the windup');
+  }
+});
+
+test('Reworked Kraken renders surfaced foam, violet skin, sea-glass eyes, poison tint on head only, death & capture', () => {
   const { ctx, rect, polygon, colors, filters } = makeMockCtx();
   const baseMob = {
     x: 1000,
@@ -134,9 +172,9 @@ test('Reworked Kraken renders surfaced foam, dusky-purple/sage palette, acid-gre
     waterY: WATER, KRAKEN_MOUTH, KRAKEN_TENTACLE_ROOT, KRAKEN_GRAB_WINDUP, clamp,
   });
   assert.ok(KRAKEN_BAR_Y < -170, 'health bar sits cleanly above crown and upper whips');
-  assert.ok(colors.includes('#ea683b'), 'uses fiery coral-orange midtone');
-  assert.ok(colors.includes('#8c9e3f'), 'uses olive-green suction cup undersides');
-  assert.ok(colors.includes('#9ef04c') || colors.includes('#e6ffad'), 'uses glowing acid-lime slanted eyes');
+  assert.ok(colors.includes('#6942b5'), 'uses violet midtone');
+  assert.ok(colors.includes('#b575b6'), 'uses mauve suction cup undersides');
+  assert.ok(colors.includes('#8bdfd0'), 'uses sea-glass eyes');
   assert.ok(colors.includes('#e3f5f8') || colors.includes('#86cbd8'), 'renders subtle pixel sea foam when surfaced');
   assert.equal(filters.length, 0, 'no poison filter when healthy');
 
@@ -167,7 +205,7 @@ test('Reworked Kraken renders surfaced foam, dusky-purple/sage palette, acid-gre
   }, { x: 900, y: KRAKEN_SUBMERGED_Y - 11, height: 22 }, 2.4, false, {
     waterY: WATER, KRAKEN_MOUTH, KRAKEN_TENTACLE_ROOT, KRAKEN_GRAB_WINDUP, clamp,
   });
-  assert.ok(colors.includes('#ff3b52') || colors.includes('#e6ffad'), 'enraged palette visible');
+  assert.ok(colors.includes('#f1f3e5'), 'enraged palette visible');
 
   // Death animation both stages
   drawKrakenDeath(ctx, rect, polygon, { ...baseMob, deathTime: KRAKEN_DEATH_DURATION * 0.8 }, 1.0, KRAKEN_DEATH_DURATION);
