@@ -1,4 +1,5 @@
 import { createAudioDirector } from './audio/director.js';
+import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
 import { bindAudioControls } from './audio/controls.js';
 import {active,saveKey,record,syncWorlds} from './world-library.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
@@ -1098,6 +1099,7 @@ function frame(now) {
         reducedMotion,
         camera,
       }, timestep);
+      stepCreatureAudio(game, timestep, true);
       flushEffects();
       if (game.player.downed && !previousPlayer.wasDowned) {
         input.clear();
@@ -1163,6 +1165,7 @@ function frame(now) {
     const enteredZone = zoneTracker.update(currentZoneLabel(), now);
     if (enteredZone) zoneTitle.show(enteredZone);
   }
+  if (!playing) stepCreatureAudio(game, dt, false);
   audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
   const activeZone = game.zone ?? OVERWORLD_ZONE;
   const snorkel = equippedSnorkel(game)?.id ?? null;

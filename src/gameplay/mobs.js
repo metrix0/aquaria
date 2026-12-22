@@ -1,4 +1,5 @@
 import { rollHeartGemstone } from '../lives.js';
+import { queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
@@ -603,6 +604,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
         playerInWater,
         playerMoving,
       });
+      if (fishHit) queueCreatureSound(world, mob, 'attack');
       if (fishHit && player.remoteCombat) {
         player.hurt=Math.max(player.hurt||0,.85);
         takeDamage(player,fishHit.healthLoss??10);
@@ -645,6 +647,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   if (mob.kind === 'gatekeeper' && !mob.awakened) return null;
   const cy = mob.y + spec.centerY;
   if (mob.kind === 'pufferfish' && mob.pufferState === 'inflated' && options.melee) {
+    if (!world.combatReplica) queueCreatureSound(world, mob, 'bounce');
     const attacker = options.attacker;
     if (attacker && !attacker.flightOrigin) {
       attacker.dx = -Math.cos(angle) * 145;
@@ -680,6 +683,7 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   }
   const previousHealth = mob.health ?? spec.maxHealth;
   mob.health = Math.max(0, previousHealth - damage);
+  queueCreatureDamage(world, mob, previousHealth, options.poisonTick);
   if (FALSE_CHAMPION_KINDS.has(mob.kind) && options.attacker && !options.poisonTick) {
     recordFalseChampionThreat(mob, options.attacker, Math.max(0, previousHealth - mob.health));
   }

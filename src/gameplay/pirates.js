@@ -1,6 +1,7 @@
 import { solidAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, clamp } from '../world/generation.js';
 import { hurtPlayer } from './enemies/cave-shared.js';
+import { queueCreatureSound } from './enemies/creature-audio.js';
 import { collides, collidesTerrain, playerWaterborne, takeDamage } from './player.js';
 import { raftAt, raftCollides, raftList } from './raft-body.js';
 import {
@@ -578,6 +579,7 @@ function leap(mob, spot, ship) {
 
 function sinkSkeleton(world, mob, effects) {
   const index = world.mobs.indexOf(mob);
+  if (index >= 0 && effects) queueCreatureSound(world, mob, 'death');
   if (index >= 0) world.mobs.splice(index, 1);
   effects?.push({ x: mob.x, y: mob.y - 6, color: '#bfe6f5', count: 10, spread: 40, message: 'A pirate skeleton sank like a stone.' });
 }

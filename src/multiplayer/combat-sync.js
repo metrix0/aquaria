@@ -1,4 +1,5 @@
 import { damageMob, mobSpec } from '../gameplay/mobs.js';
+import { receiveCreatureHealth, receiveCreatureDefeat, pruneCreatureHealth } from '../gameplay/enemies/creature-audio.js';
 import { foodYield } from '../gameplay/scholar.js';
 import { takeDamage } from '../gameplay/player.js';
 import { wakeMimic } from '../gameplay/enemies/mimic.js';
@@ -272,7 +273,12 @@ export function createCombatSync(room, hosting, game) {
     if(sender!==authority) return;
     if(msg.type==='ack'||msg.type==='reward') {
       if(msg.target!==room.peerId) return;
+      const acknowledged = msg.type === 'ack' ? pending.get(msg.key) : null;
       if(msg.type==='ack'&&!pending.delete(msg.key))return;
+      if (acknowledged?.type === 'hit') {
+        const defeat = (msg.effects ?? []).find(effect => effect.message?.startsWith('Defeated '));
+        if (defeat) receiveCreatureDefeat(world, acknowledged.mob, defeat);
+      }
       if(msg.type==='reward'){
         send({type:'reward-received',key:msg.key});
         if(receivedRewards.has(msg.key))return;
@@ -317,6 +323,7 @@ export function createCombatSync(room, hosting, game) {
         if(!validId(m?.id)||!mobSpec(m)||!validNumber(m.x,0,COLS*TILE)||!validNumber(m.y,-100,ROWS*TILE+100)||
            !validNumber(m.health,0,100000)||msg.seq<=(versions.get(m.id)??-1)||msg.seq<lastManifestSeq&&!manifestIds.has(m.id)) continue;
         versions.set(m.id,msg.seq);
+        receiveCreatureHealth(world, m);
         const old=world.mobs.find(o=>o.id===m.id);
         if(old) {
           // Preserve object identity for local projectiles and melee hit sets.
@@ -334,6 +341,7 @@ export function createCombatSync(room, hosting, game) {
     if(Array.isArray(msg.ids)) {
       lastManifestSeq=msg.seq;
       const ids=manifestIds=new Set(msg.ids);
+      pruneCreatureHealth(world, ids);
       for(let i=world.mobs.length-1;i>=0;i--) if(!ids.has(world.mobs[i].id)&&(versions.get(world.mobs[i].id)??-1)<=msg.seq)world.mobs.splice(i,1);
       if(msg.full) initialized=true;
     }
