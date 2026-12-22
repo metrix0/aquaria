@@ -1,4 +1,5 @@
 import { createAudioDirector } from './audio/director.js';
+import { createEnvironmentAudio } from './world/environment-audio.js';
 import { bindAudioControls } from './audio/controls.js';
 import {active,saveKey,record,syncWorlds} from './world-library.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
@@ -43,6 +44,7 @@ import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PA
 import { TILE, clamp } from './world/generation.js';
 
 const audioDirector = createAudioDirector();
+const environmentAudio = createEnvironmentAudio();
 bindAudioControls();
 const canvas = document.getElementById('scene');
 const renderer = createRenderer(canvas);
@@ -1164,6 +1166,7 @@ function frame(now) {
     if (enteredZone) zoneTitle.show(enteredZone);
   }
   audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
+  environmentAudio.update(game, conditions, { worldTime, playing });
   const activeZone = game.zone ?? OVERWORLD_ZONE;
   const snorkel = equippedSnorkel(game)?.id ?? null;
   const held = game.inventory.hotbar[selected]?.id;

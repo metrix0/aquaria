@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEnvironmentAudio } from '../src/world/environment-audio.js';
+import { createGame } from '../src/gameplay/simulation.js';
+import { birdFlightAt } from '../src/world/birds.js';
+import { stormBurstAt } from '../src/lightning.js';
+import { createAudioDirector } from '../src/audio/director.js';
+import { catalog } from '../src/audio/catalog.js';
+import { ROOT_GROVE } from '../src/world/island-cave.js';
+import { shipwreckOrigin } from '../src/world/shipwreck.js';
+import { TILE, WEST_EXTENSION, WATER } from '../src/world/generation.js';
+
+const storm = { night: true, rain: 1, darkness: 1 };
+const day = { night: false, rain: 0, darkness: 0 };
+
+function fixture() {
+  const game = createGame();
+  game.weatherSeed = 123;
+  const calls = [];
+  const listener = createEnvironmentAudio({ play: (id, options) => calls.push({ id, ...options }) });
+  return { game, calls, update: (worldTime, conditions, playing = true) =>
+    listener.update(game, conditions, { worldTime, playing }) };
+}
+
+test('surface lightning is local, positional and plays once per seeded strike', () => {
+  const { game, calls, update } = fixture();
+  let window = 0;
+  while (!stormBurstAt(window, game.weatherSeed).length) window++;
+  const strike = stormBurstAt(window, game.weatherSeed)[0];
+  update(strike - .2, storm);
+  game.stormStrike = { event: window * 4, surfaceStrike: true, targetX: game.player.x, surfaceY: game.player.y + 23 };
+  update(strike + .02, storm);
+  update(strike + .15, storm);
+  const near = calls.filter(call => call.id === 'sfx.environment.thunder.near');
+  assert.equal(near.length, 1);
+  assert.deepEqual(near[0].position, { x: game.stormStrike.targetX, y: game.stormStrike.surfaceY });
+
+  // While a client is paused, a server-clock flash may elapse. Resuming
+  // within that same flash must not replay its sound.
+  const future = window + 1;
+  let nextWindow = future;
+  while (!stormBurstAt(nextWindow, game.weatherSeed).length) nextWindow++;
+  const nextStrike = stormBurstAt(nextWindow, game.weatherSeed)[0];
+  const beforePause = calls.length;
+  update(nextStrike + .02, storm, false);
+  update(nextStrike + .12, storm);
+  assert.equal(calls.length, beforePause);
+});
+
+test('a nearby daylight bird pass calls once and is silent at night', () => {
+  const { game, calls, update } = fixture();
+  update(0, day);
+  let time = 0;
+  while (!birdFlightAt(time, game.weatherSeed)) time += .1;
+  time += 2;
+  const bird = birdFlightAt(time, game.weatherSeed);
+  game.player.x = bird.x;
+  update(time, day);
+  update(time + .1, day);
+  assert.equal(calls.filter(call => call.id === 'sfx.environment.bird.land').length, 1);
+
+  let next = 45;
+  while (!birdFlightAt(next, game.weatherSeed)) next += .1;
+  game.player.x = birdFlightAt(next, game.weatherSeed).x;
+  update(next, { ...day, night: true });
+  update(next + .1, day);
+  assert.equal(calls.length, 1);
+});
+
+test('the full ambience catalog is available and special landmark beds use the director', () => {
+  for (const area of ['island', 'ocean', 'sailing', 'cave', 'underground', 'jungle',
+    'jungle-temple', 'mermaid', 'water-temple', 'shipwreck', 'root-grove']) {
+    assert.equal(catalog['ambience.area.' + area].bus, 'ambience');
+  }
+  assert.equal(catalog['ambience.underwater'].bus, 'ambience');
+  assert.equal(catalog['ambience.rain'].bus, 'ambience');
+
+  const game = createGame();
+  const layers = new Map();
+  const engine = { setListener() {}, play() {}, setLoop: (name, id) => layers.set(name, id) };
+  const checkArea = area => {
+    createAudioDirector(engine).update(game, day, { now: 1000 });
+    assert.equal(layers.get('environment'), 'ambience.area.' + area);
+  };
+  checkArea('island');
+  game.player.raftId = 'test-raft';
+  checkArea('sailing');
+  delete game.player.raftId;
+
+  game.player.x = (WEST_EXTENSION + 150) * TILE;
+  game.player.y = WATER + 8;
+  checkArea('ocean');
+  assert.equal(layers.get('underwater'), 'ambience.underwater');
+
+  game.player.x = (WEST_EXTENSION + shipwreckOrigin.column + 2) * TILE;
+  game.player.y = (shipwreckOrigin.row + 2) * TILE;
+  checkArea('shipwreck');
+
+  game.player.x = (WEST_EXTENSION + ROOT_GROVE.column) * TILE;
+  game.player.y = (ROOT_GROVE.floor - 9) * TILE;
+  checkArea('root-grove');
+});
