@@ -1,3 +1,5 @@
+import { playSound } from '../audio/engine.js';
+import { itemCue } from '../audio/packs/items.js';
 import { damageMob, mobSpec } from '../gameplay/mobs.js';
 import { foodYield } from '../gameplay/scholar.js';
 import { takeDamage } from '../gameplay/player.js';
@@ -284,6 +286,7 @@ export function createCombatSync(room, hosting, game) {
           const added=game.inventory.add(id,foodYield(game.player,id,count));
           game.dirty=true;
           effect.inventoryChanged=added;effect.collected=true;
+          if (added) playSound(itemCue('pickup', id));
           effect.message=added?effect.message+' Loot received.':effect.message+' Inventory full!';
         }
         game.effects.push(effect);

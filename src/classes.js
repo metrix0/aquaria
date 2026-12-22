@@ -1,3 +1,5 @@
+import { playSound } from './audio/engine.js';
+import { itemCue } from './audio/packs/items.js';
 import { STARTER_CLASSES } from './starter-classes.js';
 
 // Class progression is independent of the inventory, but the souls that fund it are items.
@@ -251,5 +253,6 @@ export function absorbSouls(game, type, amount = 1) {
   game.inventory.spend(id, count);
   game.classes.total[type] += count;
   game.dirty = true;
+  playSound(itemCue('use', id));
   return null;
 }

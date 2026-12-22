@@ -2,7 +2,10 @@ import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemsto
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
-import { KRAKEN_CHEST_LOOT } from '../loot.js';
+import { KRAKEN_CHEST_LOOT, RARITIES, WILD_CHEST_LOOT_TABLES, WRECK_RARE_DROP, fixedDrop } from '../loot.js';
+import { playSound } from '../audio/engine.js';
+import { itemCue, terrainItemCue } from '../audio/packs/items.js';
+import { MATERIAL_IDS } from '../content.js';
 import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
@@ -368,6 +371,7 @@ export function useDressing(game, slot) {
   }
   if (catalyst) player.catalystSeconds = Math.max(player.catalystSeconds || 0, buffs.catalystSeconds);
   game.dirty = true;
+  playSound(itemCue('use', KELP_DRESSING.id));
   return { inventoryChanged: true, message: 'Remedy used' +
     (healed ? ': +' + Math.round(healed) + ' health' : '') +
     (catalyst ? ' and invigorated for ' + buffs.catalystSeconds + 's' : '') + '.' };
@@ -388,6 +392,7 @@ export function useFood(game, slot, random = Math.random) {
       player.poison=Math.max(player.poison||0,harmful(player,FOODS[ingredient].poisonDuration));poisoned=true;
     }
     game.dirty=true;
+    playSound(itemCue('use', id));
     return {inventoryChanged:true,poisoned,message:'Stew: +'+Math.round(heal)+' health, +'+Math.round(oxygen)+' oxygen'+(poisoned?' (poisoned!)':'.')};
   }
   const food = FOODS[id];
@@ -418,6 +423,7 @@ export function useFood(game, slot, random = Math.random) {
     player.poison = Math.max(player.poison ?? 0, harmful(player, food.poisonDuration ?? 5));
   }
   game.dirty = true;
+  playSound(itemCue('use', id));
   const amountText = Number.isInteger(restored) ? String(restored) : restored.toFixed(1).replace(/\.0$/, '');
   return {
     inventoryChanged: true,
@@ -879,6 +885,7 @@ export function stepGame(game, input, dt) {
     }
     const soulItem = SOUL_ITEMS[reward.type];
     if (!game.inventory.add(soulItem, 1)) continue;
+    playSound(itemCue('pickup', soulItem));
     game.classes.claimed.push(reward.id);
     rewardWorld.soulRewards.splice(rewardWorld.soulRewards.indexOf(reward), 1);
     game.dirty = true;
@@ -894,6 +901,7 @@ export function stepGame(game, input, dt) {
     const added = game.inventory.add(effect.drop.id, foodYield(player,effect.drop.id,effect.drop.count));
     const itemName = ITEMS[effect.drop.id]?.name ?? effect.drop.id;
     if (added) {
+      playSound(itemCue('pickup', effect.drop.id));
       game.dirty = true;
       effect.inventoryChanged = true;
       effect.message = `${effect.message} Got ${itemName.toLowerCase()}.`;
@@ -1085,6 +1093,7 @@ export function moveInventoryStack(game, chestId, from, to) {
   const isSoul = stack => Object.values(SOUL_ITEMS).includes(stack?.id);
   if (from.group !== to.group && ((to.group === 'chest' && isSoul(source?.[from.index])) ||
       (from.group === 'chest' && isSoul(target?.[to.index])))) return false;
+  const movedItem = source?.[from.index]?.id;
   const fromEquip = Object.hasOwn(EQUIP_SLOTS, from.group);
   const toEquip = Object.hasOwn(EQUIP_SLOTS, to.group);
 
@@ -1105,8 +1114,14 @@ export function moveInventoryStack(game, chestId, from, to) {
       stack.count--;
       equipStacks[equipGroup][0] = { id: stack.id, count: 1 };
     } else if (!moveStack(source, from.index, target, to.index)) return false;
-    config.set(game, equipStacks[equipGroup][0]?.id ?? null);
-  } else if (!moveStack(source, from.index, target, to.index)) return false;
+    const equippedId = equipStacks[equipGroup][0]?.id ?? null;
+    config.set(game, equippedId);
+    playSound(itemCue('equip', equippedId ?? current?.id));
+  } else {
+    if (!moveStack(source, from.index, target, to.index)) return false;
+    if (from.group !== to.group && from.group === 'chest') playSound(itemCue('pickup', movedItem));
+    if (from.group !== to.group && to.group === 'chest') playSound(itemCue('drop', movedItem));
+  }
 
   if (from.group === 'chest') restockPendingWreckLoot(game, chestId, slots);
   game.dirty = true;
@@ -1125,6 +1140,7 @@ export function collectChest(game, chestId) {
   const slots = game.chests.get(chestId);
   if (!slots) return false;
 
+  const received = [];
   let collected = false;
   let freedSlot;
   do {
@@ -1132,12 +1148,32 @@ export function collectChest(game, chestId) {
     for (const [index, stack] of slots.entries()) {
       if (!stack || !game.inventory.add(stack.id, stack.count, stack)) continue;
       slots[index] = null;
+      received.push(stack);
       freedSlot = true;
       collected = true;
     }
   } while (freedSlot && restockPendingWreckLoot(game, chestId, slots));
 
-  if (collected) game.dirty = true;
+  if (collected) {
+    game.dirty = true;
+    if (received.length === 1) playSound(itemCue('pickup', received[0].id));
+    else {
+      const chest = game.world.items.find(item => item.id === chestId);
+      const table = WILD_CHEST_LOOT_TABLES[chest?.lootTable];
+      const fixed = [chest?.loot, ...(chest?.bonusLoot ?? [])].filter(Boolean);
+      const rank = stack => {
+        if (stack.id === HEART_GEMSTONE || stack.id === 'kraken-heart') return 3;
+        if (stack.id === WRECK_RARE_DROP.id) return RARITIES.indexOf(WRECK_RARE_DROP.rarity);
+        const entry = table?.entries.find(loot => loot.id === stack.id);
+        if (entry) return RARITIES.indexOf(entry.rarity);
+        const original = fixed.find(loot => loot.id === stack.id);
+        if (original) { try { return RARITIES.indexOf(fixedDrop(original).rarity); } catch { return 0; } }
+        return 0;
+      };
+      const rarity = RARITIES[Math.max(0, ...received.map(rank))].toLowerCase();
+      playSound(`sfx.items.loot.${rarity}`);
+    }
+  }
   return collected;
 }
 
@@ -1858,6 +1894,7 @@ export function craftItem(game, recipe, station, random = Math.random) {
     game.player.armor = recipe.id;
     game.player.perfectArmor = random() < (game.player.skillBonuses?.perfectArmor ?? 0);
     game.dirty = true;
+    playSound(itemCue('craft', game.player.perfectArmor ? 'perfect' : recipe.id));
     return true;
   }
   const perfect = Boolean(ITEMS[recipe.id]?.weapon && game.player.skillBonuses?.perfectWeapon && random() < game.player.skillBonuses.perfectWeapon);
@@ -1870,6 +1907,7 @@ export function craftItem(game, recipe, station, random = Math.random) {
     else if (Object.hasOwn(HOOKS, recipe.id)) game.progress.offhand = recipe.id;
   }
   game.dirty = true;
+  playSound(itemCue('craft', perfect ? 'perfect' : recipe.id));
   return true;
 }
 
@@ -1895,6 +1933,7 @@ export function useUtilityItem(game, slot, target) {
     if (!restoreLife(game.player)) return { message: "You cannot restore a heart right now." };
     inventory.consume(inventory.hotbar, slot, 1);
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: "A heart has been restored." };
   }
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
@@ -1921,6 +1960,7 @@ export function useUtilityItem(game, slot, target) {
     game.player.oxygen = capacity;
     game.breathFlaskReadyAt = game.elapsed + BREATH_FLASK.cooldown;
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: 'Breath restored. Refill the empty flask in Crafting.' };
   }
   if (held === SOUL_ITEMS.lesser || held === SOUL_ITEMS.greater) {
@@ -1933,6 +1973,7 @@ export function useUtilityItem(game, slot, target) {
     const duration = beneficial(game.player,90 * (1 + (game.player.skillBonuses?.torchDuration || 0)));
     game.player.glowSeconds = Math.max(game.player.glowSeconds ?? 0, duration);
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: 'Glowshroom lit for ' + Math.round(duration) + ' seconds.' };
   }
   if (held !== 'rope-bundle') return null;
@@ -1956,6 +1997,7 @@ export function useUtilityItem(game, slot, target) {
   world.caveClimbs.push(rope);
   inventory.consume(inventory.hotbar, slot, 1);
   game.dirty = true;
+  playSound('sfx.items.place.rope-bundle', { position: { x: (tx + .5) * TILE, y: (top + .5) * TILE } });
   return { inventoryChanged: true, message: 'Rope placed.' };
 }
 
@@ -1972,6 +2014,7 @@ export function retrievePlacedRope(game, rope) {
   if (climbIndex !== -1) world.caveClimbs.splice(climbIndex, 1);
   if (player.climb === rope) player.climb = null;
   game.dirty = true;
+  playSound(itemCue('pickup', 'rope-bundle'));
   return { inventoryChanged: true, message: 'Rope retrieved.' };
 }
 
@@ -2067,7 +2110,16 @@ export function advanceMining(game, target, current, dt, slot = 0) {
     (equippedAddon(game, 'hands')?.miningSpeed ? 1 - equippedAddon(game, 'hands').miningSpeed : 1) *
     (1 - (game.player.skillBonuses?.mine ?? 0)) *
     (playerInWater(game.world, game.player) ? 4 : 1);
-  const progress = (same ? current.progress : 0) + dt / duration;
+  const previousProgress = same ? current.progress : 0;
+  const progress = previousProgress + dt / duration;
+  // A strike is one completed impact within the active mining swing. It is
+  // derived from accepted progress, so blocked tools and stationary clicks are silent.
+  const swings = Math.max(1, Math.round(duration / .42));
+  if (Math.floor(previousProgress * swings + .5) < Math.floor(Math.min(progress, 1) * swings + .5)) {
+    playSound(terrainItemCue('mine', action, MATERIAL_IDS[before]), {
+      position: { x: (tx + .5) * TILE, y: (ty + .5) * TILE }, gain: tier ? 1 : .7,
+    });
+  }
   return { tx, ty, material: before, duration, progress, action, tier, tool };
 }
 
@@ -2126,7 +2178,8 @@ export function commitTileAction(game, action) {
   awardTileAction(game, action);
 }
 
-export function awardTileAction(game, { item, amount, slot, supportedDoor, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount }, removedDoor = Boolean(supportedDoor)) {
+export function awardTileAction(game, action, removedDoor = Boolean(action.supportedDoor)) {
+  const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
@@ -2139,6 +2192,9 @@ export function awardTileAction(game, { item, amount, slot, supportedDoor, suppo
   if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount);
   if (supportedTent) game.inventory.add(TENT.id, 1);
   game.dirty = true;
+  playSound(terrainItemCue(amount < 0 ? 'place' : 'break', action, MATERIAL_IDS[action.before]), {
+    position: { x: (action.tx + .5) * TILE, y: (action.ty + .5) * TILE },
+  });
 }
 
 export function areaDepth(game) {
