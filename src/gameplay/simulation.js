@@ -1,3 +1,5 @@
+import { placeRunes } from '../world/rune-stones.js';
+import { runeDistance, runeLevels } from './runes.js';
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
 import { playSound } from '../audio/engine.js';
@@ -55,7 +57,7 @@ export function equippedRing(game) {
 }
 
 export function oxygenCapacity(game) {
-  return BREATH_SECONDS + (equippedSnorkel(game)?.bonusSeconds ?? 0) + skillBonuses(game.classes).oxygen;
+  return BREATH_SECONDS + 6 * (game.progress?.runes?.breath || 0) + (equippedSnorkel(game)?.bonusSeconds ?? 0) + skillBonuses(game.classes).oxygen;
 }
 
 function setSnorkel(game, id) {
@@ -120,6 +122,9 @@ export function createGame(snapshot) {
     effects: [],
   };
   const { world } = game;
+  game.progress.runes = runeLevels(snapshot?.progress?.runes);
+  if (snapshot?.progress?.runeChoice) game.progress.runeChoice = snapshot.progress.runeChoice;
+  placeRunes(world, game.weatherSeed, snapshot?.world?.runes);
   world.coralMarks = normalizeCoralMarks(snapshot?.world?.coralMarks);
   for (const [x, y, material] of snapshot?.world.edits ?? []) editTile(world, x, y, material);
   if (Array.isArray(snapshot?.world.saplings)) world.saplings = snapshot.world.saplings.map((s) => ({ ...s }));
@@ -845,7 +850,7 @@ export function stepGame(game, input, dt) {
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
   if (fallDamage) {
-    fallLoss = takeDamage(player, Math.max(0, Math.round(fallDamage * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
+    fallLoss = takeDamage(player, Math.max(0, Math.round(fallDamage / (1 + .5 * (game.progress.runes?.feather || 0)) * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
     player.hurt = Math.max(player.hurt, 0.85);
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
@@ -934,7 +939,7 @@ export function stepGame(game, input, dt) {
   }
   stepBleed(player, dt, game.effects);
   stepPoison(player, dt, game.effects);
-  if (player.health > 0) player.health = Math.min(MAX_HEALTH, player.health + (player.skillBonuses?.regen ?? 0) * dt);
+  if (player.health > 0) player.health = Math.min(MAX_HEALTH, player.health + ((player.skillBonuses?.regen ?? 0) + .5 * (game.progress.runes?.spring || 0)) * dt);
   const fatalBleed = (player.bleed ?? 0) > 0 && player.health === 0;
   const fatalPoison = (player.poison ?? 0) > 0 && player.health === 0;
   if (hit) {
@@ -1799,12 +1804,13 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
-    if (item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'telescope') continue;
+    if (item.kind === 'rune' && item.receipt) continue;
+    if (item.kind !== 'rune' && item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'telescope') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
     if (item.kind === 'coliseum-pedestal' && world.coliseumTrial && world.coliseumTrial.status !== 'idle') continue;
     if (item.kind === 'piston-helm' && world.coliseumPiston?.status !== 'idle' && world.coliseumPiston?.status !== 'raised') continue;
     if (item.kind === 'telescope' && game.usingTelescope) continue;
-    const difference = item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' || item.kind === 'telescope' ? templeDoorDistance(player, item) : itemDistance(player, item);
+    const difference = item.kind === 'rune' ? runeDistance(player,item) : item.kind === 'temple-sign' || item.kind === 'coliseum-pedestal' || item.kind === 'piston-helm' || item.kind === 'telescope' ? templeDoorDistance(player, item) : itemDistance(player, item);
     if (difference < distance) {
       distance = difference;
       result = item;
@@ -2132,7 +2138,7 @@ export function advanceMining(game, target, current, dt, slot = 0) {
     (fixture || (current.tx === tx && current.ty === ty && current.material === before));
   const duration = (tier ? rule.pickaxe * (ITEMS[tool].miningTime ?? 1) : rule.hand) *
     (equippedAddon(game, 'hands')?.miningSpeed ? 1 - equippedAddon(game, 'hands').miningSpeed : 1) *
-    (1 - (game.player.skillBonuses?.mine ?? 0)) *
+    (1 - (game.player.skillBonuses?.mine ?? 0)) / (1 + .2 * (game.progress.runes?.stone || 0)) *
     (playerInWater(game.world, game.player) ? 4 : 1);
   const previousProgress = same ? current.progress : 0;
   const progress = previousProgress + dt / duration;
@@ -2206,6 +2212,9 @@ export function awardTileAction(game, action, removedDoor = Boolean(action.suppo
   const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
+  if (amount > 0 && ORE_MATERIALS.has(action.before) && game.progress.runes?.pearl) {
+    game.player.oxygen = Math.min(oxygenCapacity(game), game.player.oxygen + 3 * game.progress.runes.pearl);
+  }
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
   if (supportedKelp) {
     game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount));

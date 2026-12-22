@@ -1,3 +1,4 @@
+import { renderRuneInventory } from './rune-ui.js';
 import { playSound } from './audio/engine.js';
 import { bindSupport } from './support-ui.js';
 import { createLifeAnimation } from './life-animation.js';
@@ -248,6 +249,7 @@ export function createUI(actions, version) {
   const skyReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function closePanel(panel, immediate = false, silent = immediate) {
     if (!panel.open || panel.classList.contains('sky-leaving') && !immediate) return;
+    if (panel.id === 'rune-panel') actions.leaveRune();
     if (!silent) {
       if (panel.id === 'backpack-panel') {
         playSound(inventoryUI.openChestId() ? 'sfx.world.chest.close' : 'sfx.ui.inventory.close');
@@ -444,6 +446,7 @@ export function createUI(actions, version) {
     openChestId: inventoryUI.openChestId,
     updateCustomize: (game) => characterEditor.open(game.player.appearance),
     updateBackpack(game) {
+      renderRuneInventory(game.progress.runes,playerStatusEffects(game.player));
       const classButton = byId('backpack-class');
       const activeClass = CLASS_DEFS[game.classes.active];
       classButton.hidden = !activeClass;

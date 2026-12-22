@@ -1,3 +1,4 @@
+import { runeLevels } from './gameplay/runes.js';
 import { normalizeLives } from './lives.js';
 import { breathFlaskCooldown, normalizeBreathFlaskCooldown } from './breath-flask.js';
 import { normalizeCoralMarks } from './world/ocean-layout.js';
@@ -75,6 +76,8 @@ export function decodeSave(data) {
       health: player?.health, lives: normalizeLives(player?.lives), oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
+      ...(gear.runes ? {runes:runeLevels(gear.runes)} : {}),
+      ...(typeof gear.runeChoice?.token === 'string' && typeof gear.runeChoice?.id === 'string' ? {runeChoice:gear.runeChoice} : {}),
       learnedRecipes: normalizeLearnedRecipes(gear.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(gear.recipeRewards),
       classes: gear.classes,
@@ -93,7 +96,7 @@ export function decodeSave(data) {
       ...(Number.isFinite(gear.mana) ? { mana: Math.max(0,Math.min(30,gear.mana)) } : {}),
       breathFlaskCooldown: normalizeBreathFlaskCooldown(gear.breathFlaskCooldown),
       ringCooldown: Number.isFinite(gear.ringCooldown) ? Math.max(0, Math.min(ROOT_RING.cooldown, gear.ringCooldown)) : 0 },
-    world: { edits, doors, tent, rafts: decodeRafts(world.rafts, WEST_EXTENSION * TILE), harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
+    world: { ...(world.runes ? {runes:world.runes} : {}), edits, doors, tent, rafts: decodeRafts(world.rafts, WEST_EXTENSION * TILE), harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
       breathFlaskLootAdded: world.breathFlaskLootAdded === true,
       kelpRegrowth: world.kelpRegrowth && typeof world.kelpRegrowth === 'object' ? world.kelpRegrowth : {},
       coralMarks: normalizeCoralMarks(world.coralMarks),
@@ -139,6 +142,8 @@ export function encodeSave(game, saveTerrain = true) {
     player: position,
     inventory: Object.fromEntries(['hotbar', 'backpack'].map((group) => [group, inventory[group].map((stack) => stack && { ...stack })])),
     progress: { snorkel: progress.snorkel,
+      ...(Object.keys(progress.runes ?? {}).length ? {runes:runeLevels(progress.runes)} : {}),
+      ...(progress.runeChoice ? {runeChoice:progress.runeChoice} : {}),
       learnedRecipes: normalizeLearnedRecipes(progress.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(progress.recipeRewards),
       classes: game.classes,
@@ -152,7 +157,8 @@ export function encodeSave(game, saveTerrain = true) {
       ...(ringCooldown ? { ringCooldown } : {}),
       ...(breathFlaskCooldown(game) > 0 ? { breathFlaskCooldown: breathFlaskCooldown(game) } : {}) },
     world: {
-      generator: WORLD_VERSION, edits, doors, ...(tent ? { tent } : {}),
+      generator: WORLD_VERSION, edits, doors,
+      runes: Object.fromEntries(Array.from(world.runes ?? []).filter(([,rune]) => rune.receipt).map(([id,rune]) => [id,rune.receipt])), ...(tent ? { tent } : {}),
       ...(rafts.length ? { rafts } : {}),
       ...(pirateCooldown > 0 ? { pirateCooldown } : {}),
       harvested: Array.from(world.harvested),

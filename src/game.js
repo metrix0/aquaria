@@ -1,3 +1,6 @@
+import { createRuneSync } from './multiplayer/rune-sync.js';
+import { renderRuneOffers } from './rune-ui.js';
+import { canReachRune } from './gameplay/runes.js';
 import { createAudioDirector } from './audio/director.js';
 import { bossArrival, cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
 import { emitBreath, emitBurst, emitStride, updateParticles } from './particles.js';
@@ -61,6 +64,7 @@ const worldId = active();
 const soloSave = createBrowserSave(saveKey(worldId));
 let hosting = false;
 let combatSync;
+let runeSync;
 const reducedMotion = reducedEffects();
 const newAppearance = consumeNewGame();
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
@@ -260,6 +264,7 @@ async function enterRoom(value) {
     const connection = await connectRoom(config, invite, {
       ended: () => { if (room) void leaveRoom(); },
       tile: (...args) => room ? applyTerrain(game, ...args) : pendingTiles.push(args),
+      rune: (sender,message) => runeSync?.receive(sender,message),
       combat: (sender, message) => combatSync?.receive(sender,message),
       raft: (sender, message) => { if (room) applyRemoteRafts(game, sender, message, game.elapsed); },
       status: (status) => {
@@ -334,7 +339,25 @@ async function leaveRoom() {
   ui.close('room-panel');
 }
 
+function bindRunes() {
+  runeSync?.cancel();
+  runeSync = createRuneSync({
+    game, host: !room || hosting, self: room?.peerId ?? 'solo',
+    peer: id => game.wayfarerPeersAll?.find(p => p.id === id),
+    send: message => room?.sendRune(message), authority: () => combatSync?.authority(),
+    show: rune => {
+      renderRuneOffers(rune,game.progress.runes,id => runeSync.choose(id));
+      ui.open('rune-panel',rune);
+      playSound('sfx.world.puzzle.turn');
+    },
+    dismiss: () => ui.close('rune-panel'),
+    notice: text => ui.notify(text), save: storeProgress,
+  });
+}
+
 function switchView() {
+  ui.close('rune-panel');
+  bindRunes();
   ui.close('backpack-panel');
   ui.close('craft-panel');
   ui.close('items-panel');
@@ -413,6 +436,7 @@ const ui = createUI({
     if (id === 'customize-panel') ui.updateCustomize(game);
     storeProgress();
   },
+  leaveRune: () => runeSync?.cancel(),
   select, enterRoom, leaveRoom, copyRoom, restart, inventoryChanged,
   getGame: () => game,
   chooseClass(id) {
@@ -548,6 +572,7 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
+    if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
       const outcome = maintainRaft(game, item);
       if (outcome?.inventoryChanged) inventoryChanged();
@@ -673,6 +698,8 @@ const input = bindInput(canvas, camera, {
         return true;
       }
     }
+    const rune = !editPending && [...(game.world.runes?.values() ?? [])].find(r => !r.receipt && Math.abs(r.x-worldX) <= 13 && worldY >= r.y-r.height && worldY <= r.y && canReachRune(game.player,r));
+    if (rune) { runeSync.open(rune); input.stopMining(); return true; }
     const sign = templeSignAt(game, worldX, worldY);
     if (sign && !editPending) {
       if (game.readingTempleSign) {
@@ -1045,6 +1072,7 @@ resize();
 select(0);
 updateRoomUI();
 
+bindRunes();
 const invite = roomCode(location.hash);
 if (invite && available) void enterRoom(invite);
 else if (sessionStorage.getItem('aquaria.openRoom')) {
@@ -1242,6 +1270,7 @@ function frame(now) {
   game.wayfarerPeers = peers;
   game.wayfarerPeersAll = allPeers;
   combatSync?.tick(now,dt,allPeers);
+  runeSync.tick(now);
   game.localPeerId = room?.peerId ?? null;
   if (room) {
     // Share rafts this player steers, owns or just changed, and drop rafts whose owners left.

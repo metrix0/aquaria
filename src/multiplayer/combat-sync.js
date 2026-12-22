@@ -375,6 +375,6 @@ export function createCombatSync(room, hosting, game) {
       }
     }
   }
-  return {prepare,tick,receive,action:(action,value)=>world.remoteMobAction?.(action,value),
+  return {prepare,tick,receive,authority:()=>authority,action:(action,value)=>world.remoteMobAction?.(action,value),
     close(){world.combatReplica=false;world.remoteMobDamage=null;world.remoteMobStatus=null;world.remoteMobAction=null;world.combatPoisonReward=null;world.shareSoulReward=null;if(temple)temple.shareSoulReward=null;world.combatTargets=null;delete game.player.netPeerId;}};
 }

@@ -1,4 +1,5 @@
 import { drawParticles } from './particles.js';
+import { drawRune, drawRuneLight } from './rune-art.js';
 import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
@@ -3666,7 +3667,9 @@ export function createRenderer(canvas) {
       if (item.x < camera.x - margin || item.x > camera.x + camera.width + margin)
         continue;
       const { x, y } = item;
-      if (item.kind === "gem-growth") {
+      if (item.kind === "rune") {
+        if (y >= camera.y && y - item.height <= camera.y + camera.height) drawRune(ctx,item);
+      } else if (item.kind === "gem-growth") {
         if (item.floor < top || item.floor > bottom + 3 || !activeGemGrowth(world, item)) continue;
         drawGemGrowth(polygon, rect, item, TILE);
       } else if (item.kind === "kelp") {
@@ -5982,6 +5985,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (!coralLungIntact(lung, (x, y) => waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE)),
           (x, y) => Boolean(tileAt(world, Math.floor(x / TILE), Math.floor(y / TILE))))) continue;
       drawCoralLungGlow(ctx, lung, elapsed, reducedMotion);
+    }
+    if (!overview) for (const rune of world.runes?.values() ?? []) {
+      if (rune.x < camera.x-40 || rune.x > camera.x+camera.width+40 ||
+          rune.y < camera.y-32 || rune.y-rune.height > camera.y+camera.height+32) continue;
+      drawRuneLight(ctx, rune, time, reducedMotion);
     }
     if (!overview && !inTemple) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
     if (!overview) drawPlayerWebOverlay(ctx, player, time, reducedMotion);

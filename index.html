@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/classes.css">
   <link rel="stylesheet" href="./src/menu-ui.css">
+  <link rel="stylesheet" href="./src/runes.css">
   <script type="module" src="./src/game.js"></script>
 </head>
 <body>
@@ -240,6 +241,12 @@
       </form>
     </dialog>
 
+    <dialog id="rune-panel" aria-labelledby="rune-title" aria-describedby="rune-hint">
+      <div class="dialog-head"><h2 id="rune-title">Tide stone</h2><button type="button" data-close aria-label="Leave tide stone">×</button></div>
+      <p id="rune-hint">Choose one permanent power. The stone will fall silent.</p>
+      <div id="rune-offers"></div>
+    </dialog>
+
     <dialog id="backpack-panel" aria-labelledby="backpack-title">
       <div class="dialog-head"><h2 id="backpack-title">Backpack</h2><button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button><button data-close aria-label="Close inventory" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <section class="chest-storage" id="chest-storage" aria-labelledby="chest-storage-title" hidden>
@@ -280,6 +287,7 @@
           </section>
         </div>
       </div>
+      <section id="rune-inventory" aria-labelledby="rune-inventory-title" hidden><h3 id="rune-inventory-title">Active runes &amp; effects</h3><div class="rune-list"></div></section>
       <div id="inventory-drag" class="slot" hidden aria-hidden="true"><span></span><b></b></div>
       <div id="inventory-tooltip" role="tooltip" hidden><strong aria-hidden="true"></strong><small></small><em></em></div>
     </dialog>
