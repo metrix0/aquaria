@@ -32,7 +32,7 @@ import { spawnPirateShip } from './gameplay/pirates.js';
 import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
-import { WEATHER_MODES, worldConditions } from './environment.js';
+import { START_WORLD_TIME, WEATHER_MODES, worldConditions } from './environment.js';
 import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
@@ -413,6 +413,10 @@ const ui = createUI({
   beforePanel(id, source) {
     input.clear();
     if (id === 'craft-panel') {
+      if (!game.progress.craftHintDismissed) {
+        game.progress.craftHintDismissed = true;
+        game.dirty = true;
+      }
       craftingBench = source;
       if ([WORKBENCH.id, FIREPLACE.id, CAULDRON.id].includes(source?.kind)) {
         playSound('sfx.world.' + source.kind, { position: { x: source.x, y: source.y } });
@@ -1132,6 +1136,12 @@ function frame(now) {
     game.dirty = true;
   }
   const worldTime = room?.worldAge(now) ?? game.worldTime;
+  // The solo clock starts at midday, and multiplayer age counts from hosting.
+  if (!game.progress.craftHintDismissed &&
+      Math.max(0, game.worldTime - START_WORLD_TIME) + (room ? worldTime : 0) >= 5 * 60) {
+    game.progress.craftHintDismissed = true;
+    game.dirty = true;
+  }
   const conditions = worldConditions(worldTime, game.weatherSeed, WEATHER_MODES[weatherModeIndex].id);
   let shake = { x: 0, y: 0 };
   if (!playing) {

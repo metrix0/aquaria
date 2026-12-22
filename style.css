@@ -198,11 +198,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   --hotbar-slot-width: 48px;
   --hotbar-slot-gap: 5px;
   padding: 0 0 14px; text-align: center; display: flex; flex-direction: column; align-items: center;
-  max-width: 100vw;
+  position: relative; width: 100%; max-width: 100vw;
 }
 .craft-hint {
-  position: absolute; z-index: 3; top: max(10px, env(safe-area-inset-top));
-  left: max(10px, env(safe-area-inset-left)); padding: 4px 7px;
+  position: absolute; z-index: 3; bottom: max(10px, env(safe-area-inset-bottom));
+  right: max(10px, env(safe-area-inset-right)); padding: 4px 7px;
   border: 1px solid #a58b604d; border-radius: 3px; background: #14232bbd;
   color: #e6cfaa; font-size: 11px; line-height: 1.3;
 }
@@ -212,11 +212,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   color: #f5deb4; font: 10px var(--mono);
 }
 .craft-hint-touch { display: none; }
+@media (max-width: 780px) {
+  .craft-hint { bottom: 100%; }
+}
 @media (pointer: coarse) {
   .craft-hint-keyboard { display: none; }
   .craft-hint-touch { display: inline; }
   .craft-hint { min-height: 34px; }
-  html.clean-play .craft-hint { top: calc(max(8px, env(safe-area-inset-top)) + 48px); }
 }
 #game:has(dialog[open], #explorers-map:not([hidden]), .boss-hud:not([hidden]), #kraken-boss-bar:not([hidden])) .craft-hint { visibility: hidden; }
 .slots { display: flex; gap: var(--hotbar-slot-gap); padding: 5px; background: #071721f2; border: 1px solid var(--line); border-radius: 5px; }

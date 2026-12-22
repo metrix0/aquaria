@@ -84,6 +84,7 @@ export function createGame(snapshot) {
     openedChests: new Set(snapshot?.progress?.openedChests ?? []),
     inventory: new Inventory(snapshot?.inventory),
     progress: {
+      craftHintDismissed: snapshot?.progress?.craftHintDismissed === true,
       learnedRecipes: normalizeLearnedRecipes(snapshot?.progress?.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(snapshot?.progress?.recipeRewards),
       snorkel: snapshot?.progress?.snorkel ?? null,
@@ -249,7 +250,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     world,
     inventory: new Inventory(),
     chests: restoreChests(world, undefined, undefined, previous.weatherSeed),
-    progress: { snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [] },
+    progress: { snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [], craftHintDismissed: previous.progress.craftHintDismissed },
     classes: createClassProgress(),
     openedChests: new Set(),
     player,

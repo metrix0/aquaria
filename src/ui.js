@@ -46,7 +46,7 @@ export function createUI(actions, version) {
   const handRecipes = recipes.filter(({ recipe }) => !recipe.station);
 
   function updateCraftHint(game) {
-    const available = !game.player.downed && handRecipes.some(({ recipe }) => canCraftItem(game, recipe));
+    const available = !game.progress.craftHintDismissed && !game.player.downed && handRecipes.some(({ recipe }) => canCraftItem(game, recipe));
     if (craftHint.hidden === available) craftHint.hidden = !available;
   }
   const itemsMenu = createItemsMenu(byId('items-panel'), actions.giveItem);

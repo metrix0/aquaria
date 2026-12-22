@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIN_DEPTH_METERS, hudVisibility } from '../src/hud-state.js';
-import { areaDepth, createGame, transitionZone } from '../src/gameplay/simulation.js';
+import { areaDepth, createGame, resetRoomProgress, transitionZone } from '../src/gameplay/simulation.js';
+import { decodeSave, encodeSave } from '../src/save.js';
 import { WATER_TEMPLE_ZONE } from '../src/world/water-temple-interior.js';
 
 test('full oxygen stays hidden while health remains independent', () => {
@@ -28,4 +29,15 @@ test('depth stays hidden inside the water temple', () => {
   const depth = areaDepth(game);
   assert.equal(depth, 0);
   assert.equal(hudVisibility(100, 100, depth).showDepth, false);
+});
+
+test('crafting hint dismissal survives saving and resetting room progress', () => {
+  const game = createGame();
+  assert.equal(game.progress.craftHintDismissed, false);
+  assert.equal(createGame(decodeSave(encodeSave(game))).progress.craftHintDismissed, false);
+
+  game.progress.craftHintDismissed = true;
+  const restored = createGame(decodeSave(encodeSave(game)));
+  assert.equal(restored.progress.craftHintDismissed, true);
+  assert.equal(resetRoomProgress(restored).progress.craftHintDismissed, true);
 });
