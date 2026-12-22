@@ -204,7 +204,17 @@ export function spawn(world, oxygen, appearance, armor = null, feet = null) {
   return { x: point.x, y, ...PLAYER_SIZE, dx: 0, dy: 0, fallDistance: 0, grounded: false, jumpGrace: 0, canShortenJump: false, parrotFlutterReady: false, parrotFlutterTime: 0, parrotFlutterUsed: false, facing: 1, walkPhase: 0, health: MAX_HEALTH, lives: MAX_LIVES, oxygen, armor, feet, hurt: 0, stun: 0, confused: 0, confusedStyle: null, confusedGrace: 0, bleed: 0, bleedTick: 0, blindness: 0, poison: 0, poisonTick: 0, neurotoxin: 0, monolithSlow: 0, monolithTether: null, webbed: false, webStruggle: 0, webIdleTimer: 0, webLastMask: 0, webGrace: 0, webShake: 0, hook: null, dancing: 0, emoji: null, appearance: normalizeAppearance(appearance) };
 }
 
+// Direct enemy hits and outgoing contacts share the same music signal.
 export function takeDamage(player, damage, fractional = false) {
+  const loss = applyDamage(player, damage, fractional);
+  if (loss > 0 && !fractional && !player.remoteCombat) {
+    player.audioCombatSerial = (player.audioCombatSerial ?? 0) + 1;
+  }
+  return loss;
+}
+
+// Environmental damage still applies armor, shields and hit feedback.
+export function applyDamage(player, damage, fractional = false) {
   if (player.downed || player.rushTime > 0 || player.infinityHealth) {
     if (player.rushTime > 0 && damage > 0 && !fractional && !player.remoteCombat && !player.downed) combatSound('shield.block');
     return 0;
@@ -864,7 +874,7 @@ function stepOverTimeDebuff(player, dt, effects, key, tickKey, color) {
   while (player[tickKey] <= 0 && player[key] > 0 && player.health > 0) {
     player[tickKey] += 1;
     if (player.rushTime > 0) continue;
-    if (player.skillBonuses?.wardenResistance || player.skillBonuses?.desperateResist || player.bracing || player.allyAegis || player.perfectArmor) lost += takeDamage(player, 1, true);
+    if (player.skillBonuses?.wardenResistance || player.skillBonuses?.desperateResist || player.bracing || player.allyAegis || player.perfectArmor) lost += applyDamage(player, 1, true);
     else { player.health = Math.max(0, player.health - 1); player.damageSequence = (player.damageSequence ?? 0) + 1; lost += 1; }
     effects?.push({
       x: player.x + (Math.random() - 0.5) * 8,

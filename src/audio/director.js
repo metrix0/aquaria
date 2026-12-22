@@ -1,6 +1,7 @@
 import { audio } from './engine.js';
 import { catalog } from './catalog.js';
 import { TILE, WEST_EXTENSION } from '../world/generation.js';
+import { rainDensity } from '../world/immersion.js';
 import { zoneAt } from '../world/zones.js';
 import { groveDistance, inRootGrove, isDryIslandCave, ROOT_GROVE } from '../world/island-cave.js';
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from '../world/shipwreck.js';
@@ -9,6 +10,9 @@ import { playerHeadInWater, playerInWater } from '../gameplay/player.js';
 import { bossEncounter } from '../gameplay/boss-encounter.js';
 
 export { bossIds } from '../gameplay/boss-encounter.js';
+const AREA_SETTLE_MS = 1200;
+const BOSS_RELEASE_MS = 1200;
+const COMBAT_HOLD_MS = 8000;
 const GROVE_MUSIC_REACH = 112;
 const GROVE_MUSIC_HORIZONTAL_REACH = GROVE_MUSIC_REACH + 30;
 const GROVE_MUSIC_FULL_DISTANCE = 9;
@@ -55,9 +59,10 @@ export function musicFor({ area, night, boss, combat, downed, arrival, grove }, 
   return choices.find(id => id && registry[id]) ?? null;
 }
 export function createAudioDirector(engine = audio, registry = catalog) {
-  let previousGame, previousPlayer, previousHealth, previousDowned, previousInWater, previousBoss, previousCombatSerial;
+  let previousGame, previousPlayer, previousHealth, previousDowned, previousInWater, previousCombatSerial;
+  let previousWorld, combatArea, boss, lastBossAt;
   let combatUntil = 0, area, pendingArea, areaSince = 0, next = 0;
-  let nextSplash = 0;
+  let nextSplash = 0, groveGain = 0;
   let stableUnderwater = false, pendingUnderwater = false, waterSince = 0;
   function update(game, conditions, { now, arrival = false, playing = true, encounter } = {}) {
     if (!Number.isFinite(now) || now < next) return;
@@ -65,17 +70,23 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const p = game.player, underwater = playerHeadInWater(game.world, p);
     const inWater = playerInWater(game.world, p);
     const combatSerial = p.audioCombatSerial ?? 0;
-    if (previousGame !== game) {
-      previousGame = game; previousHealth = p.health; previousDowned = !!p.downed;
-      previousInWater = inWater; nextSplash = now; stableUnderwater = pendingUnderwater = underwater; waterSince = now; previousBoss = null; previousPlayer = p; previousCombatSerial = combatSerial;
+    const reset = previousGame !== game || previousPlayer !== p || previousWorld !== game.world;
+    if (reset) {
+      previousWorld = game.world;
+      boss = null;
+      groveGain = 0;
+      if (previousGame !== game) previousDowned = !!p.downed;
+      previousGame = game; previousHealth = p.health;
+      previousInWater = inWater; nextSplash = now; stableUnderwater = pendingUnderwater = underwater; waterSince = now;
+      previousPlayer = p; previousCombatSerial = combatSerial;
       combatUntil = 0; area = null; pendingArea = null;
     }
     if (underwater !== pendingUnderwater) { pendingUnderwater = underwater; waterSince = now; }
     if (now - waterSince >= 450) stableUnderwater = pendingUnderwater;
     engine.setListener({ x: p.x, y: p.y + p.height / 2, underwater: stableUnderwater });
+    const contact = playing && combatSerial > previousCombatSerial;
     if (playing) {
-      if (p.health < previousHealth) { combatUntil = now + 8000; void engine.play('sfx.player.hurt'); }
-      if (combatSerial > (previousPlayer === p ? previousCombatSerial : 0)) combatUntil = now + 8000;
+      if (p.health < previousHealth) void engine.play('sfx.player.hurt');
       if (!!p.downed !== previousDowned) void engine.play(p.downed ? 'sfx.player.death' : 'sfx.player.respawn');
       // A swimmer taking a breath has not left the water.
       if (inWater !== previousInWater && now >= nextSplash) {
@@ -83,15 +94,40 @@ export function createAudioDirector(engine = audio, registry = catalog) {
         nextSplash = now + 600;
       }
     }
-    previousHealth = p.health; previousDowned = !!p.downed; previousInWater = inWater; previousPlayer = p; previousCombatSerial = combatSerial;
+    previousHealth = p.health; previousDowned = !!p.downed; previousInWater = inWater; previousCombatSerial = combatSerial;
     const candidate = areaFor(game, underwater || (inWater && !p.raftId && !p.isSailingOnRaft));
     if (candidate !== pendingArea) { pendingArea = candidate; areaSince = now; }
-    if (!area || now - areaSince >= 1200) area = candidate;
-    const boss = encounter === undefined ? bossFor(game) : encounter;
-    if (boss?.id !== previousBoss && boss) void engine.play('sfx.boss.' + boss.id + '.intro');
-    previousBoss = boss?.id ?? null;
-    const combat = now < combatUntil;
-    const groveGain = groveMusicGain(p, candidate);
+    // The tree theme follows distance immediately. On leaving its reach, the
+    // cave must take over even if a previous surface transition is still pending.
+    const leavingGrove = groveGain > 0 && candidate === 'cave';
+    groveGain = groveMusicGain(p, candidate);
+    if (!area || now - areaSince >= AREA_SETTLE_MS || (leavingGrove && !groveGain)) area = candidate;
+
+    // Brief gaps between enemy attacks can clear the HUD encounter. Retain
+    // the same living boss for these gaps, never across a death or world change.
+    const previousBoss = boss;
+    const active = encounter === undefined ? bossEncounter(game) : encounter;
+    if (p.downed || p.flightOrigin || p.godMode) {
+      boss = null;
+    } else if (active) {
+      boss = active;
+      lastBossAt = now;
+      if (boss.id !== previousBoss?.id) void engine.play('sfx.boss.' + boss.id + '.intro');
+    } else if (!boss?.mob || boss.mob.health <= 0 || boss.mob.respawn > 0 ||
+        now - lastBossAt >= BOSS_RELEASE_MS) {
+      boss = null;
+    }
+
+    // Boss hits must not leave an ordinary battle queued behind the boss.
+    if (boss || previousBoss || p.downed || p.flightOrigin || p.godMode) {
+      combatUntil = 0;
+    } else if (contact) {
+      combatArea = candidate;
+      combatUntil = now + COMBAT_HOLD_MS;
+    } else if (area === candidate && combatArea !== area) {
+      combatUntil = 0;
+    }
+    const combat = now < combatUntil && combatArea === area;
     const score = musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival, grove: groveGain > 0 }, registry);
     const scoreGain = score === 'music.area.root-grove' ? groveGain : 1;
     engine.setLoop('score', score, { fade: boss ? .85 : 2.4, gain: scoreGain * (playing ? 1 : .65) });
@@ -99,7 +135,14 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     // The ocean and underwater areas already have their own pressure beds.
     // Do not stack an unrelated muffled layer over them.
     engine.setLoop('underwater', null, { fade: .6 });
-    engine.setLoop('weather', !stableUnderwater && ['island','sailing','jungle'].includes(area) && conditions.rain > .04 ? 'ambience.rain' : null, { fade: 1.2, gain: Math.min(1, conditions.rain ?? 0) });
+    // Rain reaches swimmers at the surface as well as the shore and raft.
+    // Follow the visible rain front, independently of the score's area delay.
+    const exposed = !stableUnderwater && ['island', 'sailing', 'jungle', 'ocean', 'mermaid'].includes(candidate);
+    const rain = exposed ? Math.min(1, Math.max(0, conditions.rain ?? 0)) : 0;
+    const density = rain > 0 ? rainDensity(p.x, conditions.front) : 0;
+    engine.setLoop('weather', rain > 0 ? 'ambience.rain' : null, {
+      fade: 1.2, gain: Math.sqrt(rain) * (.65 + .35 * density),
+    });
   }
   return { update };
 }

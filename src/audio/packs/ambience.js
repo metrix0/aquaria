@@ -15,7 +15,7 @@ export default {
   'ambience.area.shipwreck': bed('shipwreck', .93),
   'ambience.area.root-grove': bed('root-grove', .48),
   'ambience.underwater': bed('underwater', .60),
-  'ambience.rain': bed('rain', .40),
+  'ambience.rain': bed('rain', 1),
   'sfx.environment.thunder.near': {
     bus: 'sfx', files: ['ambience/thunder-near-1.ogg', 'ambience/thunder-near-2.ogg', 'ambience/thunder-near-3.ogg'],
     gain: .63, radius: 900, cooldown: .7, pitchVariance: .025, priority: 3,

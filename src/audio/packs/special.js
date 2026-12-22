@@ -5,7 +5,7 @@ const score = (name, gain = .8) => ({ bus: 'music', files: ['exploration-alt/' +
 export default {
   // Compensate for the music bus trim to retain the original menu volume.
   'music.menu': score('island', .85 / .65),
-  'music.area.root-grove': { bus: 'music', files: ['special/beneath-the-boughs.ogg'], gain: .8 },
+  'music.area.root-grove': { bus: 'music', files: ['special/root-grove.ogg'], gain: .8 },
   'music.area.mermaid': score('ocean'),
   'music.area.shipwreck': score('cave'),
   'music.area.water-temple': score('underground'),

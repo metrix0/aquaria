@@ -1,5 +1,5 @@
 import { harmful } from './effect-potency.js';
-import { applyConfusion, takeDamage } from './player.js';
+import { applyConfusion, applyDamage } from './player.js';
 import { MATERIAL } from '../content.js';
 import { editTile, hasTileEdit, tileAt } from '../world.js';
 import { TILE } from '../world/generation.js';
@@ -87,7 +87,7 @@ function hitPlayer(player, effects, damage, x, y, message, status = {}) {
       ((player.confused ?? 0) > 0 && player.confusedStyle === 'stars'))) {
     return;
   }
-  takeDamage(player, damage);
+  applyDamage(player, damage);
   player.hurt = 1;
   if (status.bleed) {
     player.bleed = Math.max(player.bleed ?? 0, harmful(player, status.bleed));

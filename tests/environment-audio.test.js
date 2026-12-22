@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEnvironmentAudio } from '../src/world/environment-audio.js';
+import { takeDamage } from '../src/gameplay/player.js';
 import { createGame } from '../src/gameplay/simulation.js';
 import { birdFlightsAt } from '../src/world/birds.js';
 import { stormBurstAt } from '../src/lightning.js';
@@ -172,7 +173,7 @@ test('the root grove music grows louder along the cave approach', () => {
   assert.equal(near.gain, 1);
   assert.equal(layers.get('environment').id, 'ambience.area.root-grove');
   assert.equal(move(ROOT_GROVE.column, ROOT_GROVE.floor - 9, false).gain, .65);
-  game.player.health -= 1;
+  takeDamage(game.player, 1);
   assert.equal(move(ROOT_GROVE.column, ROOT_GROVE.floor - 9).id, 'music.action.default');
   assert.equal(layers.get('score').gain, 1);
   now += 9000;

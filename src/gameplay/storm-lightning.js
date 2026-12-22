@@ -1,6 +1,6 @@
 import { MATERIAL } from '../content.js';
 import { harmful } from './effect-potency.js';
-import { takeDamage } from './player.js';
+import { applyDamage } from './player.js';
 import { isStormConditions, nextStormStrike, playerSurfaceTileY, rollsSurfaceStrike, SURFACE_MAX_TILE_Y } from '../lightning.js';
 import { tileAt } from '../world.js';
 import { TILE, WATER, WATER_ROW } from '../world/generation.js';
@@ -115,7 +115,7 @@ export function stepStormLightning(game, input) {
   current.hitPlayer = true;
   player.hurt = Math.max(player.hurt ?? 0, 1.2);
   player.stun = Math.max(player.stun ?? 0, harmful(player, LIGHTNING_SHOCK_SECONDS));
-  const loss = takeDamage(player, LIGHTNING_DAMAGE);
+  const loss = applyDamage(player, LIGHTNING_DAMAGE);
   game.effects.push({
     x: player.x,
     y: player.y + player.height * 0.5,
