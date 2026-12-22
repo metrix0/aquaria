@@ -317,20 +317,36 @@
     <div id="life-hearts" hidden aria-live="polite" role="img" aria-label="3 of 3 lives"></div>
     <div id="life-game-over" hidden><div><p>THE LAST HEART</p><h2>Lost to the depths</h2><p>Your three lives have been consumed.</p><button id="life-menu" class="primary">Main Menu</button></div></div>
     <dialog id="pause-panel" aria-labelledby="pause-title">
-      <div class="dialog-head"><h2 id="pause-title">Paused</h2><button data-close aria-label="Close pause menu">×</button></div>
-      <p>Your progress is saved in this browser.</p>
-      <div class="dialog-actions"><button id="resume" class="primary">Resume</button><button id="pause-room">Multiplayer</button><button id="pause-account">Main Menu</button></div>
-      <div class="dialog-actions support-menu-actions"><button id="pause-report-bug">Report a Bug</button><button id="pause-contact-dev">Contact Developers</button></div>
-      <details id="audio-settings"><summary>Audio settings</summary>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem .7rem;align-items:center;margin:.6rem 0">
-        <label for="audio-master">Master</label><input id="audio-master" data-audio="master" type="range" min="0" max="100">
-        <label for="audio-music">Music</label><input id="audio-music" data-audio="music" type="range" min="0" max="100">
-        <label for="audio-ambience">Ambience</label><input id="audio-ambience" data-audio="ambience" type="range" min="0" max="100">
-        <label for="audio-sfx">Effects</label><input id="audio-sfx" data-audio="sfx" type="range" min="0" max="100">
-        <label for="audio-ui">Interface</label><input id="audio-ui" data-audio="ui" type="range" min="0" max="100">
-        <label for="audio-muted">Mute all</label><input id="audio-muted" data-audio="muted" type="checkbox">
-      </div></details>
-      <p id="version"></p>
+      <div class="pause-heading">
+        <div><h2 id="pause-title">Game paused</h2><p>Your progress is saved in this browser.</p></div>
+        <button type="button" class="pause-close" data-close aria-label="Close pause menu">×</button>
+      </div>
+      <div class="pause-layout">
+        <div class="pause-navigation">
+          <nav class="pause-actions" aria-label="Game actions">
+            <button type="button" id="resume" class="primary" autofocus><span class="pause-play-icon" aria-hidden="true"></span>Resume game</button>
+            <button type="button" id="pause-room">Multiplayer<span aria-hidden="true">›</span></button>
+            <button type="button" id="pause-account">Main menu<span aria-hidden="true">›</span></button>
+          </nav>
+          <div class="pause-support" role="group" aria-label="Support">
+            <h3>Support</h3>
+            <button type="button" id="pause-report-bug">Report a bug<span aria-hidden="true">›</span></button>
+            <button type="button" id="pause-contact-dev">Contact developers<span aria-hidden="true">›</span></button>
+          </div>
+        </div>
+        <details id="audio-settings" open>
+          <summary>Audio settings</summary>
+          <div class="pause-mixer">
+            <div class="pause-volume pause-volume-master"><label for="audio-master">Master</label><input id="audio-master" data-audio="master" type="range" min="0" max="100"><output for="audio-master" aria-hidden="true"></output></div>
+            <div class="pause-volume"><label for="audio-music">Music</label><input id="audio-music" data-audio="music" type="range" min="0" max="100"><output for="audio-music" aria-hidden="true"></output></div>
+            <div class="pause-volume"><label for="audio-ambience">Ambience</label><input id="audio-ambience" data-audio="ambience" type="range" min="0" max="100"><output for="audio-ambience" aria-hidden="true"></output></div>
+            <div class="pause-volume"><label for="audio-sfx">Effects</label><input id="audio-sfx" data-audio="sfx" type="range" min="0" max="100"><output for="audio-sfx" aria-hidden="true"></output></div>
+            <div class="pause-volume"><label for="audio-ui">Interface</label><input id="audio-ui" data-audio="ui" type="range" min="0" max="100"><output for="audio-ui" aria-hidden="true"></output></div>
+            <label class="pause-mute" for="audio-muted">Mute all<input id="audio-muted" data-audio="muted" type="checkbox" role="switch"></label>
+          </div>
+        </details>
+      </div>
+      <div class="pause-footer"><span class="pause-key-hint"><kbd>Esc</kbd> to close</span><p id="version"></p></div>
     </dialog>
     <dialog id="bug-report-panel" aria-labelledby="bug-report-title">
       <div class="dialog-head"><h2 id="bug-report-title">Report a Bug</h2><button data-close aria-label="Close">×</button></div>

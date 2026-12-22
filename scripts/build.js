@@ -1,5 +1,6 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
+import { buildVersion } from './build-version.js';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -24,7 +25,8 @@ for (const file of ['index.html', 'style.css', 'src', 'assets', 'manifest.webman
   await cp(new URL(file, root), new URL(file, dist), { recursive: true });
 }
 await cp(new URL('node_modules/@supabase/supabase-js/dist/umd/supabase.js', root), new URL('vendor/supabase.js', dist));
-await writeFile(new URL('src/build-info.js', dist), 'export const version = ' + JSON.stringify(pkg.version) + ';\n');
+const version = await buildVersion(pkg.version, root);
+await writeFile(new URL('src/build-info.js', dist), 'export const version = ' + JSON.stringify(version) + ';\n');
 const config = {
   url: process.env.AQUARIA_SUPABASE_URL ?? '',
   publishableKey: process.env.AQUARIA_SUPABASE_PUBLISHABLE_KEY ?? '',

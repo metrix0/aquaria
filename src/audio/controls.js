@@ -10,8 +10,23 @@ export function bindAudioControls(engine = audio, doc = document) {
   const settings = engine.getSettings();
   for (const control of root.querySelectorAll('[data-audio]')) {
     const name = control.dataset.audio;
-    if (name === 'muted') control.checked = settings.muted;
-    else control.value = Math.round(settings[name] * 100);
-    control.addEventListener('input', () => engine.setSettings({ [name]: name === 'muted' ? control.checked : Number(control.value) / 100 }));
+    if (name === 'muted') {
+      control.checked = settings.muted;
+      control.addEventListener('input', () => engine.setSettings({ muted: control.checked }));
+      continue;
+    }
+    const output = root.querySelector(`output[for="${control.id}"]`);
+    const renderVolume = () => {
+      const percentage = `${control.value}%`;
+      control.style.setProperty('--volume', percentage);
+      control.setAttribute('aria-valuetext', percentage);
+      if (output) output.value = percentage;
+    };
+    control.value = Math.round(settings[name] * 100);
+    renderVolume();
+    control.addEventListener('input', () => {
+      engine.setSettings({ [name]: Number(control.value) / 100 });
+      renderVolume();
+    });
   }
 }

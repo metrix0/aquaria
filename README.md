@@ -2,6 +2,8 @@
 
 Run `npm ci`, then `npm run dev` and open `http://localhost:4173`. Run `npm test` for the simulation and save compatibility checks and `npm run build` to create the Vercel output.
 
+The pause menu displays the package release version with the Git commit count and abbreviated commit SHA (for example, `v0.1.0 · Build 462 · 87c67c06`). Each commit automatically advances the build number the next time it is built. Shallow Vercel builds resolve the count from GitHub for the deployed commit, falling back to the commit SHA if the full history is unavailable.
+
 - `src/gameplay/` owns simulation, player movement and gameplay rules. `src/input.js`, `src/ui.js` and `src/render.js` handle browser input and presentation.
 - `src/content.js` defines stable content IDs and recipes. `src/world/` generates the base world, and `src/world.js` loads terrain chunks and tracks sparse changes.
 - `src/save.js` migrates older browser saves and stores tile edits by world coordinates with a generator version. Solo terrain and personal inventory, harvested resources and equipment are browser saves.

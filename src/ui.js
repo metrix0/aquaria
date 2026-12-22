@@ -296,7 +296,7 @@ export function createUI(actions, version) {
   }
 
   bindSupport(open);
-  byId('version').textContent = 'v' + version;
+  byId('version').textContent = 'v' + version.replace(/\+(\d+)\.([a-f0-9]+)$/i, ' · Build $1 · $2');
   byId('backpack').addEventListener('click', () => open('backpack-panel'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => open('craft-panel'));

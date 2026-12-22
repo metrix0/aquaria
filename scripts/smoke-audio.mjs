@@ -15,16 +15,20 @@ try {
     await page.locator('#scene').click({position:{x:100,y:100}});
     await page.waitForFunction(async()=>(await import('/src/audio/engine.js')).audio.getState().unlocked);
     await page.evaluate(()=>document.querySelector('#pause-panel').showModal());
+    assert.equal(await page.locator('#audio-settings').getAttribute('open'), '');
+    await page.locator('#audio-settings summary').click();
+    assert.equal(await page.locator('#audio-settings').getAttribute('open'), null);
     await page.locator('#audio-settings summary').click();
     await page.locator('#audio-music').fill('37');
+    assert.equal(await page.locator('output[for="audio-music"]').textContent(),'37%');
     await page.locator('#audio-muted').check();
     assert.equal(await page.evaluate(async()=>(await import('/src/audio/engine.js')).audio.getSettings().music),.37);
     assert.equal(await page.evaluate(async()=>(await import('/src/audio/engine.js')).audio.getSettings().muted),true);
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#scene')?.width>0);
     await page.evaluate(()=>document.querySelector('#pause-panel').showModal());
-    await page.locator('#audio-settings summary').click();
     assert.equal(await page.locator('#audio-music').inputValue(),'37');
+    assert.equal(await page.locator('output[for="audio-music"]').textContent(),'37%');
     assert.equal(await page.locator('#audio-muted').isChecked(),true);
     await page.locator('#audio-muted').uncheck();
     const result=await page.evaluate(async()=>{
