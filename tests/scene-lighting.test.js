@@ -47,14 +47,27 @@ test('cast shadows follow the sun and stop at the edge of the supporting surface
   grid.fill(1, 52, 57);
   const world = {grid, cols:10, rows:10, doors:new Map()};
   const fills = [];
-  const ctx = { save() {}, restore() {}, fillRect(...args) {fills.push(args)} };
+  const stops = [], opacities = [];
+  const ctx = { save() {}, restore() {},
+    createLinearGradient() { return { addColorStop(...args) { stops.push(args); } }; },
+    fillRect(...args) { fills.push(args); opacities.push(this.globalAlpha); },
+  };
   const draw = (skyProgress) => groundShadow(ctx, world, {}, [], {skyProgress, darkness:0, rain:0},
     4.5*TILE, 5*TILE, 12, 100, true);
   draw(0);
   assert.equal(fills[0][0], 2*TILE);
+  assert.equal(stops[0][1], '#09132600');
+  assert.equal(stops[2][1], '#09132600');
   fills.length = 0;
   draw(1);
   assert.equal(fills[0][0]+fills[0][2], 7*TILE);
+  fills.length = 0;
+  for (const gap of [0, 8, 16, 24, 32]) {
+    const count = opacities.length;
+    groundShadow(ctx, world, {}, [], {skyProgress:.5, darkness:0, rain:0}, 4.5*TILE, 5*TILE - gap, 12, 100, true);
+    if (gap === 32) assert.equal(opacities.length, count);
+    else if (gap) assert.ok(opacities[count] < opacities[count - 2]);
+  }
   fills.length = 0;
   grid.fill(0);
   draw(.5);

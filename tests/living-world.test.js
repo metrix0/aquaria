@@ -119,5 +119,10 @@ test('rim direction follows the colored light gradient, contact shadows stop at 
   world.grid[8 * world.cols + 5] = MATERIAL.air;
   const marks = [];
   contactShadow((...args) => marks.push(args), world, walker.x, 128, 12);
-  assert.ok(marks.length && marks.every(([x, , w]) => x + w <= walker.x));
+  const ledge = marks.filter(([, y]) => y < 144);
+  assert.ok(ledge.length && ledge.every(([x, , w]) => x + w <= walker.x));
+  const alpha = mark => parseInt(mark[4].slice(-2), 16);
+  const lower = marks.filter(([, y]) => y >= 144);
+  assert.ok(lower.length);
+  assert.ok(Math.max(...lower.map(alpha)) < Math.max(...ledge.map(alpha)));
 });

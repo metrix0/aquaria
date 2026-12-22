@@ -72,7 +72,7 @@ if (arrival) {
 const available = Boolean(config.url && config.publishableKey);
 const camera = { x: 0, y: 0, width: 1, height: 1, swimSeconds: 0, swimBlend: 0, crawlSeconds: 0 };
 const particles = [];
-const drowningWarningSeconds = 5;
+const drowningWarningSeconds = 8;
 const screenShake = createScreenShake();
 const combatFeedback = createCombatFeedback(screenShake, reducedMotion);
 const bosses = createBossTracker();
@@ -1035,21 +1035,22 @@ function updateDrowningWarning(dt) {
   const urgency = !player.downed && !player.flightOrigin && playerHeadInWater(world, player)
     ? clamp(1 - player.oxygen / drowningWarningSeconds, 0, 1)
     : 0;
-  drowning += (urgency - drowning) * Math.min(1, dt * 8);
+  const target = Math.pow(urgency, .65);
+  drowning += (target - drowning) * Math.min(1, dt * (urgency ? 8 : 4));
   if (!urgency) {
     if (drowning < 0.005) drowning = 0;
     nextBreathBubble = 0;
     return;
   }
   if (time < nextBreathBubble) return;
-  nextBreathBubble = time + 0.85 - urgency * 0.4;
+  nextBreathBubble = time + 0.8 - urgency * 0.55;
 
-  const count = reducedMotion ? 1 : 3;
+  const count = reducedMotion ? 1 : 2 + Math.ceil(urgency * 3);
   for (let i = 0; i < count; i++) {
     particles.push({
       x: player.x + player.facing * (4 + i), y: player.y + 7 + i, startY: player.y + 7 + i,
       dx: player.facing * (5 + i * 5), dy: -20 - i * 7,
-      life: 0.55 + i * 0.15, bubbleRadius: i === 1 ? 3 : 2,
+      life: 0.55 + i * 0.12, bubbleRadius: i % 2 ? 3 : 2,
     });
   }
 }
@@ -1258,7 +1259,7 @@ function frame(now) {
   if (reviveTarget && room) {
     room.tick(now, 0, game.player, snorkel, reviveTarget, held, activeZone);
   }
-  ui.update(game, conditions, bosses.encounter);
+  ui.update(game, conditions, bosses.encounter, drowning);
   showBoss(playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null);
   game.wayfarerPeers = peers;
   game.wayfarerPeersAll = allPeers;

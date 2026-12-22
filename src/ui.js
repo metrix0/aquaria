@@ -42,28 +42,11 @@ export function createUI(actions, version) {
   const panels = [...document.querySelectorAll('dialog')];
   const craftingUI = createCraftingUi(byId('craft-panel'), actions);
   const craftHint = byId('craft-hint');
-  const craftHintKey = 'aquaria.craftHintSeen';
-  let craftHintSeen = false;
-  try { craftHintSeen = localStorage.getItem(craftHintKey) === '1'; } catch {}
-  let nextCraftHintCheck = 0;
+  const handRecipes = recipes.filter(({ recipe }) => !recipe.station);
 
   function updateCraftHint(game) {
-    if (craftHintSeen) return;
-    if (game.player.downed) {
-      craftHint.hidden = true;
-      return;
-    }
-    const now = performance.now();
-    if (now < nextCraftHintCheck) return;
-    nextCraftHintCheck = now + 500;
-    craftHint.hidden = !recipes.some(({ recipe }) => !recipe.station && canCraftItem(game, recipe));
-  }
-
-  function dismissCraftHint() {
-    if (craftHintSeen) return;
-    craftHintSeen = true;
-    craftHint.hidden = true;
-    try { localStorage.setItem(craftHintKey, '1'); } catch {}
+    const available = !game.player.downed && handRecipes.some(({ recipe }) => canCraftItem(game, recipe));
+    if (craftHint.hidden === available) craftHint.hidden = !available;
   }
   const itemsMenu = createItemsMenu(byId('items-panel'), actions.giveItem);
   createDropsUI(byId('drops-content'));
@@ -316,7 +299,6 @@ export function createUI(actions, version) {
       panel.style.setProperty('--sky-opacity', String(skyInterfaceOpacity(skyProgress)));
     } else skyProgress = 0;
     panel.showModal();
-    if (id === 'craft-panel' && !source) dismissCraftHint();
     if (id === 'backpack-panel') {
       if (!source) playSound('sfx.ui.inventory.open');
     } else if (!source) playSound('sfx.ui.navigate');
@@ -514,7 +496,7 @@ export function createUI(actions, version) {
       setText('room-status', state.message);
       setText('multiplayer', inRoom ? 'Multiplayer · ' + state.count : 'Multiplayer');
     },
-    update(game, conditions, encounter) {
+    update(game, conditions, encounter, drowning = 0) {
       updateCraftHint(game);
       updateRing(game);
       updateSpellTimers(game);
@@ -527,6 +509,7 @@ export function createUI(actions, version) {
         hudVisibility(game.player.oxygen, oxygenCapacity(game), depth);
       const airValue = air + '%';
       fields['oxygen-meter'].hidden = !showOxygen;
+      byId('breath-warning').hidden = !showOxygen || game.player.downed || drowning < .06;
       fields['depth-meter'].hidden = !showDepth;
       fields['hud-context'].hidden = !showOxygen && !showDepth;
       if (showDepth) setText('depth', depth + ' m');

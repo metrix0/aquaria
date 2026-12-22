@@ -29,17 +29,23 @@ export function spriteLight(world, x, y, conditions, surface, cave) {
 }
 
 export function contactShadow(rect, world, x, feet, width) {
-  const row = Math.floor((feet + 1) / TILE);
-  const y = row * TILE;
-  if (Math.abs(y - feet) > 2) return;
   const radius = clamp(Math.round(width * .6), 4, 16);
   const left = Math.round(x) - radius, right = Math.round(x) + radius;
+  const maxGap = TILE * 1.5;
   for (let col = Math.floor(left / TILE); col * TILE < right; col++) {
-    if (!tileAt(world, col, row) || tileAt(world, col, row - 1)) continue;
+    let row = Math.ceil((feet - 1) / TILE);
+    while (row * TILE - feet < maxGap && (!tileAt(world, col, row) || tileAt(world, col, row - 1))) row++;
+    const y = row * TILE;
+    const contact = clamp(1 - (y - feet) / maxGap, 0, 1) ** 2;
+    if (!contact) continue;
     const a = Math.max(left, col * TILE), b = Math.min(right, (col + 1) * TILE);
-    rect(a, y, b - a, 1, '#0c192780');
-    const inset = Math.max(a, left + 2), end = Math.min(b, right - 2);
-    if (end > inset) rect(inset, y + 1, end - inset, 1, '#0c192742');
+    for (let px = a; px < b; px++) {
+      const fade = clamp(1 - Math.abs(px + .5 - x) / radius, 0, 1) * contact;
+      const alpha = Math.round(fade * 108);
+      if (alpha) rect(px, y, 1, 1, '#0c1927' + alpha.toString(16).padStart(2, '0'));
+      const fringe = Math.round(alpha * .4);
+      if (fringe) rect(px, y + 1, 1, 1, '#0c1927' + fringe.toString(16).padStart(2, '0'));
+    }
   }
 }
 

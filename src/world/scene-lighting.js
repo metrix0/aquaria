@@ -122,14 +122,8 @@ export function drawMovingLights(ctx, lights, world, player) {
   }
 }
 
-// Narrow stepped shadows stay on the supporting ledge. Their reach follows
-// sun elevation outdoors and nearby moving emitters in dark rooms.
+// Cast shadows stay on the supporting surface and fade as the caster rises.
 export function groundShadow(ctx, world, player, lights, conditions, x, feet, width, height, outdoor) {
-  const row = Math.ceil((feet - 1) / TILE);
-  const col = Math.floor(x / TILE);
-  if (!solidAt(world, col, row, player) || solidAt(world, col, row-1, player)) return;
-  const gap = row*TILE - feet;
-  const contact = clamp(1 - gap / TILE, 0, 1);
   let strength = outdoor ? (1 - conditions.darkness) * (1 - conditions.rain) * .21 : 0;
   let slope = ((conditions.skyProgress ?? .5) - .5) * 1.6;
   for (const light of lights) {
@@ -142,20 +136,47 @@ export function groundShadow(ctx, world, player, lights, conditions, x, feet, wi
     strength = local;
     slope = clamp(dx / dy, -1, 1);
   }
-  if (!strength || !contact) return;
+  if (!strength) return;
+
+  const radius = width * .55;
+  const maxGap = TILE * 2;
+  const supports = (col, row) => solidAt(world, col, row, player) && !solidAt(world, col, row - 1, player);
+  let row = Math.ceil((feet - 1) / TILE);
+  let col, distance;
+  for (; row * TILE - feet < maxGap; row++) {
+    distance = radius;
+    for (let tx = Math.floor((x - radius) / TILE); tx * TILE < x + radius; tx++) {
+      const offset = Math.max(0, tx * TILE - x, x - (tx + 1) * TILE);
+      if (offset < distance && supports(tx, row)) {
+        col = tx;
+        distance = offset;
+      }
+    }
+    if (col !== undefined) break;
+  }
+  if (col === undefined) return;
+  const contact = clamp(1 - (row * TILE - feet) / maxGap, 0, 1) ** 2 * (1 - distance / radius);
+  if (!contact) return;
   const length = Math.round(slope * height * .65);
-  let left = Math.round(x-width*.55) + Math.min(0,length);
-  let right = Math.round(x+width*.55) + Math.max(0,length);
+  const start = Math.round(x - radius) + Math.min(0, length);
+  const end = Math.round(x + radius) + Math.max(0, length);
+  let left = start, right = end;
   for (let tx = col-1; tx*TILE+TILE > left; tx--) {
-    if (!solidAt(world, tx, row, player) || solidAt(world, tx, row-1, player)) left = (tx+1)*TILE;
+    if (!supports(tx, row)) left = (tx+1)*TILE;
   }
   for (let tx = col+1; tx*TILE < right; tx++) {
-    if (!solidAt(world, tx, row, player) || solidAt(world, tx, row-1, player)) right = tx*TILE;
+    if (!supports(tx, row)) right = tx*TILE;
   }
+  if (right <= left) return;
   ctx.save();
-  ctx.fillStyle = '#091326';
+  const shade = ctx.createLinearGradient(start, 0, end, 0);
+  shade.addColorStop(0, '#09132600');
+  shade.addColorStop(clamp((x - start) / (end - start), .15, .85), '#091326');
+  shade.addColorStop(1, '#09132600');
+  ctx.fillStyle = shade;
   ctx.globalAlpha = strength * contact;
   ctx.fillRect(left, row*TILE, right-left, 2);
+  ctx.globalAlpha *= .4;
   if (right-left > 4) ctx.fillRect(left+2, row*TILE+2, right-left-4, 1);
   ctx.restore();
 }

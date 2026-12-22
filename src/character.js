@@ -720,10 +720,11 @@ export function createCharacterRenderer(ctx) {
     const breath = resting && Math.sin(time*2.4) > .48 ? -1 : 0;
     const blink = resting && time % 4.9 > 4.76;
     const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
+    // The neck stretches with the breathing pose and stays connected to the collar.
+    rect(-2, 8 + breath, 5, 2 - breath, skin.face);
+    rect(-2, 10, 2, 1, skin.shade);
     head(hairStyles[appearance.hair], hair, skin, 0, breath, sway, blink);
     if (gear) divingSnorkel(0, breath, gear);
-    rect(-2, 9, 5, 1, '#efc48d');
-    rect(-2, 10, 2, 1, '#b4755a');
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
     chestRelic(-2, 11, player.addons?.chest, reducedMotion ? 0 : time);

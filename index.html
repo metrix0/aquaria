@@ -47,6 +47,10 @@
     <nav class="clean-touch-menu" aria-label="Game menus">
       <button type="button" data-menu="character"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button><button type="button" data-menu="backpack"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button><button type="button" data-menu="craft"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button><button type="button" data-menu="pause"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#pause"/></svg>Pause</button>
     </nav>
+    <button id="craft-hint" class="craft-hint" type="button" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C" hidden>
+      <span class="craft-hint-keyboard">Press <kbd>C</kbd> to craft</span>
+      <span class="craft-hint-touch">Tap to craft</span>
+    </button>
     <div class="bottom">
       <section id="kraken-boss-bar" class="boss-bar" aria-label="Kraken boss health" hidden>
         <svg class="kraken-portrait" aria-hidden="true" viewBox="0 0 42 34" shape-rendering="crispEdges">
@@ -82,12 +86,9 @@
         </div>
       </section>
       <section class="inventory" aria-label="Hotbar">
-      <button id="craft-hint" class="craft-hint" type="button" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C" hidden>
-        <span class="craft-hint-keyboard">Press <kbd>C</kbd> to craft</span>
-        <span class="craft-hint-touch">Tap to craft</span>
-      </button>
       <div class="hud-above-hotbar" aria-label="Player status">
         <div id="status-effects" class="status-effects" aria-label="Active status effects"></div>
+        <div id="breath-warning" role="status" hidden>LOW AIR · SURFACE!</div>
         <div class="hud-context" id="hud-context" aria-label="Environment" hidden>
           <div class="vital-oxygen" id="oxygen-meter" aria-label="Breath remaining" hidden>
             <span class="air-bubbles" aria-hidden="true"><i></i><i></i><i></i></span>

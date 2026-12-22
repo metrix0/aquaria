@@ -2325,8 +2325,9 @@ test('map expands beyond the kraken and ocean fades from blue to jungle green wa
     assert.ok(!blueColors.includes('#2f8a57'));
 
     const transitionColors = collectStops((OCEAN_GREEN_FADE_START_COLUMN + 10) * TILE);
-    assert.ok(transitionColors.includes('#307e83'));
-    assert.ok(transitionColors.includes('#2f8a57'));
+    assert.ok(transitionColors.includes('#307f7e'));
+    assert.ok(!transitionColors.includes('#307e83'));
+    assert.ok(!transitionColors.includes('#2f8a57'));
 
     const jungleColors = collectStops((OCEAN_GREEN_FADE_END_COLUMN + 10) * TILE);
     assert.ok(jungleColors.includes('#2f8a57'));

@@ -334,6 +334,9 @@ const SUNBEAM_WIDE_PAIR = colorPair("#b0d8ad12", "#b8e39a14");
 const SUNBEAM_THIN_PAIR = colorPair("#b2dad015", "#a6db9e16");
 const SURFACE_GLOW_BLUE = [[0, "#8ed6c15e"], [1, "#56a5a100"]];
 const SURFACE_GLOW_JUNGLE = [[0, "#8fe09b5e"], [1, "#489c6300"]];
+const oceanColors = OCEAN_BLUE_STOPS.map(([position, color], index) => [position, colorPair(color, OCEAN_JUNGLE_STOPS[index][1])]);
+const tintColors = TINT_BLUE_STOPS.map(([position, color], index) => [position, colorPair(color, TINT_JUNGLE_STOPS[index][1])]);
+const glowColors = SURFACE_GLOW_BLUE.map(([position, color], index) => [position, colorPair(color, SURFACE_GLOW_JUNGLE[index][1])]);
 const SURFACE_TRIM_PAIR = colorPair("#7cc4b1", "#76c786");
 const SURFACE_LINE_MAIN_PAIR = colorPair("#c3e3c7b9", "#c4e8b7b9");
 const SURFACE_LINE_FOAM_PAIR = colorPair("#a0d5bc93", "#8fd19693");
@@ -439,7 +442,7 @@ export function createRenderer(canvas) {
   function litCharacter(world, actor, options, conditions, overview, castShadow) {
     const { x, y, width, height } = actor;
     castShadow?.(x, y + height, width ?? 12, height);
-    if (!overview && actor.grounded) contactShadow(rect, world, x, y + height, width ?? 12);
+    if (!overview) contactShadow(rect, world, x, y + height, width ?? 12);
     if (overview || !characterLayer || options.attack?.flail) {
       drawCharacter(actor, actor.appearance, options);
       return;
@@ -1049,17 +1052,50 @@ export function createRenderer(canvas) {
     return { water, shore, backdrop };
   }
 
-  function makeVerticalGradient(stops, from, to) {
-    const color = ctx.createLinearGradient(0, from, 0, Math.max(from + 1, to));
-    for (const [position, value] of stops) color.addColorStop(position, value);
-    return color;
-  }
-
   function horizontalOceanFadeBounds(camera) {
     return {
       fadeLeft: clamp(JUNGLE_FADE_START_X - camera.x, 0, camera.width),
       fadeRight: clamp(JUNGLE_FADE_END_X - camera.x, 0, camera.width),
     };
+  }
+
+  function oceanGradient(camera, y, height, colors, from, to) {
+    if (height <= 0) return;
+    const { fadeLeft, fadeRight } = horizontalOceanFadeBounds(camera);
+    const paint = (left, right, mix) => {
+      if (right <= left) return;
+      const fill = ctx.createLinearGradient(0, from, 0, Math.max(from + 1, to));
+      for (const [position, pair] of colors) fill.addColorStop(position, mixPair(pair, mix));
+      ctx.fillStyle = fill;
+      ctx.fillRect(left, y, right - left, height);
+    };
+    if (fadeLeft === fadeRight) {
+      paint(0, camera.width, jungleMixAt(camera.x + camera.width / 2));
+      return;
+    }
+    const { a, e } = ctx.getTransform?.() ?? { a: canvas.width / camera.width, e: 0 };
+    // Adjacent strips share a device-pixel edge, even at fractional camera zoom.
+    const snap = x => (Math.round(x * a + e) - e) / a;
+    if (fadeLeft > 0) paint(0, snap(fadeLeft), 0);
+    let left = snap(fadeLeft);
+    for (let x = fadeLeft; x < fadeRight; x += 8) {
+      const end = Math.min(x + 8, fadeRight);
+      const right = snap(end);
+      paint(left, right, jungleMixAt(camera.x + (x + end) / 2));
+      left = right;
+    }
+    if (fadeRight < camera.width) paint(snap(fadeRight), camera.width, 1);
+  }
+
+  function oceanBandColor(camera, pair) {
+    const { fadeLeft, fadeRight } = horizontalOceanFadeBounds(camera);
+    if (fadeLeft === fadeRight) return mixPair(pair, jungleMixAt(camera.x + camera.width / 2));
+    const fill = ctx.createLinearGradient(fadeLeft, 0, fadeRight, 0);
+    for (let i = 0; i <= 16; i++) {
+      const x = fadeLeft + (fadeRight - fadeLeft) * i / 16;
+      fill.addColorStop(i / 16, mixPair(pair, jungleMixAt(camera.x + x)));
+    }
+    return fill;
   }
 
   function tintWater(camera, surface, clip) {
@@ -1068,29 +1104,7 @@ export function createRenderer(canvas) {
     ctx.clip(clip);
     const start = Math.max(0, surface);
     const spanY = camera.height - start;
-    const { fadeLeft, fadeRight } = horizontalOceanFadeBounds(camera);
-    if (fadeLeft > 0) {
-      gradient(0, start, fadeLeft, spanY, TINT_BLUE_STOPS, surface, surface + 980);
-    }
-    if (fadeRight < camera.width) {
-      gradient(fadeRight, start, camera.width - fadeRight, spanY, TINT_JUNGLE_STOPS, surface, surface + 980);
-    }
-    if (fadeRight > fadeLeft && spanY > 0) {
-      const blueGrad = makeVerticalGradient(TINT_BLUE_STOPS, surface, surface + 980);
-      const jungleGrad = makeVerticalGradient(TINT_JUNGLE_STOPS, surface, surface + 980);
-      const step = 4;
-      for (let x = fadeLeft; x < fadeRight; x += step) {
-        const w = Math.min(step, fadeRight - x);
-        const t = jungleMixAt(camera.x + x + w * 0.5);
-        ctx.globalAlpha = 1 - t;
-        ctx.fillStyle = blueGrad;
-        ctx.fillRect(x, start, w, spanY);
-        ctx.globalAlpha = t;
-        ctx.fillStyle = jungleGrad;
-        ctx.fillRect(x, start, w, spanY);
-      }
-      ctx.globalAlpha = 1;
-    }
+    oceanGradient(camera, start, spanY, tintColors, surface, surface + 980);
     ctx.restore();
   }
 
@@ -1102,23 +1116,7 @@ export function createRenderer(canvas) {
     const start = Math.max(0, surface);
     const spanY = height - start;
     const { fadeLeft, fadeRight } = horizontalOceanFadeBounds(camera);
-    if (fadeLeft > 0) {
-      gradient(0, start, fadeLeft, spanY, OCEAN_BLUE_STOPS, surface, surface + 850);
-    }
-    if (fadeRight < width) {
-      gradient(fadeRight, start, width - fadeRight, spanY, OCEAN_JUNGLE_STOPS, surface, surface + 850);
-    }
-    if (fadeRight > fadeLeft && spanY > 0) {
-      gradient(fadeLeft, start, fadeRight - fadeLeft, spanY, OCEAN_BLUE_STOPS, surface, surface + 850);
-      ctx.fillStyle = makeVerticalGradient(OCEAN_JUNGLE_STOPS, surface, surface + 850);
-      const step = 4;
-      for (let x = fadeLeft; x < fadeRight; x += step) {
-        const w = Math.min(step, fadeRight - x);
-        ctx.globalAlpha = jungleMixAt(camera.x + x + w * 0.5);
-        ctx.fillRect(x, start, w, spanY);
-      }
-      ctx.globalAlpha = 1;
-    }
+    oceanGradient(camera, start, spanY, oceanColors, surface, surface + 850);
 
     const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
     for (let band = 0; band < 3; band++) {
@@ -1126,18 +1124,24 @@ export function createRenderer(canvas) {
       const shift = horizontalOffset * parallax;
       const yShift = surface + 65 + band * 59;
       const pair = BAND_COLOR_PAIRS[band];
+      // Fill the stepped silhouette once. Overlapping translucent rectangles
+      // darkened every fifth column and produced vertical seams when moving.
+      ctx.beginPath();
+      ctx.moveTo(0, height);
       for (let x = 0; x < width; x += 5) {
         const p = x + shift;
         const ridge =
           yShift +
           Math.sin(p * 0.015 + band * 1.5) * (18 + band * 9) +
           Math.sin(p * 0.047) * 10;
-        const y = Math.max(0, ridge);
-        if (y < height) {
-          const color = mixPair(pair, jungleMixAt(camera.x + x + 2.5));
-          rect(x, y, 6, height - y, color);
-        }
+        const y = clamp(Math.round(ridge), 0, height);
+        ctx.lineTo(x, y);
+        ctx.lineTo(Math.min(x + 5, width), y);
       }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fillStyle = oceanBandColor(camera, pair);
+      ctx.fill();
 
       // Distant parallax spires, coral fans, and swaying kelp silhouettes anchored to each ridge.
       const propSpacing = 128 - band * 22;
@@ -1323,30 +1327,8 @@ export function createRenderer(canvas) {
           thinGrad,
         );
       }
-      if (fadeLeft > 0) {
-        ctx.globalAlpha = daylightAlpha;
-        gradient(0, start, fadeLeft, 33, SURFACE_GLOW_BLUE, surface, surface + 33);
-      }
-      if (fadeRight < width) {
-        ctx.globalAlpha = daylightAlpha;
-        gradient(fadeRight, start, width - fadeRight, 33, SURFACE_GLOW_JUNGLE, surface, surface + 33);
-      }
-      if (fadeRight > fadeLeft) {
-        const blueGlow = makeVerticalGradient(SURFACE_GLOW_BLUE, surface, surface + 33);
-        const jungleGlow = makeVerticalGradient(SURFACE_GLOW_JUNGLE, surface, surface + 33);
-        const step = 4;
-        for (let x = fadeLeft; x < fadeRight; x += step) {
-          const w = Math.min(step, fadeRight - x);
-          const t = jungleMixAt(camera.x + x + w * 0.5);
-          ctx.globalAlpha = daylightAlpha * (1 - t);
-          ctx.fillStyle = blueGlow;
-          ctx.fillRect(x, start, w, 33);
-          ctx.globalAlpha = daylightAlpha * t;
-          ctx.fillStyle = jungleGlow;
-          ctx.fillRect(x, start, w, 33);
-        }
-      }
       ctx.globalAlpha = daylightAlpha;
+      oceanGradient(camera, start, 33, glowColors, surface, surface + 33);
       if (fadeRight > fadeLeft) {
         const trim = ctx.createLinearGradient(fadeLeft, 0, fadeRight, 0);
         trim.addColorStop(0, SURFACE_TRIM_PAIR.blueHex);
@@ -5579,15 +5561,17 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
   }
 
-  function drowningVignette({ width, height }, strength) {
+  function drowningVignette({ width, height }, strength, time, reducedMotion) {
     if (strength <= 0) return;
     ctx.save();
     ctx.scale(width, height);
-    const shade = ctx.createRadialGradient(0.5, 0.5, 0.25, 0.5, 0.5, 0.71);
-    shade.addColorStop(0, "#0208140c");
-    shade.addColorStop(0.6, "#02081440");
-    shade.addColorStop(1, "#02081480");
-    ctx.globalAlpha = strength;
+    const pulse = reducedMotion ? .92 : .86 + Math.sin(time * (5 + strength * 2)) * .14;
+    const shade = ctx.createRadialGradient(.5, .5, .14, .5, .5, .71);
+    shade.addColorStop(0, "#06142418");
+    shade.addColorStop(.4, "#07152466");
+    shade.addColorStop(.72, "#221425cc");
+    shade.addColorStop(1, "#4d1424f5");
+    ctx.globalAlpha = strength * pulse;
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, 1, 1);
     ctx.restore();
@@ -6052,7 +6036,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       ctx.restore();
     }
     ctx.restore();
-    drowningVignette(camera, drowning);
+    drowningVignette(camera, drowning, time, reducedMotion);
     // The answering howl sweeps in from the eastern edge in three pressure fronts.
     if (world.belfryEcho > 0) {
       const t=5-world.belfryEcho;
