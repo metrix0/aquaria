@@ -687,7 +687,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .gear-slots li { grid-template-columns: 30px minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
-  .chest-storage:not([hidden]) ~ .backpack-layout .backpack-slots { grid-template-columns: repeat(6, minmax(0, 42px)); }
+  .chest-storage:not([hidden]) ~ .backpack-body .backpack-slots { grid-template-columns: repeat(6, minmax(0, 42px)); }
 }
 @media (max-height: 480px) {
   .inventory { --hotbar-slot-width: min(39px, 8vw); }

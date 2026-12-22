@@ -350,6 +350,12 @@ function bindRunes() {
       ui.open('rune-panel',rune);
       playSound('sfx.world.puzzle.turn');
     },
+    awaken: rune => {
+      if (game.world !== game.worlds.overworld) return;
+      playSound('sfx.world.rune.awaken', { position: {x:rune.x, y:rune.y-rune.height/2}, emitter:rune.id });
+      const kick = nearbyShake({intensity:3.2, duration:.3, frequency:26}, rune.x, rune.y, game.player);
+      if (kick && !reducedMotion) screenShake.trigger(kick);
+    },
     dismiss: () => ui.close('rune-panel'),
     notice: text => ui.notify(text), save: storeProgress,
   });

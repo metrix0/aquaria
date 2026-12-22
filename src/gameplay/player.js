@@ -767,6 +767,7 @@ export function movePlayer(world, player, input, dt) {
   const swimMultiplier = (FEET_GEAR[player.feet]?.swimMultiplier ?? 1) * ((player.neurotoxin ?? 0) > 0 ? 1 - harmful(player,.62) : 1) * monolithFactor * (1 + (player.skillBonuses?.swim ?? 0));
   const feastMove = player.carrotTime > 0 ? beneficial(player,.15) : 0;
   const beastMove = player.beastTime > 0 ? beneficial(player,.25) : 0;
+  if (player.grounded || bodyInWater) player.skyfinSpent = 0;
   const verticalSwimSpeed = swimSpeed * swimMultiplier * (1+feastMove+beastMove);
   const catalyst = (player.catalystSeconds || 0) > 0 ? player.skillBonuses?.catalystMove || 0 : 0;
   const groundMultiplier = bodyInWater ? 1 : groveWalkMultiplier(world, player);
@@ -816,6 +817,13 @@ export function movePlayer(world, player, input, dt) {
       player.parrotFlutterTime = PARROT_FLUTTER_DURATION;
       player.dy = -parrotFlutterSpeed;
       player.canShortenJump = false;
+      jumpCue = 'sfx.movement.flutter';
+    } else if (jump && !down && !crawling && !bodyInWater && hookState !== 'jumped' && !player.confused &&
+               (player.skyfinSpent ?? 0) < player.skyfinLevel) {
+      player.skyfinSpent = (player.skyfinSpent ?? 0) + 1;
+      player.dy = -jumpSpeed;
+      player.fallDistance = 0;
+      player.canShortenJump = true;
       jumpCue = 'sfx.movement.flutter';
     }
     if (player.canShortenJump && !up) {

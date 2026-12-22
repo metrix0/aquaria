@@ -1,6 +1,11 @@
 import { INTERACTION_RANGE } from '../content.js';
 
 export const POWERS = {
+  skyfin: { name:'Ghost Fin', color:'#80ffe2', glyph:['10001','11001','10110','01100','00110','01100','10000'], effect:n => n + ' midair jump' + (n === 1 ? '' : 's') + ' before landing' },
+  fault: { name:'Stormvein', color:'#ffe36c', glyph:['00011','00110','01100','11111','00110','01100','10000'], effect:n => 'Mining ore arcs lightning into a nearby creature for ' + n*9 + ' damage' },
+  shoal: { name:'Mirror Shoal', color:'#8fbaff', glyph:['00100','01110','00100','10001','11011','10001','00000'], effect:n => 'A full bow draw fires two spectral arrows at ' + n*45 + '% damage each' },
+  comet: { name:'Falling Star', color:'#ff9e65', glyph:['10010','01001','00100','01110','11011','01110','00100'], effect:n => 'Hard landings release a shockwave for up to ' + n*15 + ' damage' },
+  pact: { name:'Abyssal Bargain', color:'#b5a0ff', glyph:['11011','01110','00100','10001','01010','00100','01110'], effect:n => 'Spend 8 mana on your last breath to recover ' + n*6 + ' seconds of air, up to capacity' },
   breath: { name: 'Bellows Tide', color: '#78e8ee', glyph: ['00100','01110','10101','00100','01010','10001','00100'], effect: n => '+' + n * 6 + ' seconds of air' },
   spring: { name: 'Living Spring', color: '#a5ec94', glyph: ['00100','10101','01110','00100','00111','01100','00100'], effect: n => '+' + (n * 0.5) + ' health per second' },
   stone: { name: 'Stonebreaker', color: '#ffc47c', glyph: ['00100','01110','11011','00010','00100','01000','10000'], effect: n => '+' + n * 20 + '% mining speed' },

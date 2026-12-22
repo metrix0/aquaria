@@ -3772,6 +3772,12 @@ export function createRenderer(canvas) {
         drawElementalProjectile(ctx,rect,polygon,arrow);
         ctx.restore();continue;
       }
+      if (arrow.ghost) {
+        polygon([[-9,-3],[2,-1],[7,0],[2,2],[-9,3],[-5,0]], '#8fbaff');
+        rect(-5,0,10,1,'#e7ffff');
+        if (trails) rect(-18,0,9,1,'#8fbaff77');
+        ctx.restore();continue;
+      }
       rect(-6, -1, 10, 2, arrow.extra ? "#55b88c" : "#85604c");
       rect(-5, -1, 8, 1, arrow.extra ? "#b8ffe0" : "#d29c65");
       if (arrow.extra) rect(-14, -1, 7, 1, "#9affcc88");
@@ -5995,9 +6001,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       drawCoralLungGlow(ctx, lung, elapsed, reducedMotion);
     }
     if (!overview) for (const rune of world.runes?.values() ?? []) {
-      if (rune.x < camera.x-40 || rune.x > camera.x+camera.width+40 ||
-          rune.y < camera.y-32 || rune.y-rune.height > camera.y+camera.height+32) continue;
-      drawRuneLight(ctx, rune, time, reducedMotion);
+      if (rune.x < camera.x-90 || rune.x > camera.x+camera.width+90 ||
+          rune.y < camera.y-75 || rune.y-rune.height > camera.y+camera.height+75) continue;
+      const target = rune.flash?.local ? player : rune.flash && peers.find(p => p.id === rune.flash.recipient);
+      drawRuneLight(ctx, rune, time, reducedMotion, target);
     }
     if (!overview && !inTemple) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
     if (!overview) drawPlayerWebOverlay(ctx, player, time, reducedMotion);

@@ -13,7 +13,7 @@ import { MATERIAL_IDS } from '../content.js';
 import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
-import { burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
+import { strikeStormvein, spellVisual, burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
 import { SOLO_DEATH_SECONDS, MULTIPLAYER_DEATH_SECONDS, advanceRevival } from './revival.js';
 import { START_WORLD_TIME } from '../environment.js';
 import { activateClass, absorbSouls, createClassProgress, skillBonuses, SOUL_ITEMS } from '../classes.js';
@@ -597,7 +597,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   const power = draw ? .5 + .5 * Math.min(1, draw.elapsed / BOW.drawTime) : 1;
   const arrowSpeed = ammo.speed * (1 + (buffs.arrowSpeed || 0)) * (extra ? 1.25 : 1) * power;
   game.attack = cooldown > 0 ? { kind: BOW.id, angle, timer: cooldown, duration: cooldown } : null;
-  game.projectiles.push({
+  const arrow = {
     x: ox + dirX * 10,
     y: oy + dirY * 10,
     dx: dirX * arrowSpeed,
@@ -610,7 +610,16 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     knockback: ammo.knockback,
     poisonDuration: ammo.poisonDuration ?? 0,
     life: 2.5,
-  });
+  };
+  game.projectiles.push(arrow);
+  const shoal = game.progress?.runes?.shoal;
+  if (shoal && draw?.elapsed >= BOW.drawTime - 1e-6) {
+    for (const spread of [-.16,.16]) {
+      game.projectiles.push({...arrow, ghost:true, hitMobs:new Set(),
+        dx:Math.cos(angle+spread)*arrowSpeed, dy:Math.sin(angle+spread)*arrowSpeed,
+        damage:arrow.damage*.45*shoal, poisonDuration:0});
+    }
+  }
   return { handled: true, inventoryChanged: true };
 }
 
@@ -839,7 +848,10 @@ export function stepGame(game, input, dt) {
   if (player.noDebuff) clearPlayerDebuffs(player);
   const prevPlayerBottom = player.y + player.height;
   const previousMoveX = player.x, previousMoveY = player.y, wasGrounded = player.grounded;
+  const spentJumps = player.skyfinSpent ?? 0;
+  player.skyfinLevel = game.progress.runes?.skyfin ?? 0;
   let fallDamage = movePlayer(world, player, moveInput, dt);
+  if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
   const pistonSupported = advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump);
   if (pistonSupported) fallDamage = 0;
@@ -851,6 +863,7 @@ export function stepGame(game, input, dt) {
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
   if (fallDamage) {
+    if (game.progress.runes?.comet) burstSpell(game,'tidal-pulse',player.x,player.y+player.height-3,15*game.progress.runes.comet,76);
     fallLoss = applyDamage(player, Math.max(0, Math.round(fallDamage / (1 + .5 * (game.progress.runes?.feather || 0)) * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
     player.hurt = Math.max(player.hurt, 0.85);
   }
@@ -952,7 +965,14 @@ export function stepGame(game, input, dt) {
   const { fatalLightning } = stepStormLightning(game, input);
   if (player.noDebuff) clearPlayerDebuffs(player);
   finishWayfarer(game,dt);
-  if (updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed)) {
+  const exhausted = updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed);
+  if (exhausted && player.health > 0 && player.oxygen === 0 && game.progress.runes?.pact && player.mana >= 8) {
+    player.mana -= 8;
+    player.oxygen = Math.min(capacity,6*game.progress.runes.pact);
+    spellVisual(game,'mend',player.x,player.y+player.height/2,18,'#b5a0ff');
+    playSound('sfx.world.chest.rare');
+    game.dirty = true;
+  } else if (exhausted) {
     player.health = 0;
     player.downed = { id: globalThis.crypto.randomUUID(), remaining: input.multiplayer ? MULTIPLAYER_DEATH_SECONDS : SOLO_DEATH_SECONDS, progress: 0, reviver: null };
     Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, monolithSlow: 0, monolithTether: null, webbed: false, webStruggle: 0, webIdleTimer: 0, webGrace: 0, webShake: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, markedTime: 0, catching: false, bracing: false });
@@ -2213,6 +2233,9 @@ export function awardTileAction(game, action, removedDoor = Boolean(action.suppo
   const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
+  if (amount > 0 && ORE_MATERIALS.has(action.before) && game.progress.runes?.fault) {
+    strikeStormvein(game,(action.tx+.5)*TILE,(action.ty+.5)*TILE,9*game.progress.runes.fault);
+  }
   if (amount > 0 && ORE_MATERIALS.has(action.before) && game.progress.runes?.pearl) {
     game.player.oxygen = Math.min(oxygenCapacity(game), game.player.oxygen + 3 * game.progress.runes.pearl);
   }

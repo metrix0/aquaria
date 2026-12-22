@@ -2,7 +2,7 @@ import { canReachRune, POWERS, settleRune } from '../gameplay/runes.js';
 
 // The room host owns reservations and receipts, including for its own character.
 // Guests periodically receive the complete (small) receipt list for late joins.
-export function createRuneSync({ game, host, self, send, peer, show, dismiss, notice, save, authority }) {
+export function createRuneSync({ game, host, self, send, peer, show, dismiss, awaken, notice, save, authority }) {
   const world = game.worlds.overworld;
   const locks = new Map();
   let active, nextPing = 0, nextSnapshot = 0;
@@ -13,7 +13,11 @@ export function createRuneSync({ game, host, self, send, peer, show, dismiss, no
       notice(POWERS[receipt.power].name + ' · Level ' + game.progress.runes[receipt.power]);
       persist();
     } else if (host && fresh) persist();
-    if (fresh && animate) rune.flash = { at: performance.now(), x:target?.x ?? rune.x, y:target?.y ?? rune.y-24 };
+    if (animate && !rune.flash && rune.receipt?.token === receipt.token) {
+      rune.flash = { at: performance.now(), x:target?.x ?? rune.x, y:target?.y ?? rune.y-24,
+        recipient: target?.recipient, local: target?.recipient === self };
+      awaken?.(rune);
+    }
     if (active?.id === rune.id) { active = null; dismiss(); }
   }
   function reply(target, message) {
@@ -46,7 +50,7 @@ export function createRuneSync({ game, host, self, send, peer, show, dismiss, no
         return;
       }
       const receipt = {token:msg.token,power:msg.power};
-      const target = {x:actor.targetX ?? actor.x, y:(actor.targetY ?? actor.y)+actor.height/2};
+      const target = {recipient:sender, x:actor.targetX ?? actor.x, y:(actor.targetY ?? actor.y)+actor.height/2};
       locks.delete(rune.id);
       done(rune,receipt,target,true);
       send({type:'spent',id:rune.id,receipt,point:target,live:true});

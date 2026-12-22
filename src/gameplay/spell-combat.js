@@ -33,6 +33,14 @@ function hit(game,mob,amount,x,y,force) {
   damageMob(game.world,mob,amount,Math.atan2(mob.y-y,mob.x-x),force,game.effects,{melee:false,attacker:game.player});
   game.dirty=true;
 }
+export function strikeStormvein(game,x,y,damage) {
+  const target = candidates(game,x,y,112)[0];
+  if (!target) return;
+  spellVisual(game,'beam',x,y,0,'#ffe36c',target.x,target.y);
+  combatSound('spell.storm-arc.chain',target);
+  hit(game,target.mob,damage,x,y,85);
+}
+
 export function burstSpell(game,kind,x,y,damage,radius,direct=null,splash=damage) {
   const spell=SPELLS[kind],excluded=new Set(direct?[direct]:[]);
   combatSound(kind === 'tidal-pulse' ? 'spell.tidal-pulse' : 'spell.' + kind + '.impact', {x,y});
