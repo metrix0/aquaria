@@ -9,6 +9,7 @@ import { JUNGLE_CAVE, isDryJungleCave } from './world/jungle-cave.js';
 import { TILE, WEST_EXTENSION } from './world/generation.js';
 import { createCharacterEditor } from './character-editor.js';
 import { createCraftingUi } from './crafting-ui.js';
+import { recipes } from './crafting-recipes.js';
 import { createDeployUi } from './deploy-ui.js';
 import { createInventoryUi, setItemIcon } from './inventory-ui.js';
 import { GRAPPLING_HOOK, HOOKS, ITEMS } from './inventory.js';
@@ -27,7 +28,7 @@ import { MAX_HEALTH, playerStatusEffects } from './gameplay/player.js';
 import { formatBossHp, getActiveKrakenBoss } from './kraken-art.js';
 import { hudVisibility } from './hud-state.js';
 import { nearestDowned, REVIVE_SECONDS } from './gameplay/revival.js';
-import { areaDepth, nearestItem, oxygenCapacity } from './gameplay/simulation.js';
+import { areaDepth, canCraftItem, nearestItem, oxygenCapacity } from './gameplay/simulation.js';
 
 import { TELEPORT_DESTINATIONS } from './gameplay/teleport.js';
 
@@ -40,6 +41,30 @@ export function createUI(actions, version) {
   ].map((id) => [id, byId(id)]));
   const panels = [...document.querySelectorAll('dialog')];
   const craftingUI = createCraftingUi(byId('craft-panel'), actions);
+  const craftHint = byId('craft-hint');
+  const craftHintKey = 'aquaria.craftHintSeen';
+  let craftHintSeen = false;
+  try { craftHintSeen = localStorage.getItem(craftHintKey) === '1'; } catch {}
+  let nextCraftHintCheck = 0;
+
+  function updateCraftHint(game) {
+    if (craftHintSeen) return;
+    if (game.player.downed) {
+      craftHint.hidden = true;
+      return;
+    }
+    const now = performance.now();
+    if (now < nextCraftHintCheck) return;
+    nextCraftHintCheck = now + 500;
+    craftHint.hidden = !recipes.some(({ recipe }) => !recipe.station && canCraftItem(game, recipe));
+  }
+
+  function dismissCraftHint() {
+    if (craftHintSeen) return;
+    craftHintSeen = true;
+    craftHint.hidden = true;
+    try { localStorage.setItem(craftHintKey, '1'); } catch {}
+  }
   const itemsMenu = createItemsMenu(byId('items-panel'), actions.giveItem);
   createDropsUI(byId('drops-content'));
   const classesUI = createClassesUI(byId('classes-panel'), byId('skilltree-panel'), {
@@ -291,6 +316,7 @@ export function createUI(actions, version) {
       panel.style.setProperty('--sky-opacity', String(skyInterfaceOpacity(skyProgress)));
     } else skyProgress = 0;
     panel.showModal();
+    if (id === 'craft-panel' && !source) dismissCraftHint();
     if (id === 'backpack-panel') {
       if (!source) playSound('sfx.ui.inventory.open');
     } else if (!source) playSound('sfx.ui.navigate');
@@ -301,6 +327,7 @@ export function createUI(actions, version) {
   byId('backpack').addEventListener('click', () => open('backpack-panel'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => open('craft-panel'));
+  craftHint.addEventListener('click', () => open('craft-panel'));
   byId('items').addEventListener('click', () => open('items-panel'));
   byId('teleport').addEventListener('click', actions.teleportMenu);
   for (const [index, destination] of TELEPORT_DESTINATIONS.entries()) {
@@ -488,6 +515,7 @@ export function createUI(actions, version) {
       setText('multiplayer', inRoom ? 'Multiplayer · ' + state.count : 'Multiplayer');
     },
     update(game, conditions, encounter) {
+      updateCraftHint(game);
       updateRing(game);
       updateSpellTimers(game);
       updateHook();
