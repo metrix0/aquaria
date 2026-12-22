@@ -1,5 +1,29 @@
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleCaveStructure } from './jungle-cave-art.js';
 import { mineDecks } from './world/island-cave.js';
+import { drawMinerLamp, drawPennant, drawSeal } from './relic-art.js';
+
+function hoist(rect, polygon, x, y, time) {
+  // A seized pulley, a snapped rope and a bucket still swinging on the other line.
+  for (const side of [-1, 1]) {
+    const px = x + side * 24;
+    rect(px - 6, y - 89, 12, 10, '#3a3440');
+    rect(px - 4, y - 91, 8, 14, '#51454b');
+    rect(px - 4, y - 88, 8, 8, '#ad7546');
+    rect(px - 3, y - 87, 6, 6, '#573e3b');
+    rect(px - 1, y - 85, 2, 2, '#dfb676');
+    for (let rise = 27; rise < 77; rise += 6) rect(px - 1, y - rise, 2, 1, '#533e39');
+  }
+  rect(x + 29, y - 84, 1, 16, '#bf9565');
+  rect(x + 28, y - 68, 1, 3, '#bf9565');
+  rect(x + 30, y - 68, 1, 5, '#bf9565');
+  const bx = x - 30 + Math.round(3 * Math.sin(time * 1.6));
+  polygon([[x - 31, y - 84], [x - 30, y - 84], [bx + 1, y - 59], [bx, y - 59]], '#bd976b');
+  polygon([[bx, y - 61], [bx - 6, y - 56], [bx - 4, y - 49], [bx + 4, y - 49], [bx + 6, y - 56]], '#423a42');
+  rect(bx - 4, y - 56, 8, 6, '#89614a');
+  rect(bx - 6, y - 57, 12, 2, '#aa9476');
+  rect(bx - 4, y - 52, 8, 1, '#483d40');
+  rect(bx - 3, y - 55, 1, 5, '#c99056');
+}
 
 export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
   const { kind, postFeet = [0, 0] } = structure;
@@ -15,6 +39,11 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     rect(x - 4, y - 4, 11, 2, '#d2bda1');
     for (let i = 0; i < 3; i++) rect(x - 4 + i * 3, y - 6, 1, 5, '#ad9b83');
     rect(x - 20, y - 1, 11, 1, '#9c8c7a');
+    rect(x + 6, y - 12, 9, 4, '#9d7048');
+    rect(x + 5, y - 9, 13, 1, '#d4a65c');
+    drawMinerLamp(rect, x + 14, y - 11, false);
+    polygon([[x - 24, y - 10], [x - 11, y - 3], [x - 12, y - 2], [x - 25, y - 8]], '#ad794f');
+    polygon([[x - 28, y - 4], [x - 25, y - 11], [x - 20, y - 13], [x - 24, y - 8]], '#90878a');
   } else if (kind === 'lamp') {
     rect(x - 1, y - 23, 3, 23, '#664b43');
     rect(x - 7, y - 24, 9, 2, '#956749');
@@ -22,6 +51,12 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     rect(x - 10, y - 23, 7, 9, '#5f4d49');
     rect(x - 9, y - 22, 5, 6, '#f5be76');
     rect(x - 8, y - 21, 2, 3, '#ffe3a3');
+    rect(x - 11, y - 24, 9, 2, '#a86b3e');
+    rect(x - 11, y - 16, 9, 1, '#d5994c');
+    rect(x - 7, y - 22, 1, 6, '#fff9c5');
+    rect(x - 10, y - 19, 7, 1, '#b37441');
+    const spark = (time * 9 + x) % 14;
+    if (time && spark < 10) rect(x - 7 + Math.round(Math.sin(spark)), y - 24 - Math.floor(spark), 1, 1, '#ffdc89');
   } else if (kind === 'cart') {
     // Broken rails and a tipped ore truck sit beside the fork.
     rect(x - 31, y - 2, 49, 1, '#665958');
@@ -34,6 +69,12 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     rect(x, y - 7, 5, 5, '#423a40');
     rect(x + 2, y - 5, 1, 1, '#8c7671');
     polygon([[x + 10, y - 2], [x + 14, y - 6], [x + 19, y - 4], [x + 17, y - 1]], '#907261');
+    for (const [i, dx] of [-13, -9, -4, 5, 12, 17, 22].entries()) {
+      const top = y - [16, 18, 19, 6, 7, 5, 4][i];
+      rect(x + dx, top, 4, 3, '#426476');
+      rect(x + dx + 1, top - 1, 2, 3, '#6c9eab');
+      rect(x + dx + 1, top - 1, 1, 1, Math.sin(time * 3 + i) > .93 ? '#dcffff' : '#88bec6');
+    }
   } else if (kind === 'trestle') {
     rect(x - 33, y - 6, 67, 6, '#523d3d');
     rect(x - 33, y - 6, 67, 2, '#bd8c5d');
@@ -69,6 +110,14 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     const climbHeight = mineDecks.headframe.at(-1).rise;
     for (const rail of [-11, 8]) rect(x + rail, y - climbHeight, 2, climbHeight, '#805c48');
     for (let rung = 4; rung < climbHeight; rung += 8) rect(x - 10, y - rung, 20, 2, '#a37956');
+    hoist(rect, polygon, x, y, time);
+    for (const side of [-59, 55]) {
+      for (const { rise } of mineDecks.headframe.slice(1)) {
+        rect(x + side - 2, y - rise, 8, 6, '#403c43');
+        rect(x + side - 1, y - rise + 1, 6, 4, '#746058');
+        rect(x + side + 1, y - rise + 2, 2, 2, '#d3a569');
+      }
+    }
   } else if (kind === 'shaft' || kind === 'worksite') {
     for (const side of [-29, 24]) {
       rect(x + side, y - 48, 5, 48, '#665048');
@@ -82,12 +131,31 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
       rect(x - 8, y - 43, 2, 43, '#9b7957');
       rect(x + 6, y - 43, 2, 43, '#9b7957');
       for (let i = 3; i < 44; i += 7) rect(x - 7, y - i, 14, 2, '#846950');
+      rect(x + 17, y - 24, 14, 9, '#533c3d');
+      rect(x + 18, y - 23, 12, 7, '#a4714c');
+      rect(x + 23, y - 22, 2, 3, '#ffe1a4');
+      polygon([[x + 20, y - 20], [x + 28, y - 20], [x + 24, y - 17]], '#ffe1a4');
     } else {
       rect(x - 14, y - 8, 24, 5, '#866350');
       rect(x - 10, y - 5, 2, 5, '#654a42');
       rect(x + 5, y - 5, 2, 5, '#654a42');
       rect(x + 15, y - 10, 8, 10, '#a17b53');
       rect(x + 15, y - 3, 8, 1, '#766260');
+      // Pinned survey with a route to the blue vein seen in the overturned cart.
+      rect(x - 17, y - 34, 22, 16, '#554343');
+      rect(x - 16, y - 35, 20, 15, '#c39a67');
+      rect(x - 15, y - 34, 17, 12, '#dfbc83');
+      rect(x - 14, y - 33, 2, 2, '#805547');
+      rect(x, y - 33, 2, 2, '#805547');
+      rect(x - 14, y - 25, 7, 1, '#975d42');
+      rect(x - 8, y - 30, 1, 5, '#975d42');
+      rect(x - 7, y - 30, 5, 1, '#975d42');
+      rect(x - 3, y - 31, 3, 3, '#426476');
+      rect(x - 2, y - 31, 1, 1, '#88bec6');
+      rect(x - 11, y - 10, 12, 2, '#d5b17c');
+      rect(x - 12, y - 11, 3, 4, '#f4d99f');
+      rect(x + 5, y - 13, 3, 5, '#bb8652');
+      rect(x + 6, y - 15, 1, 3, '#ffde89');
     }
   } else {
     const arch = kind === 'arch' || kind === 'gate';
@@ -108,6 +176,12 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
         rect(x + offset + 8, y + sy + 1, 2, 4, '#3d3650');
       }
       rect(x + offset - 3, y - 3, 16, 3, '#70627d');
+      rect(x + offset + 3, y - 41, 3, 31, '#342e44');
+      for (let i = 0; i < 3; i++) {
+        drawSeal(rect, x + offset + 4, y - 36 + 11 * i, '#302a40', '#9e785a', '#849da2');
+      }
+      rect(x + offset - 1, y - 7, 12, 2, '#a5805e');
+      rect(x + offset - 1, y - 45, 12, 1, '#d2a668');
     }
     if (arch) {
       polygon([[x - 27, y - 46], [x - 19, y - 58], [x - 8, y - 62], [x + 10, y - 62],
@@ -115,6 +189,14 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
         [x - 8, y - 54], [x - 17, y - 47]], '#675a77');
       rect(x - 3, y - 63, 7, 10, '#9380a0');
       rect(x - 2, y - 62, 5, 1, '#b29eb3');
+      for (const side of [-1, 1]) {
+        rect(x + side * 10 - 3, y - 58, 7, 2, '#aa8765');
+        rect(x + side * 16 - 2, y - 55, 5, 2, '#926951');
+        rect(x + side * 20 - 2, y - 52, 4, 2, '#846651');
+      }
+      drawSeal(rect, x, y - 58, '#342843', '#ebb670', '#90edd4');
+      drawPennant(rect, x - 10, y - 50, time, -1, '#8b3d50', '#592e49', '#daa36b');
+      if (kind === 'gate') drawSeal(rect, x + 1, y - 25, '#382938', '#b78556', '#e1b56b');
     }
   }
 }

@@ -1,5 +1,6 @@
 import { TILE } from './world/generation.js';
 import { JUNGLE_CAVE } from './world/jungle-cave.js';
+import { drawPennant, drawSeal } from './relic-art.js';
 
 export const JUNGLE_CAVE_STRUCTURE_KINDS = new Set([
   'native-torch',
@@ -344,6 +345,15 @@ function drawTempleArch(rect, polygon, x, y, time) {
   rect(x - 5, y - 79, 10, 11, '#1b2422');
   rect(x - 3, y - 77, 6, 7, runeGlow);
   rect(x - 1, y - 75, 2, 3, '#ebfff2');
+  for (const side of [-1, 1]) {
+    drawPennant(rect, x + side * 16, y - 64, time, side, '#24625b', '#153e40', '#d9ab58');
+    for (let i = 1; i <= 3; i++) {
+      const px = x + side * (6 + i * 6);
+      rect(px - 2, y - 78, 4, 4, '#202e2a');
+      rect(px - 1, y - 78, 2, 2, '#b68d49');
+    }
+    drawSeal(rect, x + side * 28, y - 68, '#162420', '#c89e52', runeGlow);
+  }
 }
 
 function drawSerpentRelief(rect, polygon, x, y, time) {

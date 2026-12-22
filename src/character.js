@@ -229,6 +229,30 @@ export function createCharacterRenderer(ctx) {
     rect(x + 2, y, width - 4, 1, shine);
     rect(x + 1, y + 4, width - 2, 2, shade);
     rect(x + 2, y + 4, width - 4, 1, metal);
+    if (armor.id === 'cobalt-breastplate') {
+      for (const offset of [0, width - 2]) {
+        rect(x + offset, y, 2, 2, '#deaa5d');
+        rect(x + offset, y, 1, 1, '#ffeb92');
+        rect(x + offset, y + 3, 2, 1, shine);
+      }
+    }
+  }
+
+  function chestRelic(x, y, item, time) {
+    if (item === 'kraken-heart') {
+      const beat = Math.sin(time * 4) > .75;
+      rect(x - 2, y, 2, 2, '#61326d');
+      rect(x + 1, y, 2, 2, '#61326d');
+      rect(x - 1, y + 1, 3, 2, beat ? '#ef78f8' : '#b952d8');
+      rect(x, y + 3, 1, 1, '#793499');
+      rect(x - 1, y, 1, 1, '#fbb7fd');
+      rect(x, y + 1, 1, 1, beat ? '#fff6ff' : '#ffb4fd');
+    } else if (item === 'prospectors-brooch') {
+      rect(x - 2, y + 1, 5, 2, '#8e512f');
+      rect(x - 1, y, 3, 4, '#f6bd56');
+      rect(x, y + 1, 1, 2, '#368190');
+      rect(x, y + 1, 1, 1, '#bdfff6');
+    }
   }
 
   function divingSnorkel(x, y, snorkel) {
@@ -285,7 +309,7 @@ export function createCharacterRenderer(ctx) {
     ctx.restore();
   }
 
-  function weaponArm(x, y, weapon, attack, swimming, tilt, skin, shirt, hasArrow, reducedMotion, ring, venom) {
+  function weaponArm(x, y, weapon, attack, swimming, tilt, skin, shirt, hasArrow, reducedMotion, ring, venom, time) {
     const active = attack?.kind === weapon;
     const melee = active && attack.hitMobs ? meleePose(attack) : null;
     const baseAngle = melee ? melee.angle - tilt : active
@@ -330,7 +354,10 @@ export function createCharacterRenderer(ctx) {
         const ry = Math.round(by);
         rect(rx - 3, ry - 3, 6, 6, '#4f5866');
         rect(rx - 2, ry - 2, 4, 4, '#7d8999');
-        rect(rx - 1, ry - 1, 2, 2, '#b6c2d1');
+        rect(rx - 1, ry - 1, 2, 2, '#bf4844');
+        rect(rx - 1, ry - 1, 1, 1, '#ffe2a8');
+        rect(rx - 2, ry - 3, 4, 1, '#d2a867');
+        rect(rx - 2, ry + 2, 4, 1, '#93613f');
         rect(rx - 1, ry - 4, 2, 1, '#d8e0eb');
         rect(rx - 1, ry + 3, 2, 1, '#d8e0eb');
         rect(rx - 4, ry - 1, 1, 2, '#d8e0eb');
@@ -373,6 +400,13 @@ export function createCharacterRenderer(ctx) {
       rect(left, top + 2, width - 2, height - 2, '#638188');
       rect(left + 2, top + 1, width - 3, 2, '#a7c4bc');
       rect(left + width - 4, top, 4, 2, '#dce7c9');
+      rect(7, -2, 2, 4, '#f2bc62');
+      rect(7, -1, 2, 2, '#207d80');
+      rect(7, -1, 1, 1, '#b3fff1');
+      rect(left + 2, top + 3, width - 6, 1, '#38cabf');
+      rect(left + width - 4, top + 2, 2, 1, '#7cf9da');
+      const glint = Math.floor(time * 12) % 46;
+      if (glint >= 2 && glint < width) rect(left + glint, top + 1, 1, 2, '#f4fff9');
     } else if (blade) {
       const [left, top, width, height] = blade;
       rect(5, -1, 4, 2, '#85604c');
@@ -391,6 +425,12 @@ export function createCharacterRenderer(ctx) {
       rect(14 + thrust + reach, -2, 4, 4, shade);
       rect(15 + thrust + reach, -1, 5, 2, metal);
       rect(18 + thrust + reach, -1, 3, 1, shine);
+      if (reach) {
+        rect(12 + thrust + reach, -2, 2, 4, '#cc9252');
+        rect(12 + thrust + reach, -2, 1, 2, '#ffe59b');
+        rect(15 + thrust + reach, -1, 2, 1, '#86faff');
+        rect(15 + thrust + reach, 0, 2, 1, shade);
+      }
       if (melee?.bounds && !reducedMotion) {
         rect(9 + thrust + reach, -3, 10, 1, shine);
         rect(5 + thrust + reach, 2, 8, 1, '#f4d4a5a8');
@@ -560,7 +600,7 @@ export function createCharacterRenderer(ctx) {
         rect(-2,0,1,3,'#ecf8c6'); rect(1,2,1,2,'#58854a');
         ctx.restore();
       } else if (attack || (weapon && !miningSwing)) {
-        weaponArm(shoulderX, shoulderY, weapon, attack, swimming, tilt, skin, shirt, hasArrow, reducedMotion, ring, venom);
+        weaponArm(shoulderX, shoulderY, weapon, attack, swimming, tilt, skin, shirt, hasArrow, reducedMotion, ring, venom, reducedMotion ? 0 : time);
       } else if (miningSwing) {
         miningArm(shoulderX, shoulderY, Math.abs(targetX), targetY, tilt, swingPhase, skin, shirt, miningSwing.tier, ring, venom);
       } else if (tome) {
@@ -648,6 +688,7 @@ export function createCharacterRenderer(ctx) {
       rect(-5, 8, shoulder - 2, 4, swimming ? shirt.wet : shirt.base);
       rect(-5, 8, shoulder - 3, 1, shirt.light);
       if (armor) chestArmor(-6, 7, shoulder, armor);
+      chestRelic(-2, 8, player.addons?.chest, reducedMotion ? 0 : time);
       head(hairStyles[appearance.hair], hair, skin, 3, 2, Math.sign(shuffle));
       if (gear) divingSnorkel(3, 2, gear);
       drawFrontArm(2 - shuffle, 9);
@@ -685,6 +726,7 @@ export function createCharacterRenderer(ctx) {
     rect(-2, 10, 2, 1, '#b4755a');
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
+    chestRelic(-2, 11, player.addons?.chest, reducedMotion ? 0 : time);
     if (climb && !attack && !miningSwing && !(player.beastDrinkTime > 0)) drawClimbArm(1, firstRung);
     else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11 + breath);
     drawMuscles(11);

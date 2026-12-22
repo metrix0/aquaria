@@ -15,6 +15,7 @@ import { drawRootGrove } from './root-grove-art.js';
 import { drawRootBind, drawRootTrail, rootBindPose } from './root-ring-art.js';
 import { drawElementalProjectile, drawElementalImpact, drawFrozenMob } from './elemental-spell-art.js';
 import { drawCaveStructure } from "./cave-structure-art.js";
+import { drawShellFossil } from "./relic-art.js";
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleBanyanHeart, drawJungleWallGlyphs, jungleStructureBounds } from "./jungle-cave-art.js";
 import { drawCannibal, drawJungleVillageStructure, drawMonolithSlowEffect, drawNativeShaman } from "./jungle-village-art.js";
 import { isMonolithIntact } from "./gameplay/jungle-monolith.js";
@@ -2588,6 +2589,9 @@ export function createRenderer(canvas) {
       drawJungleWallGlyphs(rect, x, y, tx, ty, 0.36 + jungleScripture * 0.34, overview ? 0 : time);
     }
 
+    if (!overview && !masonry && !jungleTemple && detail < .008 && ty > 32) {
+      drawShellFossil(rect, x, y, underground || abyss);
+    }
     if (!masonry && !jungleTemple && detail > 0.69 && tileAt(world, tx, ty - 1)) {
       const width = 3 + Math.floor(noise(tx, ty, 93) * 10);
       const variation = noise(tx, ty, 94);
@@ -2608,6 +2612,23 @@ export function createRenderer(canvas) {
         ],
         grain,
       );
+      if (!overview && !wet && detail > .93) {
+        const tip = x + 2 + Math.round(width * .62);
+        rect(tip, y + length - 1, 1, 2, '#aacadb98');
+        // Limit the trace to the first ledge or pool directly beneath the point.
+        const fall = ((time * .4 + variation) % 1) * 2;
+        if (time && fall < 1.16) {
+          let depth = 1;
+          while (depth < 6 && !tileAt(world, tx, ty + depth) && !waterTileAt(world, tx, ty + depth)) depth++;
+          const distance = depth * TILE - length;
+          if (distance > 3 && fall < 1) {
+            rect(tip, y + length + Math.floor((distance - 2) * fall ** 2), 1, 2, '#c7eafca6');
+          } else if (distance > 3 && depth < 6) {
+            const spread = Math.round((fall - 1) * 20) + 1;
+            for (const side of [-1, 1]) rect(tip + side * spread, y + distance - 2, 1, 1, '#c7eafca6');
+          }
+        }
+      }
     }
     if (!wet && !underground && detail < .085 && !inRootGrove(tx - WEST_EXTENSION, ty) &&
         tileAt(world, tx, ty - 1) && tileAt(world, tx + 1, ty)) {
@@ -3310,7 +3331,7 @@ export function createRenderer(canvas) {
               rect(x * TILE, y * TILE, TILE, TILE, moss > .55 ? '#4d8a4966' : '#53824642');
             }
           }
-        } else if (!inTemple && y >= firstCaveRows[x]) caveWall(world, x, y, overview, time);
+        } else if (!inTemple && y >= firstCaveRows[x]) caveWall(world, x, y, overview, reducedMotion ? 0 : time);
       }
     }
 
@@ -3630,7 +3651,7 @@ export function createRenderer(canvas) {
         postFeet ? { ...structure, postFeet } : structure,
         (tx + 0.5) * TILE,
         floor * TILE,
-        overview ? 0 : time,
+        overview || reducedMotion ? 0 : time,
       );
       ctx.restore();
     }
@@ -4527,6 +4548,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(5, -2 + bob, 4, 4, red);
         rect(4, -2 + bob, 2, 2, "#ffe066");
         rect(5, -2 + bob, 1, 2, "#191528");
+        polygon([[1, bob], [-8, bob + 2 + wag], [-7, bob + 6 + wag], [-3, bob + 5]], dark);
+        rect(-7, bob + 3 + wag, 3, 1, cream);
+        rect(-5, bob + 2, 3, 1, red);
+        rect(-3, bob + 1, 2, 1, cream);
+        rect(6, bob + 1, 3, 1, dark);
+        rect(4, bob - 3, 2, 1, cream);
       } else if (mob.kind === "pufferfish") {
         const state = mob.pufferState ?? "idle";
         const scale = mob.inflateScale ?? 1;
@@ -4576,6 +4603,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(-1, -5, 3, 1, "#8a6128");
         // Pectoral fin
         rect(-2, Math.trunc(wag * 0.4), 3, 2, "#e8cd82");
+        rect(-3, 1, 2, 1, "#fff0ba");
+        rect(-4, 2, 2, 1, "#ca9a52");
+        rect(-1, 2, 4, 1, "#fff5d4");
+        rect(1, -4, 2, 1, "#f6cd79");
+        rect(-4, -2, 1, 1, "#ffdf82");
         if (state === "windup") {
           // Widened startled eye & inhaling mouth
           rect(1, -3, 4, 4, "#fffdf0");
@@ -4648,7 +4680,24 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(-1, 1, 5, 1, light);
         rect(3, -1, 2, 2, "#f1f3e5");
         rect(4, -1, 1, 1, "#192b3e");
-        if (mob.enemyType) rect(4, 1, 3, 1, dark);
+        if (mob.enemyType) {
+          rect(4, 1, 3, 1, dark);
+          if (mob.enemyType.name === "Lanternfish") {
+            rect(1, -6, 1, 3, dark);
+            rect(2, -7, 4, 1, mid);
+            rect(6, -6, 1, 2, light);
+            rect(4, -6, 5, 5, "#77f8e339");
+            rect(5, -5, 3, 3, "#74eddb");
+            rect(6, -5, 1, 2, "#f3ffe9");
+            for (let i = -3; i <= 1; i += 2) rect(i, 1, 1, 1, "#81f5ed");
+          } else {
+            rect(-2, -6, 1, 3, dark);
+            rect(0, -5, 1, 2, dark);
+            rect(2, -3, 3, 1, "#a13138");
+            rect(4, 1, 1, 1, "#ffeedb");
+            rect(6, 1, 1, 1, "#ffeedb");
+          }
+        }
       } else if (mob.kind === "crab") {
         const [dark, mid, light] = crabColors[mob.variant % crabColors.length];
         const moving = Math.abs(mob.dx) > 2;
@@ -4782,6 +4831,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(-6, 1, 3, 1, "#d3a8a4");
         rect(-1, 1, 3, 1, "#d3a8a4");
         rect(4, 1, 3, 1, "#d3a8a4");
+        for (const side of [-1, 1]) {
+          rect(side * 3, -7, 1, 2, "#f4cdd5");
+          rect(side * 4, -5, 1, 3, "#dcb1c9");
+          rect(side * (5 + pulse), -2, 1, 2, "#f4cdd5");
+          rect(side * 2, -1, 1, 1, "#f4cdd5");
+        }
         if (charging) {
           for (let i = 0; i < 4; i++) {
             const spark = time * 18 + i * 1.6;
@@ -4839,6 +4894,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(10, -1, 2, 2, light);
         rect(0, -3, 6, 1, light);
         rect(3, -1, 2, 1, stripe);
+        rect(6, -4, 2, 1, light);
+        rect(6, 3, 2, 1, light);
+        for (let i = 0; i < 3; i++) {
+          rect(1 + i * 3, 1, 1, 1, stripe);
+          rect(2 + i * 3, 2, 1, 1, light);
+        }
+        rect(8, -1, 1, 2, dark);
         rect(-2, -2, 2, 2, "#f1f3e5");
         rect(-2, -1, 1, 1, "#192b3e");
         if (charging) {
@@ -4887,6 +4949,18 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         rect(11, -3, 4, 3, "#2f4858");
         rect(-6, -4, 16, 1, "#6d8884");
         rect(-7, 1, 18, 3, "#a5bfb9");
+        rect(-5, 3, 12, 1, "#d1ded1");
+        rect(-9, 0, 4, 2, "#6d9294");
+        rect(12, -3, 2, 1, "#91aaa2");
+        rect(14, -2, 1, 1, "#152f43");
+        for (let i = -7; i <= 2; i += 3) {
+          rect(i, -4, 2, 2, "#203748");
+          rect(i + 1, -2, 1, i === -4 ? 2 : 1, "#203748");
+        }
+        rect(3, -2, 1, 2, "#799591");
+        rect(5, -2, 1, 2, "#799591");
+        rect(7, -3, 1, 1, "#c1cdbf");
+        rect(8, -2, 1, 2, "#b2bfb6");
         if (lunging) {
           rect(8, 0, 6, 2, "#111d2f");
           rect(8, 2, 5, 2, "#a5bfb9");

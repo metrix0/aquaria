@@ -1,4 +1,5 @@
 // Pixel-art renderers for the Jungle Island & Sunken Jungle Temple creatures.
+import { drawSeal } from './relic-art.js';
 
 export function drawTribalBrute(ctx, rect, polygon, mob, time) {
   const airborne = mob.grounded === false;
@@ -117,6 +118,12 @@ export function drawJadeSerpent(ctx, rect, polygon, mob, time) {
   rect(-7, -6, 6, 2, '#c8a956');
   // Tail rattle crest
   polygon([[-12, -3], [-17, -6], [-15, -1]], '#88ed9b');
+  for (let i = 0; i < 3; i++) {
+    rect(-8 + i * 3, -7 - i, 2, 1, '#a5ed9c');
+    rect(-7 + i * 3, -6 - i, 2, 1, '#237251');
+  }
+  rect(-14, -4, 2, 3, '#d9a745');
+  rect(-13, -4, 1, 1, '#ffeb8c');
 
   // Front feathered jade wing
   polygon([
@@ -178,6 +185,12 @@ export function drawTempleGuardian(ctx, rect, polygon, mob, time) {
   rect(-5, -33, 10, 2, edge);
   rect(0, -30, 3, 2, coreGlow);
   rect(4, -30, 2, 2, coreGlow);
+  for (const side of [-1, 1]) {
+    rect(side * 7 - 1, -34, 2, 7, edge);
+    rect(side * 7 - 1, -29, 2, 2, gold);
+    rect(side * 5 - 1, -38, 2, 3, stone);
+  }
+  drawSeal(rect, 0, -36, '#162420', gold, coreGlow);
 
   // Jade halberd / rune staff
   if (cleaving) {

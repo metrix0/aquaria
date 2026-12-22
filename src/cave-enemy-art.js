@@ -1,4 +1,5 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
+import { drawMinerLamp } from './relic-art.js';
 import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
 import { HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
 import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
@@ -786,6 +787,20 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
       rect(6, -6, 7, 3, edge);
       rect(11, -8, 4, 3, shell);
       rect(12, -3, 3, 2, shell);
+      rect(-12, -15, 2, 1, shell);
+      rect(-12, -12, 2, 1, shell);
+      rect(-9, -19, 1, 3, shell);
+      rect(-6, -18, 1, 2, shell);
+      rect(13, -6, 2, 1, '#f3c69a');
+      rect(14, -3, 1, 1, '#f3c69a');
+      for (let x = -5; x < 2; x += 3) rect(x, -8, 1, 3, '#492e48');
+    } else {
+      rect(-5, -10, 5, 1, '#e9a161');
+      rect(-4, -9, 3, 1, '#ca6145');
+      rect(-3, -8, 1, 1, '#ca6145');
+      rect(-4, -7, 3, 1, '#e9a161');
+      rect(5, -5, 1, 2, '#dec3a9');
+      rect(7, -5, 1, 2, '#dec3a9');
     }
     return;
   }
@@ -842,6 +857,16 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   rect(-1, -18, 4, 1, shade);
 
   if (archer) {
+    rect(-8, -16, 4, 9, '#65423b');
+    rect(-8, -15, 4, 2, '#c8955e');
+    for (const x of [-9, -7]) {
+      rect(x, -20, 1, 5, '#ba855c');
+      rect(x - 1, -22, 2, 3, '#a74c55');
+      rect(x, -22, 1, 1, '#e59e72');
+    }
+    rect(-5, -25, 8, 3, '#3c5655');
+    rect(-6, -23, 3, 7, '#324546');
+    rect(-4, -23, 8, 1, '#8b9c75');
     const bowX = windingUp ? 12 : 8;
     rect(3, -14, 5, 2, bone);
     polygon([[bowX - 2, -20], [bowX + 2, -17], [bowX + 2, -10], [bowX - 2, -7], [bowX + 1, -11], [bowX + 1, -16]], '#be9368');
@@ -853,6 +878,9 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     rect(-4, -26, 8, 3, '#7b8796');
     polygon([[-5, -24], [-9, -28], [-7, -30], [-4, -25]], '#d8cfb8');
     polygon([[4, -24], [8, -28], [6, -30], [3, -25]], '#e6dec9');
+    rect(-5, -24, 10, 1, '#b2c2be');
+    rect(1, -25, 2, 4, '#c18953');
+    rect(1, -24, 1, 2, '#ffd289');
 
     const drawChain = (x0, y0, x1, y1, links) => {
       for (let i = 1; i < links; i++) {
@@ -904,6 +932,7 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   } else {
     rect(-7, -23, 13, 3, heavy ? '#656476' : '#9d784b');
     rect(-4, -25, 8, 3, heavy ? '#777789' : '#b69159');
+    if (!heavy) drawMinerLamp(rect, 3, -24, true);
     if (heavy) {
       ctx.translate(5, -13);
       ctx.rotate(windingUp ? -.64 : .44);
