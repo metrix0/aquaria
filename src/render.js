@@ -31,6 +31,8 @@ import { drawCaveEnemy } from "./cave-enemy-art.js";
 import { drawCannonballs, drawPirateBlasts, drawPirateCaptain, drawPirateShip, drawPirateSkeleton } from "./pirate-art.js";
 import { drawCaveAmbienceMob } from './cave-ambient-art.js';
 import { createCharacterRenderer } from "./character.js";
+import { createGroundEffects, drawMotes, drawStem, plantMotion } from "./living-world-art.js";
+import { contactShadow, createSpriteLayer, spriteLight } from "./sprite-lighting.js";
 import { MATERIAL, ORE_MATERIALS } from "./content.js";
 import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
@@ -97,6 +99,14 @@ import { lightningAt, lightningAnchor, distantThunderAt } from "./lightning.js";
 import { visibleMeteors } from "./world/meteors.js";
 
 const woodPalette = ["#85604c", "#bc8b62", "#513a3b", "#e3ae72"];
+
+// Only self-contained sprites fit the shared layer. Long attacks, boss effects,
+// articulated bodies and world-space telegraphs keep their full drawing area.
+const compactSprites = new Set([
+  'fish', 'crab', 'mermaid', 'shark', 'pink-dolphin', 'squid', 'lionfish', 'pufferfish',
+  'archer', 'miner', 'spider', 'scorpion', 'blood-bat',
+  'cannibal-spear', 'cannibal-bow', 'frog', 'pirate-skeleton',
+]);
 
 const palettes = {
   [MATERIAL.sand]: ["#c6a56e", "#e0be84", "#9c7a56", "#f0c88b"],
@@ -350,6 +360,10 @@ const NIGHT_SKIES = {
 export function createRenderer(canvas) {
   const ctx = canvas.getContext("2d", { alpha: false });
   const drawCharacter = createCharacterRenderer(ctx);
+  const characterLayer = createSpriteLayer(canvas, ctx, 64);
+  const creatureLayer = createSpriteLayer(canvas, ctx, 48);
+  const paintCharacter = characterLayer && createCharacterRenderer(characterLayer.brush);
+  const groundEffects = createGroundEffects();
   const shipwreckArt = createShipwreckArt(canvas, ctx);
   const waterTempleArt = createWaterTempleArt(ctx);
   const helmetWreckArt = createHelmetWreckArt(canvas, ctx);
@@ -399,14 +413,27 @@ export function createRenderer(canvas) {
     context.fillRect(Math.round(x), Math.round(y), w, h);
   }
 
-  function polygon(points, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(Math.round(points[0][0]), Math.round(points[0][1]));
+  function polygon(points, color, context = ctx) {
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(Math.round(points[0][0]), Math.round(points[0][1]));
     for (const [x, y] of points.slice(1))
-      ctx.lineTo(Math.round(x), Math.round(y));
-    ctx.closePath();
-    ctx.fill();
+      context.lineTo(Math.round(x), Math.round(y));
+    context.closePath();
+    context.fill();
+  }
+
+  function litCharacter(world, actor, options, conditions, overview) {
+    const { x, y, width, height } = actor;
+    if (!overview && actor.grounded) contactShadow(rect, world, x, y + height, width ?? 12);
+    if (overview || !characterLayer || options.attack?.flail) {
+      drawCharacter(actor, actor.appearance, options);
+      return;
+    }
+    const cx = Math.round(x), cy = Math.round(y + height / 2);
+    characterLayer.begin(cx, cy);
+    paintCharacter(actor, actor.appearance, options);
+    characterLayer.finish(spriteLight(world, cx, cy, conditions, surfaceLight, caveLight), cx, cy);
   }
 
   function gradient(x, y, w, h, stops, from = y, to = y + h) {
@@ -1958,13 +1985,11 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  // The two-tile beach cap used to end in a perfectly rectangular color
-  // change. Blend only the sand/substrate interface, not the lighting or
-  // the actual tile materials. Cache the small pixel masks by neighbor layout.
+  // Blend the natural beach cap into neighboring rock, soil and reef.
   const beachEdgeMasks = new Map();
   function blendBeachEdge(world, tx, ty, material) {
     const depth = ty - groundAt(tx);
-    const isSubstrate = (m) => m === MATERIAL.soil || m === MATERIAL.stone;
+    const isSubstrate = (m) => m === MATERIAL.soil || m === MATERIAL.stone || m === MATERIAL.reef;
     if (depth < 0 || depth > 3 || (material !== MATERIAL.sand && !isSubstrate(material))) return;
     const neighbors = [];
     let hasBlend = false;
@@ -2194,6 +2219,27 @@ export function createRenderer(canvas) {
       }
     }
     blendBeachEdge(world, tx, ty, material);
+    if (material === MATERIAL.sand || material === MATERIAL.soil || material === MATERIAL.reef) {
+      // Follow a continuous contour across tile boundaries. Leave top edges readable.
+      const sand = material === MATERIAL.sand;
+      const reef = material === MATERIAL.reef;
+      const phase = x * .055 + ty * 2.3;
+      for (let dx = 0; dx < TILE; dx += 4) {
+        const row = 8 + Math.round(Math.sin(phase + dx * .055) * 2 + Math.sin(x * .13 + dx * .13) * 1.5);
+        rect(x + dx, y + row, 4, 1, sand ? '#ffe7ae4d' : reef ? '#93cead42' : '#e3996240');
+        rect(x + dx, y + row + 1, 4, 1, sand ? '#82564430' : '#152b3938');
+      }
+      if (top) {
+        const offset = Math.floor(variation * 10);
+        rect(x + offset, y + 2, 5, 1, light);
+        rect(x + offset + 1, y + 3, 2, 1, light);
+        if (sand && variation > .82) {
+          rect(x + offset, y + 4, 4, 1, dark);
+          rect(x + offset, y + 2, 3, 2, '#ffe5b1');
+          rect(x + offset + 1, y + 2, 1, 2, '#d79d73');
+        }
+      }
+    }
     if (oreOpacity > 0) {
       const [, mineral, shadow, glint] = palettes[material];
       ctx.globalAlpha = oreOpacity;
@@ -2310,7 +2356,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function palm(tree) {
+  function palm(tree, breeze) {
     for (const [i, strip] of tree.trunk.entries()) {
       rect(
         strip.x,
@@ -2335,8 +2381,8 @@ export function createRenderer(canvas) {
     for (const [dx, dy, arc] of paths) {
       for (let i = 0; i < 12; i++) {
         const t = i / 12;
-        const px = topX + dx * t;
-        const py = topY + dy * t + Math.sin(Math.PI * t) * arc * 0.63;
+        const px = topX + dx * t + breeze * t * t;
+        const py = topY + dy * t + Math.sin(Math.PI * t) * arc * 0.63 + Math.sign(dx) * breeze * t * .6;
         rect(px, py, 5 - t * 3, 5 - t * 3, i % 3 ? "#315e52" : "#50795a");
         if (i < 9)
           rect(px + (dx > 0 ? 1 : -1), py + 3, 3, 4 - t * 2, "#294d4a");
@@ -3169,7 +3215,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
@@ -3338,10 +3384,8 @@ export function createRenderer(canvas) {
         for (let i = 0; i < blades; i++) {
           const bx = x + (i + .4) * TILE / blades;
           const reach = 1 + Math.round((4 + noise(tx, row, i + 91) * (lush ? 32 : 17)) * density);
-          const near = Math.hypot(player.x - bx, player.y + player.height - y);
-          const motion = Math.sin(time * 1.6 + bx * .13) * 2 * density +
-            Math.max(0, 1 - near / 28) * Math.max(-8, Math.min(8, player.dx * .09));
-          polygon([[bx - 1, y], [bx + 1, y], [bx + motion, y - reach]],
+          const motion = bend(bx, y, reach);
+          polygon([[bx - 1, y], [bx + 1, y], [bx + motion, y - reach + Math.abs(motion) * .35]],
             (lush ? ['#83ac48', '#a4bf58', '#47794a', '#658e43'] : ['#638b4c', '#82a25b', '#456a42'])[i % (lush ? 4 : 3)]);
         }
       }
@@ -3361,7 +3405,7 @@ export function createRenderer(canvas) {
           for (let i = 0; i < tufts; i++) {
             const bx = x + (i + .5) * TILE / tufts;
             const reach = 2 + Math.round((4 + noise(tx, row, i + 211) * 11) * density);
-            polygon([[bx - 1, y], [bx + 1, y], [bx, y - reach]],
+            polygon([[bx - 1, y], [bx + 1, y], [bx + bend(bx, y, reach), y - reach]],
               ['#4f8347', '#6da154', '#39633c'][i % 3]);
           }
         }
@@ -3372,8 +3416,8 @@ export function createRenderer(canvas) {
           for (let i = 0; i < tendrils; i++) {
             const bx = x + 3 + i * 5;
             const drop = 4 + Math.round((5 + noise(tx, row, i + 269) * 15) * density);
-            const sway = overview ? 0 : Math.round(Math.sin(time * 1.4 + bx * 0.11 + i) * 1.3);
-            rect(bx + sway, y, 2, drop, i % 2 ? '#3e7242' : '#588c4b');
+            const sway = bend(bx, y + drop, drop);
+            drawStem(rect, bx, y, -drop, 2, sway, i % 2 ? '#3e7242' : '#588c4b');
           }
         }
       }
@@ -3402,11 +3446,11 @@ export function createRenderer(canvas) {
         drawGlowCoral((x + 0.5) * TILE, y * TILE, fromChest < 0);
       } else if (inJungleLake) {
         // Underwater pond reeds & floating lily pads for inland jungle lakes.
-        const sway = overview ? 0 : Math.round(Math.sin(time * 1.5 + column * 0.8) * 1.2);
         if (seed > 0.32) {
           const reedH = 10 + Math.floor(noise(column, 9) * 12);
-          rect(x * TILE + 4 + sway, y * TILE - reedH, 2, reedH, "#2d6a47");
-          rect(x * TILE + 10 + sway, y * TILE - Math.max(6, reedH - 4), 2, Math.max(6, reedH - 4), "#438a55");
+          const sway = bend(x * TILE + 7, y * TILE, reedH);
+          drawStem(rect, x * TILE + 4, y * TILE, reedH, 2, sway, "#2d6a47");
+          drawStem(rect, x * TILE + 10, y * TILE, reedH - 4, 2, sway * .7, "#438a55");
         }
         if (seed > 0.48 && waterTileAt(world, x, WATER_ROW)) {
           const padY = WATER_ROW * TILE;
@@ -3428,21 +3472,23 @@ export function createRenderer(canvas) {
       } else if (y < WATER_ROW - 1 && seed > (jungle ? 0.2 : 0.6)) {
         for (let i = 0; i < 4; i++) {
           const bx = x * TILE + 2 + i * 3;
-          const h = (jungle ? 4 : 2) + Math.floor(noise(column, i, 8) * (jungle ? 6 : 3));
-          rect(bx, y * TILE - h, 1, h, jungle ? (i % 2 ? "#2f6b47" : "#488f57") : (i % 2 ? "#667654" : "#87915f"));
+          const h = (jungle ? 5 : 3) + Math.floor(noise(column, i, 8) * (jungle ? 7 : 5));
+          const sway = bend(bx, y * TILE, h, true) + (i - 1.5) * h * .16;
+          drawStem(rect, bx, y * TILE, h, 1, sway, jungle ? (i % 2 ? "#2f6b47" : "#488f57") : (i % 2 ? "#667654" : "#87915f"));
         }
+        const lean = bend(x * TILE + 7, y * TILE, 9, true);
         if (jungle && Math.abs(column - JUNGLE_ISLAND.center) > 22 && seed > 0.45) {
           // Wild rainforest fern clumps & broad undergrowth outside the village clearing.
-          const fx = x * TILE + 7;
-          const fy = y * TILE;
-          rect(fx - 5, fy - 4, 10, 2, "#1e4a35");
+          const fx = x * TILE + 7 + lean;
+          const fy = y * TILE + Math.abs(lean) * .3;
+          rect(x * TILE + 2 + lean * .5, y * TILE - 4, 10, 2, "#1e4a35");
           rect(fx - 4, fy - 7, 8, 3, "#2d6a47");
           rect(fx - 6, fy - 6, 3, 2, "#438a55");
           rect(fx + 3, fy - 6, 3, 2, "#438a55");
           rect(fx - 2, fy - 9, 4, 2, "#68b064");
         }
         if (jungle && seed > 0.72) {
-          rect(x * TILE + 6, y * TILE - 7, 2, 2, seed > 0.86 ? "#e57866" : "#f0c88b");
+          rect(x * TILE + 6 + lean, y * TILE - 7 + Math.abs(lean) * .3, 2, 2, seed > 0.86 ? "#e57866" : "#f0c88b");
         }
       }
     }
@@ -3454,7 +3500,7 @@ export function createRenderer(canvas) {
         isTreeStanding(world, tree)
       )
         if (tree.kind === "jungle") jungleTree(tree, time, reducedMotion);
-        else palm(tree);
+        else palm(tree, bend(tree.x, tree.y - tree.height, 15, true) * .65);
     }
     for (const sapling of world.saplings ?? []) {
       if (sapling.tx < left - 2 || sapling.tx > right + 2) continue;
@@ -3593,14 +3639,22 @@ export function createRenderer(canvas) {
         if (item.floor < top || item.floor > bottom + 3 || !activeGemGrowth(world, item)) continue;
         drawGemGrowth(polygon, rect, item, TILE);
       } else if (item.kind === "kelp") {
+        if (y < camera.y - 16 || y > camera.y + camera.height + 32) continue;
+        const current = bend(x, y + 12, 26);
         for (let leaf = 0; leaf < 3; leaf++) {
           const stemHeight =
             17 + Math.floor(noise(Math.round(x), leaf, 19) * 14);
+          let previousX = x;
           for (let j = 0; j < stemHeight; j += 2) {
-            const sway =
-              Math.sin(time * 1.25 + j * 0.14 + x * 0.07 + leaf) * j * 0.16;
-            const sx = x + (leaf - 1) * j * 0.24 + sway;
-            rect(sx, y + 12 - j, 2, 2, leaf % 2 ? "#72a78a" : "#4f947b");
+            const sway = current * (j / stemHeight) ** 1.5 +
+              Math.sin((reducedMotion || overview ? 0 : time) * 1.25 + j * 0.14 + x * 0.07 + leaf) * j * 0.16;
+            const sx = Math.round(x + (leaf - 1) * j * 0.24 + sway);
+            const color = leaf % 2 ? "#72a78a" : "#4f947b";
+            rect(sx, y + 12 - j, 2, 2, color);
+            if (Math.abs(sx - previousX) > 1) {
+              rect(Math.min(sx, previousX) + 1, y + 13 - j, Math.abs(sx - previousX), 1, color);
+            }
+            previousX = sx;
             if (j % 6 === 0 && j > 3) rect(sx - 2, y + 11 - j, 5, 2, "#8fb39a");
           }
         }
@@ -4234,56 +4288,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   ctx.restore();
 }
 
-  function mobs(world, camera, time, targetMob, player, reducedMotion) {
-    for (const mob of world.mobs ?? []) {
-      if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
-      const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
-      const falseChampion = mob.kind === "false-warden" || mob.kind === "false-wayfarer" || mob.kind === "false-scholar";
-      const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
-      const dyingFalse = falseChampion && mob.dying;
-      if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
-      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
-      if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
-      if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
-        continue;
-      ctx.save();
-      ctx.translate(Math.round(mob.x), Math.round(mob.y));
-      const frozen = mob.rooted > 0 && mob.frostRoot;
-      const roots = mob.rooted > 0 && !frozen ? rootBindPose(mob, mobSpec(mob), reducedMotion) : null;
-      if (roots) drawRootBind(polygon, roots, false);
-      if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,false);
-      ctx.save();
-      if (roots) ctx.scale(1 - roots.grip * .17, 1);
-      const falseSpec = falseChampion ? mobSpec(mob) : null;
-      const dissolveProgress = dyingFalse ? clamp((mob.dissolveTime ?? 0) / (mob.dissolveDuration || 1.25), 0, 1) : 0;
-      const auraFade = dyingFalse ? 1 - dissolveProgress * 0.85 : 1;
-      if (falseChampion && falseSpec) {
-        drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, false);
-      }
-      if (dyingFalse && falseSpec) {
-        const shakeX = reducedMotion ? 0 : Math.sin(time * 78) * 2.6 * (1 - dissolveProgress * 0.35);
-        const shakeY = reducedMotion ? 0 : Math.cos(time * 64) * 1.2;
-        ctx.translate(shakeX, shakeY);
-        const tilt = -(mob.facing || 1) * (0.28 + 0.14 * Math.sin(dissolveProgress * Math.PI));
-        ctx.rotate(tilt);
-        const topY = -(falseSpec.height + 18);
-        const totalH = falseSpec.height + 24;
-        const cutY = topY + totalH * dissolveProgress;
-        ctx.beginPath();
-        ctx.rect(-52, cutY, 104, totalH - totalH * dissolveProgress + 12);
-        ctx.clip();
-      }
-      if (mob.kind !== "kraken" && mob.hurt > 0 && Math.floor(mob.hurt * 18) % 2 === 0)
-        ctx.globalAlpha = 0.6;
-      if ((mob.poison ?? 0) > 0 && mob.kind !== "kraken" && "filter" in ctx) {
-        ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
-      } else if ((mob.blind ?? 0) > 0 && "filter" in ctx) {
-        ctx.filter = "brightness(0.5) saturate(0.55)";
-      } else if (falseChampion && "filter" in ctx) {
-        ctx.filter = "saturate(0.32) contrast(1.08) brightness(0.92)";
-      }
-
+  function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview) {
+    function paintBody(mob, caveEnemy, ctx, rect, polygon) {
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
       } else if (mob.kind === "pirate-skeleton") {
@@ -4918,13 +4924,77 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         polygon([[0, 1], [-4, 6], [3, 3]], "#c96b8e");
         rect(8, -2, 2, 2, "#192b3e");
         rect(9, -2, 1, 1, "#fff5f9");
-      } else if (mob.kind === "kraken" && dyingKraken) {
+      } else if (mob.kind === "kraken" && mob.deathTime > 0) {
         drawKrakenDeath(ctx, rect, polygon, mob, time, KRAKEN_DEATH_DURATION);
       } else if (mob.kind === "kraken") {
         drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, {
           waterY: WATER,
           KRAKEN_MOUTH,
         });
+      }
+    }
+
+    const spriteRect = (x, y, w, h, color) => rect(x, y, w, h, color, creatureLayer.brush);
+    const spritePolygon = (points, color) => polygon(points, color, creatureLayer.brush);
+    for (const mob of world.mobs ?? []) {
+      if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
+      const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
+      const falseChampion = mob.kind === "false-warden" || mob.kind === "false-wayfarer" || mob.kind === "false-scholar";
+      const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
+      const dyingFalse = falseChampion && mob.dying;
+      if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
+      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
+      if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
+        continue;
+      const spec = mobSpec(mob);
+      if (!overview && spec && (mob.grounded || mob.kind === 'crab')) {
+        contactShadow(rect, world, mob.x, mob.y + spec.centerY + spec.height / 2, spec.width);
+      }
+      ctx.save();
+      ctx.translate(Math.round(mob.x), Math.round(mob.y));
+      const frozen = mob.rooted > 0 && mob.frostRoot;
+      const roots = mob.rooted > 0 && !frozen ? rootBindPose(mob, spec, reducedMotion) : null;
+      if (roots) drawRootBind(polygon, roots, false);
+      if (frozen) drawFrozenMob(rect,polygon,spec,mob,false);
+      ctx.save();
+      if (roots) ctx.scale(1 - roots.grip * .17, 1);
+      const falseSpec = falseChampion ? spec : null;
+      const dissolveProgress = dyingFalse ? clamp((mob.dissolveTime ?? 0) / (mob.dissolveDuration || 1.25), 0, 1) : 0;
+      const auraFade = dyingFalse ? 1 - dissolveProgress * 0.85 : 1;
+      if (falseChampion && falseSpec) {
+        drawFalseChampionSpiralAura(ctx, falseSpec, time, mob.phase ?? 0, auraFade, reducedMotion, false);
+      }
+      if (dyingFalse && falseSpec) {
+        const shakeX = reducedMotion ? 0 : Math.sin(time * 78) * 2.6 * (1 - dissolveProgress * 0.35);
+        const shakeY = reducedMotion ? 0 : Math.cos(time * 64) * 1.2;
+        ctx.translate(shakeX, shakeY);
+        const tilt = -(mob.facing || 1) * (0.28 + 0.14 * Math.sin(dissolveProgress * Math.PI));
+        ctx.rotate(tilt);
+        const topY = -(falseSpec.height + 18);
+        const totalH = falseSpec.height + 24;
+        const cutY = topY + totalH * dissolveProgress;
+        ctx.beginPath();
+        ctx.rect(-52, cutY, 104, totalH - totalH * dissolveProgress + 12);
+        ctx.clip();
+      }
+      if (mob.kind !== "kraken" && mob.hurt > 0 && Math.floor(mob.hurt * 18) % 2 === 0)
+        ctx.globalAlpha = 0.6;
+      if ((mob.poison ?? 0) > 0 && mob.kind !== "kraken" && "filter" in ctx) {
+        ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
+      } else if ((mob.blind ?? 0) > 0 && "filter" in ctx) {
+        ctx.filter = "brightness(0.5) saturate(0.55)";
+      } else if (falseChampion && "filter" in ctx) {
+        ctx.filter = "saturate(0.32) contrast(1.08) brightness(0.92)";
+      }
+
+      if (!overview && creatureLayer && spec && compactSprites.has(mob.kind)) {
+        creatureLayer.begin();
+        paintBody(mob, caveEnemy, creatureLayer.brush, spriteRect, spritePolygon);
+        creatureLayer.finish(spriteLight(world, mob.x, mob.y + spec.centerY, conditions, surfaceLight, caveLight));
+      } else {
+        paintBody(mob, caveEnemy, ctx, rect, polygon);
       }
       ctx.restore();
 
@@ -4955,7 +5025,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.restore();
       }
       if (roots) drawRootBind(polygon, roots, true);
-      if (frozen) drawFrozenMob(rect,polygon,mobSpec(mob),mob,true);
+      if (frozen) drawFrozenMob(rect,polygon,spec,mob,true);
       const barY = mob.kind === "kraken"
         ? KRAKEN_BAR_Y
         : mob.kind === "bone-parasite" ? -20
@@ -5547,7 +5617,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion);
+    const still = overview || reducedMotion;
+    const bend = plantMotion(world, camera, player, peers, time, conditions, still);
+    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend);
+    if (!still) drawMotes(rect, world, camera, player, time, conditions);
+    groundEffects(rect, world, player, time, miningSwing, still);
     if (!inTemple) drawGatekeeperArena(ctx, world, camera, time);
     doors(world, player, camera);
     caveTraps(world, camera, elapsed);
@@ -5565,7 +5639,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, raft.wind ?? 0, conditions);
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
-    mobs(world, camera, time, targetMob, player, reducedMotion);
+    mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview);
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
@@ -5582,13 +5656,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         remote.y > camera.y + camera.height + 25
       )
         continue;
-      drawCharacter(remote, remote.appearance, {
+      litCharacter(world, remote, {
         snorkel: playerHeadInWater(world, remote) ? remote.snorkel : null,
         held: remote.heldTome,
         time,
         reducedMotion,
         swimming: playerInWater(world, remote),
-      });
+      }, conditions, overview);
       polygon(
         [
           [remote.x, remote.y - 9],
@@ -5707,7 +5781,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const y=mob.y+spec.centerY-spec.height/2-6;
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
-    drawCharacter(player, player.appearance, {
+    litCharacter(world, player, {
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
       time,
@@ -5717,7 +5791,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       hasArrow,
       reducedMotion,
       swimming: playerInWater(world, player),
-    });
+    }, conditions, overview);
     if (!inTemple) renderKrakenCapture(world, player);
     drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {
