@@ -117,8 +117,9 @@ test('the root grove music grows louder along the cave approach', () => {
     return layers.get('score');
   };
 
-  assert.equal(move(78, 150).id, 'music.area.cave');
-  const distant = move(70, 178);
+  assert.equal(move(-7, 80).id, 'music.area.cave', 'vertical reach remains unchanged');
+  assert.equal(move(106, 178).id, 'music.area.cave');
+  const distant = move(105, 178);
   assert.equal(distant.id, 'music.area.root-grove');
   assert.ok(distant.gain > 0 && distant.gain < .1);
   assert.equal(layers.get('environment').id, 'ambience.area.cave');
@@ -134,5 +135,5 @@ test('the root grove music grows louder along the cave approach', () => {
   assert.equal(move(ROOT_GROVE.column, ROOT_GROVE.floor - 9).id, 'music.action.default');
   assert.equal(layers.get('score').gain, 1);
   now += 9000;
-  assert.equal(move(78, 150).id, 'music.area.cave');
+  assert.equal(move(106, 178).id, 'music.area.cave');
 });

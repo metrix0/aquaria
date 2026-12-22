@@ -2,20 +2,25 @@ import { audio } from './engine.js';
 import { catalog } from './catalog.js';
 import { TILE, WEST_EXTENSION } from '../world/generation.js';
 import { zoneAt } from '../world/zones.js';
-import { groveDistance, inRootGrove, isDryIslandCave, GATEKEEPER_ARENA } from '../world/island-cave.js';
+import { groveDistance, inRootGrove, isDryIslandCave, GATEKEEPER_ARENA, ROOT_GROVE } from '../world/island-cave.js';
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from '../world/shipwreck.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { playerHeadInWater } from '../gameplay/player.js';
 
 export const bossIds = Object.freeze(['gatekeeper','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
 const GROVE_MUSIC_REACH = 112;
+const GROVE_MUSIC_HORIZONTAL_REACH = GROVE_MUSIC_REACH + 30;
 const GROVE_MUSIC_FULL_DISTANCE = 9;
 
 function groveMusicGain(player, area) {
   if (area !== 'cave' && area !== 'root-grove') return 0;
   const column = player.x / TILE - WEST_EXTENSION;
   const row = (player.y + player.height / 2) / TILE;
-  const distance = groveDistance(column, row);
+  const horizontalOffset = column - ROOT_GROVE.column;
+  const outerOffset = Math.max(0, Math.abs(horizontalOffset) - GROVE_MUSIC_FULL_DISTANCE);
+  const horizontalScale = (GROVE_MUSIC_REACH - GROVE_MUSIC_FULL_DISTANCE) / (GROVE_MUSIC_HORIZONTAL_REACH - GROVE_MUSIC_FULL_DISTANCE);
+  const adjustedColumn = column - Math.sign(horizontalOffset) * outerOffset * (1 - horizontalScale);
+  const distance = groveDistance(adjustedColumn, row);
   const proximity = Math.max(0, Math.min(1, (GROVE_MUSIC_REACH - distance) / (GROVE_MUSIC_REACH - GROVE_MUSIC_FULL_DISTANCE)));
   return proximity * (.7 + .3 * proximity);
 }
