@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;display=swap">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/classes.css">
+  <link rel="stylesheet" href="./src/menu-ui.css">
   <script type="module" src="./src/game.js"></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
     </figure>
 
     <nav class="clean-touch-menu" aria-label="Game menus">
-      <button type="button" data-menu="character">Character</button><button type="button" data-menu="backpack">Backpack</button><button type="button" data-menu="craft">Crafting</button><button type="button" data-menu="pause">Pause</button>
+      <button type="button" data-menu="character"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button><button type="button" data-menu="backpack"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button><button type="button" data-menu="craft"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button><button type="button" data-menu="pause"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#pause"/></svg>Pause</button>
     </nav>
     <div class="bottom">
       <section class="inventory" aria-label="Hotbar">
@@ -99,12 +100,12 @@
 
       <div class="touch" aria-label="Touch controls">
         <div class="touch-group">
-          <button data-hold="KeyA" aria-label="Move left">←</button>
-          <button data-hold="KeyD" aria-label="Move right">→</button>
+          <button data-hold="KeyA" aria-label="Move left"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#arrow-left"/></svg></button>
+          <button data-hold="KeyD" aria-label="Move right"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#arrow-right"/></svg></button>
         </div>
         <div class="touch-group">
-          <button data-hold="KeyS" aria-label="Crawl or dive down">↓</button>
-          <button data-hold="Space" aria-label="Jump or swim up">↑</button>
+          <button data-hold="KeyS" aria-label="Crawl or dive down"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#arrow-down"/></svg></button>
+          <button data-hold="Space" aria-label="Jump or swim up"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#arrow-up"/></svg></button>
           <button id="grab" aria-label="Interact with nearby objects">Use</button>
           <button id="touch-mode" aria-label="Place blocks" aria-pressed="false">Mine</button>
         </div>
@@ -121,10 +122,10 @@
           <span title="Player tile coordinates (X, Y)">X <b data-perf="x">--</b> Y <b data-perf="y">--</b></span>
         </div>
         <div class="footer-actions">
-          <button id="multiplayer" class="room-button">Multiplayer</button>
+          <button id="multiplayer" class="room-button"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#users-round"/></svg>Multiplayer</button>
           <div class="emote-anchor">
-            <button id="emotes" class="emotes" type="button" aria-expanded="false" aria-controls="emote-bar" aria-keyshortcuts="Shift+T"><kbd>Shift+T</kbd> Emotes</button>
-            <div id="emote-bar" class="emote-bar" role="group" aria-label="Emotes and dance" hidden>
+            <button id="emotes" class="emotes" type="button" aria-expanded="false" aria-controls="emote-bar" aria-keyshortcuts="Shift+T"><kbd>Shift+T</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#smile"/></svg>Emotes</button>
+            <div id="emote-bar" class="emote-bar" role="group" aria-label="Emotes and dance" hidden inert>
               <button id="emote-dance" type="button" aria-pressed="false" title="Toggle Dance (B)"><kbd>B</kbd> Dance</button>
               <button type="button" data-emoji="😀" aria-label="Smile emoji">😀</button>
               <button type="button" data-emoji="❤️" aria-label="Heart emoji">❤️</button>
@@ -136,14 +137,14 @@
               <button type="button" data-emoji="💀" aria-label="Skull emoji">💀</button>
             </div>
           </div>
-          <button id="customize" class="customize" aria-haspopup="dialog" aria-controls="customize-panel" aria-keyshortcuts="V"><kbd>V</kbd> Character</button>
-          <button id="backpack" class="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab"><kbd>Tab</kbd> Backpack</button>
-          <button id="craft" class="craft" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C"><kbd>C</kbd> Crafting</button>
+          <button id="customize" class="customize" aria-haspopup="dialog" aria-controls="customize-panel" aria-keyshortcuts="V"><kbd>V</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button>
+          <button id="backpack" class="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab"><kbd>Tab</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button>
+          <button id="craft" class="craft" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C"><kbd>C</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button>
           <button id="hide-cave-shadows" class="shadows" type="button" aria-label="Hide cave shadows" aria-pressed="false">Shadows</button>
           <div class="god-mode-anchor">
-            <button id="god-mode" class="god-mode" type="button" aria-pressed="false" aria-keyshortcuts="G"><kbd>G</kbd> God mode</button>
-            <button id="god-mode-more" class="god-mode-more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="god-mode-menu" aria-label="God mode options">&gt;</button>
-            <div id="god-mode-menu" class="god-mode-menu" role="group" aria-label="God mode options" hidden>
+            <button id="god-mode" class="god-mode" type="button" aria-pressed="false" aria-keyshortcuts="G"><kbd>G</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#shield"/></svg>God mode</button>
+            <button id="god-mode-more" class="god-mode-more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="god-mode-menu" aria-label="God mode options"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-up"/></svg></button>
+            <div id="god-mode-menu" class="god-mode-menu" role="group" aria-label="God mode options" hidden inert>
               <button type="button" class="god-mode-option" data-cheat="infinityHealth" aria-pressed="false">Infinity Health</button>
               <button type="button" class="god-mode-option" data-cheat="infinityMana" aria-pressed="false">Infinity Mana</button>
               <button type="button" class="god-mode-option" data-cheat="infinityBreath" aria-pressed="false">Infinity Breath</button>
@@ -152,27 +153,27 @@
               <button type="button" class="god-mode-option" data-cheat="noDebuff" aria-pressed="false">No debuff</button>
             </div>
             <div id="flight-speed" class="footer-stepper flight-speed" role="group" aria-label="God mode flight speed" hidden>
-              <button id="flight-slower" type="button" aria-label="Decrease flight speed">−</button>
+              <button id="flight-slower" type="button" aria-label="Decrease flight speed"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#minus"/></svg></button>
               <output id="flight-speed-value" aria-label="Flight speed multiplier">Speed 1×</output>
-              <button id="flight-faster" type="button" aria-label="Increase flight speed" title="Increase flight speed (Shift+G cycles)" aria-keyshortcuts="Shift+G"><kbd>Shift+G</kbd> +</button>
+              <button id="flight-faster" type="button" aria-label="Increase flight speed" title="Increase flight speed (Shift+G cycles)" aria-keyshortcuts="Shift+G"><kbd>Shift+G</kbd> <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#plus"/></svg></button>
             </div>
           </div>
           <div id="weather-control" class="footer-stepper weather-control" role="group" aria-label="Weather">
-            <button id="weather-prev" type="button" aria-label="Previous weather">‹</button>
+            <button id="weather-prev" type="button" aria-label="Previous weather"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-left"/></svg></button>
             <output id="weather-value" aria-label="Weather mode">Auto</output>
-            <button id="weather-next" type="button" aria-label="Next weather">›</button>
+            <button id="weather-next" type="button" aria-label="Next weather"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
           </div>
-          <button id="items" class="items" type="button" aria-haspopup="dialog" aria-controls="items-panel">Items</button>
-          <button id="teleport" type="button" aria-haspopup="dialog" aria-controls="teleport-panel" aria-keyshortcuts="T"><kbd>T</kbd> Teleport</button>
-          <button id="spawn" class="spawn" type="button" aria-haspopup="dialog" aria-controls="spawn-panel">Spawn</button>
-          <button id="drops" class="drops" type="button" aria-haspopup="dialog" aria-controls="drops-panel">Drops</button>
-          <button id="classes" type="button" aria-haspopup="dialog" aria-controls="classes-panel">Classes</button>
-          <button id="skilltree" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel">Skill Tree</button>
+          <button id="items" class="items" type="button" aria-haspopup="dialog" aria-controls="items-panel"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#package"/></svg>Items</button>
+          <button id="teleport" type="button" aria-haspopup="dialog" aria-controls="teleport-panel" aria-keyshortcuts="T"><kbd>T</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#map-pin"/></svg>Teleport</button>
+          <button id="spawn" class="spawn" type="button" aria-haspopup="dialog" aria-controls="spawn-panel"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#swords"/></svg>Spawn</button>
+          <button id="drops" class="drops" type="button" aria-haspopup="dialog" aria-controls="drops-panel"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#droplets"/></svg>Drops</button>
+          <button id="classes" type="button" aria-haspopup="dialog" aria-controls="classes-panel"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#book-open"/></svg>Classes</button>
+          <button id="skilltree" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#network"/></svg>Skill Tree</button>
           <button id="debug-souls" type="button" title="Refill both attuned soul balances to 100,000">∞ Souls</button>
           <div class="footer-stepper" role="group" aria-label="Camera zoom">
-            <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (Z)" aria-keyshortcuts="Z"><kbd>Z</kbd> −</button>
+            <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (Z)" aria-keyshortcuts="Z"><kbd>Z</kbd> <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#minus"/></svg></button>
             <output id="camera-zoom" aria-label="Zoom level">100%</output>
-            <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (Shift+Z)" aria-keyshortcuts="Shift+Z"><kbd>Shift+Z</kbd> +</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (Shift+Z)" aria-keyshortcuts="Shift+Z"><kbd>Shift+Z</kbd> <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#plus"/></svg></button>
           </div>
           <div class="footer-deploy">
             <div class="deploy-details">
@@ -182,18 +183,18 @@
             <button id="deploy" class="deploy" type="button">Deploy</button>
           </div>
           <button id="reset-world">Start over</button>
-          <button id="pause" class="pause" aria-label="Pause game"><span></span><span></span></button>
+          <button id="pause" class="pause" aria-label="Pause game"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#pause"/></svg></button>
         </div>
       </footer>
     </div>
 
     <dialog id="customize-panel" aria-labelledby="customize-title">
-      <div class="dialog-head"><h2 id="customize-title">Customize character</h2><button data-close aria-label="Close character customization" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="customize-title">Customize character</h2><button data-close aria-label="Close character customization" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <form>
         <div class="character-customizer">
           <div class="character-preview-card">
             <canvas id="character-preview" width="36" height="33" aria-label="Character preview" role="img"></canvas>
-            <button id="preview-walk" type="button" aria-pressed="false">Preview walk</button>
+            <button id="preview-walk" type="button" aria-pressed="false"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#footprints"/></svg>Preview walk</button>
           </div>
           <div class="character-fields"></div>
         </div>
@@ -202,7 +203,7 @@
     </dialog>
 
     <dialog id="backpack-panel" aria-labelledby="backpack-title">
-      <div class="dialog-head"><h2 id="backpack-title">Backpack</h2><button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button><button data-close aria-label="Close inventory" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="backpack-title">Backpack</h2><button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button><button data-close aria-label="Close inventory" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <section class="chest-storage" id="chest-storage" aria-labelledby="chest-storage-title" hidden>
         <div class="chest-storage-head">
           <h3 id="chest-storage-title">Chest storage</h3><span id="chest-count"></span>
@@ -246,7 +247,7 @@
     </dialog>
 
     <dialog id="craft-panel" aria-labelledby="craft-title">
-      <div class="dialog-head"><h2 id="craft-title">Crafting</h2><button data-close aria-label="Close crafting">×</button></div>
+      <div class="dialog-head"><h2 id="craft-title">Crafting</h2><button data-close aria-label="Close crafting"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <div class="craft-layout">
         <section class="craft-library" aria-labelledby="recipe-list-title">
           <h3 id="recipe-list-title">Recipes</h3>
@@ -266,7 +267,7 @@
     </dialog>
 
     <dialog id="items-panel" aria-labelledby="items-title">
-      <div class="dialog-head"><h2 id="items-title">Items</h2><button type="button" data-close aria-label="Close items" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="items-title">Items</h2><button type="button" data-close aria-label="Close items" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <div class="items-filters">
         <label for="item-search">Search items<input id="item-search" type="search" placeholder="Search name or source" autocomplete="off"></label>
         <label for="item-quantity">Quantity<input id="item-quantity" type="number" min="1" step="1" value="1" required></label>
@@ -286,12 +287,12 @@
     </dialog>
 
     <dialog id="teleport-panel" aria-labelledby="teleport-title">
-      <div class="dialog-head"><h2 id="teleport-title">Teleport</h2><button type="button" data-close aria-label="Close teleport menu" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="teleport-title">Teleport</h2><button type="button" data-close aria-label="Close teleport menu" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <div id="teleport-destinations"></div>
     </dialog>
 
     <dialog id="spawn-panel" aria-labelledby="spawn-title">
-      <div class="dialog-head"><h2 id="spawn-title">Spawn enemies</h2><button type="button" data-close aria-label="Close spawn menu" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="spawn-title">Spawn enemies</h2><button type="button" data-close aria-label="Close spawn menu" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <label class="spawn-search-label" for="spawn-search">Search enemies<input id="spawn-search" type="search" placeholder="Search by name" autocomplete="off"></label>
       <p class="items-help">Select a creature to spawn it near your character.</p>
       <div id="spawn-grid"></div>
@@ -300,18 +301,18 @@
     </dialog>
 
     <dialog id="drops-panel" aria-labelledby="drops-title">
-      <div class="dialog-head"><h2 id="drops-title">Drops</h2><button type="button" data-close aria-label="Close drops" autofocus>×</button></div>
+      <div class="dialog-head"><h2 id="drops-title">Drops</h2><button type="button" data-close aria-label="Close drops" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <section id="drops-content" aria-label="Loot drops by source"></section>
     </dialog>
 
     <dialog id="classes-panel" aria-labelledby="classes-title">
-      <div class="dialog-head"><h2 id="classes-title">Ancient Callings</h2><button type="button" data-close aria-label="Close classes">×</button></div>
+      <div class="dialog-head"><h2 id="classes-title">Ancient Callings</h2><button type="button" data-close aria-label="Close classes"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <div class="class-intro"><span class="class-kicker">✧ THE ANCIENT CALLINGS ✧</span><h3>Choose your calling</h3>
         <p id="class-summary">Discover the powers that dwell beneath the surface.</p></div>
       <div class="calling-cards" id="class-selection"></div>
     </dialog>
     <dialog id="skilltree-panel" aria-labelledby="skilltree-title">
-      <div class="dialog-head"><h2 id="skilltree-title">The Soul Constellations</h2><button type="button" data-close aria-label="Close skill tree">×</button></div>
+      <div class="dialog-head"><h2 id="skilltree-title">The Soul Constellations</h2><button type="button" data-close aria-label="Close skill tree"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <div id="skilltree-content"></div>
     </dialog>
     <div id="life-hearts" hidden aria-live="polite" role="img" aria-label="3 of 3 lives"></div>
@@ -319,23 +320,23 @@
     <dialog id="pause-panel" aria-labelledby="pause-title">
       <div class="pause-heading">
         <div><h2 id="pause-title">Game paused</h2><p>Your progress is saved in this browser.</p></div>
-        <button type="button" class="pause-close" data-close aria-label="Close pause menu">×</button>
+        <button type="button" class="pause-close" data-close aria-label="Close pause menu"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button>
       </div>
       <div class="pause-layout">
         <div class="pause-navigation">
           <nav class="pause-actions" aria-label="Game actions">
-            <button type="button" id="resume" class="primary" autofocus><span class="pause-play-icon" aria-hidden="true"></span>Resume game</button>
-            <button type="button" id="pause-room">Multiplayer<span aria-hidden="true">›</span></button>
-            <button type="button" id="pause-account">Main menu<span aria-hidden="true">›</span></button>
+            <button type="button" id="resume" class="primary" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#play"/></svg>Resume game</button>
+            <button type="button" id="pause-room"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#users-round"/></svg>Multiplayer</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
+            <button type="button" id="pause-account"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#house"/></svg>Main menu</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
           </nav>
           <div class="pause-support" role="group" aria-label="Support">
             <h3>Support</h3>
-            <button type="button" id="pause-report-bug">Report a bug<span aria-hidden="true">›</span></button>
-            <button type="button" id="pause-contact-dev">Contact developers<span aria-hidden="true">›</span></button>
+            <button type="button" id="pause-report-bug"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#bug"/></svg>Report a bug</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
+            <button type="button" id="pause-contact-dev"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#message-circle"/></svg>Contact developers</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
           </div>
         </div>
         <details id="audio-settings" open>
-          <summary>Audio settings</summary>
+          <summary><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#volume-2"/></svg>Audio settings</span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-down"/></svg></summary>
           <div class="pause-mixer">
             <div class="pause-volume pause-volume-master"><label for="audio-master">Master</label><input id="audio-master" data-audio="master" type="range" min="0" max="100"><output for="audio-master" aria-hidden="true"></output></div>
             <div class="pause-volume"><label for="audio-music">Music</label><input id="audio-music" data-audio="music" type="range" min="0" max="100"><output for="audio-music" aria-hidden="true"></output></div>
@@ -349,7 +350,7 @@
       <div class="pause-footer"><span class="pause-key-hint"><kbd>Esc</kbd> to close</span><p id="version"></p></div>
     </dialog>
     <dialog id="bug-report-panel" aria-labelledby="bug-report-title">
-      <div class="dialog-head"><h2 id="bug-report-title">Report a Bug</h2><button data-close aria-label="Close">×</button></div>
+      <div class="dialog-head"><h2 id="bug-report-title">Report a Bug</h2><button data-close aria-label="Close"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <form id="bug-report-form" class="bug-report-form">
         <p>A screenshot of the game will be sent with your report.</p>
         <img id="bug-report-preview" alt="Game screenshot without the menu" hidden>
@@ -360,12 +361,12 @@
       </form>
     </dialog>
     <dialog id="developer-contact-panel" aria-labelledby="developer-contact-title">
-      <div class="dialog-head"><h2 id="developer-contact-title">Contact Developers</h2><button data-close aria-label="Close">×</button></div>
+      <div class="dialog-head"><h2 id="developer-contact-title">Contact Developers</h2><button data-close aria-label="Close"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <p>Contact us on WhatsApp:</p>
       <p><a href="https://wa.me/5519988760900" target="_blank" rel="noopener noreferrer">+55 19 98876-0900</a></p>
     </dialog>
     <dialog id="room-panel" aria-labelledby="room-title">
-      <div class="dialog-head"><h2 id="room-title">Multiplayer</h2><button data-close aria-label="Close multiplayer">×</button></div>
+      <div class="dialog-head"><h2 id="room-title">Multiplayer</h2><button data-close aria-label="Close multiplayer"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
       <p id="room-status" role="status">Open this world to friends or join with an invite.</p>
       <input id="room-invitation" aria-label="Room invite link" readonly hidden>
       <div class="dialog-actions">

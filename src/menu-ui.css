@@ -1,0 +1,112 @@
+:root {
+  --menu-duration: 180ms;
+  --menu-ease: cubic-bezier(.2, .75, .25, 1);
+}
+
+.ui-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ui-icon.with-label { margin-inline-end: 5px; }
+
+/* The constellation screens already have their own world-to-sky transition. */
+dialog:not(:where(#classes-panel, #skilltree-panel)) {
+  opacity: 0;
+  transform: var(--menu-closed-transform, translateY(8px) scale(.99));
+  transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease);
+  transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease),
+    display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
+}
+
+/* Fixed drag previews inside the backpack must keep their viewport coordinates. */
+#backpack-panel { --menu-closed-transform: none; }
+
+dialog:not(:where(#classes-panel, #skilltree-panel))[open] {
+  opacity: 1;
+  transform: none;
+}
+
+dialog:not([open]), dialog:not([open])::backdrop { pointer-events: none; }
+
+dialog:not(:where(#classes-panel, #skilltree-panel))::backdrop {
+  opacity: 0;
+  transition: opacity var(--menu-duration) ease;
+  transition: opacity var(--menu-duration) ease, display var(--menu-duration) allow-discrete,
+    overlay var(--menu-duration) allow-discrete;
+}
+
+dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: 1; }
+
+.menu-content { animation: menu-arrive 240ms var(--menu-ease) both; }
+@keyframes menu-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+:is(.god-mode-menu, .emote-bar) {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease);
+  transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease),
+    display var(--menu-duration) allow-discrete;
+}
+
+:is(.god-mode-menu, .emote-bar)[hidden] {
+  opacity: 0;
+  transform: translateY(5px);
+  pointer-events: none;
+}
+
+@starting-style {
+  dialog:not(:where(#classes-panel, #skilltree-panel))[open] {
+    opacity: 0;
+    transform: var(--menu-closed-transform, translateY(8px) scale(.99));
+  }
+
+  dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: 0; }
+
+  :is(.god-mode-menu, .emote-bar):not([hidden]) { opacity: 0; transform: translateY(5px); }
+}
+
+:where(dialog, .footer-actions, .clean-touch-menu, .menu-actions) button:where(:not(.slot)) {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.dialog-head [data-close], .dialog-close { display: grid; place-items: center; }
+.dialog-head [data-close] { min-width: 34px; min-height: 34px; padding: 6px; }
+.dialog-head [data-close] .ui-icon, .dialog-close .ui-icon { width: 20px; height: 20px; }
+#god-mode-more .ui-icon, #audio-settings summary > .ui-icon { transition: transform var(--menu-duration) var(--menu-ease); }
+#god-mode-more[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+#audio-settings[open] summary > .ui-icon { transform: rotate(180deg); }
+
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  #audio-settings { interpolate-size: allow-keywords; }
+  #audio-settings::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    transition: block-size var(--menu-duration) var(--menu-ease), opacity var(--menu-duration) ease,
+      content-visibility var(--menu-duration) allow-discrete;
+  }
+  #audio-settings[open]::details-content { block-size: auto; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog:not(:where(#classes-panel, #skilltree-panel)),
+  dialog:not(:where(#classes-panel, #skilltree-panel))::backdrop,
+  :is(.god-mode-menu, .emote-bar),
+  :where(dialog, .footer-actions, .clean-touch-menu, .menu-actions) button:where(:not(.slot)),
+  #god-mode-more .ui-icon, #audio-settings summary > .ui-icon, #audio-settings::details-content {
+    transition: none;
+  }
+  .menu-content { animation: none; }
+}

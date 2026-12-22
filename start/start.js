@@ -118,6 +118,7 @@ function renderWorlds(session) {
     details.textContent = Number.isFinite(modified.getTime())
       ? 'Last saved ' + dateFormat.format(modified) : 'Browser save';
     button.append(title, details);
+    button.insertAdjacentHTML('beforeend', '<svg class="ui-icon world-row-arrow" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>');
     button.addEventListener('click', () => {
       selectWorld(world.id);
       enterGame();

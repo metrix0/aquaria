@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const browser = await chromium.launch({ headless: true, ...(process.env.AQUARIA_CHROMIUM ? { executablePath: process.env.AQUARIA_CHROMIUM } : { channel: 'chrome' }) });
+const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:6002';
+
+async function settled(page, selector) {
+  await page.waitForFunction((selector) => {
+    const menu = document.querySelector(selector);
+    return getComputedStyle(menu).opacity === '1' && menu.getAnimations().length === 0;
+  }, selector);
+}
+
+async function checkMotion(page, selector, reduced) {
+  const duration = await page.locator(selector).evaluate((menu) => getComputedStyle(menu).transitionDuration);
+  assert.equal(duration.split(',').every((value) => parseFloat(value) === 0), reduced, selector + ': motion preference');
+}
+
+function transitionCount(page, id) {
+  return page.evaluate((id) => window.menuTransitions.filter((target) => target === id).length, id);
+}
+
+try {
+  for (const reduced of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 677 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.menuTransitions = [];
+      document.addEventListener('transitionrun', (event) => {
+        if (event.propertyName === 'opacity') window.menuTransitions.push(event.target.id);
+      });
+    });
+
+    await page.goto(base + '/start');
+    await page.waitForFunction(() => document.querySelector('.menu-icon svg use').getBBox().width > 0);
+    await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
+    await page.locator('#account-panel[open]').waitFor();
+    await checkMotion(page, '#account-panel', reduced);
+    await settled(page, '#account-panel');
+    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.locator('#customize-panel[open]').waitFor();
+    await settled(page, '#customize-panel');
+    assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true);
+    const openingTransitions = await transitionCount(page, 'customize-panel');
+    assert.equal(openingTransitions > 0, !reduced);
+    await page.keyboard.press('Escape');
+    await page.locator('#customize-panel').waitFor({ state: 'hidden' });
+    assert.equal(await transitionCount(page, 'customize-panel') > openingTransitions, !reduced);
+
+    await page.goto(base + '/');
+    await page.locator('#hotbar-slots .slot').first().waitFor();
+    for (const [button, panel] of [
+      ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#craft-panel'],
+      ['#items', '#items-panel'], ['#teleport', '#teleport-panel'], ['#spawn', '#spawn-panel'],
+      ['#drops', '#drops-panel'], ['#multiplayer', '#room-panel'], ['#pause', '#pause-panel'],
+    ]) {
+      await page.locator(button).click();
+      await page.locator(panel + '[open]').waitFor();
+      await checkMotion(page, panel, reduced);
+      await settled(page, panel);
+      const openingTransitions = await transitionCount(page, panel.slice(1));
+      assert.equal(openingTransitions > 0, !reduced);
+      await page.locator(panel + ' [data-close]').click();
+      await page.locator(panel).waitFor({ state: 'hidden' });
+      assert.equal(await transitionCount(page, panel.slice(1)) > openingTransitions, !reduced);
+    }
+
+    for (const [button, menu] of [['#god-mode-more', '#god-mode-menu'], ['#emotes', '#emote-bar']]) {
+      await page.locator(button).click();
+      await settled(page, menu);
+      assert.equal(await page.locator(menu).evaluate((element) => element.inert), false);
+      const openingTransitions = await transitionCount(page, menu.slice(1));
+      assert.equal(openingTransitions > 0, !reduced);
+      await page.locator(button).click();
+      assert.equal(await page.locator(menu).evaluate((element) => element.inert), true);
+      await page.locator(menu).waitFor({ state: 'hidden' });
+      assert.equal(await transitionCount(page, menu.slice(1)) > openingTransitions, !reduced);
+    }
+
+    for (const [button, panel] of [['#classes', '#classes-panel'], ['#skilltree', '#skilltree-panel']]) {
+      await page.locator(button).click();
+      await page.locator(panel + '[open]').waitFor();
+      await settled(page, panel);
+      await page.locator(panel + ' [data-close]').click();
+      await page.locator(panel).waitFor({ state: 'hidden' });
+    }
+
+    await page.locator('#pause').click();
+    await page.locator('#audio-settings summary').click();
+    await page.locator('#audio-settings:not([open])').waitFor();
+    await page.locator('#audio-settings summary').click();
+    await page.locator('#audio-settings[open]').waitFor();
+    await page.locator('#pause-contact-dev').click();
+    await page.locator('#developer-contact-panel[open]').waitFor();
+    await settled(page, '#developer-contact-panel');
+    await page.locator('#developer-contact-panel [data-close]').click();
+    await page.locator('#developer-contact-panel').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+    console.log((reduced ? 'Reduced motion' : 'Default motion') + ': menus, popovers, icons, and navigation passed');
+    await context.close();
+  }
+
+  const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const mobile = await touch.newPage();
+  await mobile.goto(base + '/play');
+  await mobile.locator('#hotbar-slots .slot').first().waitFor();
+  await mobile.locator('.clean-touch-menu').waitFor();
+  await mobile.locator('.clean-touch-menu [data-menu="pause"]').tap();
+  await mobile.locator('#pause-panel[open]').waitFor();
+  await settled(mobile, '#pause-panel');
+  await mobile.locator('#pause-panel [data-close]').tap();
+  await mobile.locator('#pause-panel').waitFor({ state: 'hidden' });
+  console.log('Touch screen: icon menu and dialog transition passed');
+  await touch.close();
+} finally {
+  await browser.close();
+}

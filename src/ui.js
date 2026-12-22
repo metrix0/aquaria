@@ -342,6 +342,7 @@ export function createUI(actions, version) {
     if (!godModeMenu || !godModeMore) return;
     const next = typeof open === 'boolean' ? open : godModeMenu.hidden;
     godModeMenu.hidden = !next;
+    godModeMenu.inert = !next;
     godModeMore.setAttribute('aria-expanded', String(next));
   }
   godModeMore?.addEventListener('click', () => toggleGodModeMenu());
@@ -361,6 +362,7 @@ export function createUI(actions, version) {
     if (!emoteBar || !emotesButton) return;
     const next = typeof open === 'boolean' ? open : emoteBar.hidden;
     emoteBar.hidden = !next;
+    emoteBar.inert = !next;
     emotesButton.setAttribute('aria-expanded', String(next));
   }
   emotesButton?.addEventListener('click', () => toggleEmotes());

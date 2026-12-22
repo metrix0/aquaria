@@ -14,7 +14,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 
 test('God mode submenu replaces Reset Cooldown button in footer HTML', () => {
   const html = read('index.html');
-  assert.match(html, /id="god-mode-more"[^>]*>&gt;<\/button>/);
+  assert.match(html, /id="god-mode-more"[^>]*aria-expanded="false"[^>]*><svg[^>]*><use href="\/assets\/ui\/lucide\.svg#chevron-up"/);
   assert.match(html, /id="god-mode-menu"/);
   for (const label of ['Infinity Health', 'Infinity Mana', 'Infinity Breath', 'Infinity Damage', 'No Cooldown', 'No debuff']) {
     assert.ok(html.includes(label), `Missing menu button: ${label}`);

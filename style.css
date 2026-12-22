@@ -298,7 +298,7 @@ html.clean-play .bottom > footer { display: none; }
 .clean-touch-menu { display: none; }
 @media (pointer: coarse) {
   html.clean-play .clean-touch-menu { position: absolute; z-index: 3; top: max(8px, env(safe-area-inset-top)); right: 8px; left: 8px; display: flex; justify-content: flex-end; gap: 4px; pointer-events: none; }
-  .clean-touch-menu button { pointer-events: auto; min-height: 38px; border: 1px solid var(--line); border-radius: 4px; background: #122d3ae8; padding: 4px 7px; font-size: 12px; }
+  .clean-touch-menu button { display: grid; justify-items: center; gap: 2px; pointer-events: auto; min-height: 40px; border: 1px solid var(--line); border-radius: 4px; background: #122d3ae8; padding: 4px 7px; font-size: 12px; }
 }
 footer { width: 100%; min-height: 51px; background: #08151df5; border-top: 1px solid #4864646b; display: flex; justify-content: space-between; align-items: center; padding: 8px 25px max(8px, env(safe-area-inset-bottom)); }
 .performance-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 3px 8px; color: #b8cbc1; font: 10px var(--mono); font-variant-numeric: tabular-nums; border-left: 1px solid var(--line); }
@@ -316,7 +316,7 @@ footer { width: 100%; min-height: 51px; background: #08151df5; border-top: 1px s
 .footer-stepper button:disabled { opacity: .45; cursor: default; }
 .footer-stepper output { min-width: 5ch; text-align: center; font: 11px var(--mono); }
 .pause { display: flex; align-items: center; justify-content: center; gap: 4px; width: 37px; background: #152730; border: 1px solid var(--line); border-radius: 4px; }
-.pause span { display: block; width: 3px; height: 11px; background: #cbdad0; }
+.pause .ui-icon { width: 17px; height: 17px; color: #cbdad0; }
 .controls { display: flex; gap: 15px; flex-wrap: wrap; color: #b8cbc1; font-size: 11px; }
 .controls span { white-space: nowrap; }
 .controls kbd, .footer-actions kbd, .interact kbd { display: inline-block; border: 1px solid #aac5be54; border-radius: 3px; background: #182e37; padding: 3px 5px; color: #dde7db; font: 10px var(--mono); }
@@ -549,13 +549,14 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   padding: 10px 14px; border: 1px solid #36545c; border-radius: 6px;
   background: #19333e; color: #edf3e9; font-weight: 600;
 }
-.pause-actions button span:not(.pause-play-icon), .pause-support button span { color: #9cbdbb; font-size: 22px; line-height: .8; }
+.pause-action-label { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.pause-action-label .ui-icon { color: #a7d3cc; }
+.pause-chevron { color: #9cbdbb; }
 .pause-actions #resume {
   justify-content: center; min-height: 49px; margin-bottom: 4px;
   color: #1c2b2b; border-color: #ffe0a5; background: linear-gradient(180deg, #f4d293, #d4a968); font-weight: 700;
   box-shadow: inset 0 1px #fff0cc7a, 0 4px 12px #050f1655;
 }
-.pause-play-icon { width: 10px; height: 12px; flex: 0 0 10px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .pause-support { border-top: 1px solid var(--line); padding-top: 15px; gap: 3px; }
 .pause-support h3 { margin: 0 0 5px; color: #9cbbb9; font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
 .pause-support button { min-height: 44px; padding: 8px 10px; border-color: transparent; background: transparent; color: #c2d6d4; font-size: 14px; }
@@ -567,8 +568,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   min-height: 48px; padding: 12px 15px; cursor: pointer; font-size: 16px; font-weight: 700; list-style: none;
 }
 #audio-settings summary::-webkit-details-marker { display: none; }
-#audio-settings summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--mint); border-bottom: 2px solid var(--mint); transform: rotate(-45deg); }
-#audio-settings[open] summary::after { transform: translateY(-2px) rotate(45deg); }
+#audio-settings summary > .ui-icon { color: var(--mint); }
 #audio-settings[open] summary { border-bottom: 1px solid var(--line); }
 .pause-mixer { display: grid; gap: 4px; padding: 10px 15px 14px; }
 .pause-volume { display: grid; grid-template-columns: 70px minmax(0, 1fr) 38px; align-items: center; gap: 9px; min-height: 36px; }

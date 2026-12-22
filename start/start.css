@@ -103,7 +103,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .menu-button > span:nth-child(2) { display: grid; gap: 3px; }
 .menu-button strong { font: 600 16px/1.2 var(--display); }
 .menu-button small, .world-row small { color: var(--soft); font-size: 13px; }
-.action-glyph { font-size: 23px; color: var(--aqua); }
+.action-glyph.ui-icon { width: 16px; height: 16px; color: var(--aqua); }
 .quiet-button { min-height: 44px; border: 0; background: transparent; color: var(--soft); font-weight: 600; }
 .quiet-button:hover { color: var(--aqua); text-decoration: underline; }
 .options-button { justify-self: center; padding: 0 24px; }
@@ -177,7 +177,7 @@ input::placeholder { color: #9ab0b2; }
   position: relative;
   overflow-wrap: anywhere;
 }
-.world-row::after { content: "›" / ""; position: absolute; right: 16px; top: 50%; translate: 0 -50%; color: var(--aqua); font-size: 22px; }
+.world-row .world-row-arrow { position: absolute; right: 16px; top: 50%; translate: 0 -50%; color: var(--aqua); width: 18px; height: 18px; }
 .world-row:hover { background: #1b3d46; border-color: var(--aqua); }
 #empty-create { margin-top: 18px; }
 
@@ -285,5 +285,5 @@ input::placeholder { color: #9ab0b2; }
 @media (prefers-reduced-motion: reduce) {
   .start-scene canvas { display: none; }
   .ruins img { transform: none !important; }
-  *, *::before, *::after { transition-duration: .01ms !important; }
+  *, *::before, *::after { transition-duration: 0s !important; }
 }
