@@ -5,7 +5,7 @@ const browser = await chromium.launch({ headless: true, ...(process.env.AQUARIA_
 const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:6002';
 try {
   for (const device of [
-    { name: 'desktop', width: 1440, height: 900 },
+    { name: 'desktop', width: 1366, height: 677 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
     const context = await browser.newContext({ viewport: { width: device.width, height: device.height } });
@@ -31,12 +31,17 @@ try {
     await page.getByRole('button', { name: 'Skip and play as guest' }).click();
     await page.getByRole('heading', { name: 'Create a multiplayer world' }).waitFor();
     assert.equal(await page.locator('#singleplayer-notice').isVisible(), false);
+    assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true,
+      device.name + ': multiplayer customization fits without scrolling');
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
     await page.getByRole('button', { name: 'Skip and play as guest' }).click();
     await page.getByRole('heading', { name: 'Create a singleplayer world' }).waitFor();
     await page.getByText('You can open this world to multiplayer at any time from the pause menu.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true,
+      device.name + ': singleplayer customization fits without scrolling');
+    assert.equal(await page.locator('#customize-panel [name="gender"]').count(), 0, device.name + ': no gender field');
     await page.getByLabel('World name').fill('Deep Reef');
     await page.getByLabel('Hairstyle').selectOption('2');
     await page.getByLabel('Hair color: Teal').check();

@@ -227,7 +227,6 @@ export const CHARACTER_BODIES = [
 ];
 
 export const APPEARANCE = {
-  gender: ['Unspecified', 'Woman', 'Man', 'Nonbinary'].map((name) => ({ name })),
   body: ['Regular', 'Slim', 'Broad'].map((name) => ({ name })),
   hair: ['Side-swept', 'Cropped', 'Bob', 'Ponytail', 'Shaved'].map((name) => ({ name })),
   skin: [

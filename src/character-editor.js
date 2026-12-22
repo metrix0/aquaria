@@ -2,7 +2,6 @@ import { APPEARANCE, normalizeAppearance, WALK_CYCLE_DISTANCE } from './content.
 import { createCharacterRenderer } from './character.js';
 
 const fieldsByPart = {
-  gender: { label: 'Gender' },
   body: { label: 'Body' },
   hair: { label: 'Hairstyle' },
   skin: { label: 'Skin tone', color: 'face' },
@@ -75,8 +74,8 @@ export function createCharacterEditor(panel, onApply) {
   }
 
   function open(appearance) {
-    draft = appearance;
-    for (const [name, value] of Object.entries(appearance)) form.elements.namedItem(name).value = String(value);
+    draft = normalizeAppearance(appearance);
+    for (const [name, value] of Object.entries(draft)) form.elements.namedItem(name).value = String(value);
     stopPreview();
     walkButton.hidden = reducedMotion.matches;
     paint();
