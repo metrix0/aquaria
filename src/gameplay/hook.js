@@ -1,4 +1,5 @@
 import { MATERIAL } from '../content.js';
+import { playSound } from '../audio/engine.js';
 import { HOOKS } from '../inventory.js';
 import { tileAt, worldCols, worldRows, worldTopRow } from '../world.js';
 import { isTempleGateSolidAt } from '../world/water-temple-interior.js';
@@ -8,6 +9,19 @@ import { playerImmobilized } from './player.js';
 const RETRACT_SPEED_MULTIPLIER = 1.45;
 const HOOK_STEP_SIZE = 4;
 const HOOK_ARRIVAL_DISTANCE = 2;
+const reelDistance = new WeakMap();
+
+function playHookSound(player, action, options) {
+  if (!playerImmobilized(player) && !player.flightOrigin) playSound('sfx.movement.grapple.' + action, options);
+}
+
+function soundReel(player, hook, moved) {
+  const distance = (reelDistance.get(hook) ?? 8) + moved;
+  if (distance >= 36) {
+    playHookSound(player, 'reel');
+    reelDistance.set(hook, distance % 36);
+  } else reelDistance.set(hook, distance);
+}
 
 /**
  * Returns the equipped off-hand grappling hook item if present.
@@ -45,6 +59,7 @@ export function useGrapplingHook(game, targetX, targetY) {
   const dirX = Math.cos(angle);
   const dirY = Math.sin(angle);
   player.facing = dirX < -0.001 ? -1 : dirX > 0.001 ? 1 : player.facing;
+  if (player.hook?.state === 'latched') playHookSound(player, 'release');
   player.hook = {
     state: 'extending',
     x: originX,
@@ -59,6 +74,7 @@ export function useGrapplingHook(game, targetX, targetY) {
     tx: null,
     ty: null,
   };
+  playHookSound(player, 'launch');
   return true;
 }
 
@@ -95,6 +111,7 @@ export function stepGrapplingHook(world, player, input, dt, { moveAxis, jumpSpee
         player.climb = null;
         player.fallDistance = 0;
         player.grounded = false;
+        playHookSound(player, 'attach', { position: { x: hook.x, y: hook.y } });
         break;
       }
       if (hook.y < 0 || Math.hypot(hook.x - centerX, hook.y - centerY) >= hook.range) {
@@ -116,15 +133,18 @@ export function stepGrapplingHook(world, player, input, dt, { moveAxis, jumpSpee
     }
     hook.x += (dx / dist) * step;
     hook.y += (dy / dist) * step;
+    soundReel(player, hook, step);
     return false;
   }
 
   if (!isHookSolidTile(world, hook.tx, hook.ty)) {
+    playHookSound(player, 'release');
     player.hook = null;
     return false;
   }
 
   if (input.jump) {
+    playHookSound(player, 'release');
     player.hook = null;
     player.dy = -jumpSpeed;
     player.grounded = false;
@@ -154,6 +174,7 @@ export function stepGrapplingHook(world, player, input, dt, { moveAxis, jumpSpee
     moveAxis(world, player, 'y', stepY);
     player.dx = dt > 0 ? (player.x - previousX) / dt : 0;
     player.dy = dt > 0 ? (player.y - previousY) / dt : 0;
+    soundReel(player, hook, Math.hypot(player.x - previousX, player.y - previousY));
   } else {
     player.dx = 0;
     player.dy = 0;

@@ -29,7 +29,7 @@ import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PIST
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
@@ -814,8 +814,15 @@ export function stepGame(game, input, dt) {
   stepJungleMonoliths(world, player, dt);
   if (player.noDebuff) clearPlayerDebuffs(player);
   const prevPlayerBottom = player.y + player.height;
+  const previousMoveX = player.x, previousMoveY = player.y, wasGrounded = player.grounded;
   let fallDamage = movePlayer(world, player, moveInput, dt);
-  if (advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump)) fallDamage = 0;
+  const groundedDuringMove = player.grounded, pistonImpact = player.dy;
+  const pistonSupported = advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump);
+  if (pistonSupported) fallDamage = 0;
+  if (world.coliseumPiston) playPistonMovement(world, player, {
+    supported: pistonSupported && !groundedDuringMove,
+    previousX: previousMoveX, previousY: previousMoveY, wasGrounded, impact: pistonImpact, dt,
+  });
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;

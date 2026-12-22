@@ -1,13 +1,14 @@
 import { MAX_LIVES } from '../lives.js';
+import { playSound } from '../audio/engine.js';
 import { CORAL_LUNG_REFILL, coralLungBreath, coralLungContains, coralLungIntact } from '../world/coral-lungs.js';
 import { beneficial, harmful } from './effect-potency.js';
 import { MONOLITH_SLOW_FACTOR } from './jungle-monolith.js';
-import { ARMOR, FEET_GEAR, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
+import { ARMOR, FEET_GEAR, MATERIAL, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
 import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
-import { activeTent, hasExposedCaveFloor, inWater, solidAt, worldTopRow } from '../world.js';
+import { activeTent, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
 import { COLS, ROWS, SPAWN, TILE, clamp } from '../world/generation.js';
 
 const jumpSpeed = 217;
@@ -390,11 +391,182 @@ export function settleDowned(world, player, dt) {
   if (player.grounded) player.dy = 0;
 }
 
+// Local, transient audio state follows the player and world without entering saves or network snapshots.
+const movementAudio = new WeakMap();
+
+function movementAudioState(world, player) {
+  let state = movementAudio.get(player);
+  if (!state || state.world !== world) {
+    state = { world, mode: null, distance: 0, effortDistance: 0, strokes: 0, oxygenBand: null, oxygenTimer: 0, refillTimer: 0 };
+    movementAudio.set(player, state);
+  }
+  return state;
+}
+
+function movementMaterial(material) {
+  switch (material) {
+    case MATERIAL.sand: return 'sand';
+    case MATERIAL.soil: return 'soil';
+    case MATERIAL.reef: return 'reef';
+    case MATERIAL.deepstone:
+    case MATERIAL.bedrock:
+    case MATERIAL.cobalt:
+    case MATERIAL.yellowGem:
+    case MATERIAL.orangeGem: return 'deepstone';
+    case MATERIAL.wood:
+    case MATERIAL.door:
+    case MATERIAL.workbench: return 'wood';
+    default: return 'stone';
+  }
+}
+
+function footMaterial(world, player) {
+  const feet = player.y + player.height;
+  const foot = feet + 1;
+  const offsets = [0, player.facing * (player.width / 2 - 1), -player.facing * (player.width / 2 - 1)];
+  for (const offset of offsets) {
+    const tx = Math.floor((player.x + offset) / TILE), ty = Math.floor(foot / TILE);
+    const material = tileAt(world, tx, ty);
+    if (material) return movementMaterial(material);
+    if (doorAt(world, tx, ty) && solidAt(world, tx, ty, player)) return 'wood';
+  }
+  for (const raft of world.rafts ?? []) {
+    for (const cell of raft.cells) {
+      const x = raft.x + cell.c * TILE;
+      const y = raft.y + cell.r * TILE;
+      if (foot >= y && foot < y + TILE && offsets.some(offset => player.x + offset >= x && player.x + offset < x + TILE)) {
+        return cell.deck ? 'wood' : movementMaterial(cell.m);
+      }
+    }
+  }
+  if (Number.isFinite(landingDeck(world, player, foot)) ||
+      shipCollides(world, player.x, player.y + 1, player.height, player.width)) return 'wood';
+  return 'stone';
+}
+
+function resetStride(state) {
+  state.mode = null;
+  state.distance = 0;
+  state.effortDistance = 0;
+  state.strokes = 0;
+}
+
+// A step/stroke corresponds to distance travelled, never to simulation ticks.
+function movementStride(state, mode, distance, stride) {
+  if (state.mode !== mode) {
+    resetStride(state);
+    state.mode = mode;
+    state.distance = stride * .35;
+  }
+  state.distance += distance;
+  if (distance <= 0 || state.distance < stride) return false;
+  state.distance %= stride;
+  return true;
+}
+
+function playClimbStride(player, state, previousY, kind) {
+  if (playerImmobilized(player)) return resetStride(state);
+  const distance = Math.abs(player.y - previousY);
+  if (distance > .001 && movementStride(state, 'climb', distance, 26)) {
+    playSound(kind === 'rope' || kind === 'vine' ? 'sfx.movement.climb.rope' : 'sfx.movement.climb.ladder');
+  }
+}
+
+function playTravelSounds(world, player, state, { previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal, vertical, impact, dt }) {
+  if (playerImmobilized(player)) return resetStride(state);
+  const dx = Math.abs(player.x - previousX);
+  const dy = Math.abs(player.y - previousY);
+  if (bodyInWater && playerInWater(world, player) && !player.waterJump && (horizontal || vertical)) {
+    const submerged = playerHeadInWater(world, player);
+    const distance = Math.hypot(dx, dy);
+    if (movementStride(state, 'swim', distance, submerged ? 34 : 30)) {
+      playSound(submerged ? 'sfx.movement.swim.stroke' : 'sfx.movement.swim.surface');
+      if (submerged && ++state.strokes % 3 === 0) playSound('sfx.movement.bubbles');
+    }
+    return;
+  }
+  if (!bodyInWater && !playerInWater(world, player) && player.grounded) {
+    if (!wasGrounded && impact >= 40) {
+      resetStride(state);
+      playSound(impact >= 260 ? 'sfx.movement.land.heavy' : impact >= 135 ? 'sfx.movement.land.medium' : 'sfx.movement.land.light');
+      playSound('sfx.movement.footstep.' + footMaterial(world, player), { gain: .65 });
+      return;
+    }
+    const running = !crawling && dt > 0 && dx / dt >= 120;
+    if (movementStride(state, 'ground', dx, crawling ? 25 : running ? 33 : 30)) {
+      const pace = crawling ? 'crawl' : running ? 'run' : 'footstep';
+      playSound('sfx.movement.' + pace + '.' + footMaterial(world, player));
+    }
+    if (running) {
+      state.effortDistance += dx;
+      if (state.effortDistance >= 460) {
+        state.effortDistance %= 460;
+        playSound('sfx.movement.breath.exertion');
+      }
+    } else state.effortDistance = 0;
+    return;
+  }
+  resetStride(state);
+}
+
+// The coliseum piston resolves its rider support after ordinary player collision.
+export function playPistonMovement(world, player, { supported, previousX, previousY, wasGrounded, impact, dt }) {
+  const state = movementAudioState(world, player);
+  if (!supported || player.flightOrigin || playerImmobilized(player)) {
+    state.pistonStride = null;
+    return;
+  }
+  state.pistonStride ??= { mode: null, distance: 0, effortDistance: 0, strokes: 0 };
+  playTravelSounds(world, player, state.pistonStride, {
+    previousX, previousY, wasGrounded, impact, dt,
+    bodyInWater: playerInWater(world, player),
+    crawling: player.height === CRAWL_HEIGHT,
+    horizontal: 0,
+    vertical: 0,
+  });
+}
+
+function playOxygenSounds(world, player, dt, maxOxygen, headInWater, previousOxygen, refilling) {
+  const state = movementAudioState(world, player);
+  state.oxygenTimer = Math.max(0, state.oxygenTimer - dt);
+  state.refillTimer = Math.max(0, state.refillTimer - dt);
+  const fraction = maxOxygen > 0 ? player.oxygen / maxOxygen : 1;
+  const previousFraction = maxOxygen > 0 ? previousOxygen / maxOxygen : 1;
+  if (player.downed || player.health <= 0 || player.oxygen <= 0) {
+    state.oxygenBand = null;
+    state.wasLowUnderwater = false;
+    state.hadLatchedHook = false;
+    resetStride(state);
+    return;
+  }
+  if (headInWater && refilling && player.oxygen > previousOxygen && state.refillTimer === 0) {
+    playSound('sfx.movement.bubbles', { gain: .8 });
+    state.refillTimer = 2.2;
+  }
+  if (!headInWater) {
+    if (state.wasLowUnderwater && previousFraction < .35) playSound('sfx.movement.breath.recovery');
+    state.wasLowUnderwater = false;
+  } else if (fraction <= .25) state.wasLowUnderwater = true;
+  else if (fraction > .35) state.wasLowUnderwater = false;
+
+  const band = headInWater && !refilling && fraction <= .25
+    ? (fraction <= .10 ? 'critical' : 'low') : null;
+  if (band && (band !== state.oxygenBand || state.oxygenTimer === 0)) {
+    playSound('sfx.movement.oxygen.' + band);
+    state.oxygenTimer = band === 'critical' ? 1.4 : 3.2;
+  }
+  state.oxygenBand = band;
+}
+
 export function movePlayer(world, player, input, dt) {
   if (player.flightOrigin) {
+    movementAudio.delete(player);
     fly(world, player, input, dt);
     return;
   }
+  const soundState = movementAudioState(world, player);
+  const wasGrounded = player.grounded;
+  let jumpCue = null;
   let { left, right, up, down, jump } = input;
   const moveMask = (left ? 1 : 0) | (right ? 2 : 0) | (up ? 4 : 0) | (down ? 8 : 0) | (jump ? 16 : 0);
   player.webGrace = Math.max(0, (player.webGrace ?? 0) - dt);
@@ -461,13 +633,19 @@ export function movePlayer(world, player, input, dt) {
     up = nextJump;
   }
   if (player.bracing || player.rushTime > 0) { up = false; down = false; jump = false; }
+  // Unequipping the hook clears it before movement runs; normal releases are sounded in hook.js.
+  if (soundState.hadLatchedHook && !player.hook && !playerImmobilized(player)) playSound('sfx.movement.grapple.release');
   const hookState = stepGrapplingHook(world, player, { left, right, up, down, jump }, dt, { moveAxis, jumpSpeed });
+  soundState.hadLatchedHook = player.hook?.state === 'latched';
   if (hookState === 'latched' || hookState === 'jumped') {
     player.parrotFlutterReady = false;
     player.parrotFlutterTime = 0;
     player.parrotFlutterUsed = false;
   }
-  if (hookState === 'latched') return;
+  if (hookState === 'latched') {
+    resetStride(soundState);
+    return;
+  }
   if (hookState === 'jumped') player.waterJump = playerInWater(world, player);
   const climbJump = hookState !== 'jumped' && jump && Boolean(player.climb);
   // The up key also triggers jumping. Require a fresh climb input after release.
@@ -511,6 +689,8 @@ export function movePlayer(world, player, input, dt) {
     player.canShortenJump = false;
     player.waterJump = false;
     const climbDistance = player.dy * dt;
+    const previousClimbY = player.y;
+    const climbKind = player.climb.kind;
     if (shaft && climbDistance < 0) {
       const deck = shaft.floor * TILE - mineDecks[shaft.kind].at(-1).rise;
       const toDeck = deck - player.height - player.y;
@@ -518,10 +698,12 @@ export function movePlayer(world, player, input, dt) {
         player.grounded = !moveAxis(world, player, 'y', toDeck);
         player.dy = 0;
         if (player.grounded) player.climb = null;
+        playClimbStride(player, soundState, previousClimbY, climbKind);
         return;
       }
     }
     player.grounded = moveAxis(world, player, 'y', climbDistance) && player.dy > 0;
+    playClimbStride(player, soundState, previousClimbY, climbKind);
     return;
   }
   const bodyInWater = playerInWater(world, player);
@@ -588,6 +770,7 @@ export function movePlayer(world, player, input, dt) {
       player.parrotFlutterReady = hasParrot && !bodyInWater && !climbJump;
       player.parrotFlutterUsed = false;
       player.parrotFlutterTime = 0;
+      jumpCue = bodyInWater ? 'sfx.movement.jump.water' : 'sfx.movement.jump';
     } else if (jump && !down && !crawling && !bodyInWater && !player.waterJump &&
                !player.grounded && hookState !== 'jumped' && hasParrot && player.parrotFlutterReady &&
                !(player.confused > 0)) {
@@ -597,6 +780,7 @@ export function movePlayer(world, player, input, dt) {
       player.parrotFlutterTime = PARROT_FLUTTER_DURATION;
       player.dy = -parrotFlutterSpeed;
       player.canShortenJump = false;
+      jumpCue = 'sfx.movement.flutter';
     }
     if (player.canShortenJump && !up) {
       player.dy = Math.max(player.dy, -shortHopSpeed * (player.carrotTime > 0 ? Math.sqrt(1+beneficial(player,2)) : 1));
@@ -610,6 +794,7 @@ export function movePlayer(world, player, input, dt) {
   if (moveAxis(world, player, 'x', player.dx * dt)) player.dx = 0;
   const previousY = player.y;
   const falling = player.dy >= 0;
+  const impact = player.dy;
   const dy = player.dy * dt;
   const deck = falling && !down && !bodyInWater ? landingDeck(world, player, player.y + player.height + dy) : Infinity;
   const yCollision = moveAxis(world, player, 'y', Math.min(dy, deck - player.y - player.height)) || Number.isFinite(deck);
@@ -621,6 +806,12 @@ export function movePlayer(world, player, input, dt) {
   if (player.grounded && !bodyInWater) {
     player.walkPhase = (player.walkPhase + Math.abs(player.x - previousX) / WALK_CYCLE_DISTANCE) % 1;
   }
+
+  if (jumpCue && player.y < previousY && !playerImmobilized(player)) playSound(jumpCue);
+  playTravelSounds(world, player, soundState, {
+    previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal,
+    vertical: Number(Boolean(down)) - Number(Boolean(up)), impact, dt,
+  });
 
   // A small flutter is not a full fall-damage reset.
   if (falling && !bodyInWater) player.fallDistance += player.y - previousY;
@@ -671,10 +862,14 @@ export function stepPoison(player, dt, effects) {
 
 export function updateOxygen(world, player, dt, maxOxygen, _hitReady, elapsed = 0) {
   if (player.infinityBreath) {
+    const state = movementAudioState(world, player);
+    state.oxygenBand = null;
+    state.wasLowUnderwater = false;
     player.oxygen = maxOxygen;
     return false;
   }
   if (player.flightOrigin) return false;
+  const previousOxygen = player.oxygen;
   const headInWater = playerHeadInWater(world, player);
   const atVent = headInWater && world.vents.some(({ x, y }) => Math.hypot(player.x - x, player.y + 5 - (y - TILE)) < 30);
   const atCoralLung = !atVent && headInWater && (world.coralLungs ?? []).some(lung =>
@@ -688,5 +883,6 @@ export function updateOxygen(world, player, dt, maxOxygen, _hitReady, elapsed = 
   } else {
     player.oxygen = Math.min(maxOxygen, player.oxygen + 14 * dt);
   }
+  playOxygenSounds(world, player, dt, maxOxygen, headInWater, previousOxygen, atVent || atCoralLung);
   return player.oxygen === 0 || player.health === 0;
 }
