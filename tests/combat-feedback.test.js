@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bossWarning, cameraLead, createBossTracker } from '../src/boss-hud.js';
+import { bossWarning, cameraLead, createBossTracker, frameKraken } from '../src/boss-hud.js';
 import { createCombatFeedback, drawContacts } from '../src/combat-feedback.js';
 import { createScreenShake } from '../src/gameplay/screen-shake.js';
 import { damageMob } from '../src/gameplay/mobs.js';
@@ -89,6 +89,37 @@ test('boss camera follows the music encounter once, stays bounded and clears imm
   mob.health = 0;
   tracker.update(game, 4.01);
   assert.equal(tracker.encounter, null);
+});
+
+test('Kraken framing keeps aim stable, makes room for the eyes, and restores the selected view', () => {
+  const swimmer = { x: 100, y: 275 };
+  const kraken = { x: 375, y: 368 };
+  for (const viewport of [{ width: 676, height: 380 }, { width: 194, height: 420 }, { width: 714, height: 330 }]) {
+    const view = { ...viewport, x: 50, y: 60 };
+    const pointer = { x: view.width * .31, y: view.height * .63 };
+    let fight;
+    for (let i = 0; i < 150; i++) {
+      const lastHeight = view.height;
+      fight = frameKraken(view, pointer, swimmer, kraken, viewport, 1 / 60, false);
+      assert.ok(view.height >= lastHeight);
+      assert.ok(Math.abs(pointer.x / view.width - .31) < 1e-6);
+      assert.ok(Math.abs(pointer.y / view.height - .63) < 1e-6);
+    }
+    const left = swimmer.x + fight.lead - view.width / 2;
+    assert.ok(swimmer.x > left + view.width * .1);
+    assert.ok(kraken.x + 40 < left + view.width);
+    assert.ok(kraken.y - 156 > fight.top + view.height * .25);
+    assert.ok(swimmer.y + 22 < fight.top + view.height * .75);
+    for (let i = 0; i < 150; i++) {
+      assert.equal(frameKraken(view, pointer, swimmer, null, viewport, 1 / 60, false), null);
+    }
+    assert.equal(view.width, viewport.width);
+    assert.equal(view.height, viewport.height);
+    // A width-only resize must still update the pointer and world bounds.
+    frameKraken(view, pointer, swimmer, null, { ...viewport, width: 810 }, 0, true);
+    assert.equal(view.width, 810);
+    assert.ok(Math.abs(pointer.x / view.width - .31) < 1e-6);
+  }
 });
 
 test('boss warnings match windups and clear on release', () => {

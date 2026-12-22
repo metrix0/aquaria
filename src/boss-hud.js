@@ -63,6 +63,32 @@ export function cameraLead(player, width, boss, introAge) {
   return clamp(offset, -limit, limit);
 }
 
+// Leave room for the Kraken above the swimmer and below its health bar.
+// Keep a stationary pointer over the same screen pixel while the view widens.
+export function frameKraken(camera, pointer, player, mob, viewport, dt, snap) {
+  const normal = viewport.height;
+  const portrait = viewport.width < normal;
+  const target = mob ? normal + (portrait ? 450 : 186) : normal;
+  const delta = target - camera.height;
+  const height = snap || Math.abs(delta) < .1 ? target : camera.height + delta * (1 - Math.exp(-4 * dt));
+  const width = viewport.width * (height / normal);
+  if (height !== camera.height || width !== camera.width) {
+    pointer.x *= width / camera.width;
+    pointer.y *= height / camera.height;
+    camera.x += (camera.width - width) / 2;
+    camera.y += (camera.height - height) / 2;
+    camera.width = width;
+    camera.height = height;
+  }
+  if (!mob) return null;
+  const dx = mob.x - player.x;
+  const limit = camera.width * (portrait ? .34 : .28);
+  const lead = clamp(dx * .62, -limit, limit);
+  const focusY = mob.y - 156 - height * (portrait ? .46 : .5);
+  const top = clamp(focusY, player.y - height * .67, player.y - height * .32);
+  return { lead, top, target };
+}
+
 export function createBossHud(container) {
   const root = document.createElement('section');
   root.className = 'boss-hud';

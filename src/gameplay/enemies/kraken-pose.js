@@ -4,15 +4,15 @@ export const KRAKEN_PIXEL = 4;
 
 // The four rear and five front arms use the original sprite's pixel grid.
 const arms = [
-  { path: [[-14, -38], [-28, -50], [-16, -72], [-24, -82]], phase: 0.2, speed: 2.1, amp: 3.8, r0: 4.8, r1: 1.1, underSide: -1, showSuckers: false, back: true },
-  { path: [[22, -32], [46, -42], [36, -66], [52, -80]], phase: 1.5, speed: 2.0, amp: 4.2, r0: 5.2, r1: 1.1, underSide: 1, showSuckers: false, back: true },
-  { path: [[-14, -30], [-40, -42], [-54, -64], [-40, -70]], phase: 2.8, speed: 2.2, amp: 4.4, r0: 5.0, r1: 1.1, underSide: 1, suckerSpacing: 7, back: true },
-  { path: [[18, -26], [46, -24], [66, -40], [76, -54]], phase: 3.6, speed: 1.9, amp: 4.2, r0: 5.8, r1: 1.1, underSide: 1, suckerSpacing: 7, back: true },
-  { path: [[16, -30], [40, -10], [58, -4], [76, -18]], phase: 0.9, speed: 2.0, amp: 4.5, r0: 6.6, r1: 1.1, underSide: 1, suckerSpacing: 7 },
-  { path: [[10, -24], [34, -2], [50, 0], [58, -20]], phase: 2.2, speed: 2.2, amp: 4.6, r0: 7.0, r1: 1.1, underSide: 1, suckerSpacing: 7 },
-  { path: [[-1, -24], [-8, -2], [14, 10], [34, -10]], phase: 3.1, speed: 2.1, amp: 4.8, r0: 7.6, r1: 1.1, underSide: 1, suckerSpacing: 7 },
-  { path: [[-6, -26], [-24, 0], [-54, 8], [-68, -22]], phase: 4.0, speed: 2.3, amp: 5.0, r0: 8.0, r1: 1.1, underSide: 1, suckerSpacing: 7 },
-  { path: [[-12, -30], [-36, -18], [-66, -24], [-74, -50]], phase: 5.1, speed: 2.25, amp: 4.8, r0: 6.4, r1: 1.1, underSide: -1, suckerSpacing: 7 },
+  { path: [[-14, -38], [-31, -50], [-13, -71], [-23, -81]], phase: 0.2, speed: 2.1, amp: 3.8, r0: 4.8, curl: -2.1, underSide: -1, showSuckers: false, back: true },
+  { path: [[22, -32], [50, -46], [31, -68], [52, -79]], phase: 1.5, speed: 2.0, amp: 4.2, r0: 5.2, curl: 1.45, underSide: 1, showSuckers: false, back: true },
+  { path: [[-14, -30], [-40, -42], [-54, -64], [-40, -70]], phase: 2.8, speed: 2.2, amp: 4.4, r0: 5.0, curl: 1.9, underSide: 1, suckerSpacing: 7, back: true },
+  { path: [[18, -26], [46, -24], [66, -40], [76, -54]], phase: 3.6, speed: 1.9, amp: 4.2, r0: 5.8, curl: -1.75, underSide: 1, suckerSpacing: 7, back: true },
+  { path: [[16, -30], [39, -17], [64, -11], [77, -23]], phase: 0.9, speed: 2.0, amp: 4.5, r0: 6.6, curl: -1.4, underSide: 1, suckerSpacing: 7 },
+  { path: [[10, -24], [34, -5], [52, 7], [58, -16]], phase: 2.2, speed: 2.2, amp: 4.6, r0: 7.0, curl: -2, underSide: 1, suckerSpacing: 7 },
+  { path: [[-1, -24], [-9, -2], [9, 10], [26, -7]], phase: 3.1, speed: 2.1, amp: 4.8, r0: 7.6, curl: -2.2, underSide: 1, suckerSpacing: 7 },
+  { path: [[-6, -26], [-24, 1], [-52, 8], [-65, -18]], phase: 4.0, speed: 2.3, amp: 5.0, r0: 8.0, curl: 1.8, underSide: 1, suckerSpacing: 7 },
+  { path: [[-12, -30], [-36, -15], [-66, -28], [-74, -50]], phase: 5.1, speed: 2.25, amp: 4.8, r0: 6.4, curl: 1.15, underSide: -1, suckerSpacing: 7 },
 ];
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -92,14 +92,50 @@ export function sampleFluidArm(p0, p1, p2, p3, {
   return pts;
 }
 
+// Bend the original curves joint by joint. A travelling bend changes direction
+// without stretching the arm, so the cups stay attached all the way to the tip.
+const restArms = arms.map(arm => {
+  const joints = [];
+  const steps = Math.ceil(approxCubicLength(...arm.path));
+  let prev = arm.path[0];
+  for (let k = 1; k <= steps; k++) {
+    const p = cubicPt(...arm.path, k / steps);
+    joints.push([p[0] - prev[0], p[1] - prev[1]]);
+    prev = p;
+  }
+  // Continue the tangent into the fine curling end.
+  const [dx, dy] = joints.at(-1);
+  const length = Math.hypot(dx, dy);
+  for (let k = 0; k < 8; k++) joints.push([dx / length, dy / length]);
+  return { ...arm, joints, r1: .68 };
+});
+
 export function bodyArms(mob, time, still = false) {
-  const lag = still ? 0 : (.22 + (mob.submergeProgress ?? 0) * .12) / KRAKEN_PIXEL;
+  const t = still ? 0 : time;
+  const lag = still ? 0 : (.15 + (mob.submergeProgress ?? 0) * .08) / KRAKEN_PIXEL;
   const dragX = -clamp(mob.roamVx ?? 0, -100, 100) * lag;
   const dragY = -clamp(mob.roamVy ?? 0, -150, 150) * lag;
-  return arms.map(arm => ({
-    ...arm,
-    pixels: sampleFluidArm(...arm.path, { ...arm, time: still ? 0 : time, dragX, dragY, enraged: mob.enraged }),
-  }));
+  const breath = Math.sin(t * 1.6 + .6);
+  return restArms.map(arm => {
+    let [x, y] = arm.path[0];
+    const pixels = [{ x, y, t: 0 }];
+    const phase = t * arm.speed * .8 + arm.phase;
+    const flex = arm.amp * (mob.enraged ? .064 : .05);
+    const bend = arm.curl + .9 * Math.sin(phase - 4.7);
+    const side = Math.sign(arm.path[3][0]);
+    for (let i = 0; i < arm.joints.length; i++) {
+      const u = (i + 1) / arm.joints.length;
+      const tip = clamp((u - .76) / .24, 0, 1);
+      const wave = Math.sin(phase - u * 5.8) * flex * (.4 + u);
+      const angle = wave + bend * tip * tip + side * breath * .044 * (1 - u);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const [dx, dy] = arm.joints[i];
+      x += dx * c - dy * s;
+      y += dx * s + dy * c;
+      pixels.push({ x: x + dragX * u * u, y: y + dragY * u * u, t: u });
+    }
+    return { ...arm, pixels };
+  });
 }
 
 export function armRadius(r0, r1, t) {
@@ -125,21 +161,30 @@ export function strikeArms(mob) {
   const launching = tackle ? mob.actionTime > .33 : mob.actionTime > 1.3;
   let coil = 0;
   if (winding) coil = Math.sin(Math.max(0, loading) * Math.PI / 2);
-  else if (launching) coil = Math.max(0, 1 - reach * 3) ** 2;
+  else if (launching) {
+    // Transfer the windup's curve into the lash over the entire extension.
+    coil = 1 - reach * reach * (3 - 2 * reach);
+  }
   if (!coil && reach < .015) return [];
   return (tackle ? [-1, 1] : [-1]).map(side => {
-    const bend = side * Math.min(18, length * reach * .11);
+    const bend = side * Math.min(tackle ? 21 : 30, length * reach * .14);
     const path = [[x,y]];
-    const curl = tackle ? [[55,25],[110,48],[135,13],[102,8]] : [[69,19],[117,81],[99,127],[75,109]];
+    const curl = tackle
+      ? [[48,26],[96,48],[130,40],[140,17],[126,5],[108,9]]
+      : [[51,9],[102,37],[128,81],[116,116],[88,124],[76,105]];
     for (let i = 0; i < curl.length; i++) {
       const u = (i + 1) / curl.length;
-      const wave = Math.sin(u * Math.PI) * bend;
+      const wave = Math.sin(u * Math.PI) * bend * (tackle ? 1 : Math.cos(u * Math.PI) * 1.4);
+      const unwind = coil * (1 - reach * (1 - u));
+      // Swing beside the face before curling up, keeping the eyes clear.
+      const sweep = unwind * (1 + .65 * (1 - unwind));
       path.push([
-        x + dx * u * reach - dy / length * wave + dir * curl[i][0] * coil,
-        y + dy * u * reach + dx / length * wave + side * curl[i][1] * coil,
+        x + dx * u * reach - dy / length * wave + dir * curl[i][0] * sweep,
+        y + dy * u * reach + dx / length * wave + side * curl[i][1] * unwind,
       ]);
     }
-    return { side: side * dir, points: sample(path, tackle ? 16 : 19, tackle ? 4 : 7) };
+    const thickness = Math.min(1, (coil + reach) * 4);
+    return { side: side * dir, points: sample(path, (tackle ? 16 : 19) * thickness, (tackle ? 4 : 7) * thickness) };
   });
 }
 

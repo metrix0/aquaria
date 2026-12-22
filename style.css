@@ -1155,6 +1155,12 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   user-select: none;
   transition: opacity 280ms ease;
 }
+#kraken-boss-bar:not([hidden]) ~ .bottom .craft-hint { visibility: hidden; }
+@media (max-height: 500px) and (min-width: 561px) {
+  #kraken-boss-bar { top: max(4px, env(safe-area-inset-top)); width: min(440px, 90vw); }
+  #kraken-boss-bar .boss-bar-header { top: 19%; }
+  #kraken-boss-bar .boss-bar-name, #kraken-boss-bar .boss-bar-hp { font-size: 11px; }
+}
 #kraken-boss-bar:not([hidden]) ~ .feedback {
   top: max(128px, calc(env(safe-area-inset-top) + 114px));
 }

@@ -134,6 +134,23 @@ test('Kraken melee, aim and projectile collision follow the moving arms and leav
   }
 });
 
+test('Kraken arms bend without stretching or popping between poses', () => {
+  const pose = time => krakenPose({ kind: 'kraken' }, time).body;
+  const length = ({ points }) => points.slice(1).reduce((sum, p, i) =>
+    sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
+  const rest = pose(0);
+  assert.equal(rest.length, 9);
+  for (const time of [1, 2, 3, 4, 5]) {
+    const now = pose(time), next = pose(time + 1 / 60);
+    now.forEach((arm, i) => {
+      assert.ok(Math.abs(length(arm) - length(rest[i])) < .001);
+      assert.deepEqual(arm.points[0], rest[i].points[0]);
+      const tip = arm.points.at(-1), after = next[i].points.at(-1);
+      assert.ok(Math.hypot(tip.x - after.x, tip.y - after.y) < 4);
+    });
+  }
+});
+
 test('Breaking a grip releases the player immediately and lets the visible arm recoil', () => {
   const { world, player } = createGame();
   const mob = world.mobs.find((m) => m.kind === 'kraken');

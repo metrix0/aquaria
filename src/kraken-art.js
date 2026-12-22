@@ -1,5 +1,5 @@
 import { WATER, clamp } from './world/generation.js';
-import { KRAKEN_MOUTH, KRAKEN_TENTACLE_ROOT } from './gameplay/enemies/kraken.js';
+import { KRAKEN_TENTACLE_ROOT } from './gameplay/enemies/kraken.js';
 import { KRAKEN_PIXEL as PX, armRadius, bodyArms, sampleFluidArm, strikeArms } from './gameplay/enemies/kraken-pose.js';
 
 export const KRAKEN_BAR_Y = -368;
@@ -20,27 +20,53 @@ const C_FLARE = 13;
 const C_FOAM_MID = 14;
 const C_FOAM_BRIGHT = 15;
 
+const C_INDIGO = 16;
+const C_LILAC = 17;
+const C_GLINT = 18;
+const C_BOUNCE = 19;
+const C_PAD_INNER = 20;
+const C_PAD_EDGE = 21;
+const C_RIM = 22;
+const C_HALF = 23;
+
 const PALETTE = [
   null,
   '#251d40', // ink
-  '#392750', // deep folds
-  '#432874', // mantle spots
+  '#241d4b', // deepest folds
+  '#352267', // mantle spots
   '#50348b', // rear arms
   '#6942b5', // violet skin
   '#9268d6', // raised ridges
-  '#d4b5fa', // wet sheen
-  '#7e4268', // shaded underside
+  '#dcc6ff', // wet sheen
+  '#723c84', // shaded underside
   '#b575b6', // suction pads
-  '#f3b5c2', // sucker rims
+  '#efafc6', // sucker rims
   '#8bdfd0', // sea-glass eyes
   '#f1f3e5', // eye glint
   '#da9292', // coral flare
   '#86cbd8', // foam
   '#e3f5f8',
+  '#362972', // indigo
+  '#a18bfa', // lilac
+  '#f2f3ff', // sharp specular
+  '#5965b4', // reflected sea light
+  '#51275f', // cup hollow
+  '#ffddd2', // edge of cup
+  '#83a7df', // rim light
+  '#7051ce', // half light
 ];
+
+// One band of contact shadow where the arms cross each other.
+const SHADE = [0, C_INK, C_DEEP, C_DEEP, C_SPOT, C_SHADOW, C_SKIN, C_LILAC,
+  C_PAD_INNER, C_PAD_DARK, C_PAD, C_EYE_OUTER, C_EYE_INNER, C_FLARE,
+  C_FOAM_MID, C_FOAM_BRIGHT, C_DEEP, C_RIDGE, C_SPEC, C_INDIGO,
+  C_PAD_INNER, C_PAD_LIT, C_BOUNCE, C_SHADOW];
 
 // Lighten only the skin on impact so the silhouette and eyes stay visible.
 const HIT_PALETTE = PALETTE.slice();
+HIT_PALETTE[C_HALF] = '#a37cde';
+HIT_PALETTE[C_SHADOW] = '#7953ba';
+HIT_PALETTE[C_LILAC] = '#cfabfa';
 HIT_PALETTE[C_SKIN] = '#8962c9';
 HIT_PALETTE[C_RIDGE] = '#ba94e6';
 
@@ -57,12 +83,52 @@ function setAlpha(ctx, a) {
   ctx.globalAlpha = a;
 }
 
-const BUF_W = 180;
+const DETAIL = 2; // Two world pixels per shaded texel. The face keeps its original grid.
+const BUF_W = 188;
 const BUF_H = 138;
-const BUF_OX = 90;
-const BUF_OY = 96;
+const BUF_OX = 94;
+const BUF_OY = 102;
 
-function createPixelBuffer(w, h, originX, originY) {
+// Reuse a single native-size sprite. Submitting thousands of little canvas
+// fills can cost most of the frame when the whole Kraken is on screen.
+function packPalette(palette) {
+  const rgba = new Uint8ClampedArray(palette.length * 4);
+  palette.forEach((color, i) => {
+    if (!color) return;
+    const rgb = parseInt(color.slice(1), 16);
+    rgba.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4);
+  });
+  return new Uint32Array(rgba.buffer);
+}
+
+const SKIN_RGBA = packPalette(PALETTE);
+const HIT_RGBA = packPalette(HIT_PALETTE);
+let sprite;
+
+function drawBody(ctx, rect, body, palette) {
+  if (!ctx.drawImage || typeof OffscreenCanvas === 'undefined') {
+    body.flush(rect, palette);
+    return;
+  }
+  if (!sprite) {
+    const w = BUF_W * DETAIL, h = BUF_H * DETAIL;
+    const canvas = new OffscreenCanvas(w, h);
+    const brush = canvas.getContext('2d');
+    const image = brush.createImageData(w, h);
+    sprite = { canvas, brush, image, pixels: new Uint32Array(image.data.buffer) };
+  }
+  const { canvas, brush, image, pixels } = sprite;
+  const colors = palette === HIT_PALETTE ? HIT_RGBA : SKIN_RGBA;
+  for (let i = 0; i < pixels.length; i++) pixels[i] = colors[body.data[i]];
+  brush.putImageData(image, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(canvas, -BUF_OX * PX, -BUF_OY * PX, BUF_W * PX, BUF_H * PX);
+  ctx.restore();
+}
+
+function createPixelBuffer(width, height, originX, originY, detail = DETAIL) {
+  const w = width * detail, h = height * detail;
   const data = new Uint8Array(w * h);
   const bounds = { left: w, top: h, right: -1, bottom: -1 };
   function include(left, top, right, bottom) {
@@ -73,42 +139,44 @@ function createPixelBuffer(w, h, originX, originY) {
   }
   const inBounds = (x, y) => x >= 0 && x < w && y >= 0 && y < h;
   const set = (x, y, c) => {
-    const ix = Math.round(x + originX);
-    const iy = Math.round(y + originY);
+    const ix = Math.round((x + originX) * detail);
+    const iy = Math.round((y + originY) * detail);
     if (inBounds(ix, iy)) {
       data[iy * w + ix] = c;
       include(ix, iy, ix, iy);
     }
   };
   const disc = (cx, cy, r, c) => {
-    if (r <= 0.35) { set(cx, cy, c); return; }
-    // Integer row spans cover the same lattice points as the circular brush.
-    const x = Math.round(cx + originX), y = Math.round(cy + originY);
-    const ri = Math.floor(r);
-    const r2 = r * r;
-    include(x - ri, y - ri, x + ri, y + ri);
-    for (let dy = Math.max(-ri, -y); dy <= ri && y + dy < h; dy++) {
-      const span = Math.floor(Math.sqrt(r2 - dy * dy));
-      const row = (y + dy) * w;
-      const end = row + Math.min(w - 1, x + span);
-      for (let i = row + Math.max(0, x - span); i <= end; i++) data[i] = c;
+    const x = (cx + originX) * detail, y = (cy + originY) * detail;
+    const radius = Math.max(.72, r * detail);
+    const r2 = radius * radius;
+    const low = Math.max(0, Math.ceil(y - radius));
+    const high = Math.min(h - 1, Math.floor(y + radius));
+    include(Math.floor(x - radius), low, Math.ceil(x + radius), high);
+    for (let row = low; row <= high; row++) {
+      const span = Math.sqrt(r2 - (row - y) * (row - y));
+      const end = row * w + Math.min(w - 1, Math.floor(x + span));
+      for (let i = row * w + Math.max(0, Math.ceil(x - span)); i <= end; i++) data[i] = c;
     }
   };
   const blotch = (cx, cy, rx, ry, angle, c) => {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
+    rx *= detail;
+    ry *= detail;
     const rad = Math.ceil(Math.max(rx, ry));
     for (let dy = -rad; dy <= rad; dy++) {
       for (let dx = -rad; dx <= rad; dx++) {
         const lx = dx * cos + dy * sin;
         const ly = -dx * sin + dy * cos;
         if ((lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1) {
-          set(cx + dx, cy + dy, c);
+          set(cx + dx / detail, cy + dy / detail, c);
         }
       }
     }
   };
   const line = (x0, y0, x1, y1, c) => {
+    x0 *= detail; x1 *= detail; y0 *= detail; y1 *= detail;
     let ix0 = Math.round(x0);
     let iy0 = Math.round(y0);
     const ix1 = Math.round(x1);
@@ -119,7 +187,7 @@ function createPixelBuffer(w, h, originX, originY) {
     const sy = iy0 < iy1 ? 1 : -1;
     let err = dx - dy;
     while (true) {
-      set(ix0, iy0, c);
+      set(ix0 / detail, iy0 / detail, c);
       if (ix0 === ix1 && iy0 === iy1) break;
       const e2 = 2 * err;
       if (e2 > -dy) { err -= dy; ix0 += sx; }
@@ -127,9 +195,8 @@ function createPixelBuffer(w, h, originX, originY) {
     }
   };
   const stampLayer = ({ data: layerData, bounds }) => {
-    // Allow one extra pixel for the ink outline around each limb.
-    const first = Math.max(0, bounds.left - 1), last = Math.min(w - 1, bounds.right + 1);
-    for (let y = Math.max(0, bounds.top - 1); y <= bounds.bottom + 1 && y < h; y++) {
+    const first = Math.max(0, bounds.left - 1), last = Math.min(w - 1, bounds.right + 3);
+    for (let y = Math.max(0, bounds.top - 1); y <= bounds.bottom + 3 && y < h; y++) {
       for (let x = first; x <= last; x++) {
         const idx = y * w + x;
         const c = layerData[idx];
@@ -144,11 +211,14 @@ function createPixelBuffer(w, h, originX, originY) {
           (y < h - 1 && layerData[idx + w])
         ) {
           data[idx] = C_INK;
+        } else if (data[idx] && layerData[idx - w * 3 - 2]) {
+          data[idx] = SHADE[data[idx]];
         }
       }
     }
   };
   const flush = (rect, pal = PALETTE) => {
+    const unit = PX / detail;
     for (let y = 0; y < h; y++) {
       const row = y * w;
       let x = 0;
@@ -157,111 +227,102 @@ function createPixelBuffer(w, h, originX, originY) {
         if (c === 0) { x++; continue; }
         let end = x + 1;
         while (end < w && data[row + end] === c) end++;
-        rect((x - originX) * PX, (y - originY) * PX, (end - x) * PX, PX, pal[c]);
+        rect(x * unit - originX * PX, y * unit - originY * PX, (end - x) * unit, unit, pal[c]);
         x = end;
       }
     }
   };
-  return { w, h, originX, originY, data, bounds, set, disc, blotch, line, stampLayer, flush };
+  return { w: width, h: height, originX, originY, data, bounds, set, disc, blotch, line, stampLayer, flush };
 }
 
-/**
- * Paint a sweeping, unbroken, flame-tipped arm with underside ribbon
- * and dark navy-teal cupped suckers spaced cleanly by arc length (never by unstable index!).
- */
+// Paint along the tangent so the skin, edge light and recessed cups roll
+// together. Each stroke narrows with the local radius of the muscle.
 function paintArm(mainBuf, pts, {
-  r0 = 6.5,
-  r1 = 1.1,
-  underSide = 1,
-  suckerSpacing = 6.5,
-  showSuckers = true,
-  back = false,
+  r0 = 6.5, r1 = 1.1, underSide = 1, suckerSpacing = 6.5,
+  showSuckers = true, back = false, phase = 0,
 } = {}) {
-  const layer = createPixelBuffer(mainBuf.w, mainBuf.h, mainBuf.originX, mainBuf.originY);
+  const layer = mainBuf.layer ??= createPixelBuffer(mainBuf.w, mainBuf.h, mainBuf.originX, mainBuf.originY);
   const n = pts.length;
-  const normals = [];
-  const cumLen = new Float32Array(n);
+  let distance = 0;
+  const joints = [];
   for (let i = 0; i < n; i++) {
-    if (i > 0) cumLen[i] = cumLen[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    const p = pts[i];
     const a = pts[Math.max(0, i - 1)];
     const b = pts[Math.min(n - 1, i + 1)];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
+    const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
-    normals.push([-dy / len, dx / len]);
+    const step = Math.hypot(p.x - a.x, p.y - a.y);
+    const nx = -dy / len * underSide, ny = dx / len * underSide;
+    const r = p.radius ?? armRadius(r0, r1, p.t);
+    const light = nx * .42 + ny * .9;
+    // Add intermediate brush samples at fine tips and on stretched lashes.
+    const prev = joints.at(-1);
+    const steps = Math.ceil(step / (r < 2 ? .45 : 1.25));
+    for (let j = 1; j < steps; j++) {
+      const f = j / steps;
+      joints.push({
+        x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f,
+        nx, ny, light, r: prev.r + (r - prev.r) * f, distance: distance + step * f,
+      });
+    }
+    distance += step;
+    joints.push({ x: p.x, y: p.y, nx, ny, light, r, distance });
   }
-  const totalLen = cumLen[n - 1] || 1;
-  const radAt = i => pts[i].radius ?? armRadius(r0, r1, pts[i].t);
 
-  // 1) Underside ribbon.
+  function stroke(p, offset, width, color) {
+    layer.disc(p.x + p.nx * offset * p.r, p.y + p.ny * offset * p.r, width * p.r, color);
+  }
+
+  for (const p of joints) stroke(p, 0, 1, back ? C_DEEP : C_INDIGO);
   if (showSuckers) {
-    for (let i = 0; i < n; i++) {
-      const r = radAt(i);
-      if (r < 1.2) continue;
-      const nx = normals[i][0];
-      const ny = normals[i][1];
-      layer.disc(pts[i].x + nx * r * 0.32 * underSide, pts[i].y + ny * r * 0.32 * underSide, r * 0.86, back ? C_PAD_DARK : C_PAD);
+    for (const p of joints) stroke(p, .46, .55, back ? C_PAD_INNER : C_PAD_DARK);
+    for (const p of joints) stroke(p, .61, .26, back ? C_PAD_DARK : C_PAD);
+  }
+  for (const p of joints) stroke(p, -.19, .79, back ? C_INDIGO : C_SHADOW);
+  for (const p of joints) stroke(p, -.22 - p.light * .13, .61, back ? C_SHADOW : C_SKIN);
+  for (const p of joints) stroke(p, -.21 - p.light * .36, .36, back ? C_SKIN : C_HALF);
+  for (const p of joints) {
+    if (p.r < 1.2) continue;
+    const shine = Math.sin(p.distance * .19 + phase);
+    const high = -.17 - p.light * .53;
+    stroke(p, high, .13 + .08 * shine, back ? C_HALF : C_RIDGE);
+    if (shine > .3 && p.r > 1.8) stroke(p, high, .085, back ? C_RIDGE : C_LILAC);
+    if (p.light < -.3 && p.r > 1.45) {
+      stroke(p, -.86, .085, back ? C_BOUNCE : C_RIM);
     }
+    if (shine > .86 && p.light > .1 && p.r > 2) stroke(p, high, .075, back ? C_LILAC : C_SPEC);
   }
 
-  // 2) Main muscle ridge.
-  for (let i = 0; i < n; i++) {
-    const r = radAt(i);
-    const nx = normals[i][0];
-    const ny = normals[i][1];
-    const off = showSuckers ? -0.22 * underSide : 0;
-    layer.disc(pts[i].x + nx * r * off, pts[i].y + ny * r * off, r * 0.9, back ? C_SHADOW : C_SKIN);
+  // Alternate flecks on the folds. Keep markings pinned to their joints.
+  for (let i = 6; i + 5 < joints.length; i += 9) {
+    const p = joints[i];
+    if (p.r < 2.6) break;
+    stroke(p, .19, .13, back ? C_SPOT : C_SHADOW);
+    stroke(joints[i + 2], .08, .07, back ? C_INDIGO : C_RIDGE);
   }
-
-  // 3) Lit ridge & sparse base speckles.
-  if (!back) {
-    for (let i = 0; i < n; i++) {
-      const t = pts[i].t;
-      if (t > 0.82) break;
-      const r = radAt(i);
-      if (r < 2.2) continue;
-      const nx = normals[i][0];
-      const ny = normals[i][1];
-      layer.disc(pts[i].x - nx * r * 0.42 * underSide, pts[i].y - ny * r * 0.42 * underSide, r * 0.44, C_RIDGE);
-    }
-    let nextDot = 5;
-    for (let i = 0; i < n; i++) {
-      if (cumLen[i] > totalLen * 0.42) break;
-      if (cumLen[i] >= nextDot) {
-        const r = radAt(i);
-        if (r >= 2.8) layer.set(pts[i].x, pts[i].y, C_SPOT);
-        nextDot += 8.5;
+  if (showSuckers) {
+    let next = suckerSpacing;
+    for (const p of joints) {
+      if (p.distance < next) continue;
+      next += Math.max(2.9, p.r * 1.12);
+      if (p.r < 1.65 || p.distance > distance - 2) break;
+      const r = p.r * .39;
+      const x = p.x + p.nx * p.r * .72, y = p.y + p.ny * p.r * .72;
+      const angle = Math.atan2(-p.nx, p.ny);
+      layer.blotch(x, y, r * 1.16, r * .93, angle, back ? C_DEEP : C_PAD_INNER);
+      layer.blotch(x, y - .25, r, r * .74, angle, back ? C_PAD : C_PAD_LIT);
+      if (r > .9) {
+        layer.blotch(x, y, r * .61, r * .42, angle, back ? C_PAD_INNER : C_PAD_DARK);
+        if (!back) layer.disc(x - r * .42, y - r * .54, .38, C_PAD_EDGE);
       }
     }
   }
-
-  // 4) Arc-length-spaced suction cups (even spacing on BOTH short & 480px lunges!).
-  if (showSuckers) {
-    let nextSucker = Math.max(6, suckerSpacing);
-    for (let i = 1; i < n - 1; i++) {
-      if (cumLen[i] < nextSucker) continue;
-      if (cumLen[i] > totalLen - 6) break;
-      nextSucker += suckerSpacing;
-      const r = radAt(i);
-      const sr = r * 0.4;
-      if (sr < 1.35) continue;
-      const nx = normals[i][0];
-      const ny = normals[i][1];
-      const sx = pts[i].x + nx * r * 0.72 * underSide;
-      const sy = pts[i].y + ny * r * 0.72 * underSide;
-      layer.disc(sx, sy, sr + 0.55, C_INK);
-      layer.disc(sx, sy, sr * 0.72, C_PAD_LIT);
-      if (sr >= 1.85) layer.set(sx + nx * 0.3 * underSide, sy + ny * 0.3 * underSide, C_INK);
-    }
-  }
-
   mainBuf.stampLayer(layer);
+  layer.data.fill(0);
+  Object.assign(layer.bounds, { left: layer.w * DETAIL, top: layer.h * DETAIL, right: -1, bottom: -1 });
 }
 
-/**
- * Render an attack tentacle into a tightly-fitted DYNAMIC pixel buffer so even a 480px grab
- * or full-screen devour reel is 100% unclipped, crisp, continuous, and bead-free!
- */
+// Fit the pixel grid to the full reach of a lash or capture.
 function renderDynamicAttackArm(rect, pts, opts = {}) {
   const pad = Math.ceil((opts.r0 ?? 6) + 5);
   let minX = Infinity;
@@ -435,7 +496,6 @@ export function drawKrakenDeath(ctx, rect, polygon, mob, time, deathDuration) {
 
 export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, options = {}) {
   const waterY = options.waterY ?? WATER;
-  const mouth = options.KRAKEN_MOUTH ?? KRAKEN_MOUTH;
   const tentacleRoot = options.KRAKEN_TENTACLE_ROOT ?? KRAKEN_TENTACLE_ROOT;
   const clampFn = options.clamp ?? clamp;
 
@@ -450,19 +510,17 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   const surfaced = relWaterY > -200 && relWaterY < 90;
   const splashTimer = mob.splashTimer ?? 0;
 
-  // The simulation already bobs the entire boss. Keep the face on its hitbox,
-  // and convert trailing motion from world pixels to the coarser art grid.
+  // Only the mantle expands. The face stays anchored to the hitbox.
   const pulse = reducedMotion ? 0 : Math.sin(t * 1.6 + 0.6) * 0.9;
   const hy = -28;
   const hx = 0;
-  // Live art-space origin directly beneath the scowling eyes where attack arms erupt naturally.
+  // Attack arms emerge directly beneath the eyes.
   const atkOxArt = tentacleRoot.x / PX;
   const atkOyArt = tentacleRoot.y / PX;
   const atkOxWorld = atkOxArt * PX;
   const atkOyWorld = atkOyArt * PX;
 
-  // Note: No dark rectangular haze box! Only a subtle, fully unclipped radial glow when enraged
-  // deep underwater (rect strictly encloses diameter + margin so edges always hit alpha = 0).
+  // Keep the entire glow inside its drawing bounds.
   if (enraged && submerge > 0.5) {
     const rad = 320;
     const cyGlow = (hy - 12) * PX;
@@ -476,63 +534,89 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   // Layer the rear arms, mantle and foreground arms on one pixel grid.
   const buf = createPixelBuffer(BUF_W, BUF_H, BUF_OX, BUF_OY);
 
-  const arms = bodyArms(mob, t, reducedMotion);
+  // Combat geometry follows the simulation even with cosmetic motion off.
+  const arms = bodyArms(mob, mob.poseTime ?? t, reducedMotion && mob.poseTime == null);
   for (const arm of arms) {
     if (arm.back) paintArm(buf, arm.pixels, arm);
   }
 
-  // 2) BULBOUS SWEPT-BACK MANTLE + SCOWLING FACE
+  // The same swept mantle, with a cool reflected edge on its shadow side.
   const head = createPixelBuffer(BUF_W, BUF_H, BUF_OX, BUF_OY);
-  head.blotch(hx + 22, hy - 18, 17 + pulse * 0.6, 15 + pulse * 0.4, -0.58, C_DEEP);
-  head.blotch(hx + 18, hy - 22, 18 + pulse * 0.6, 16 + pulse * 0.4, -0.62, C_SPOT);
-  head.blotch(hx + 12, hy - 26, 20 + pulse * 0.7, 17 + pulse * 0.5, -0.65, C_SKIN);
-  head.blotch(hx + 1, hy - 10, 15, 11, -0.25, C_SKIN);
-  head.blotch(hx + 12, hy - 8, 14, 10, 0.25, C_SKIN);
-  head.blotch(hx - 4, hy - 14, 9, 8, -0.35, C_SKIN);
-  head.blotch(hx + 11, hy - 31, 14 + pulse * 0.4, 11 + pulse * 0.3, -0.68, C_RIDGE);
-  head.blotch(hx + 6, hy - 24, 11, 8, -0.62, C_RIDGE);
-  // Follow the rounded crown with short, stepped reflections.
-  head.line(hx + 3, hy - 35, hx + 10, hy - 40, C_SPEC);
-  head.line(hx + 10, hy - 40, hx + 16, hy - 41, C_SPEC);
-  head.line(hx + 1, hy - 32, hx - 1, hy - 29, C_SPEC);
-  head.set(hx + 19, hy - 40, C_SPEC);
+  const oval = (x, y, rx, ry, tilt, color) => head.blotch(hx + x, hy + y, rx, ry, tilt, color);
+  oval(22, -18, 17 + pulse * .6, 15 + pulse * .4, -.58, C_DEEP);
+  oval(21.5, -19, 16.7 + pulse * .6, 14.8 + pulse * .4, -.58, C_INDIGO);
+  oval(20, -20, 17 + pulse * .6, 15 + pulse * .4, -.58, C_SPOT);
+  oval(18, -22, 18 + pulse * .6, 16 + pulse * .4, -.62, C_SHADOW);
+  oval(12, -26, 20 + pulse * .7, 17 + pulse * .5, -.65, C_SKIN);
+  oval(1, -10, 15, 11, -.25, C_SHADOW);
+  oval(12, -8, 14, 10, .25, C_INDIGO);
+  oval(-4, -14, 9, 8, -.35, C_SKIN);
+  oval(4, -13, 13, 11, -.14, C_SKIN);
+  oval(10, -27, 18 + pulse * .6, 15 + pulse * .4, -.65, C_HALF);
+  oval(10, -30, 15 + pulse * .4, 11 + pulse * .3, -.68, C_RIDGE);
+  oval(10, -33, 12 + pulse * .3, 7 + pulse * .3, -.66, C_LILAC);
+  oval(11, -31, 11, 6, -.61, C_RIDGE);
+  oval(12, -29, 10, 5.5, -.53, C_RIDGE);
+  oval(17, -25, 6, 3, -.54, C_HALF);
+  oval(5, -23, 7, 4, -.75, C_RIDGE);
+  oval(-5, -17, 5.5, 2, -.82, C_HALF);
+  // Broken arcs follow the upper curve of the skin.
+  oval(9, -38, 6.2, 1.6, -.55, C_SPEC);
+  oval(10, -37, 5.4, 1.3, -.55, C_LILAC);
+  oval(6, -36.5, 2.1, .7, -.68, C_GLINT);
+  oval(15, -40.5, 1.6, .6, -.25, C_SPEC);
+  oval(2, -32.5, 1.55, .75, -.98, C_SPEC);
+  oval(-.5, -30, .55, .55, 0, C_LILAC);
+  oval(-5, -24, 2.5, .6, -.98, C_LILAC);
+  oval(-9, -19, 1.4, .65, -.69, C_RIDGE);
+  oval(35.5, -22, 3.5, .8, 1.54, C_BOUNCE);
+  oval(35, -17, 1.65, .6, -1.26, C_BOUNCE);
+  oval(34, -14, .7, .5, 0, C_RIM);
 
+  // Offset lower lips give the existing mantle spots a recessed edge.
   const dots = [
-    [22, -32, 1.4], [26, -28, 1.8], [28, -22, 1.6], [24, -18, 2.0],
-    [19, -20, 1.4], [22, -26, 1.2], [30, -26, 1.3], [16, -24, 1.1],
-    [26, -14, 1.5], [18, -14, 1.2], [29, -18, 1.3], [14, -18, 1.0],
-    [21, -12, 1.3], [15, -28, 1.1], [24, -36, 1.1],
+    [21, -35, 1.35], [25, -31, 2.1], [28, -25, 2.7], [24, -19, 1.85],
+    [20, -21, 1], [22, -27, 1.4], [30, -30, .85], [16, -25, .65],
+    [28, -15, 1.5], [17, -16, 1], [31, -20, 1.2], [14, -19, .65],
+    [21, -13, 1.3], [17, -31, .9], [24, -37, .6],
   ];
-  for (const [dx, dy, dr] of dots) head.disc(hx + dx, hy + dy, dr, C_SPOT);
-  head.disc(hx + 30, hy - 20, 1.5, C_DEEP);
-  head.disc(hx + 28, hy - 12, 1.7, C_DEEP);
-  head.disc(hx + 24, hy - 9, 1.3, C_INK);
-  head.blotch(hx + 6, hy + 4, 8, 6, 0.2, C_DEEP);
-  head.blotch(hx + 5, hy + 6, 5, 4, 0.1, C_INK);
+  for (const [x, y, r] of dots) {
+    oval(x, y + .5, r * .88, r * 1.12, -.42, x > 26 ? C_SKIN : C_RIDGE);
+    oval(x, y, r * .92, r * 1.12, -.42, x > 23 ? C_SPOT : C_SHADOW);
+    if (r > 1.3) {
+      oval(x + .25, y + .5, r * .54, r * .7, -.42, x > 23 ? C_SHADOW : C_SKIN);
+      head.disc(x - r - .8, hy + y + 1.5, .44, C_LILAC);
+    }
+  }
+  oval(6, 4, 8, 6, .2, C_DEEP);
+  oval(5, 6, 5, 4, .1, C_INK);
   buf.stampLayer(head);
 
-  // Fierce scowling brow & slanted glowing eyes.
+  // Preserve the original eyes and expression at their native resolution.
+  const face = createPixelBuffer(26, 14, 13, 46, 1);
   const exL = Math.round(hx - 6);
   const eyL = Math.round(hy - 11);
   const exR = Math.round(hx + 6);
   const eyR = Math.round(hy - 10);
-  buf.line(exL - 4, eyL - 3, exL + 3, eyL, C_INK);
-  buf.line(exL - 3, eyL - 4, exL + 3, eyL - 1, C_RIDGE);
-  buf.line(exR + 4, eyR - 3, exR - 3, eyR, C_INK);
-  buf.line(exR + 3, eyR - 4, exR - 3, eyR - 1, C_RIDGE);
+  face.line(exL - 4, eyL - 3, exL + 3, eyL, C_INK);
+  face.line(exL - 3, eyL - 4, exL + 3, eyL - 1, C_RIDGE);
+  face.line(exR + 4, eyR - 3, exR - 3, eyR, C_INK);
+  face.line(exR + 3, eyR - 4, exR - 3, eyR - 1, C_RIDGE);
   const striking = mob.attackMode === 'tackle' || mob.attackMode === 'grab';
   const winding = striking && mob.windup > 0;
   const eyeC = winding ? C_FLARE : enraged ? C_EYE_INNER : C_EYE_OUTER;
   for (const [x, y, tilt] of [[exL, eyL, 0.38], [exR, eyR, -0.32]]) {
-    buf.blotch(x, y, 4.5, 2.4, tilt, C_INK);
-    buf.blotch(x, y, 3.5, 1.6, tilt, eyeC);
-    buf.set(x - 1, y - 1, C_EYE_INNER);
+    face.blotch(x, y, 4.5, 2.4, tilt, C_INK);
+    face.blotch(x, y, 3.5, 1.6, tilt, eyeC);
+    face.set(x - 1, y - 1, C_EYE_INNER);
   }
 
   for (const arm of arms) {
     if (!arm.back) paintArm(buf, arm.pixels, arm);
   }
-  buf.flush(rect, mob.hurt > .22 ? HIT_PALETTE : PALETTE);
+  const palette = mob.hurt > .22 ? HIT_PALETTE : PALETTE;
+  drawBody(ctx, rect, buf, palette);
+  face.flush(rect, palette);
 
   // Follow the locked aim during the windup. Keep the warning on the boss.
   const look = winding && mob.aim ? mob.aim : player;
@@ -573,7 +657,7 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
     }
   }
 
-  // Devour capture tentacle (unclipped dynamic pixel buffer from jaw hollow directly to player!).
+  // The devour arm follows the captured swimmer.
   if (mob.devour) {
     const grab = mob.devour;
     const txWorld = Math.round(player.x - mob.x);
@@ -611,22 +695,28 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
     }
   }
 
-  // ── Subtle organic pixel waterline ripples right along the surging 2x tentacles ──
+  // Trace the actual intersections with the water. Each moving edge pushes
+  // a little crest and a pair of short wakes away from the skin.
   if (surfaced) {
-    const wy = Math.round(relWaterY / PX) * PX;
-    const waveShift = reducedMotion ? 0 : Math.round(Math.sin(t * 2.2) * 2) * PX;
+    const wy = Math.round(relWaterY);
+    const stride = BUF_W * DETAIL;
+    const row = Math.round((BUF_OY + wy / PX) * DETAIL) * stride;
     ctx.save();
-    const ripples = [
-      [-240, 40], [-148, 52], [-48, 56], [52, 52], [152, 44], [232, 32],
-    ];
-    for (let i = 0; i < ripples.length; i++) {
-      const [rx, rw] = ripples[i];
-      const ry = wy + (reducedMotion ? 0 : Math.round(Math.sin(t * 2.6 + i * 1.4)) * PX);
-      const bx = rx + (i % 2 ? waveShift : -waveShift);
-      setAlpha(ctx, 0.36);
-      rect(bx, ry, rw, PX, PALETTE[C_FOAM_MID]);
-      setAlpha(ctx, 0.5);
-      rect(bx + PX * 2, ry - PX, Math.max(PX * 2, rw - PX * 4), PX, PALETTE[C_FOAM_BRIGHT]);
+    for (let i = 1; i < stride; i++) {
+      const enter = buf.data[row + i] && !buf.data[row + i - 1];
+      const exit = !buf.data[row + i] && buf.data[row + i - 1];
+      if (!enter && !exit) continue;
+      const dir = enter ? -1 : 1;
+      const x = (i / DETAIL - BUF_OX) * PX;
+      const swell = Math.sin(t * 3 + x * .025);
+      const y = wy + Math.round(swell * 1.5);
+      const spread = 18 + Math.round(6 * swell);
+      setAlpha(ctx, .62);
+      rect(x - (enter ? spread : 6), y + 1, spread + 6, 3, PALETTE[C_FOAM_MID]);
+      rect(x + dir * (spread + 9) - 6, y + 4, 12, 2, PALETTE[C_FOAM_MID]);
+      setAlpha(ctx, .84);
+      rect(x - (enter ? 12 : 4), y - 1, 16, 2, PALETTE[C_FOAM_BRIGHT]);
+      rect(x + dir * 3 - 2, y - 3, 5, 2, PALETTE[C_FOAM_BRIGHT]);
     }
     if (splashTimer > 0) {
       const burst = clampFn(splashTimer / 0.9, 0, 1);
@@ -647,17 +737,23 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
     ctx.restore();
   }
 
-  // Rising bubbles when submerged or breaching.
-  const bubbleCount = submerge > 0.4 ? 6 : 3;
-  for (let b = 0; b < bubbleCount; b++) {
-    const rise = ((reducedMotion ? 0.2 : t * (enraged ? 0.85 : 0.5)) + b * 0.19) % 1;
-    const bx = Math.round((mouth.x + Math.sin(rise * 8 + b) * 10) / PX) * PX;
-    const byPx = Math.round((mouth.y - rise * (submerge > 0.4 ? 130 : 70)) / PX) * PX;
-    ctx.save();
-    setAlpha(ctx, 0.48 * (1 - rise));
-    rect(bx, byPx, PX * (1 + (b % 2)), PX * (1 + (b % 2)), '#cfe9f2');
-    ctx.restore();
+  // Bubbles peel off the submerged arms and pop at the surface.
+  ctx.save();
+  for (let i = 0; i < 10; i++) {
+    const arm = arms[4 + i % 5].pixels;
+    const p = arm[Math.floor(arm.length * (i < 5 ? .49 : .74))];
+    const rise = (t * (enraged ? .67 : .41) + i * .37) % 1;
+    const x = Math.round(p.x * PX + Math.sin(rise * 7 + i) * 8);
+    const y = Math.round(p.y * PX - rise * 106);
+    if (y < relWaterY + 5) continue;
+    setAlpha(ctx, .6 * Math.sin(rise * Math.PI));
+    rect(x, y, 3, 2, PALETTE[C_FOAM_BRIGHT]);
+    if (i % 2) {
+      rect(x - 1, y + 2, 1, 2, PALETTE[C_FOAM_MID]);
+      rect(x + 1, y + 4, 2, 1, PALETTE[C_FOAM_MID]);
+    }
   }
+  ctx.restore();
 
   // Expanding sonar ring on enrage / summon / ink nova.
   if ((mob.sonarTime ?? 0) > 0) {
