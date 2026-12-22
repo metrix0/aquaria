@@ -97,6 +97,8 @@ import {
   undergroundAmbientAt,
 } from "./world/underground-lighting.js";
 import { atmosphereTint, auroraWorldX, auroraBloomWorldX, hasBackgroundWall, nightShadeAlpha } from "./world/atmosphere.js";
+import { createSceneAtmosphere } from "./world/scene-atmosphere.js";
+import { drawMovingLights, groundShadow, movingLights } from "./world/scene-lighting.js";
 import { lightningAt, lightningAnchor, distantThunderAt } from "./lightning.js";
 import { visibleMeteors } from "./world/meteors.js";
 
@@ -377,6 +379,7 @@ export function createRenderer(canvas) {
   const glowCoral = makeGlowCoral();
   const caveLight = createCaveLight();
   const surfaceLight = createSurfaceLight();
+  const atmosphere = createSceneAtmosphere(canvas, firstCaveRows, jungleMixAt);
   let lastParallaxTime = null;
   let jungleParallaxMix = null;
   let lastParallaxCamX = null;
@@ -430,8 +433,9 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  function litCharacter(world, actor, options, conditions, overview) {
+  function litCharacter(world, actor, options, conditions, overview, castShadow) {
     const { x, y, width, height } = actor;
+    castShadow?.(x, y + height, width ?? 12, height);
     if (!overview && actor.grounded) contactShadow(rect, world, x, y + height, width ?? 12);
     if (overview || !characterLayer || options.attack?.flail) {
       drawCharacter(actor, actor.appearance, options);
@@ -2742,6 +2746,7 @@ export function createRenderer(canvas) {
         colorLightPixels.data[pixel + 1] = lightOverlayChannel(color.g);
         colorLightPixels.data[pixel + 2] = lightOverlayChannel(color.b);
         colorLightPixels.data[pixel + 3] = Math.round(color.strength * 135);
+        if (!overview) atmosphere.grade(colorLightPixels.data, pixel);
       }
     }
     lightCtx.putImageData(lightPixels, 0, 0);
@@ -3222,15 +3227,17 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
     if (!inTemple) helmetWreckArt(bounds);
+    const recordTile = castShadow && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
         const material = tileAt(world, x, y);
+        if (recordTile) recordTile(x, y, material);
         const ore = ORE_MATERIALS.has(material);
         if (!inTemple && !world.harvested.has(CORAL_OPEN_ID) &&
             coralWallColumn(x - WEST_EXTENSION, y) && y < groundAt(x)) {
@@ -3300,6 +3307,8 @@ export function createRenderer(canvas) {
         } else if (!inTemple && y >= firstCaveRows[x]) caveWall(world, x, y, overview, time);
       }
     }
+
+    if (castShadow) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
 
     for (const { tx, top: start, bottom: end, kind } of world.caveClimbs ?? []) {
       if (tx < left || tx >= right || start >= bottom || end < top) continue;
@@ -3505,9 +3514,14 @@ export function createRenderer(canvas) {
         tree.tx >= left - margin &&
         tree.tx <= right + margin &&
         isTreeStanding(world, tree)
-      )
+      ) {
+        if (castShadow && tree.ty >= top && tree.ty < bottom) {
+          contactShadow(rect, world, tree.x, tree.y, 15);
+          castShadow(tree.x, tree.y, 15, tree.height);
+        }
         if (tree.kind === "jungle") jungleTree(tree, time, reducedMotion);
         else palm(tree, bend(tree.x, tree.y - tree.height, 15, true) * .65);
+      }
     }
     for (const sapling of world.saplings ?? []) {
       if (sapling.tx < left - 2 || sapling.tx > right + 2) continue;
@@ -4299,7 +4313,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   ctx.restore();
 }
 
-  function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview) {
+  function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow) {
     function paintBody(mob, caveEnemy, ctx, rect, polygon) {
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
@@ -4961,7 +4975,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         continue;
       const spec = mobSpec(mob);
       if (!overview && spec && (mob.grounded || mob.kind === 'crab')) {
-        contactShadow(rect, world, mob.x, mob.y + spec.centerY + spec.height / 2, spec.width);
+        const feet = mob.y + spec.centerY + spec.height / 2;
+        castShadow?.(mob.x, feet, spec.width, spec.height);
+        contactShadow(rect, world, mob.x, feet, spec.width);
       }
       ctx.save();
       ctx.translate(Math.round(mob.x), Math.round(mob.y));
@@ -5553,6 +5569,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const surface = (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
     const { water, shore, backdrop } = waterClips(world, camera, overview);
     const bounds = tileBounds(world, camera);
+    const lighting = !overview && (!caveShadowsHidden || inTemple)
+      ? movingLights(world, playerArrows, bounds, reducedMotion ? 0 : time) : null;
+    const castShadow = lighting && ((x, feet, width, height) => {
+      const outdoor = !inTemple && feet <= WATER && feet <= firstCaveRows[Math.floor(x/TILE)]*TILE;
+      groundShadow(ctx, world, player, lighting, conditions, x, feet, width, height, outdoor);
+    });
     caveLight.update(world, player, bounds, overview || reducedMotion ? 0 : time, elapsed);
     surfaceLight.update(world, player, bounds);
     rect(-32, -32, camera.width + 64, camera.height + 64, inTemple ? "#0d1d26" : "#101f33");
@@ -5634,7 +5656,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
     const still = overview || reducedMotion;
     const bend = plantMotion(world, camera, player, peers, time, conditions, still);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend);
+    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow);
     if (!still) drawMotes(rect, world, camera, player, time, conditions);
     groundEffects(rect, world, player, time, miningSwing, still);
     if (!inTemple) drawGatekeeperArena(ctx, world, camera, time);
@@ -5654,7 +5676,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, raft.wind ?? 0, conditions);
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
-    mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview);
+    mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow);
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
@@ -5689,7 +5711,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         time,
         reducedMotion,
         swimming: playerInWater(world, remote),
-      }, conditions, overview);
+      }, conditions, overview, castShadow);
       polygon(
         [
           [remote.x, remote.y - 9],
@@ -5818,7 +5840,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       hasArrow,
       reducedMotion,
       swimming: playerInWater(world, player),
-    }, conditions, overview);
+    }, conditions, overview, castShadow);
     if (!inTemple) renderKrakenCapture(world, player);
     if (!overview) drawContacts(ctx, contacts, contactTime, reducedMotion);
     drawInkCloud(inkCloud);
@@ -5899,6 +5921,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
 
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+    if (lighting) drawMovingLights(ctx, lighting, world, player);
     drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
     if (!overview) for (const lung of world.coralLungs ?? []) {
       if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||
