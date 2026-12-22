@@ -124,7 +124,6 @@ class Mixer:
 # and accented answers rather than repeating a louder master.
 GROOVES={
  'stone': [('drum',0,.82),('log',2,.47),('drum',3,.65),('gong',0,.25)],
- 'abyss': [('drum',0,.75),('bow',.5,.35),('drum',2.75,.55)],
  'march': [('drum',0,.73),('snare',1,.63),('drum',2,.48),('snare',3,.59),('snare',3.5,.28)],
  'chase': [('log',0,.63),('claves',.75,.46),('log',1.5,.53),('claves',2.25,.38)],
  'arcane': [('bells',0,.38),('claves',1.5,.3),('log',2.5,.42),('bow',3,.26)],
@@ -135,7 +134,7 @@ GROOVES={
  'serpent': [('conga',0,.57),('log',.75,.35),('claves',1.25,.36),('conga',2,.53),('log',2.5,.3)]
 }
 OSTINATO={
- 'stone':[0,1.5,2,3.5,4], 'abyss':[0,1.5,2.75,3.5], 'march':[0,.5,1.5,2,2.5,3.5],
+ 'stone':[0,1.5,2,3.5,4], 'march':[0,.5,1.5,2,2.5,3.5],
  'chase':[0,.5,1,1.5,2.25,2.5], 'arcane':[0,.75,1.5,2.5,3.25,4.25], 'nautical':[0,1,2],
  'horror':[0,.75,1.75,2.5,3.75], 'ritual':[0,.75,1.5,2,3,3.75,4.5], 'sentinel':[0,1,1.5,2.5,3],
  'serpent':[0,.25,.75,1.5,1.75,2.5]
@@ -145,6 +144,54 @@ LOW={'bass','cello','tuba','bassoon','trombone'}
 
 def lead_offset(instrument):
     return 12 if instrument in LOW or instrument=='horn' else 24
+
+def kraken_bar(note, act, bar, phase, root, third, phrase, lead, alt, bass, rhythm, color):
+    # A rolling 3+3+2 under a rising fifth and octave call. Pull the drums
+    # out for the submerged answer before the two sections meet in act IV.
+    submerged = act == 2 and bar < 6
+    tutti = act == 3 or (phase and act == 4)
+    voice = ['cello' if phase else lead, alt, 'clarinet', alt, lead][act]
+    pos = 0
+    for token in phrase.split():
+        pitch, beats = token.split(':')
+        beats = float(beats)
+        if pitch != 'r':
+            n = 50 + int(pitch)
+            amp = .62 if beats >= 1 else .49
+            note(voice, pos, beats * .91, n + (12 if voice in (alt,'clarinet') else 0), amp)
+            if tutti or phase and not submerged:
+                note(lead if voice != lead else alt, pos, beats * .8, n + (12 if voice == lead else 0), .37)
+            if beats >= 1.5 and (bar % 2 == 0 or submerged):
+                note('bells', pos + .03, 1.55, n + 24, .19)
+        pos += beats
+
+    note(bass, 0, 3.82, root, .59 if not submerged else .34)
+    note('cello', .07, 3.62, root + 7, .32)
+    note('trem', .32, 3.5, root + 24 + third, .23 if submerged else .32)
+    if not submerged:
+        for i, step in enumerate([0, 7, 12, 0, 7, 12 + third, 7, 12]):
+            strong = i in (0, 3, 6)
+            note(rhythm, i/2, .29, root + step, .59 if strong else .36)
+            if phase or tutti:
+                note('spic', i/2 + (.25 if phase else 0), .18, root + step + 24, .31 if strong else .21)
+        for offset, power in [(0,.95),(1.5,.68),(3,.79)]:
+            note('drum', offset, .7, 0, power)
+            if bar % 2 == 0 or tutti:
+                note('trombone', offset, .49, root + (7 if offset == 1.5 else 0), .39)
+        if phase:
+            for offset in (.75, 1, 2.5, 2.75, 3.5):
+                note('snare',offset,.33,0,.43 if offset in (1,3.5) else .19)
+        if bar in (3,7):
+            note('cymbal',3.5,1.7,0,.35)
+            for j in range(4):
+                note('log',3+j*.25,.4,0,.29+j*.08)
+    if bar == 0:
+        note('gong',0,3,0,.44)
+    if bar % 2 or submerged:
+        for i, step in enumerate([0,7,12,12+third,19,12+third,12,7]):
+            note(color,i*.5,.86,root+24+step,.36 if submerged else .22, .46-i*.085)
+    if act == 4 and bar == 7:
+        note('bow',2,2,0,.34)
 
 def render(score, phase, seed):
     id,title,key,meter,bpm1,bpm2,lead,alt,bass,rhythm,color,style,ha,hb,theme_a,theme_b=score
@@ -160,6 +207,10 @@ def render(score, phase, seed):
         contour=([.79,1.01,.67,1.10,.86] if not phase else [.98,1.09,.85,1.16,1.02])[act]
         def note(inst,position,duration,pitch,velocity,pan=None):
             mixer.note(inst,base+position*beat,duration*beat,pitch,velocity*contour,pan)
+        if style == 'abyss':
+            kraken_bar(note, act, local, phase, key + root, triad[1],
+                       (theme_b if is_b else theme_a)[local], lead, alt, bass, rhythm, color)
+            continue
         # Sustaining pedal and changing bass roots. Harmonic voice leads into each bar.
         bass_note=key+root-12 if key+root>=40 else key+root
         if style in {'chase','serpent','march','ritual'}:
@@ -168,14 +219,14 @@ def render(score, phase, seed):
             note(bass,0,meter-.16,bass_note,.52)
         if phase and local%2==1: note(bass,meter-.55,.42,bass_note+12,.24)
         # Chord voicing is separated in register, keeps the melody audible.
-        pad='violin' if style in {'nautical','march','chase','sentinel'} else 'trem' if style in {'horror','abyss'} else 'cello'
+        pad='violin' if style in {'nautical','march','chase','sentinel'} else 'trem' if style == 'horror' else 'cello'
         if act!=2 or phase:
             note(pad,.08,meter-.24,key+root+12+triad[1],.28 if act!=3 else .35)
             note('cello' if pad!='cello' else 'violin',.28,meter-.46,key+root+12+triad[2],.21)
         else:
             note(pad,.55,meter-1.0,key+root+12+triad[2],.24)
         active_lead=alt if act==1 else lead
-        if act==2: active_lead=alt if style in {'stone','horror','abyss','arcane','sentinel'} else lead
+        if act==2: active_lead=alt if style in {'stone','horror','arcane','sentinel'} else lead
         phrase=(theme_b if is_b else theme_a)[local]
         position=0
         for ix,token in enumerate(phrase.split()):
@@ -201,7 +252,7 @@ def render(score, phase, seed):
             step=pitches[(i+local//2)%len(pitches)]
             rkey=key+root+(12 if rhythm in {'celloShort','spic','trem'} else 24)+step
             amp=(.31 if i%3==0 else .21)*(1.14 if phase else 1)
-            note(rhythm,position,.48 if style not in {'abyss','horror'} else .74,rkey,amp)
+            note(rhythm,position,.48 if style != 'horror' else .74,rkey,amp)
             if phase and i%2==0 and position+.25<meter:
                 note('spic' if style not in {'ritual','serpent'} else 'marimba',position+.25,.19,rkey+12,.19)
         # Small counterline arpeggios and ghostly echoes in selected bars.
@@ -222,7 +273,7 @@ def render(score, phase, seed):
             note(inst,pos,1.2,key+root+24,amp*.66*(1.14 if phase else 1))
         if phase:
             for pos in (.5,1.25,meter-1.0,meter-.5):
-                inst='snare' if style in {'march','stone','sentinel','abyss','horror'} else 'conga' if style in {'ritual','serpent'} else 'claves'
+                inst='snare' if style in {'march','stone','sentinel','horror'} else 'conga' if style in {'ritual','serpent'} else 'claves'
                 note(inst,pos,.3,0,.33 if pos==meter-.5 else .22)
             if local in (3,7): note('cymbal',meter-1.0,2,0,.33)
         elif local==7 and act!=2: note('cymbal',meter-.55,1.7,0,.25)

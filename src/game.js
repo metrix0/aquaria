@@ -1,5 +1,5 @@
 import { createAudioDirector } from './audio/director.js';
-import { bossArrival, cameraLead, createBossHud, createBossTracker, frameKraken } from './boss-hud.js';
+import { bossArrival, cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
 import { createCombatFeedback } from './combat-feedback.js';
 import { createEnvironmentAudio } from './world/environment-audio.js';
 import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
@@ -70,7 +70,6 @@ if (arrival) {
   });
 }
 const available = Boolean(config.url && config.publishableKey);
-const viewport = { width: 1, height: 1 };
 const camera = { x: 0, y: 0, width: 1, height: 1, swimSeconds: 0, swimBlend: 0, crawlSeconds: 0 };
 const particles = [];
 const drowningWarningSeconds = 5;
@@ -961,18 +960,8 @@ function resetCameraFraming() {
 
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
-  const kraken = bosses.encounter?.id === 'kraken' && !game.usingTelescope && zoomLevels[zoomIndex] > 25
-    ? bosses.encounter.mob : null;
-  const fight = frameKraken(camera, input.pointer, player, kraken, viewport, dt, snap || reducedMotion);
-  // At normal zoom keep a 1:1 world grid once settled. Resize the backing
-  // store only on entry/exit, never on individual frames of the transition.
-  const renderHeight = fight && zoomLevels[zoomIndex] === 100 ? fight.target : viewport.pixelHeight;
-  if (canvas.height !== renderHeight) {
-    canvas.height = renderHeight;
-    canvas.width = Math.round(renderHeight * viewport.width / viewport.height);
-  }
-  const lead = fight?.lead ?? (snap || reducedMotion || game.usingTelescope ? 0
-    : cameraLead(player, camera.width, bosses.encounter, time - bosses.enteredAt));
+  const lead = snap || reducedMotion || game.usingTelescope ? 0
+    : cameraLead(player, camera.width, bosses.encounter, time - bosses.enteredAt);
   const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
     ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
     : player.x - camera.width / 2 + lead;
@@ -1003,7 +992,7 @@ function updateCamera(dt, snap = false) {
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
   const baseY = clamp(centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
-  const targetY = fight?.top ?? (baseY + signOffset);
+  const targetY = baseY + signOffset;
   const y = clamp(targetY, minY, maxY);
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   camera.x += (x - camera.x) * factor;
@@ -1012,17 +1001,15 @@ function updateCamera(dt, snap = false) {
 
 function resize() {
   const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  viewport.pixelHeight = ratio < 0.8 ? 420 : ratio > 2.1 ? 330 : 380;
-  viewport.pixelWidth = Math.max(1, Math.round(viewport.pixelHeight * ratio));
-  canvas.height = viewport.pixelHeight;
-  canvas.width = viewport.pixelWidth;
+  canvas.height = ratio < 0.8 ? 420 : ratio > 2.1 ? 330 : 380;
+  canvas.width = Math.max(1, Math.round(canvas.height * ratio));
   updateViewport();
 }
 
 function updateViewport() {
   const zoom = zoomLevels[zoomIndex] / 100;
-  viewport.width = viewport.pixelWidth / zoom;
-  viewport.height = viewport.pixelHeight / zoom;
+  camera.width = canvas.width / zoom;
+  camera.height = canvas.height / zoom;
   input.pointer.active = false;
   input.stopMining();
   updateCamera(0, true);

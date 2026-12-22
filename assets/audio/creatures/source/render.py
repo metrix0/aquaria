@@ -136,9 +136,102 @@ def layer(rng,t,f,weight):
     throat=.64+.29*np.sin(2*np.pi*(rng.uniform(13,27)*t+7*t*t))*np.sin(2*np.pi*3.1*t)
     return (a*.61+b*.39)*throat*weight
 
+# Close, wet impacts for the arms. Reserve the sustained two-register call for
+# the entrance and major phase changes so the warning is easy to hear.
+KRAKEN_CUES = {
+    'intro':2.55, 'enrage':1.95, 'death':2.1, 'implosion':1.8,
+    'telegraph':.52, 'hit':.39, 'release':.57, 'attack':.55,
+    'grab':.66, 'tackle':.86, 'breach':1.38, 'dive':1.22,
+}
+
+def kraken_sound(action, index, rng):
+    duration = KRAKEN_CUES[action]
+    t = np.arange(round(SR*duration))/SR
+    x = np.zeros_like(t)
+
+    def foley(name, start, rate, level, reverse=False):
+        path = ROOT.parent/'movement'/f'{name}-{index:02d}.ogg'
+        raw = subprocess.check_output(['ffmpeg','-v','error','-i',str(path),'-f','f32le','-ac','1','-ar',str(SR),'-'])
+        data = normalize(np.frombuffer(raw,dtype='<f4'))
+        if reverse:
+            data = data[::-1]
+        at = (t-start)*SR*rate
+        x[:] += np.interp(at,np.arange(len(data)),data,left=0,right=0)*level
+
+    def thump(delay, pitch, decay, amp):
+        z = np.maximum(0, t-delay)
+        x[:] += amp*envelope(z,.006,decay)*np.sin(2*np.pi*(pitch*z+2.1*(1-np.exp(-z*39))))
+
+    spray = normalize(filt(rng.normal(size=len(t)),740,7100))
+    swell = normalize(filt(rng.normal(size=len(t)),90,780))
+    pitch = rng.uniform(.91,1.08)
+    if action in ('intro','enrage','death','implosion'):
+        rage = action == 'enrage'
+        fall = action in ('death','implosion')
+        thump(.045, 51 if fall else 73, .32, .58)
+        thump(.39, 54, .48, .32)
+        foley('water-enter',0,.68 if rage else .49,.29 if rage else .48)
+        foley('swim-surface',.26,.44,.21)
+        # Keep the pitched whale call above the wash. Use the rising cry
+        # at half health and a longer, dropping answer on the way down.
+        for rate, weight in [(.19,.78),(.37,.45)]:
+            start = 1.26 if rage else 2.8 if fall else 2.16
+            position = start + rate * (t + (.24 if rage else -.10) * t*t)
+            call = np.interp(position * SR,np.arange(len(SOURCES['whale'])),SOURCES['whale'])
+            call = normalize(filt(call,62,1150))
+            x += call * weight * envelope(t,.24,1.44) * (.8 + .2*np.sin(92*t))
+        throat = .7+.19*np.sin(2*np.pi*(19*t-2*t*t))+.11*np.sin(89*t)
+        x += (swell*.68+spray*.13)*throat*envelope(t,.19,.68)
+        if rage or fall:
+            foley('land-heavy',.28,.56,.52)
+            x += impact(rng,t,104,1)*.33
+    elif action == 'telegraph':
+        # Short intake of water, rising into a stop just before the lash.
+        foley('swim-stroke',0,1.1,.45,True)
+        foley('climb-rope',.04,.68,.36)
+        x += (swell*.51+spray*.22)*np.sin(np.pi*t/duration)**1.7
+        x += clip('whale',rng,t,.52,.05,True)*envelope(t,.23,.46)*.19
+    elif action in ('attack','tackle'):
+        slam = action == 'tackle'
+        foley('water-exit',0,1.12,.66)
+        x += (swell*.63+spray*.28)*envelope(t,.075,.13)
+        if slam:
+            foley('water-enter',.17,.79,.82)
+            foley('land-heavy',.19,.72,.61)
+            thump(.18,68,.14,.52)
+    elif action in ('breach','dive'):
+        foley('water-exit' if action == 'breach' else 'water-enter',0,.53,.9)
+        foley('swim-surface',.18,.7,.48)
+        thump(.08,69,.23,.46)
+        x += (spray*.3+swell*.48)*envelope(t,.12,.42)
+    else:
+        # A small suction pop, whip back, or short fleshy strike.
+        if action == 'grab':
+            foley('swim-stroke',0,.68,.81)
+            foley('climb-rope',.06,.6,.42)
+            thump(.01,104,.086,.48)
+            thump(.12,80,.056,.23)
+        elif action == 'release':
+            foley('water-exit',0,1.3,.66)
+            foley('swim-stroke',.05,1.38,.37)
+            thump(.014,145,.053,.32)
+        else:
+            foley('land-heavy',0,1.26,.66)
+            foley('swim-surface',0,1.3,.36)
+            thump(.01,99*pitch,.072,.6)
+            x += impact(rng,t,246*pitch,.9)*.32
+        x += spray*envelope(t,.009,.06)*.23
+    dry = x.copy()
+    for lag, level in [(.038,.12),(.091,.082),(.184,.05)]:
+        delay = int(lag*SR)
+        x[delay:] += dry[:-delay]*level
+    return t, x
+
 def render(kind,action,index,folder,is_boss):
     seed=int.from_bytes(hashlib.sha256(f'{kind}/{action}/{index}'.encode()).digest()[:8],'little')
     rng=np.random.default_rng(seed)
+    if kind == 'kraken' and action in KRAKEN_CUES:
+        return write_cue(action,index,folder,*kraken_sound(action,index,rng))
     a,b,rate,w,f,scale=PROFILES[kind]
     aquatic=kind in {'fish','reef-snapper','lanternfish','mermaid','jellyfish','squid','shark','pink-dolphin','lionfish','pufferfish','kraken','bone-parasite'}
     hard=a in {'clasp','stone'}
@@ -154,19 +247,12 @@ def render(kind,action,index,folder,is_boss):
         else: style=(.72,.008,.20,-.20)
     length,attack,decay,contour=style
     signature = {
-        ('kraken','tackle'): ('whale','stone',.62,270,.64,.005,.14,-.38),
-        ('kraken','grab'): ('frog','breath',.41,320,.90,.02,.29,-.33),
         ('kraken','ink-burst'): ('breath','frog',.68,620,1.02,.004,.35,-.10),
         ('kraken','summon'): ('whale','whale',.86,220,1.48,.09,.63,-.12),
         ('kraken','devour-lash'): ('breath','clasp',.71,440,.75,.006,.18,.22),
         ('kraken','devour-pull'): ('whale','breath',.36,150,1.48,.07,.73,-.33),
         ('kraken','devour-bite'): ('stone','frog',.32,190,.95,.002,.28,-.46),
-        ('kraken','enrage'): ('whale','frog',.56,240,1.92,.065,.74,-.52),
-        ('kraken','breach'): ('breath','frog',.93,410,.95,.008,.27,-.21),
-        ('kraken','dive'): ('whale','breath',.81,300,.89,.07,.43,-.47),
-        ('kraken','implosion'): ('stone','whale',.33,125,1.84,.002,.58,-.43),
         ('kraken','territory'): ('whale','whale',.78,265,1.48,.12,.64,-.08),
-        ('kraken','release'): ('frog','breath',.91,510,.61,.025,.22,.16),
         ('gatekeeper','slam'): ('stone','stone',.31,160,.90,.001,.27,-.30),
         ('gatekeeper','fist'): ('clasp','stone',.48,280,.60,.002,.16,-.21),
         ('gatekeeper','eruption'): ('stone','clasp',.73,360,1.04,.002,.42,.12),
@@ -244,6 +330,9 @@ def render(kind,action,index,folder,is_boss):
         for seconds,g in [(0.041,.11),(.093,.075),(.177,.052)]:
             delay=int(seconds*SR)
             if delay<len(x): x[delay:]+=dry[:-delay]*g
+    write_cue(action,index,folder,t,x)
+
+def write_cue(action,index,folder,t,x):
     x=signal.sosfilt(signal.butter(2,48,fs=SR,btype='highpass',output='sos'),x)
     x=np.tanh(x*1.5)
     x*=np.minimum(1,t/.004)*np.minimum(1,(t[-1]-t)/.036)
@@ -264,6 +353,8 @@ def main():
         count=1 if action in {'intro','enrage','rage','territory','implosion','sink','transform'} else 3
         files=[f'creatures/{kind}/{action}-{i}.ogg' for i in range(1,count+1)]
         radius=680 if boss else 175 if kind.startswith('ambient-') else 300 if kind in PEACEFUL else 440
+        if kind == 'kraken' and action in {'telegraph','attack','hit','death'}:
+            radius=760
         gain=.82 if boss and action not in {'hit','idle'} else .55 if action in {'idle','flee'} else .72 if action in {'attack','death'} else .64
         cooldown=4.5 if action=='idle' else .75 if action=='alert' else .12 if action=='hit' else .28
         registry[f'sfx.{namespace}.{kind}.{action}']={'bus':'sfx','files':files,'gain':gain,'pitchVariance':.025 if boss else .045,'cooldown':cooldown,'radius':radius,'priority':3 if boss else 1 if action in {'idle','flee'} else 2}

@@ -15,7 +15,7 @@ Each row has `music.boss.<id>` and `music.boss.<id>.phase2`, using `<id>.ogg` an
 | ID | Title | Primary musical character | I / II tempo |
 | --- | --- | --- | --- |
 | gatekeeper | The Weight of Ages | Stately five-beat, brass and low strings, stone-like drum and gong accents | 114 / 139 |
-| kraken | Below the Last Light | Low brass tritone motive, suspended cymbal, trembling upper strings | 106 / 140 |
+| kraken | Below the Last Light | Rising D minor horn call, answering strings, harp and 3+3+2 drum accents | 116 / 148 |
 | false-warden | Oath of the Hollow Shield | Ceremonial martial minor, trombone, horn, snare and answering strings | 120 / 146 |
 | false-wayfarer | The Unerring Step | Swift triple-meter, agile violin/flute, plucked figures and wooden ticks | 92 / 112 |
 | false-scholar | The Fractured Equation | Uneven five-beat arcane clarinet, ringing bells and harp figures | 115 / 140 |

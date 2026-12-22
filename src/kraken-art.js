@@ -43,7 +43,7 @@ const PALETTE = [
   '#efafc6', // sucker rims
   '#8bdfd0', // sea-glass eyes
   '#f1f3e5', // eye glint
-  '#da9292', // coral flare
+  '#ffdc86', // warm gold warning
   '#86cbd8', // foam
   '#e3f5f8',
   '#362972', // indigo
@@ -83,7 +83,7 @@ function setAlpha(ctx, a) {
   ctx.globalAlpha = a;
 }
 
-const DETAIL = 2; // Two world pixels per shaded texel. The face keeps its original grid.
+const DETAIL = 2; // Two world pixels per shaded texel.
 const BUF_W = 188;
 const BUF_H = 138;
 const BUF_OX = 94;
@@ -127,7 +127,8 @@ function drawBody(ctx, rect, body, palette) {
   ctx.restore();
 }
 
-function createPixelBuffer(width, height, originX, originY, detail = DETAIL) {
+function createPixelBuffer(width, height, originX, originY) {
+  const detail = DETAIL;
   const w = width * detail, h = height * detail;
   const data = new Uint8Array(w * h);
   const bounds = { left: w, top: h, right: -1, bottom: -1 };
@@ -175,25 +176,6 @@ function createPixelBuffer(width, height, originX, originY, detail = DETAIL) {
       }
     }
   };
-  const line = (x0, y0, x1, y1, c) => {
-    x0 *= detail; x1 *= detail; y0 *= detail; y1 *= detail;
-    let ix0 = Math.round(x0);
-    let iy0 = Math.round(y0);
-    const ix1 = Math.round(x1);
-    const iy1 = Math.round(y1);
-    const dx = Math.abs(ix1 - ix0);
-    const dy = Math.abs(iy1 - iy0);
-    const sx = ix0 < ix1 ? 1 : -1;
-    const sy = iy0 < iy1 ? 1 : -1;
-    let err = dx - dy;
-    while (true) {
-      set(ix0 / detail, iy0 / detail, c);
-      if (ix0 === ix1 && iy0 === iy1) break;
-      const e2 = 2 * err;
-      if (e2 > -dy) { err -= dy; ix0 += sx; }
-      if (e2 < dx) { err += dx; iy0 += sy; }
-    }
-  };
   const stampLayer = ({ data: layerData, bounds }) => {
     const first = Math.max(0, bounds.left - 1), last = Math.min(w - 1, bounds.right + 3);
     for (let y = Math.max(0, bounds.top - 1); y <= bounds.bottom + 3 && y < h; y++) {
@@ -232,7 +214,7 @@ function createPixelBuffer(width, height, originX, originY, detail = DETAIL) {
       }
     }
   };
-  return { w: width, h: height, originX, originY, data, bounds, set, disc, blotch, line, stampLayer, flush };
+  return { w: width, h: height, originX, originY, data, bounds, set, disc, blotch, stampLayer, flush };
 }
 
 // Paint along the tangent so the skin, edge light and recessed cups roll
@@ -494,6 +476,59 @@ export function drawKrakenDeath(ctx, rect, polygon, mob, time, deathDuration) {
   }
 }
 
+// The lids follow the slope of the mantle. Each row runs from temple to nose.
+const EYE_ROWS = [
+  '...lllll............',
+  '.rrrlllllll.........',
+  'rrrkkkkkrrrlll......',
+  '.kkkkkkkkkkkrrrl....',
+  '.kkksssskkkkkkkrr...',
+  '..kkstttsssskkkkkr..',
+  '..kkstttttttssskkkr.',
+  '...kktttggggttttkkk.',
+  '...kkktgggggggtttkk.',
+  '....kkkttgggggttkkk.',
+  '.....dkkktttttkkkkd.',
+  '.......dkkkkkkkkdd..',
+  '.........dddddd.....',
+];
+
+export function krakenStrikeWarning(mob) {
+  return mob.windup > 0 && (mob.attackMode === 'tackle' || mob.attackMode === 'grab');
+}
+
+function drawKrakenEyes(rect, mob, player) {
+  const winding = krakenStrikeWarning(mob);
+  const look = winding && mob.aim ? mob.aim : player;
+  const gaze = Math.atan2(look.y - mob.y + 156, look.x - mob.x);
+  const dx = Math.round(Math.cos(gaze) * 5), dy = Math.round(Math.sin(gaze) * 3);
+  const colors = {
+    k: INK, d: PALETTE[C_SPOT], r: BODY_LIT, l: PALETTE[C_LILAC],
+    s: winding ? '#d08049' : '#369897',
+    t: winding ? FLARE : EYE_OUTER,
+    g: winding ? '#fff2bf' : mob.enraged ? '#f4fff3' : '#bbf8e7',
+  };
+  for (const side of [-1, 1]) {
+    const x = side * 24, y = side < 0 ? -156 : -152;
+    for (let row = 0; row < EYE_ROWS.length; row++) {
+      const pixels = EYE_ROWS[row];
+      for (let i = 0; i < pixels.length;) {
+        const color = pixels[i];
+        let end = i + 1;
+        while (pixels[end] === color) end++;
+        const left = side < 0 ? i - 10 : 10 - end;
+        if (color !== '.') rect(x + left * 2, y + (row - 7) * 2, (end - i) * 2, 2, colors[color]);
+        i = end;
+      }
+    }
+    // Keep a small vertical pupil and catchlight visible through the hit flash.
+    const px = x + dx, py = y + dy;
+    rect(px + 1, py - 3, 3, 8, INK);
+    rect(px, py, 5, 4, '#192b3e');
+    rect(px - 2, py - 2, 3, 3, PALETTE[C_EYE_INNER]);
+  }
+}
+
 export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, options = {}) {
   const waterY = options.waterY ?? WATER;
   const tentacleRoot = options.KRAKEN_TENTACLE_ROOT ?? KRAKEN_TENTACLE_ROOT;
@@ -573,6 +608,18 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   oval(35, -17, 1.65, .6, -1.26, C_BOUNCE);
   oval(34, -14, .7, .5, 0, C_RIM);
 
+  // Short reflected streaks and a few small freckles bridge the light and shadow bands.
+  oval(3, -29, 3, .65, -.91, C_LILAC);
+  oval(1, -26, .65, .45, -.91, C_SPEC);
+  oval(11, -20, 3.2, .7, -.6, C_HALF);
+  oval(13, -22.5, 1.2, .65, -.6, C_LILAC);
+  oval(9.5, -23, .55, .55, 0, C_LILAC);
+  oval(16, -28, 1.1, .65, -.6, C_HALF);
+  oval(15, -27, .5, .4, 0, C_LILAC);
+  oval(-7.5, -16.5, 2.4, .6, .18, C_RIDGE);
+  oval(-10.5, -16, .7, .5, -.5, C_LILAC);
+  oval(8, -15.5, 2.2, .55, -.35, C_RIDGE);
+
   // Offset lower lips give the existing mantle spots a recessed edge.
   const dots = [
     [21, -35, 1.35], [25, -31, 2.1], [28, -25, 2.7], [24, -19, 1.85],
@@ -592,40 +639,12 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   oval(5, 6, 5, 4, .1, C_INK);
   buf.stampLayer(head);
 
-  // Preserve the original eyes and expression at their native resolution.
-  const face = createPixelBuffer(26, 14, 13, 46, 1);
-  const exL = Math.round(hx - 6);
-  const eyL = Math.round(hy - 11);
-  const exR = Math.round(hx + 6);
-  const eyR = Math.round(hy - 10);
-  face.line(exL - 4, eyL - 3, exL + 3, eyL, C_INK);
-  face.line(exL - 3, eyL - 4, exL + 3, eyL - 1, C_RIDGE);
-  face.line(exR + 4, eyR - 3, exR - 3, eyR, C_INK);
-  face.line(exR + 3, eyR - 4, exR - 3, eyR - 1, C_RIDGE);
-  const striking = mob.attackMode === 'tackle' || mob.attackMode === 'grab';
-  const winding = striking && mob.windup > 0;
-  const eyeC = winding ? C_FLARE : enraged ? C_EYE_INNER : C_EYE_OUTER;
-  for (const [x, y, tilt] of [[exL, eyL, 0.38], [exR, eyR, -0.32]]) {
-    face.blotch(x, y, 4.5, 2.4, tilt, C_INK);
-    face.blotch(x, y, 3.5, 1.6, tilt, eyeC);
-    face.set(x - 1, y - 1, C_EYE_INNER);
-  }
-
   for (const arm of arms) {
     if (!arm.back) paintArm(buf, arm.pixels, arm);
   }
   const palette = mob.hurt > .22 ? HIT_PALETTE : PALETTE;
   drawBody(ctx, rect, buf, palette);
-  face.flush(rect, palette);
-
-  // Follow the locked aim during the windup. Keep the warning on the boss.
-  const look = winding && mob.aim ? mob.aim : player;
-  const gaze = Math.atan2(look.y - mob.y - (hy - 11) * PX, look.x - mob.x);
-  for (const [x, y] of [[exL, eyL], [exR, eyR]]) {
-    const dx = Math.round(Math.cos(gaze) * 5);
-    const dy = Math.round(Math.sin(gaze) * 3);
-    rect(x * PX + dx, y * PX + dy, 5, 4, '#192b3e');
-  }
+  drawKrakenEyes(rect, mob, player);
 
   // Use the combat path for the entire strike, including grip release.
   const strikes = strikeArms(mob);

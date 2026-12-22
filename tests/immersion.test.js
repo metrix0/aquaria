@@ -60,10 +60,11 @@ test('currents stay bounded and open-ocean plankton stays outside the temple', (
 });
 
 test('boss introduction fades and yields immediately to a telegraphed attack', () => {
-  const boss = {id:'kraken',mob:{kind:'kraken',attackMode:'grab'}};
+  assert.equal(bossArrival({id:'kraken',mob:{kind:'kraken'}},.825),null);
+  const boss = {id:'gatekeeper',mob:{kind:'gatekeeper',gateKind:'slam'}};
   assert.equal(bossArrival(boss,0),null);
   assert.ok(bossArrival(boss,.825).strength>.99);
   assert.equal(bossArrival(boss,1.65),null);
-  boss.mob.windup=.3;
+  boss.mob.gatePhase='windup';
   assert.equal(bossArrival(boss,.8),null);
 });

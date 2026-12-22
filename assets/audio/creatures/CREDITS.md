@@ -4,7 +4,9 @@ Audio Agent 09 — Aquaria. The finished effects are original sound designs made
 
 ## Recording sources
 
-The following six recordings are the complete set of sampled material. Original copies and the offline rendering script are retained in `source/` for reproducibility. All source licenses permit modification and commercial redistribution.
+The Kraken layers the whale call and synthesized sounds with water, landing and rope foley from the [Aquaria movement pack](../movement/CREDITS.md) using BigSoundBank / LaSonotheque CC0 recordings.
+
+The following six recordings are sampled directly by the creature renderer. Original copies and the offline rendering script are retained in `source/` for reproducibility. All source licenses permit modification and commercial redistribution.
 
 | Source file | Recording and author | License | Use |
 | --- | --- | --- | --- |

@@ -39,7 +39,9 @@ function eventFor(mob, action) {
   const kind = kindFor(mob);
   const id = cueFor(kind, action);
   if (!catalog[id]) return null;
-  return { id, emitter: emitterFor(mob), position: { x: mob.x, y: mob.y }, time: performance.now() };
+  const atTip = kind === 'kraken' && !mob.devour && (action === 'grab' || action === 'release');
+  const { x, y } = atTip && mob.tentacleTarget ? mob.tentacleTarget : mob;
+  return { id, emitter: emitterFor(mob), position: { x, y }, time: performance.now() };
 }
 
 // Record confirmed events before the entity can be removed or reset. The active world's
@@ -131,7 +133,10 @@ function specialAction(a, b) {
       }
       if (a.grabbing && !b.grabbing && b.health > 0) return 'release';
       if (rose(a,b,'grabbing')) return 'grab';
-      if (ended(a,b,'windup') && ['tackle','grab','summon','ink-burst'].includes(a.attackMode)) return a.attackMode;
+      if (ended(a,b,'windup')) {
+        if (a.attackMode === 'grab') return 'attack';
+        if (['tackle','summon','ink-burst'].includes(a.attackMode)) return a.attackMode;
+      }
       if (changedTo(a,b,'stance','surfaced')) return 'breach';
       if (changedTo(a,b,'stance','submerged')) return 'dive';
       if ((a.territoryWarning ?? 0) < .42 && b.territoryWarning >= .42) return 'territory';
@@ -220,7 +225,8 @@ function specialAction(a, b) {
 }
 
 function attackReleased(a, b) {
-  if (peaceful.has(b.kind) || (b.kind === 'pirate-captain' && b.atHelm)) return false;
+  // The Kraken resets its timer at the end of recovery, well after the strike.
+  if (b.kind === 'kraken' || peaceful.has(b.kind) || (b.kind === 'pirate-captain' && b.atHelm)) return false;
   if (rose(a,b,'dash') || rose(a,b,'biteTimer') || rose(a,b,'biteFlash') || rose(a,b,'slamFlash') ||
       rose(a,b,'cleaveTimer') || began(a,b,'minerSwing') || began(a,b,'spearThrust') ||
       began(a,b,'clawSlash') || began(a,b,'tongue')) return true;
@@ -261,7 +267,8 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
     // Cheap squared-distance cull before allocating snapshots or resolving IDs.
     const dx = mob.x - player.x, dy = mob.y - (player.y + player.height / 2);
     const d2 = dx * dx + dy * dy;
-    if (d2 > 600 * 600) {
+    const range = mob.kind === 'kraken' ? catalog['sfx.creature.kraken.telegraph'].radius : 600;
+    if (d2 > range * range) {
       history.delete(mob);
       continue;
     }

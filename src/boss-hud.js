@@ -4,7 +4,7 @@ import { formatBossHp } from './kraken-art.js';
 import { clamp } from './world/generation.js';
 
 const accents = {
-  kraken: '#ca9aef', 'jade-serpent': '#b7ffb4',
+  'jade-serpent': '#b7ffb4',
   gatekeeper: '#ffc580', 'captain-ghost': '#a0eaff',
   'false-wayfarer': '#b6e993', 'false-warden': '#ff9e85', 'false-scholar': '#c8a2ff',
   'bone-parasite': '#f7d9a4',
@@ -13,7 +13,7 @@ const accents = {
 // Frame the existing camera lead. The HUD and attack warnings are drawn
 // above this pass and the encounter never takes control away from the player.
 export function bossArrival(boss, age) {
-  if (!boss || age <= 0 || age >= 1.65 || bossWarning(boss.mob)) return null;
+  if (!boss || boss.id === 'kraken' || age <= 0 || age >= 1.65 || bossWarning(boss.mob)) return null;
   return { color: accents[boss.id] ?? '#88efbf', strength: Math.sin(Math.PI*age/1.65) };
 }
 
@@ -95,36 +95,10 @@ export function cameraLead(player, width, boss, introAge) {
   // Compensate for follow lag. Never pull more than a tenth of a viewport.
   const speed = player.dx ?? 0;
   const run = Math.sign(speed) * Math.max(0, Math.abs(speed) - 15) * .33;
-  const reveal = boss && introAge < 1.65 ? Math.sin(Math.PI * introAge / 1.65) : 0;
+  const reveal = boss && boss.id !== 'kraken' && introAge < 1.65 ? Math.sin(Math.PI * introAge / 1.65) : 0;
   const offset = run * (1 - reveal) + (boss ? (boss.mob.x - player.x) * .32 * reveal : 0);
   const limit = Math.min(52, width * .1);
   return clamp(offset, -limit, limit);
-}
-
-// Leave room for the Kraken above the swimmer and below its health bar.
-// Keep a stationary pointer over the same screen pixel while the view widens.
-export function frameKraken(camera, pointer, player, mob, viewport, dt, snap) {
-  const normal = viewport.height;
-  const portrait = viewport.width < normal;
-  const target = mob ? normal + (portrait ? 450 : 186) : normal;
-  const delta = target - camera.height;
-  const height = snap || Math.abs(delta) < .1 ? target : camera.height + delta * (1 - Math.exp(-4 * dt));
-  const width = viewport.width * (height / normal);
-  if (height !== camera.height || width !== camera.width) {
-    pointer.x *= width / camera.width;
-    pointer.y *= height / camera.height;
-    camera.x += (camera.width - width) / 2;
-    camera.y += (camera.height - height) / 2;
-    camera.width = width;
-    camera.height = height;
-  }
-  if (!mob) return null;
-  const dx = mob.x - player.x;
-  const limit = camera.width * (portrait ? .34 : .28);
-  const lead = clamp(dx * .62, -limit, limit);
-  const focusY = mob.y - 156 - height * (portrait ? .46 : .5);
-  const top = clamp(focusY, player.y - height * .67, player.y - height * .32);
-  return { lead, top, target };
 }
 
 export function createBossHud(container) {
@@ -135,23 +109,16 @@ export function createBossHud(container) {
     '<div class="boss-track" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div>' +
     '<div class="boss-warning" role="status"></div>';
   const [name, hp, track, warning] = root.children;
-  const krakenBar = container.querySelector('#kraken-boss-bar');
-  const krakenWarning = warning.cloneNode();
-  krakenBar.append(krakenWarning);
   container.append(root);
   let key, health;
   return function show(boss) {
-    const attack = boss && bossWarning(boss.mob);
-    const label = attack ? attack.replaceAll('-', ' ') : '';
-    const kraken = boss?.id === 'kraken';
-    const krakenLabel = kraken ? label : '';
-    if (krakenWarning.textContent !== krakenLabel) krakenWarning.textContent = krakenLabel;
-    if (!boss || kraken) {
+    if (!boss || boss.id === 'kraken') {
       if (!root.hidden) root.hidden = true;
       key = null;
       return;
     }
     const { mob, id } = boss;
+    const label = (bossWarning(mob) ?? '').replaceAll('-', ' ');
     const next = mob.id ?? id;
     if (key !== next) {
       key = next;

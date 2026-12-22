@@ -45,6 +45,23 @@ test('Kraken attacks, devour phases and implosion play once for each state edge'
   assert.ok(sounds.every(sound => sound.emitter === 'kraken' && sound.position.x === 40));
 });
 
+test('Kraken lash and grip have distinct cues and a miss ends silently', () => {
+  for (const connects of [true, false]) {
+    const tip = { x: 15, y: 48, ox: 470, oy: 40 };
+    const kraken = mob('kraken', { x: 480, attackMode: 'grab', tentacleTarget: tip });
+    const { tick, sounds } = fixture([kraken]);
+    kraken.windup = .52; tick();
+    kraken.windup = 0; tick(); tick();
+    kraken.grabbing = connects; tick(); tick();
+    kraken.grabbing = false; kraken.attackTimer = 2.2; tick(); tick();
+    assert.deepEqual(ids(sounds), [
+      'sfx.creature.kraken.telegraph', 'sfx.creature.kraken.attack',
+      ...(connects ? ['sfx.boss.kraken.grab', 'sfx.boss.kraken.release'] : []),
+    ]);
+    for (const sound of sounds.slice(2)) assert.deepEqual(sound.position, { x: 15, y: 48 });
+  }
+});
+
 test('Gatekeeper windup, actual strike, bypass grab and enrage use positional cues', () => {
   const gate = mob('gatekeeper', { gatePhase: 'idle', awakened: true });
   const { game, tick, sounds } = fixture([gate]);

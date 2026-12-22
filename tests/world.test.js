@@ -2006,7 +2006,7 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
           particles: [], reducedMotion: false, conditions: { darkness: 0, rain: 0, night: false },
           worldTime: 0, weatherSeed: 0, caveShadowsHidden: true, openChestId: null,
         });
-        assert.ok(strokeStyles.includes('#8bdfd0') && strokeStyles.includes('#da9292'));
+        assert.ok(strokeStyles.includes('#8bdfd0') && strokeStyles.includes('#ffdc86'));
       }
     }
   } finally {
@@ -2091,8 +2091,8 @@ test('kraken death plays head implosion with screen shake and tentacle disintegr
     };
 
     drawAt(KRAKEN_DEATH_DURATION * 0.75);
-    assert.ok(fillRects.some(([, , , , color]) => color === '#8bdfd0' || color === '#da9292'));
-    assert.ok(fillRects.some(([, y, , , color]) => y < -80 && (color === '#6942b5' || color === '#50348b' || color === '#8bdfd0' || color === '#da9292')));
+    assert.ok(fillRects.some(([, , , , color]) => color === '#8bdfd0' || color === '#ffdc86'));
+    assert.ok(fillRects.some(([, y, , , color]) => y < -80 && (color === '#6942b5' || color === '#50348b' || color === '#8bdfd0' || color === '#ffdc86')));
 
     drawAt(KRAKEN_DEATH_DURATION * 0.52);
     assert.ok(!fillRects.some(([, , w, , color]) => color === '#f1f3e5' && w >= 10));

@@ -292,7 +292,7 @@ export function stepKrakenDeath(world, mob, dt, effects) {
     effects?.push({
       x: mob.x,
       y: mob.y - 45,
-      color: '#da9292',
+      color: '#bd9dff',
       count: 34,
       spread: 140,
       shake: { intensity: 11, duration: 0.75, frequency: 46 },
@@ -476,7 +476,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
     if (mob.y <= KRAKEN_WATERLINE_Y + 8 * TILE || mob.stance === 'breaching') {
       mob.splashTimer = Math.max(mob.splashTimer ?? 0, 0.9);
     }
-    effects.push({ x: mob.x, y: mob.y - 60, color: '#e0516a', count: 26, spread: 120,
+    effects.push({ x: mob.x, y: mob.y - 60, color: '#ffdc86', count: 26, spread: 120,
       message: 'The Kraken is enraged!', shake: { intensity: 6, duration: .5, frequency: 30 } });
   }
   const tempo = mob.enraged ? ENRAGED_TEMPO : 1;

@@ -200,7 +200,8 @@ test('Kraken warns with its eyes and arms without drawing lines or crosshairs on
       assert.ok(x > -350, 'no marker pixels near the player');
       rect(x, y, w, h, color);
     }, polygon, mob, player, 1, false);
-    assert.ok(colors.includes('#da9292'), 'eyes signal the windup');
+    assert.ok(colors.includes('#ffdc86'), 'eyes signal the windup in gold');
+    assert.ok(!colors.includes('#da9292'));
   }
 });
 
