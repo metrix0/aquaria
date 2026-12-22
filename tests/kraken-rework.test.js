@@ -17,6 +17,9 @@ import {
   stepKraken,
 } from '../src/gameplay/enemies/kraken.js';
 import { createGame } from '../src/gameplay/simulation.js';
+import { combatSegments, krakenPose } from '../src/gameplay/enemies/kraken-pose.js';
+import { damageMob, mobSpec, targetMobAt } from '../src/gameplay/mobs.js';
+import { overlapsMob } from '../src/gameplay/melee.js';
 import { TILE, WATER, clamp } from '../src/world/generation.js';
 
 function makeMockCtx() {
@@ -108,6 +111,39 @@ test('Kraken spawns surfaced above the waterline, dives underwater, and breaches
   }
   assert.equal(kraken.stance, 'surfaced', 'reaches surfaced posture looming above the waves');
   assert.ok(kraken.y <= KRAKEN_SURFACE_Y + 24, 'sits at the waterline when surfaced');
+});
+
+test('Kraken melee, aim and projectile collision follow the moving arms and leave open water clear', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find((m) => m.kind === 'kraken');
+  world.mobs = [mob];
+  for (const time of [0, 1.5, 4.1]) {
+    mob.poseTime = time;
+    const arm = krakenPose(mob, time).body[4];
+    const tip = arm.points.at(-1);
+    const x = mob.x + tip.x, y = mob.y + tip.y;
+    Object.assign(player, { x: x - 15, y: y - 11 });
+    const weapon = { x, y, ux: 1, uy: 0, halfWidth: 5, halfHeight: 2 };
+    assert.equal(targetMobAt({ world, player }, x, y), mob);
+    assert.ok(overlapsMob(weapon, mob, mobSpec(mob)));
+    assert.ok(combatSegments(mob).some(p => Math.hypot(x - p.x, y - p.y) <= p.radius));
+    assert.equal(overlapsMob({ ...weapon, x: mob.x, y: mob.y + 36 }, mob, mobSpec(mob)), false);
+  }
+});
+
+test('Breaking a grip releases the player immediately and lets the visible arm recoil', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find((m) => m.kind === 'kraken');
+  Object.assign(mob, { attackMode: 'grab', grabbing: true, tentacleReach: 1,
+    tentacleTarget: { x: mob.x - 320, y: mob.y }, actionTime: 1 });
+  damageMob(world, mob, 1, 0, 0, []);
+  assert.equal(mob.grabbing, false);
+  const extent = () => Math.abs(krakenPose(mob, 0).strikes[0].points.at(-1).x);
+  const start = extent();
+  stepKraken(world, player, mob, .15, .15, []);
+  assert.ok(extent() > 0 && extent() < start);
+  stepKraken(world, player, mob, .18, .33, []);
+  assert.equal(krakenPose(mob, .33).strikes.length, 0);
 });
 
 test('Kraken settles beside a stationary player without reversing at close range', () => {

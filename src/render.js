@@ -36,7 +36,7 @@ import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
 import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
-import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION, KRAKEN_GRAB_WINDUP, KRAKEN_TENTACLE_ROOT } from "./gameplay/enemies/kraken.js";
+import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
@@ -4274,7 +4274,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.rect(-52, cutY, 104, totalH - totalH * dissolveProgress + 12);
         ctx.clip();
       }
-      if (mob.hurt > 0 && Math.floor(mob.hurt * 18) % 2 === 0)
+      if (mob.kind !== "kraken" && mob.hurt > 0 && Math.floor(mob.hurt * 18) % 2 === 0)
         ctx.globalAlpha = 0.6;
       if ((mob.poison ?? 0) > 0 && mob.kind !== "kraken" && "filter" in ctx) {
         ctx.filter = "sepia(1) hue-rotate(68deg) saturate(2.6) brightness(0.95)";
@@ -4924,9 +4924,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, {
           waterY: WATER,
           KRAKEN_MOUTH,
-          KRAKEN_TENTACLE_ROOT,
-          KRAKEN_GRAB_WINDUP,
-          clamp,
         });
       }
       ctx.restore();

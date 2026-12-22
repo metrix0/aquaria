@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { TILE, clamp } from '../world/generation.js';
 import { solidAt } from '../world.js';
@@ -68,7 +69,7 @@ export function useScholarSkill(game, id, wx, wy, camera) {
     for (const mob of [...game.world.mobs]) {
       if (mob.health <= 0 || mob.respawn > 0) continue;
       const spec = mobSpec(mob); if (!spec) continue;
-      const segments = mob.segments?.length ? mob.segments : [{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius || 6}];
+      const segments = combatSegments(mob) ?? [{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius || 6}];
       if (segments.some(seg => {
         const vx=seg.x-x,vy=seg.y-y,d=vx*dx+vy*dy;
         if (d<0 || d>reach || Math.abs(vx*dy-vy*dx)>12+seg.radius) return false;

@@ -1,4 +1,5 @@
-﻿import { combatSound } from './combat-audio.js';
+﻿import { combatSegments } from './enemies/kraken-pose.js';
+import { combatSound } from './combat-audio.js';
 import { ARROW, BOW, POISON_ARROW } from '../content.js';
 import { ITEMS, weaponDamageMultiplier } from '../inventory.js';
 import { TILE } from '../world/generation.js';
@@ -48,7 +49,7 @@ export function useWayfarerSkill(game,id,slot,wx,wy,camera) {
       if(mob.health<=0||mob.respawn>0)continue;
       const spec=mobSpec(mob);if(!spec)continue;
       let best=Infinity;
-      for(const seg of mob.segments?.length?mob.segments:[{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius}]) {
+      for(const seg of combatSegments(mob) ?? [{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius}]) {
         const vx=seg.x-x,vy=seg.y-y,d=vx*dx+vy*dy;
         if(d>=0&&d<=reach&&Math.abs(vx*dy-vy*dx)<=12+seg.radius&&seg.x>=camera.x&&seg.x<=camera.x+camera.width&&seg.y>=camera.y&&seg.y<=camera.y+camera.height) {
           // Verify the individual target is not on the other side of a wall.

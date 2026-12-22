@@ -52,11 +52,11 @@ export function classHit(game, mob, damageDealt, bow = false) {
 }
 
 // Shared by both melee and projectile hits, so the damage source never matters.
-export function strikeMob(game, mob, damage, angle, knockback, bow = false, weapon = null) {
+export function strikeMob(game, mob, damage, angle, knockback, bow = false, weapon = null, impact = null) {
   if (mob.health <= 0 || mob.respawn > 0) return;
   const before = mob.health;
   const result = damageMob(game.world, mob, damage, angle, knockback, game.effects,
-    { melee: !bow, attacker: game.player });
+    { melee: !bow, attacker: game.player, impact });
   if (result?.bounced) combatSound('impact.armor', mob);
   else if (result) {
     combatSound(bow ? 'arrow.hit' : weapon === 'pickaxe' ? 'impact.metal' : meleeCue(weapon, 'hit'), mob);

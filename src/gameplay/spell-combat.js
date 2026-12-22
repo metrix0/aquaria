@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { TILE } from '../world/generation.js';
 import { solidAt, worldCols, worldRows, worldTopRow } from '../world.js';
@@ -16,7 +17,7 @@ function candidates(game,x,y,radius,excluded=new Set()) {
   for(const mob of game.world.mobs) {
     if(excluded.has(mob)||mob.health<=0||mob.respawn>0) continue;
     const spec=mobSpec(mob);if(!spec) continue;
-    const points=mob.segments?.length?mob.segments:[{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius*(mob.inflateScale??1)}];
+    const points=combatSegments(mob) ?? [{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius*(mob.inflateScale??1)}];
     const near=points.map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)}))
       .filter(p=>p.d<=radius+(p.radius??0)&&spellLineClear(game.world,x,y,p.x,p.y)).sort((a,b)=>a.d-b.d)[0];
     if(near) result.push({mob,...near});
@@ -64,7 +65,7 @@ export function castStormArc(game,wx,wy,damage) {
   for(const mob of game.world.mobs){
     if(mob.health<=0||mob.respawn>0)continue;
     const spec=mobSpec(mob);if(!spec)continue;
-    const parts=mob.segments?.length?mob.segments:[{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius*(mob.inflateScale??1)}];
+    const parts=combatSegments(mob) ?? [{x:mob.x,y:mob.y+spec.centerY,radius:spec.radius*(mob.inflateScale??1)}];
     for(const part of parts){
       const vx=part.x-x,vy=part.y-y,along=vx*dx+vy*dy,r=(part.radius??0)+4;
       if(along+r>=0&&along-r<=spell.range&&Math.abs(vx*dy-vy*dx)<=r)points.push({mob,part,r});

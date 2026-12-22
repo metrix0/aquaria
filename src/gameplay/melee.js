@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { CHARACTER_BODIES, COBALT_SPEAR } from '../content.js';
 import { ITEMS } from '../inventory.js';
 import { clamp } from '../world/generation.js';
@@ -71,8 +72,18 @@ export function toolHitbox(x, y, facing, angle, bounds) {
 }
 
 export function overlapsMob(hitbox, mob, spec) {
-  if (mob.segments?.length) {
-    return mob.segments.some((seg) => overlapsMob(hitbox, seg, { width: seg.radius * 2, height: seg.radius * 2, centerY: 0 }));
+  const segments = combatSegments(mob);
+  if (mob.kind === 'kraken') {
+    // Test each round cross-section against the rotated weapon in its local axes.
+    return segments.some((part) => {
+      const dx = part.x - hitbox.x, dy = part.y - hitbox.y;
+      const along = Math.abs(dx * hitbox.ux + dy * hitbox.uy);
+      const across = Math.abs(dy * hitbox.ux - dx * hitbox.uy);
+      return Math.hypot(Math.max(0, along - hitbox.halfWidth), Math.max(0, across - hitbox.halfHeight)) <= part.radius;
+    });
+  }
+  if (segments) {
+    return segments.some((seg) => overlapsMob(hitbox, seg, { width: seg.radius * 2, height: seg.radius * 2, centerY: 0 }));
   }
   const { x, y, ux, uy, halfWidth, halfHeight } = hitbox;
   const dx = mob.x - x;

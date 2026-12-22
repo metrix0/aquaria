@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { rollHeartGemstone } from '../lives.js';
 import { queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
@@ -134,6 +135,7 @@ function clearKrakenState(mob) {
     devour: null,
     enraged: false,
     territoryWarning: 0,
+    armRelease: 0,
     roamVx: 0,
     roamVy: 0,
     retreat: 0,
@@ -883,6 +885,10 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
       message: 'Hit ' + label + ' (' + formatMobHp(mob.health) + '/' + formatMobHp(mob.maxHealth) + ' HP)',
     };
   }
+  if (mob.kind === 'kraken' && options.impact && mob.health > 0) {
+    effect.x = options.impact.x;
+    effect.y = options.impact.y;
+  }
   effects?.push(effect);
   return effect;
 }
@@ -895,13 +901,13 @@ export function targetMobAt({ world, player }, wx, wy) {
     const spec = mobSpec(mob);
     if (!spec) continue;
     const maxRange = mob.kind === 'kraken' ? 8 * TILE : 5 * TILE;
-    const points = mob.segments?.length
-      ? mob.segments.map((seg) => ({ x: seg.x, y: seg.y, r: seg.radius }))
-      : [{ x: mob.x, y: mob.y + spec.centerY, r: spec.radius }];
+    const segments = combatSegments(mob);
+    const points = segments ?? [{ x: mob.x, y: mob.y + spec.centerY, radius: spec.radius }];
     for (const pt of points) {
       const pointerDist = Math.hypot(wx - pt.x, wy - pt.y);
       const playerDist = Math.hypot(pt.x - player.x, pt.y - (player.y + 11));
-      if (pointerDist <= pt.r + 12 && playerDist <= maxRange && pointerDist < bestDist) {
+      const reach = maxRange + (mob.kind === 'kraken' ? pt.radius : 0);
+      if (pointerDist <= pt.radius + 12 && playerDist <= reach && pointerDist < bestDist) {
         best = mob;
         bestDist = pointerDist;
       }

@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
 import { playSound } from '../audio/engine.js';
 import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemstone } from '../lives.js';
@@ -320,14 +321,15 @@ function stepProjectiles(game, dt) {
         if (mob.health <= 0 || mob.respawn > 0 || arrow.hitMobs?.has(mob)) continue;
         const spec = mobSpec(mob);
         if (!spec) continue;
-        const hit = mob.segments?.length
-          ? mob.segments.some((seg) => Math.hypot(arrow.x - seg.x, arrow.y - seg.y) <= seg.radius + 4)
+        const segments = combatSegments(mob);
+        const hit = segments
+          ? segments.some((seg) => Math.hypot(arrow.x - seg.x, arrow.y - seg.y) <= seg.radius + 4)
           : Math.hypot(arrow.x - mob.x, arrow.y - (mob.y + spec.centerY)) <= spec.radius * (mob.inflateScale ?? 1) + 4;
         if (hit) {
           const damage = arrow.damage + ((mob.rooted || 0) > 0 ? arrow.rootedDamage || 0 : 0);
           if (arrow.spell) {
             spellImpact(game,arrow,mob);
-          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true, 'arrow');
+          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true, 'arrow', arrow);
           arrow.hitMobs?.add(mob);
           if (arrow.poisonDuration > 0 && mob.health > 0) {
             mob.poison = Math.max(mob.poison ?? 0, arrow.poisonDuration);
@@ -686,12 +688,13 @@ function stepMorningstarSpinHits(game, draw, dt) {
     if (mob.health <= 0 || mob.respawn > 0 || draw.hitCooldowns.has(mob)) continue;
     const spec = mobSpec(mob);
     if (!spec) continue;
-    const hit = mob.segments?.length
-      ? mob.segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 6)
+    const segments = combatSegments(mob);
+    const hit = segments
+      ? segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 6)
       : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 6;
     if (hit) {
       draw.hitCooldowns.set(mob, 0.32);
-      strikeMob(game, mob, damage, draw.angle, 90, false, MORNINGSTAR.id);
+      strikeMob(game, mob, damage, draw.angle, 90, false, MORNINGSTAR.id, { x: bx, y: by });
     }
   }
 }
@@ -741,12 +744,13 @@ function stepAttack(game, dt) {
       if (mob.health <= 0 || mob.respawn > 0 || flail.hitMobs.has(mob)) continue;
       const spec = mobSpec(mob);
       if (!spec) continue;
-      const hit = mob.segments?.length
-        ? mob.segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 7)
+      const segments = combatSegments(mob);
+      const hit = segments
+        ? segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 7)
         : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 7;
       if (hit) {
         flail.hitMobs.add(mob);
-        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback, false, MORNINGSTAR.id);
+        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback, false, MORNINGSTAR.id, { x: bx, y: by });
       }
     }
     return;
@@ -762,7 +766,7 @@ function stepAttack(game, dt) {
     if (spec && overlapsMob(hitbox, mob, spec)) {
       attack.hitMobs.add(mob);
       const before = mob.health;
-      strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind);
+      strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind, hitbox);
       if (attack.emptyHand && mob.health < before) confuseOnHit(game,mob);
     }
   }

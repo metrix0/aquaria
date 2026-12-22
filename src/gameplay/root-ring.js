@@ -1,3 +1,4 @@
+import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { ROOT_RING } from '../inventory.js';
 import { solidAt } from '../world.js';
@@ -52,8 +53,9 @@ function reachedEnemy(world, wave, x, y) {
     if (mob.health <= 0 || mob.respawn > 0) return false;
     const spec = mobSpec(mob);
     if (!spec) return false;
-    const points = mob.segments?.length
-      ? mob.segments.map((seg) => ({ x: seg.x, y: seg.y, halfW: seg.radius, halfH: seg.radius }))
+    const segments = combatSegments(mob);
+    const points = segments
+      ? segments.map((seg) => ({ x: seg.x, y: seg.y, halfW: seg.radius, halfH: seg.radius }))
       : [{ x: mob.x, y: mob.y + spec.centerY, halfW: spec.width / 2, halfH: spec.height / 2 }];
     return points.some((pt) => {
       if ((pt.x - wave.x) * dirX + (pt.y - wave.y) * dirY <= 0) return false;
