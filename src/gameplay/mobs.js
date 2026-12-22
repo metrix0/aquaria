@@ -650,6 +650,18 @@ export function damageMob(world, mob, damage, angle, knockback, effects, options
   // Count successful local contacts, including blocked hits and replica hit predictions.
   if (result && attacker && !attacker.remoteCombat && !options.poisonTick) {
     attacker.audioCombatSerial = (attacker.audioCombatSerial ?? 0) + 1;
+    if (effects && Number.isFinite(angle)) {
+      // Predicted and deflected strikes have no ordinary damage effect to decorate.
+      const effect = result.pending || result.bounced
+        ? { x: mob.x, y: mob.y + mobSpec(mob).centerY, count: 0 } : result;
+      effect.contact = {
+        x: options.impact?.x ?? effect.x, y: options.impact?.y ?? effect.y,
+        hitTarget: !result.bounced && mob.health > 0 ? mob.id ?? mob.kind : null,
+        angle, melee: Boolean(options.melee), blocked: Boolean(result.bounced),
+        heavy: !result.bounced && (mob.health <= 0 || damage >= 8 || knockback >= 150),
+      };
+      if (effect !== result) effects.push(effect);
+    }
   }
   return result;
 }

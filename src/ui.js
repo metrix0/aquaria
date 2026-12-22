@@ -487,7 +487,7 @@ export function createUI(actions, version) {
       setText('room-status', state.message);
       setText('multiplayer', inRoom ? 'Multiplayer · ' + state.count : 'Multiplayer');
     },
-    update(game, conditions) {
+    update(game, conditions, encounter) {
       updateRing(game);
       updateSpellTimers(game);
       updateHook();
@@ -574,8 +574,8 @@ export function createUI(actions, version) {
       }
       const bossBar = byId('kraken-boss-bar');
       if (bossBar) {
-        const kraken = getActiveKrakenBoss(game);
-        bossBar.hidden = !kraken;
+        const kraken = encounter ? (encounter.id === 'kraken' ? encounter.mob : null) : getActiveKrakenBoss(game);
+        if (bossBar.hidden === Boolean(kraken)) bossBar.hidden = !kraken;
         if (kraken) {
           const maxHp = Math.max(1, kraken.maxHealth ?? 1);
           const hp = Math.max(0, kraken.health ?? 0);
@@ -589,8 +589,9 @@ export function createUI(actions, version) {
           const hpLabel = byId('kraken-hp-label');
           if (hpLabel.textContent !== hpText) hpLabel.textContent = hpText;
           const hpTrack = byId('kraken-hp-track');
-          hpTrack.setAttribute('aria-valuemax', String(maxHp));
-          hpTrack.setAttribute('aria-valuenow', String(Math.round(hp * 10) / 10));
+          if (hpTrack.getAttribute('aria-valuemax') !== String(maxHp)) hpTrack.setAttribute('aria-valuemax', String(maxHp));
+          const value = String(Math.round(hp * 10) / 10);
+          if (hpTrack.getAttribute('aria-valuenow') !== value) hpTrack.setAttribute('aria-valuenow', value);
           const hpFill = byId('kraken-hp-fill');
           const hpGhost = byId('kraken-hp-ghost');
           if (hpFill.style.width !== pct) hpFill.style.width = pct;

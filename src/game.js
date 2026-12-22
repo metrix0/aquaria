@@ -1,4 +1,6 @@
 import { createAudioDirector } from './audio/director.js';
+import { cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
+import { createCombatFeedback } from './combat-feedback.js';
 import { createEnvironmentAudio } from './world/environment-audio.js';
 import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
 import { playSound } from './audio/engine.js';
@@ -65,6 +67,9 @@ const camera = { x: 0, y: 0, width: 1, height: 1, swimSeconds: 0, swimBlend: 0, 
 const particles = [];
 const drowningWarningSeconds = 5;
 const screenShake = createScreenShake();
+const combatFeedback = createCombatFeedback(screenShake, reducedMotion);
+const bosses = createBossTracker();
+const showBoss = createBossHud(document.getElementById('game'));
 const zoomLevels = [3, 6, 12.5, 25, 50, 75, 100, 125, 150, 200];
 const flightSpeedLevels = [0.5, 1, 2, 4, 8, 16];
 let zoomIndex = zoomLevels.indexOf(100);
@@ -147,9 +152,9 @@ function startMiningSwing({ tx, ty, tier, duration }) {
 
 function showTileEffect({ tx, ty, before, amount, item }) {
   if (amount < 0) return;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < (reducedMotion ? 2 : 8); i++) {
     particles.push({
-      x: tx * TILE + 8, y: ty * TILE + 8, dx: (Math.random() - 0.5) * 55,
+      x: tx * TILE + 8, y: ty * TILE + 8, dx: (Math.random() - 0.5) * 55, chip: i,
       dy: Math.random() * -44, life: 0.25 + Math.random() * 0.35, material: before,
       color: item === 'kelp' ? '#72a78a' : undefined,
     });
@@ -170,8 +175,12 @@ function inventoryChanged() {
   storeProgress();
 }
 
-function emitEffect({ x, y, material, color, count, spread, message, shake }) {
-  for (let i = 0; i < count; i++) {
+function emitEffect({ x, y, material, color, count, spread, message, shake, contact }) {
+  if (contact) combatFeedback.hit(contact, game, camera, time);
+  const visible = x >= camera.x - 96 && x <= camera.x + camera.width + 96 &&
+    y >= camera.y - 96 && y <= camera.y + camera.height + 96;
+  const bits = !visible ? 0 : reducedMotion ? Math.min(2, count) : contact ? Math.ceil(count / 2) : count;
+  for (let i = 0; i < bits; i++) {
     particles.push({
       x, y, dx: (Math.random() - 0.5) * spread, dy: (Math.random() - 0.65) * spread,
       life: 0.25 + Math.random() * 0.4, material, color,
@@ -181,7 +190,8 @@ function emitEffect({ x, y, material, color, count, spread, message, shake }) {
   // World mobs (notably the roaming Kraken) can act far off screen.
   const localShake = nearbyShake(shake, x, y, game.player);
   if (localShake) screenShake.trigger(localShake);
-  if (message) ui.notify(message);
+  const boss = bosses.encounter?.mob;
+  if (message && !(boss && contact?.hitTarget === (boss.id ?? boss.kind))) ui.notify(message);
 }
 
 async function editTile(action) {
@@ -338,7 +348,6 @@ function switchView() {
   ui.setCheats(game.cheats);
   ui.toggleGodModeMenu(false);
   particles.length = 0;
-  screenShake.clear();
   select(0);
   resetCameraFraming();
   updateCamera(0, true);
@@ -868,7 +877,6 @@ function teleportTo(index) {
   mining = null;
   miningSwing = null;
   particles.length = 0;
-  screenShake.clear();
   ui.godMode(Boolean(game.player.flightOrigin));
   resetCameraFraming();
   updateCamera(0, true);
@@ -935,6 +943,9 @@ function toggleDance() {
 }
 
 function resetCameraFraming() {
+  combatFeedback.clear();
+  bosses.reset();
+  screenShake.clear();
   camera.swimSeconds = 0;
   camera.swimBlend = 0;
   camera.crawlSeconds = 0;
@@ -942,10 +953,11 @@ function resetCameraFraming() {
 
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
-  const horizontalAnchor = 0.5; // Keep the character centered at every normal zoom/aspect ratio.
+  const lead = snap || reducedMotion || game.usingTelescope ? 0
+    : cameraLead(player, camera.width, bosses.encounter, time - bosses.enteredAt);
   const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
     ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
-    : (player.x - camera.width * horizontalAnchor);
+    : player.x - camera.width / 2 + lead;
   const x = clamp(focusX, 0, Math.max(0, worldCols(world) * TILE - camera.width));
   const swimming = !player.flightOrigin && !player.climb && playerInWater(world, player);
   const transitionDelay = 2;
@@ -1127,10 +1139,13 @@ function frame(now) {
     if (game.bowDraw) aimBow(game,input.pointer.x+camera.x,input.pointer.y+camera.y);
     if (game.morningstarDraw) aimMorningstar(game,input.pointer.x+camera.x,input.pointer.y+camera.y);
     time += dt;
+    combatFeedback.update(time);
     accumulator += dt;
     while (accumulator >= timestep) {
       const previousZone = game.zone;
       const previousPlayer = game.player;
+      const health = previousPlayer.health;
+      const hurt = previousPlayer.hurt;
       const note = stepGame(game, {
         ...input.sample(),
         multiplayer: Boolean(room),
@@ -1145,6 +1160,11 @@ function frame(now) {
         camera,
       }, timestep);
       stepCreatureAudio(game, timestep, true);
+      if (game.player === previousPlayer && previousPlayer.hurt > hurt && previousPlayer.health < health) {
+        const p = previousPlayer;
+        combatFeedback.hit({ x: p.x, y: p.y + p.height / 2, incoming: true,
+          angle: Math.atan2(p.dy, p.dx || -p.facing), heavy: health - p.health >= 12 }, game, camera, time);
+      }
       flushEffects();
       if (game.player.downed && !previousPlayer.wasDowned) {
         input.clear();
@@ -1164,6 +1184,7 @@ function frame(now) {
     stepBelfry(game,dt,emitEffect);
     updateParticles(dt);
     updateDrowningWarning(dt);
+    bosses.update(game, time);
     updateCamera(dt);
     ui.dancing((game.player.dancing ?? 0) > 0);
     if (game.bowDraw) aimBow(game,input.pointer.x+camera.x,input.pointer.y+camera.y);
@@ -1213,7 +1234,7 @@ function frame(now) {
   if (!playing) stepCreatureAudio(game, dt, false);
   // Background tabs keep the last score/ambience running without selecting
   // new tracks or advancing transient world audio while gameplay is paused.
-  if (!document.hidden) audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
+  if (!document.hidden) audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active, encounter: bosses.encounter });
   if (!document.hidden && (game !== lastAudioGame || playing !== lastAudioPlaying || now - lastWorldAudioAt >= 100)) {
     lastAudioGame = game;
     lastAudioPlaying = playing;
@@ -1230,7 +1251,8 @@ function frame(now) {
   if (reviveTarget && room) {
     room.tick(now, 0, game.player, snorkel, reviveTarget, held, activeZone);
   }
-  ui.update(game, conditions);
+  ui.update(game, conditions, bosses.encounter);
+  showBoss(playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null);
   game.wayfarerPeers = peers;
   game.wayfarerPeersAll = allPeers;
   combatSync?.tick(now,dt,allPeers);
@@ -1248,8 +1270,9 @@ function frame(now) {
   const drawStart = performance.now();
   renderer.draw({
     world: game.world, player: game.player, activeClass: game.classes.active, snorkel, ring: Boolean(equippedRing(game)), camera: skyCamera(camera, skyProgress), time: reducedMotion ? 0 : time, elapsed: game.elapsed,
-    aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : game.attack,
+    aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : combatFeedback.attack(game.attack),
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
+    contacts: combatFeedback.contacts, contactTime: time,
     targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed, stormStrike: game.stormStrike,
     caveShadowsHidden, chests: game.chests, openChestId: ui.openChestId(), shake, drowning,
   });

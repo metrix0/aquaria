@@ -2,12 +2,13 @@ import { audio } from './engine.js';
 import { catalog } from './catalog.js';
 import { TILE, WEST_EXTENSION } from '../world/generation.js';
 import { zoneAt } from '../world/zones.js';
-import { groveDistance, inRootGrove, isDryIslandCave, GATEKEEPER_ARENA, ROOT_GROVE } from '../world/island-cave.js';
+import { groveDistance, inRootGrove, isDryIslandCave, ROOT_GROVE } from '../world/island-cave.js';
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from '../world/shipwreck.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { playerHeadInWater } from '../gameplay/player.js';
+import { bossEncounter } from '../gameplay/boss-encounter.js';
 
-export const bossIds = Object.freeze(['gatekeeper','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
+export { bossIds } from '../gameplay/boss-encounter.js';
 const GROVE_MUSIC_REACH = 112;
 const GROVE_MUSIC_HORIZONTAL_REACH = GROVE_MUSIC_REACH + 30;
 const GROVE_MUSIC_FULL_DISTANCE = 9;
@@ -39,20 +40,8 @@ export function areaFor({ player, zone }, underwater) {
   return 'island';
 }
 export function bossFor(game) {
-  const p = game.player;
-  if (p.downed || p.flightOrigin || p.godMode) return null;
-  let nearest = null, distance = Infinity;
-  for (const mob of game.world.mobs ?? []) {
-    const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
-    if (!bossIds.includes(id) || !(mob.health > 0) || mob.respawn > 0) continue;
-    const d = Math.hypot(mob.x - p.x, mob.y - p.y);
-    const col = p.x / TILE - WEST_EXTENSION, row = (p.y + p.height) / TILE;
-    const active = id === 'gatekeeper' ? mob.awakened && (mob.testSpawn ? d < 850 : col >= GATEKEEPER_ARENA.left && col <= GATEKEEPER_ARENA.right + 1 && row >= GATEKEEPER_ARENA.top && row <= GATEKEEPER_ARENA.floor + 1)
-      : id === 'kraken' ? d < 600 && (mob.engaged || mob.devour || mob.grabbing)
-      : d < 480 && (id.startsWith('false-') || mob.awakened || mob.cultAggro || mob.hurt > 0 || mob.aggroTimer > 0 || mob.biteFlash > 0 || mob.retreatTimer > 0 || (id === 'captain-ghost' || id === 'bone-parasite') && d < 280);
-    if (active && d < distance) { distance = d; nearest = { id, phase: mob.health <= mob.maxHealth * .5 ? 2 : 1 }; }
-  }
-  return nearest;
+  const boss = bossEncounter(game);
+  return boss && { id: boss.id, phase: boss.phase };
 }
 export function musicFor({ area, night, boss, combat, downed, arrival, grove }, registry = catalog) {
   const choices = [
@@ -69,7 +58,7 @@ export function createAudioDirector(engine = audio, registry = catalog) {
   let previousGame, previousPlayer, previousHealth, previousDowned, previousUnderwater, previousBoss, previousCombatSerial;
   let combatUntil = 0, area, pendingArea, areaSince = 0, next = 0;
   let stableUnderwater = false, pendingUnderwater = false, waterSince = 0;
-  function update(game, conditions, { now, arrival = false, playing = true } = {}) {
+  function update(game, conditions, { now, arrival = false, playing = true, encounter } = {}) {
     if (!Number.isFinite(now) || now < next) return;
     next = now + 100;
     const p = game.player, underwater = playerHeadInWater(game.world, p);
@@ -92,7 +81,7 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const candidate = areaFor(game, underwater);
     if (candidate !== pendingArea) { pendingArea = candidate; areaSince = now; }
     if (!area || now - areaSince >= 1200) area = candidate;
-    const boss = bossFor(game);
+    const boss = encounter === undefined ? bossFor(game) : encounter;
     if (boss?.id !== previousBoss && boss) void engine.play('sfx.boss.' + boss.id + '.intro');
     previousBoss = boss?.id ?? null;
     const combat = now < combatUntil;

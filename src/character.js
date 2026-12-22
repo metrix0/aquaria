@@ -293,6 +293,22 @@ export function createCharacterRenderer(ctx) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(baseAngle);
+    if (melee?.bounds && !reducedMotion && melee.thrust == null) {
+      // Trace the cutting edge back along the live swing, inside the mirrored arm transform.
+      const [left, , width] = melee.bounds;
+      const radius = left + width - 1;
+      const sweep = Math.min(.86, (1 - attack.timer / attack.duration - .22) * 3.25);
+      ctx.save();
+      for (let i = 1; i <= 15; i++) {
+        const a = -sweep * i / 15;
+        const dx = Math.cos(a), dy = Math.sin(a);
+        ctx.globalAlpha *= .89;
+        rect(Math.round(dx * radius), Math.round(dy * radius), 2, 1, '#fff5cb');
+        rect(Math.round(dx * (radius - 2)), Math.round(dy * (radius - 2)), 2, 2,
+          attack.tier ? '#ffb669' : weapon === CAPTAINS_CUTLASS.id ? '#65ecda' : '#aadaff');
+      }
+      ctx.restore();
+    }
     rect(-2, -2, 6, 4, shirt.wet);
     rect(-1, -1, 4, 3, shirt.base);
     if (weapon === 'melee' && !attack.tier) {
@@ -330,6 +346,10 @@ export function createCharacterRenderer(ctx) {
       rect(9, -2, 2, 4, '#4f5866');
       if (active && attack.charging) {
         const spin = (attack.elapsed ?? 0) * 16;
+        if (!reducedMotion) for (let i = 1; i <= 7; i++) {
+          rect(9 + Math.round(Math.cos(spin - i * .18) * 9), Math.round(Math.sin(spin - i * .18) * 9),
+            i < 4 ? 3 : 2, 2, i < 4 ? '#e7f7ffac' : '#93cfff55');
+        }
         const bx = 10 + Math.cos(spin) * 9;
         const by = Math.sin(spin) * 9;
         drawChain(10, 0, bx, by);
@@ -370,7 +390,10 @@ export function createCharacterRenderer(ctx) {
       rect(14 + thrust + reach, -2, 4, 4, shade);
       rect(15 + thrust + reach, -1, 5, 2, metal);
       rect(18 + thrust + reach, -1, 3, 1, shine);
-      if (melee?.bounds && !reducedMotion) rect(9 + thrust, -2, 6, 1, '#f4d4a5a8');
+      if (melee?.bounds && !reducedMotion) {
+        rect(9 + thrust + reach, -3, 10, 1, shine);
+        rect(5 + thrust + reach, 2, 8, 1, '#f4d4a5a8');
+      }
     } else if (weapon === 'bow') {
       const pull = attack?.charging ? Math.round(attack.drawProgress * 4) : active && !reducedMotion ? Math.round((attack.timer / attack.duration) * 3) : 0;
       rect(5 - pull, -6, 1, 12, '#bed8ba');

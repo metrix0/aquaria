@@ -41,6 +41,7 @@ import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
+import { drawContacts } from "./combat-feedback.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
@@ -3718,7 +3719,7 @@ export function createRenderer(canvas) {
     rect(x, y + 2, 1, 1, frame);
   }
 
-  function arrows(projectiles, camera) {
+  function arrows(projectiles, camera, trails = false) {
     for (const arrow of projectiles ?? []) {
       const margin=arrow.spellFx ? Math.max(arrow.radius+32,Math.abs((arrow.endX??arrow.x)-arrow.x),Math.abs((arrow.endY??arrow.y)-arrow.y),80) : 40;
       if (arrow.x < camera.x - margin || arrow.x > camera.x + camera.width + margin)
@@ -3740,6 +3741,10 @@ export function createRenderer(canvas) {
       rect(-5, -1, 8, 1, arrow.extra ? "#b8ffe0" : "#d29c65");
       if (arrow.extra) rect(-14, -1, 7, 1, "#9affcc88");
       const poisoned = (arrow.poisonDuration ?? 0) > 0;
+      if (trails) {
+        rect(-23, 0, 8, 1, poisoned ? "#92ec635c" : "#bef2ff55");
+        rect(-15, 0, 8, 1, poisoned ? "#bcff94a8" : "#e3faffa8");
+      }
       rect(-7, -2, 3, 1, arrow.extra ? "#9affcc" : poisoned ? "#9be667" : "#bed8ba");
       rect(-7, 1, 3, 1, arrow.extra ? "#6be0ad" : poisoned ? "#59ab46" : "#7ebcb0");
       polygon(
@@ -5512,6 +5517,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     hook,
     targetMob,
     particles,
+    contacts,
+    contactTime,
     reducedMotion,
     conditions,
     worldTime,
@@ -5652,9 +5659,21 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     projectiles(world, camera, time);
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
     drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
-    arrows(playerArrows, camera);
+    arrows(playerArrows, camera, !reducedMotion && !overview);
     for (const bit of particles) {
-      if (!bit.bubbleRadius) rect(bit.x, bit.y, 2, 2, bit.color ?? palettes[bit.material][1]);
+      if (bit.bubbleRadius) continue;
+      const palette = palettes[bit.material] ?? woodPalette;
+      if (bit.chip == null || reducedMotion || overview) {
+        rect(bit.x, bit.y, 2, 2, bit.color ?? palette[1]);
+      } else if (bit.material === MATERIAL.sand || bit.material === MATERIAL.soil) {
+        rect(bit.x, bit.y, 1 + bit.chip % 2, 1, bit.color ?? palette[bit.chip % 4]);
+      } else if (palette === woodPalette || bit.color) {
+        rect(bit.x, bit.y, 3, 1, bit.color ?? palette[1]);
+        rect(bit.x + Math.sign(bit.dx), bit.y + 1, 2, 1, bit.color ?? palette[2]);
+      } else {
+        rect(bit.x, bit.y, 2, 2, palette[bit.chip % 3]);
+        rect(bit.x, bit.y, ORE_MATERIALS.has(bit.material) ? 3 : 1, 1, palette[3]);
+      }
     }
     for (const remote of peers) {
       if (
@@ -5801,6 +5820,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       swimming: playerInWater(world, player),
     }, conditions, overview);
     if (!inTemple) renderKrakenCapture(world, player);
+    if (!overview) drawContacts(ctx, contacts, contactTime, reducedMotion);
     drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {
       const emoji = actor.emoji;

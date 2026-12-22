@@ -5,13 +5,14 @@
 export function createScreenShake() {
   const impulses = [];
 
-  function trigger({ intensity = 6, duration = 0.4, frequency = 42 } = {}) {
+  function trigger({ intensity = 6, duration = 0.4, frequency = 42, angle } = {}) {
     if (!(intensity > 0) || !(duration > 0)) return;
     impulses.push({
       intensity,
       duration,
       remaining: duration,
       frequency,
+      angle,
       phase: impulses.length * 1.7 + 0.4,
     });
   }
@@ -29,6 +30,12 @@ export function createScreenShake() {
       if (reducedMotion) continue;
       const decay = impulse.remaining / impulse.duration;
       const strength = impulse.intensity * decay * decay;
+      if (Number.isFinite(impulse.angle)) {
+        const kick = Math.cos((impulse.duration - impulse.remaining) * impulse.frequency) * strength;
+        x += Math.cos(impulse.angle) * kick;
+        y += Math.sin(impulse.angle) * kick;
+        continue;
+      }
       x += Math.sin(time * impulse.frequency + impulse.phase) * strength;
       y += Math.cos(time * impulse.frequency * 1.37 + impulse.phase) * strength * 0.85;
     }
