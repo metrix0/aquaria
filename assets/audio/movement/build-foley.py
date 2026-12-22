@@ -159,6 +159,9 @@ dirt_a = select_events('soiljump', .30, 4, .29) + select_events('soiljump2', .30
 cloth = select_events('cloth', .37, 18, .28)
 rope = select_events('rope', .51, 18, .42) + select_events('rope2', .51, 18, .42)
 jump = select_events('soiljump', .48, 4, .32) + select_events('soiljump2', .48, 4, .32)
+# The quiet push-offs precede the much louder landing impacts in these recordings.
+takeoff = (select_events('soiljump', .32, 1, region=(0, .52)) +
+           select_events('soiljump2', .32, 1, region=(0, .79)))
 metal = select_events('metal', .45, 16, .46)
 swirl = select_events('swirl', .57, 8, .40)
 hydro = select_events('hydro', .52, 6, .29)
@@ -209,9 +212,9 @@ for i in range(4):
         (tone(cycle(cloth, i+2), 180, 4500), .045, .35), length=.48), -7, -24)
     emit('climb-ladder', i, blend((tone(cycle(wood_a, i+8), 100, 7400), 0, 1),
         (tone(cycle(rope, i+7), 110, 5200, 1.12), .025, .32), length=.41), -7, -24)
-    emit('jump', i, blend((tone(cycle(jump, i), 80, 6100, 1.27, .25), 0, .72),
-        (tone(cycle(cloth, i), 150, 5500, 1.10), .015, .6),
-        (tone(cycle(breath, i+5), 170, 5300, 1.17, .26), .035, .28), length=.38), -6, -24)
+    push = tone(cycle(takeoff, i), 100, 6500, (1.02, 1.06, .94, 1.12)[i])
+    rustle = tone(cycle(cloth, i), 180, 4600, 1.12)
+    emit('jump', i, blend((push, 0, 1), (rustle, .015, .32)), -8, -26)
     emit('jump-water', i, blend((tone(cycle(splashes, i+3), 120, 8800, 1.1), 0, 1),
         (tone(cycle(swirl, i), 120, 5800, 1.12), .04, .52), length=.66), -5, -22)
     emit('land-light', i, blend((tone(cycle(jump, i+2), 65, 5800, 1.12), 0, 1),
