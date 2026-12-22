@@ -21,6 +21,7 @@ Aquaria is a 2D browser game in `metrix0/aquaria` with Vercel as its deployment 
 
 ## Validation
 
+- Share builds, servers, and tests across agents. Run heavy validation sequentially, once per combined change set.
 - Run the relevant existing checks and production build when the project provides them. For gameplay or UI changes, test the affected flow in a headless browser at applicable desktop and mobile sizes. Check supported inputs, resizing, and reload behavior where relevant.
 - Report the commit hash, changed files, and checks actually run. Include the affected production URL when available and call out any validation that remains pending.
 
