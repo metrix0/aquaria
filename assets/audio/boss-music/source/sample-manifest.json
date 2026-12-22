@@ -1,0 +1,151 @@
+{
+  "revision": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+  "instruments": {
+    "cello": [
+      "Strings/Cello Section/susvib/susvib_C1_v3_1.wav",
+      "Strings/Cello Section/susvib/susvib_C3_v3_1.wav",
+      "Strings/Cello Section/susvib/susvib_F2_v3_1.wav",
+      "Strings/Cello Section/susvib/susvib_F4_v3_1.wav"
+    ],
+    "celloShort": [
+      "Strings/Cello Section/spic/spic_C1_v2_RR1.wav",
+      "Strings/Cello Section/spic/spic_C3_v2_RR1.wav",
+      "Strings/Cello Section/spic/spic_F2_v2_RR1.wav",
+      "Strings/Cello Section/spic/spic_F4_v2_RR1.wav"
+    ],
+    "bass": [
+      "Strings/Solo Contrabass/SusNV/BKCtbss_SusNV_B2_v3_rr1.wav",
+      "Strings/Solo Contrabass/SusNV/BKCtbss_SusNV_C#2_v3_rr1.wav",
+      "Strings/Solo Contrabass/SusNV/BKCtbss_SusNV_D1_v3_rr1.wav",
+      "Strings/Solo Contrabass/SusNV/BKCtbss_SusNV_E0_v3_rr1.wav"
+    ],
+    "violin": [
+      "Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav",
+      "Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav",
+      "Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav",
+      "Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav",
+      "Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav"
+    ],
+    "trem": [
+      "Strings/Violin Section/Trem/VlnEns_Trem_C4_v2.wav",
+      "Strings/Violin Section/Trem/VlnEns_Trem_D3_v2.wav",
+      "Strings/Violin Section/Trem/VlnEns_Trem_D5_v2.wav",
+      "Strings/Violin Section/Trem/VlnEns_Trem_G2_v2.wav",
+      "Strings/Violin Section/Trem/VlnEns_Trem_G4_v2.wav"
+    ],
+    "spic": [
+      "Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr1.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr2.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr1.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr2.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_D5_v2_rr1.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_D5_v2_rr2.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr1.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr2.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_G4_v2_rr1.wav",
+      "Strings/Violin Section/Spic/VlnEns_Spic_G4_v2_rr2.wav"
+    ],
+    "solo": [
+      "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_p.wav",
+      "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_p.wav",
+      "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_p.wav",
+      "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_p.wav",
+      "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_p.wav"
+    ],
+    "horn": [
+      "Brass/F Horn/sus/MOHorn_sus_A2_v1_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_A2_v2_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_C1_v1_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_C1_v2_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_C3_v1_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_C3_v2_1.wav",
+      "Brass/F Horn/sus/MOHorn_sus_F4_v1_1.wav"
+    ],
+    "trombone": [
+      "Brass/Tenor Trombone/sus/tenortbn_sus_A#1_v2_1.wav",
+      "Brass/Tenor Trombone/sus/tenortbn_sus_C3_v2_1.wav",
+      "Brass/Tenor Trombone/sus/tenortbn_sus_D2_v2_1.wav",
+      "Brass/Tenor Trombone/sus/tenortbn_sus_F3_v2_1.wav"
+    ],
+    "tuba": [
+      "Brass/Tuba/sus/Tuba3_sus_A#0_v2_rr1_Mid.wav",
+      "Brass/Tuba/sus/Tuba3_sus_A#2_v2_rr1_Mid.wav",
+      "Brass/Tuba/sus/Tuba3_sus_D2_v2_rr1_Mid.wav",
+      "Brass/Tuba/sus/Tuba3_sus_F1_v2_rr1_Mid.wav"
+    ],
+    "harp": [
+      "Strings/Harp/KSHarp_C3_mf.wav",
+      "Strings/Harp/KSHarp_C5_mf.wav",
+      "Strings/Harp/KSHarp_D2_mf.wav",
+      "Strings/Harp/KSHarp_D4_mf.wav",
+      "Strings/Harp/KSHarp_D6_mf.wav"
+    ],
+    "marimba": [
+      "Percussion/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav",
+      "Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
+      "Percussion/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav",
+      "Percussion/Marimba/Marimba_hit_Outrigger_F5_loud_01.wav",
+      "Percussion/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav",
+      "Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav"
+    ],
+    "bells": [
+      "Percussion/TB_hit_C4_v4_rr1.wav",
+      "Percussion/TB_hit_C5_v4_rr1.wav",
+      "Percussion/TB_hit_F5_v3_rr1.wav",
+      "Percussion/TB_hit_G4_v4_rr1.wav"
+    ],
+    "drum": [
+      "Percussion/BDrumNewhit_v3_rr1_Sum.wav",
+      "Percussion/BDrumNewhit_v5_rr1_Sum.wav",
+      "Percussion/BDrumNewhit_v7_rr1_Sum.wav"
+    ],
+    "snare": [
+      "Percussion/Snare2-HitSN_v3_rr1_Sum.wav",
+      "Percussion/Snare2-HitSN_v5_rr1_Sum.wav",
+      "Percussion/Snare2-HitSN_v7_rr1_Sum.wav"
+    ],
+    "log": [
+      "Percussion/LogDrumHi_MedM_v1_rr1_Sum.wav",
+      "Percussion/LogDrumHi_MedM_v2_rr1_Sum.wav",
+      "Percussion/LogDrumHi_MedM_v3_rr1_Sum.wav",
+      "Percussion/LogDrumLo_MedM_v1_rr1_Sum.wav",
+      "Percussion/LogDrumLo_MedM_v2_rr1_Sum.wav",
+      "Percussion/LogDrumLo_MedM_v3_rr1_Sum.wav"
+    ],
+    "conga": [
+      "Percussion/Conga-HitN_v1_rr1_Sum.wav",
+      "Percussion/Conga-HitN_v2_rr1_Sum.wav",
+      "Percussion/Conga-HitN_v3_rr1_Sum.wav",
+      "Percussion/Tumba-HitN_v1_rr1_Sum.wav",
+      "Percussion/Tumba-HitN_v2_rr1_Sum.wav",
+      "Percussion/Tumba-HitN_v3_rr1_Sum.wav"
+    ],
+    "gong": [
+      "Percussion/gongHit_f.wav",
+      "Percussion/gongHit_mf.wav"
+    ],
+    "cymbal": [
+      "Percussion/cymbal-crash1_mf_rr1.wav",
+      "Percussion/cymbal-crash1_mf_rr2.wav"
+    ],
+    "bow": [
+      "Percussion/susCymb1-bow-1.wav",
+      "Percussion/susCymb1-bow-2.wav",
+      "Percussion/susCymb1-bow-3.wav"
+    ],
+    "claves": [
+      "Percussion/Claves1_Hit_v1_rr1_Sum.wav",
+      "Percussion/Claves1_Hit_v2_rr1_Sum.wav",
+      "Percussion/Claves1_Hit_v3_rr1_Sum.wav"
+    ],
+    "piano": [
+      "Keys/Upright Nr1/UR1_C2_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_C3_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_C4_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_C5_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_G3_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_G4_mf_RR2.wav",
+      "Keys/Upright Nr1/UR1_G5_mf_RR2.wav"
+    ]
+  }
+}
