@@ -5049,6 +5049,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
                     ? -18
                     : mob.schoolId ? Math.round(-10 * (mob.fishScale ?? 1)) : -10;
       const showHealthBar = Boolean(
+        mob.kind !== "kraken" &&
         !dyingKraken &&
         !falseChampion &&
         !(mob.kind === "mimic" && !mob.awakened) &&

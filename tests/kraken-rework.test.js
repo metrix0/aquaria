@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -6,6 +7,8 @@ import {
   drawKrakenBoss,
   drawKrakenCapture,
   drawKrakenDeath,
+  formatBossHp,
+  getActiveKrakenBoss,
 } from '../src/kraken-art.js';
 import {
   KRAKEN_DEATH_DURATION,
@@ -269,4 +272,30 @@ test('Reworked Kraken renders surfaced foam, violet skin, sea-glass eyes, poison
   drawKrakenCapture(ctx, rect, polygon, {
     mobs: [{ kind: 'kraken', devour: { phase: 'bite', progress: 0.5 } }],
   }, player);
+});
+
+test('Kraken native HUD boss health bar markup and helpers handle proximity, enrage, and HP formatting', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="kraken-boss-bar"/);
+  assert.match(html, /class="boss-bar-name">KRAKEN<\/strong>/);
+  assert.match(html, /id="kraken-enraged-tag"/);
+  assert.match(html, /id="kraken-hp-fill"/);
+  assert.match(html, /id="kraken-hp-ghost"/);
+
+  assert.equal(formatBossHp(80), '80');
+  assert.equal(formatBossHp(62.5), '62.5');
+  assert.equal(formatBossHp(0), '0');
+
+  const kraken = { kind: 'kraken', x: 1000, y: 368, health: 80, maxHealth: 80, engaged: false };
+  const farGame = { world: { zone: 'overworld', mobs: [kraken] }, player: { x: 0, y: 240, height: 22 } };
+  assert.equal(getActiveKrakenBoss(farGame), null);
+
+  const nearGame = { world: { zone: 'overworld', mobs: [kraken] }, player: { x: 600, y: 240, height: 22 } };
+  assert.equal(getActiveKrakenBoss(nearGame), kraken);
+
+  const templeGame = { world: { zone: 'water-temple', mobs: [kraken] }, player: { x: 950, y: 360, height: 22 } };
+  assert.equal(getActiveKrakenBoss(templeGame), null);
+
+  const deadKraken = { ...kraken, health: 0, deathTime: 0 };
+  assert.equal(getActiveKrakenBoss({ world: { zone: 'overworld', mobs: [deadKraken] }, player: { x: 950, y: 360, height: 22 } }), null);
 });

@@ -1054,3 +1054,190 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   background: #315462;
   border-color: #f0d8a0;
 }
+
+/* Native-resolution Kraken boss health bar: bulbous mantle behind the bar with coiling tentacles gripping over and under it. */
+.boss-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, calc(100% - 12px));
+  z-index: 12;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 280ms ease;
+}
+#kraken-boss-bar:not([hidden]) ~ .feedback {
+  top: max(128px, calc(env(safe-area-inset-top) + 114px));
+}
+.boss-bar-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 720 / 120;
+}
+.boss-bar-header {
+  position: absolute;
+  left: 15.8%;
+  right: 15.8%;
+  top: 28%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 5;
+  pointer-events: none;
+}
+.boss-bar-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.boss-bar-name {
+  font: 800 15px/1 Barlow, "Trebuchet MS", system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  color: #fff4ea;
+  text-shadow: 0 2px 6px rgba(4, 16, 24, 0.96), 0 0 2px #0f3142;
+}
+.boss-bar.enraged .boss-bar-name {
+  color: #ffbbb0;
+}
+.boss-bar-badge {
+  font: 700 9.5px/1 Barlow, "Trebuchet MS", system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  color: #fff4f5;
+  background: linear-gradient(180deg, #ff5468 0%, #c1243e 100%);
+  border: 1px solid #ff9aa6;
+  border-radius: 3px;
+  padding: 3px 6px;
+  box-shadow: 0 2px 6px rgba(20, 4, 10, 0.65);
+  animation: boss-badge-pulse 1.1s ease-in-out infinite;
+}
+.boss-bar-hp {
+  font: 700 13px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: #e4f5f2;
+  text-shadow: 0 2px 5px rgba(4, 16, 24, 0.96), 0 0 2px #0f3142;
+}
+.boss-bar.enraged .boss-bar-hp {
+  color: #ffd7d0;
+}
+.boss-bar-back,
+.boss-bar-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.boss-bar-back {
+  z-index: 1;
+  filter: drop-shadow(0 6px 12px rgba(4, 14, 20, 0.72));
+}
+.boss-bar-front {
+  z-index: 4;
+  filter: drop-shadow(0 3px 5px rgba(4, 14, 20, 0.55));
+}
+.boss-sway-left,
+.boss-sway-right {
+  transform-origin: 360px 72px;
+  animation: boss-tentacle-sway 4.4s ease-in-out infinite;
+}
+.boss-bar.enraged .boss-sway-left,
+.boss-bar.enraged .boss-sway-right {
+  animation-duration: 2.1s;
+}
+.boss-eye-aura {
+  animation: boss-eye-pulse 3.2s ease-in-out infinite;
+}
+.boss-bar.enraged .boss-eye-aura {
+  fill: #ff3b52;
+  animation-duration: 1.1s;
+}
+.boss-bar.enraged .boss-crest-eye {
+  fill: #ff4f64;
+}
+@keyframes boss-tentacle-sway {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-1.1deg); }
+}
+@keyframes boss-eye-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+.boss-bar-frame {
+  position: absolute;
+  left: 15.55%;
+  right: 15.55%;
+  top: 55%;
+  height: 17.5%;
+  padding: 2px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2d6278 0%, #173a4d 55%, #0c2230 100%);
+  border: 2px solid #0f3142;
+  box-shadow: 0 4px 12px rgba(4, 14, 20, 0.8), inset 0 1px 0 rgba(160, 224, 232, 0.3);
+  z-index: 2;
+}
+.boss-bar.enraged .boss-bar-frame {
+  background: linear-gradient(180deg, #ff6c7d 0%, #b5263d 55%, #5c1222 100%);
+  box-shadow: 0 4px 16px rgba(200, 26, 48, 0.6), 0 0 14px rgba(255, 68, 92, 0.42), inset 0 1px 0 rgba(255, 220, 225, 0.4);
+}
+.boss-bar-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #06131c 0%, #0d2534 100%);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.68);
+}
+.boss-bar-ghost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: rgba(255, 226, 178, 0.55);
+  transition: width 420ms ease-out;
+}
+.boss-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(180deg, #ffbc6e 0%, #ea683b 48%, #bd333d 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.72), 2px 0 0 #9ef04c;
+  transition: width 110ms linear;
+}
+.boss-bar.enraged .boss-bar-fill {
+  background: linear-gradient(180deg, #ff917e 0%, #d93548 50%, #861530 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 224, 0.68), 2px 0 0 #ff3b52;
+}
+.boss-bar.hurt .boss-bar-fill {
+  background: linear-gradient(180deg, #ffffff 0%, #ffe8d6 100%);
+  box-shadow: 2px 0 0 #ffffff;
+}
+.boss-bar-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(15, 49, 66, 0.78) calc(25% - 1px) 25%);
+}
+@keyframes boss-badge-pulse {
+  50% { filter: brightness(1.22); }
+}
+@media (max-width: 560px) {
+  .boss-bar { width: calc(100% - 8px); }
+  .boss-bar-header { left: 15.5%; right: 15.5%; top: 20%; }
+  .boss-bar-name { font-size: 11px; letter-spacing: 0.1em; }
+  .boss-bar-badge { font-size: 7px; padding: 2px 4px; }
+  .boss-bar-hp { font-size: 10px; }
+  .boss-bar-frame { padding: 1.5px; border-width: 1.5px; }
+  #kraken-boss-bar:not([hidden]) ~ .feedback {
+    top: max(84px, calc(env(safe-area-inset-top) + 70px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boss-bar-badge,
+  .boss-sway-left,
+  .boss-sway-right,
+  .boss-eye-aura { animation: none; }
+  .boss-bar-fill, .boss-bar-ghost, .boss-bar { transition: none; }
+}

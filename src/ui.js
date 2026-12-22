@@ -24,6 +24,7 @@ import { SCHOLAR_SKILLS, feastChoice } from './gameplay/scholar.js';
 import { WAYFARER_SKILLS } from './gameplay/wayfarer.js';
 import { BOW } from './content.js';
 import { MAX_HEALTH, playerStatusEffects } from './gameplay/player.js';
+import { formatBossHp, getActiveKrakenBoss } from './kraken-art.js';
 import { hudVisibility } from './hud-state.js';
 import { nearestDowned, REVIVE_SECONDS } from './gameplay/revival.js';
 import { areaDepth, nearestItem, oxygenCapacity } from './gameplay/simulation.js';
@@ -570,6 +571,31 @@ export function createUI(actions, version) {
         fill.style.width = airValue;
         fill.classList.toggle('low', air <= 25);
         fill.parentElement.setAttribute('aria-valuenow', String(air));
+      }
+      const bossBar = byId('kraken-boss-bar');
+      if (bossBar) {
+        const kraken = getActiveKrakenBoss(game);
+        bossBar.hidden = !kraken;
+        if (kraken) {
+          const maxHp = Math.max(1, kraken.maxHealth ?? 1);
+          const hp = Math.max(0, kraken.health ?? 0);
+          const pct = (hp / maxHp) * 100 + '%';
+          const dying = (kraken.deathTime ?? 0) > 0;
+          bossBar.classList.toggle('enraged', Boolean(kraken.enraged));
+          bossBar.classList.toggle('hurt', (kraken.hurt ?? 0) > 0);
+          bossBar.style.opacity = dying ? String(Math.max(0, Math.min(1, kraken.deathTime / 1.4))) : '1';
+          byId('kraken-enraged-tag').hidden = !kraken.enraged;
+          const hpText = formatBossHp(hp) + ' / ' + formatBossHp(maxHp);
+          const hpLabel = byId('kraken-hp-label');
+          if (hpLabel.textContent !== hpText) hpLabel.textContent = hpText;
+          const hpTrack = byId('kraken-hp-track');
+          hpTrack.setAttribute('aria-valuemax', String(maxHp));
+          hpTrack.setAttribute('aria-valuenow', String(Math.round(hp * 10) / 10));
+          const hpFill = byId('kraken-hp-fill');
+          const hpGhost = byId('kraken-hp-ghost');
+          if (hpFill.style.width !== pct) hpFill.style.width = pct;
+          if (hpGhost.style.width !== pct) hpGhost.style.width = pct;
+        }
       }
       const prompt = fields.interact;
       const down = game.player.downed;
