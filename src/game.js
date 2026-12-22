@@ -1,4 +1,7 @@
 import { createAudioDirector } from './audio/director.js';
+import { playSound } from './audio/engine.js';
+import { createWorldAudio } from './gameplay/world-audio.js';
+import { lootCatalog } from './loot-catalog.js';
 import { bindAudioControls } from './audio/controls.js';
 import {active,saveKey,record,syncWorlds} from './world-library.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
@@ -43,6 +46,7 @@ import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PA
 import { TILE, clamp } from './world/generation.js';
 
 const audioDirector = createAudioDirector();
+const updateWorldAudio = createWorldAudio();
 bindAudioControls();
 const canvas = document.getElementById('scene');
 const renderer = createRenderer(canvas);
@@ -103,7 +107,10 @@ function storeProgress() {
 }
 
 function select(slot) {
-  if (selected !== slot) { game.bowDraw = null; game.morningstarDraw = null; }
+  if (selected !== slot) {
+    game.bowDraw = null; game.morningstarDraw = null;
+    playSound('sfx.ui.hotbar');
+  }
   selected = slot;
   if (game.inventory.hotbar[slot]?.id === 'explorers-map') input.stopMining();
   ui.select(slot);
@@ -203,6 +210,8 @@ async function editTile(action) {
       editPending = false;
     }
   }
+  if (action.tentPlace || action.tent || action.supportedTent) playSound('sfx.world.tent');
+  if (action.item === 'door' || action.supportedDoor) playSound('sfx.world.door.wood');
   showTileEffect(action);
   if (action.message) ui.notify(action.message);
   inventoryChanged();
@@ -366,10 +375,22 @@ const ui = createUI({
     input.clear();
     if (id === 'craft-panel') {
       craftingBench = source;
+      if ([WORKBENCH.id, FIREPLACE.id, CAULDRON.id].includes(source?.kind)) {
+        playSound('sfx.world.' + source.kind, { position: { x: source.x, y: source.y } });
+      }
       ui.updateCraft(game, craftingStation());
     }
     if (id === 'backpack-panel') {
+      const firstOpen = source?.kind === 'chest' && !game.openedChests?.has(source.id);
       prepareChestLoot(game, source, room ? game.wayfarerPeers ?? [] : []);
+      if (source?.kind === 'chest' && game.chests.has(source.id)) {
+        playSound('sfx.world.chest.open', { position: { x: source.x, y: source.y }, emitter: source.id });
+        if (firstOpen) {
+          const rare = new Set(lootCatalog().filter(entry => entry.kind !== 'Mob').flatMap(entry =>
+            entry.entries.filter(drop => ['Rare', 'Epic'].includes(drop.rarity)).map(drop => drop.id)));
+          if (game.chests.get(source.id).some(stack => stack && rare.has(stack.id))) playSound('sfx.world.chest.rare');
+        }
+      }
       ui.updateBackpack(game);
       ui.select(selected);
     }
@@ -381,16 +402,19 @@ const ui = createUI({
   chooseClass(id) {
     const error = activateClass(game, id);
     if (!error) storeProgress();
+    playSound(error ? 'sfx.ui.invalid' : 'sfx.ui.confirm');
     return error;
   },
   unlockSkill(id) {
     const error = purchaseSkill(game, id);
     if (!error) storeProgress();
+    playSound(error ? 'sfx.ui.invalid' : 'sfx.ui.confirm');
     return error;
   },
   equipSkill(slot, id) {
     const error = equipSkill(game, slot, id);
     if (!error) storeProgress();
+    playSound(error ? 'sfx.ui.invalid' : 'sfx.ui.confirm');
     return error;
   },
   grantDebugSouls() {
@@ -512,18 +536,22 @@ const input = bindInput(canvas, camera, {
       const outcome = maintainRaft(game, item);
       if (outcome?.inventoryChanged) inventoryChanged();
       if (outcome?.message) ui.notify(outcome.message);
+      if (!outcome?.inventoryChanged) playSound('sfx.ui.invalid');
       input.stopMining();
       return;
     }
     if (item?.kind === 'raft-sail' || item?.kind === 'raft-leak' || item?.kind === 'raft-anchor') {
       const outcome = maintainRaft(game, item);
       if (outcome) ui.notify(outcome);
+      if (!outcome || outcome.startsWith('Only')) playSound('sfx.ui.invalid');
       input.stopMining();
       return;
     }
     if (item?.kind === 'raft-helm') {
+      const wasSailing = game.player.isSailingOnRaft;
       const outcome = toggleRaftHelm(game);
       if (outcome) ui.notify(outcome);
+      if (wasSailing === game.player.isSailingOnRaft) playSound('sfx.ui.invalid');
       input.stopMining();
       return;
     }
@@ -570,6 +598,7 @@ const input = bindInput(canvas, camera, {
     }
     if (item?.kind === 'temple-door') {
       if (transitionZone(game, item.targetZone)) {
+        playSound('sfx.world.door');
         input.stopMining();
         updateCamera(0, true);
       }
@@ -586,7 +615,12 @@ const input = bindInput(canvas, camera, {
       return;
     }
     if (item?.kind === 'coral-dial') {
-      if (cycleCoralMark(game.world, item.slot)) ui.notify('The ancient marks align. The coral wall opens!');
+      const solved = cycleCoralMark(game.world, item.slot);
+      playSound('sfx.world.puzzle.turn', { position: { x: item.x, y: item.y }, emitter: item.id });
+      if (solved) {
+        playSound('sfx.world.puzzle.solved');
+        ui.notify('The ancient marks align. The coral wall opens!');
+      }
       game.dirty = true;
     }
     else if (item?.kind === WORKBENCH.id || item?.kind === FIREPLACE.id || item?.kind === CAULDRON.id) ui.open('craft-panel', item);
@@ -619,6 +653,7 @@ const input = bindInput(canvas, camera, {
       if (reclaimed) {
         if (reclaimed.inventoryChanged) inventoryChanged();
         if (reclaimed.message) ui.notify(reclaimed.message);
+        if (!reclaimed.inventoryChanged) playSound('sfx.ui.invalid');
         return true;
       }
     }
@@ -783,6 +818,7 @@ const input = bindInput(canvas, camera, {
     if (raftBuild) {
       if (raftBuild.inventoryChanged) inventoryChanged();
       if (raftBuild.message) ui.notify(raftBuild.message);
+      if (!raftBuild.ok) playSound('sfx.ui.invalid');
       return;
     }
     const bench = workbenchAt(game, target.tx, target.ty) ?? fireplaceAt(game, target.tx, target.ty) ?? cauldronAt(game,target.tx,target.ty);
@@ -813,11 +849,13 @@ function teleportMenu() {
 function teleportTo(index) {
   if (editPending || ui.activePanel() !== 'teleport-panel') return;
   const destination = TELEPORT_DESTINATIONS[index];
-  if (!destination) return;
+  if (!destination) { playSound('sfx.ui.invalid'); return; }
   if (!teleportPlayer(game, destination.id)) {
+    playSound('sfx.ui.invalid');
     ui.notify('Teleport destination unavailable.');
     return;
   }
+  playSound('sfx.world.teleport');
   ui.close('teleport-panel');
   input.clear();
   input.pointer.active = false;
@@ -1164,6 +1202,7 @@ function frame(now) {
     if (enteredZone) zoneTitle.show(enteredZone);
   }
   audioDirector.update(game, conditions, { now, playing, arrival: !!arrival?.active });
+  updateWorldAudio(game, playing);
   const activeZone = game.zone ?? OVERWORLD_ZONE;
   const snorkel = equippedSnorkel(game)?.id ?? null;
   const held = game.inventory.hotbar[selected]?.id;

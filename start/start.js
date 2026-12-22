@@ -1,4 +1,4 @@
-import { audio } from '../src/audio/engine.js';
+import { audio, playSound } from '../src/audio/engine.js';
 import { bindAudioControls } from '../src/audio/controls.js';
 import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
 import { config } from '../src/config.js';
@@ -71,6 +71,7 @@ void watchAccount();
 function enterGame() {
   if (leaving) return;
   leaving = true;
+  playSound('sfx.ui.confirm');
   byId('page-fade').classList.add('visible');
   setTimeout(() => location.assign('/play'), reducedMotion.matches ? 0 : 330);
 }
@@ -85,6 +86,7 @@ const editor = createCharacterEditor(panel, (appearance) => {
     if (mode === 'multiplayer') sessionStorage.setItem('aquaria.openRoom', '1');
     enterGame();
   } catch {
+    playSound('sfx.ui.invalid');
     status('menu-message', 'Could not start the game. Check that browser storage is enabled.');
   }
 });
@@ -151,6 +153,7 @@ function proceed(session) {
 async function choose(action) {
   if (checking || leaving || gate.open) return;
   mode = action;
+  playSound('sfx.ui.navigate');
   checking = true;
   status('menu-message', canSignIn ? 'Checking sign-in…' : '');
   let session;
@@ -187,11 +190,16 @@ async function choose(action) {
 
 for (const action of actions) byId(action).addEventListener('click', () => void choose(action));
 for (const button of document.querySelectorAll('[data-close]')) {
-  button.addEventListener('click', () => button.closest('dialog').close());
+  button.addEventListener('click', () => {
+    playSound('sfx.ui.cancel');
+    button.closest('dialog').close();
+  });
 }
-skip.addEventListener('click', () => proceed());
+for (const dialog of [panel, gate, worldPanel]) dialog.addEventListener('cancel', () => playSound('sfx.ui.cancel'));
+skip.addEventListener('click', () => { playSound(mode === 'game-options' ? 'sfx.ui.cancel' : 'sfx.ui.confirm'); proceed(); });
 byId('empty-create').addEventListener('click', () => {
   worldPanel.close();
+  playSound('sfx.ui.navigate');
   mode = 'start-game';
   openCreator();
 });

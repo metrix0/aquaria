@@ -1,3 +1,4 @@
+import { playSound } from '../audio/engine.js';
 import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemstone } from '../lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
@@ -1194,6 +1195,7 @@ export function activateTempleSign(game, item) {
   const alreadyLit = Boolean(world.sanctuaryLit && !world.signAwakening);
   world.signActivated = true;
   game.readingTempleSign = true;
+  if (!alreadyLit && !world.signAwakening) playSound('sfx.world.sign');
   if (!alreadyLit && !world.signAwakening) {
     world.signAwakening = { elapsed: 0, part1Shown: false, part2Shown: false };
   }
@@ -1342,6 +1344,7 @@ export function beginClassStatueAwakening(game, item) {
   if (!statue || itemDistance(game.player, statue) >= INTERACTION_RANGE) return false;
   // Reopening an already attuned class never resets its combat state.
   world.statueAwakening = { id: statue.id, classId: statue.classId, elapsed: 0 };
+  playSound('sfx.world.class.awaken');
   return true;
 }
 
@@ -1355,6 +1358,7 @@ export function activatePistonHelm(game, item) {
   if (piston.status !== 'idle' && piston.status !== 'raised') return false;
   const helm = world.items.find(entry => entry.kind === 'piston-helm' && (!item || entry.id === item.id));
   if (!helm || templeDoorDistance(game.player, helm) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.lever', { position: { x: helm.x, y: helm.y } });
   if (piston.status === 'idle') {
     piston.status = 'rising';
     piston.elapsed = 0;
@@ -1484,6 +1488,7 @@ export function activateColiseumPedestal(game, item) {
   if (world.coliseumTrial && world.coliseumTrial.status !== 'idle') return false;
   const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal' && (!item || entry.id === item.id));
   if (!pedestal || templeDoorDistance(game.player, pedestal) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.pedestal', { position: { x: pedestal.x, y: pedestal.y } });
   world.coliseumTrial = {
     ...createColiseumTrial(),
     status: 'awakening',
@@ -1616,6 +1621,7 @@ export function activateTelescope(game, item) {
   if (game.usingTelescope) return true;
   const scope = world.items.find(entry => entry.kind === 'telescope' && (!item || entry.id === item.id));
   if (!scope || templeDoorDistance(game.player, scope) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.telescope');
   const { player } = game;
   player.hook = null;
   player.climb = null;
