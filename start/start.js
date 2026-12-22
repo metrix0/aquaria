@@ -1,4 +1,4 @@
-import { audio, playSound } from '../src/audio/engine.js';
+import { audio } from '../src/audio/engine.js';
 import { bindAudioControls } from '../src/audio/controls.js';
 import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
 import { config } from '../src/config.js';
@@ -18,6 +18,7 @@ const send = byId('send-link');
 const skip = byId('skip');
 const email = byId('account-email');
 const name = byId('world-name');
+const soundButton = byId('menu-sound');
 const canSignIn = Boolean(config.url && config.publishableKey);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const actions = ['start-game', 'multiplayer', 'load-game', 'game-options'];
@@ -26,6 +27,63 @@ let mode;
 let checking = false;
 let leaving = false;
 let listRequest = 0;
+let muteOnClick = false;
+
+function renderSoundButton() {
+  const { muted } = audio.getSettings();
+  muteOnClick = !muted && audio.getState().unlocked;
+  soundButton.querySelector('span').textContent = muted ? 'Unmute sound'
+    : muteOnClick ? 'Mute sound' : 'Enable sound';
+}
+
+// Some browsers permit autoplay. Others require a click, tap or keypress.
+// Keep the initial button action stable if the pending resume resolves on pointerdown.
+renderSoundButton();
+void audio.unlock().then(() => {
+  if (!navigator.userActivation?.isActive) renderSoundButton();
+});
+
+function playSound(id, options) {
+  if (audio.getState().unlocked) {
+    void audio.play(id, options);
+  } else if (navigator.userActivation?.isActive) {
+    void audio.unlock().then(unlocked => {
+      if (unlocked) void audio.play(id, options);
+    });
+  }
+}
+
+soundButton.addEventListener('click', async () => {
+  const muted = muteOnClick;
+  audio.setSettings({ muted });
+  renderSoundButton();
+  if (await audio.unlock()) {
+    renderSoundButton();
+    if (!muted) playSound('sfx.ui.confirm');
+  }
+});
+
+document.addEventListener('click', () => { void audio.unlock().then(renderSoundButton); });
+document.addEventListener('keydown', ({ key, target }) => {
+  if (target !== soundButton || (key !== ' ' && key !== 'Enter')) {
+    void audio.unlock().then(renderSoundButton);
+  }
+});
+
+function playHover(button) {
+  if (!button || button.disabled || checking || leaving) return;
+  playSound('sfx.ui.navigate', { emitter: 'start-menu-hover', gain: 1 });
+}
+
+// Delegation also covers the saved-world buttons created after opening Load Game.
+document.addEventListener('pointerover', (event) => {
+  if (event.pointerType === 'touch') return;
+  const button = event.target.closest('button');
+  if (button && !button.contains(event.relatedTarget)) playHover(button);
+});
+document.addEventListener('focusin', (event) => {
+  if (event.target.matches('button:focus-visible')) playHover(event.target);
+});
 
 function status(id, text = '') {
   const element = byId(id);
@@ -51,6 +109,7 @@ async function watchAccount() {
 
 byId('logout').addEventListener('click', async () => {
   if (checking || leaving) return;
+  playSound('sfx.ui.confirm');
   const button = byId('logout');
   button.disabled = true;
   checking = true;
@@ -154,7 +213,7 @@ function proceed(session) {
 async function choose(action) {
   if (checking || leaving || gate.open) return;
   mode = action;
-  playSound('sfx.ui.navigate');
+  playSound('sfx.ui.confirm');
   checking = true;
   status('menu-message', canSignIn ? 'Checking sign-in…' : '');
   let session;
@@ -190,6 +249,7 @@ async function choose(action) {
 }
 
 for (const action of actions) byId(action).addEventListener('click', () => void choose(action));
+byId('preview-walk').addEventListener('click', () => playSound('sfx.ui.navigate'));
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => {
     playSound('sfx.ui.cancel');
@@ -207,6 +267,7 @@ byId('empty-create').addEventListener('click', () => {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  playSound('sfx.ui.confirm');
   const address = email.value.trim();
   const action = mode;
   send.disabled = true;

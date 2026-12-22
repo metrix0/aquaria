@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:4173';
+const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+
+async function openMenu(touch = false) {
+  const page = await browser.newPage({
+    viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+    hasTouch: touch,
+    isMobile: touch,
+  });
+  await page.addInitScript(() => {
+    // Isolate UI cues while retaining the real mixer and default UI volume.
+    if (!localStorage.getItem('aquaria.audio.v1')) {
+      localStorage.setItem('aquaria.audio.v1', JSON.stringify({ music: 0 }));
+    }
+    const probe = window.menuAudioProbe = { starts: 0, peak: 0 };
+    const connect = AudioNode.prototype.connect;
+    let analyser;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination instanceof AudioDestinationNode) {
+        analyser = this.context.createAnalyser();
+        connect.call(this, analyser);
+      }
+      return connect.call(this, destination, ...args);
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      probe.starts++;
+      return start.apply(this, args);
+    };
+    setInterval(() => {
+      if (!analyser) return;
+      const samples = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(samples);
+      const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample ** 2, 0) / samples.length);
+      probe.peak = Math.max(probe.peak, rms);
+    }, 20);
+  });
+  await page.goto(base + '/start/');
+  await page.locator('#menu-sound').waitFor();
+  return page;
+}
+
+async function playCue(page, action, label) {
+  // Allow the preceding short cue to finish before measuring the next one.
+  await page.waitForTimeout(450);
+  const before = await page.evaluate(() => {
+    window.menuAudioProbe.peak = 0;
+    return window.menuAudioProbe.starts;
+  });
+  await action();
+  await page.waitForFunction((before) => {
+    const { starts, peak } = window.menuAudioProbe;
+    return starts > before && peak > .005;
+  }, before, { timeout: 5000 });
+  console.log(label, await page.evaluate(() => window.menuAudioProbe));
+}
+
+try {
+  const page = await openMenu();
+  const sound = page.locator('#menu-sound');
+  await playCue(page, () => sound.click(), 'Enable sound');
+  assert.equal((await sound.innerText()).trim(), 'Mute sound');
+  await playCue(page, () => page.locator('#start-game').hover(), 'Singleplayer hover');
+  await playCue(page, () => page.locator('#multiplayer').hover(), 'Multiplayer hover');
+  await playCue(page, () => page.locator('#load-game').hover(), 'Load Game hover');
+  await playCue(page, () => page.locator('#game-options').hover(), 'Options hover');
+  await playCue(page, () => page.locator('#game-options').click(), 'Options click');
+  await page.locator('#account-panel[open]').waitFor();
+  await playCue(page, () => page.locator('#skip').hover(), 'Dialog button hover');
+  await page.keyboard.press('Escape');
+  await page.locator('#account-panel').waitFor({ state: 'hidden' });
+  await playCue(page, () => page.keyboard.press('Tab'), 'Keyboard focus');
+
+  await sound.click();
+  assert.equal((await sound.innerText()).trim(), 'Unmute sound');
+  await page.waitForTimeout(450);
+  const mutedStarts = await page.evaluate(() => window.menuAudioProbe.starts);
+  await page.locator('#start-game').hover();
+  await page.waitForTimeout(450);
+  assert.equal(await page.evaluate(() => window.menuAudioProbe.starts), mutedStarts);
+  await page.reload();
+  assert.equal((await sound.innerText()).trim(), 'Unmute sound');
+  await playCue(page, () => sound.click(), 'Unmute after reload');
+  await playCue(page, () => page.locator('#multiplayer').hover(), 'Hover after unmute');
+  await page.close();
+
+  const touch = await openMenu(true);
+  await playCue(touch, () => touch.locator('#start-game').tap(), 'First mobile tap');
+  await touch.locator('#account-panel[open]').waitFor();
+  await playCue(touch, () => touch.locator('#skip').tap(), 'Guest setup tap');
+  await touch.locator('#customize-panel[open]').waitFor();
+  await touch.close();
+} finally {
+  await browser.close();
+}

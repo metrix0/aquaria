@@ -106,7 +106,8 @@ button:disabled { cursor: wait; opacity: .65; }
 .action-glyph.ui-icon { width: 16px; height: 16px; color: var(--aqua); }
 .quiet-button { min-height: 44px; border: 0; background: transparent; color: var(--soft); font-weight: 600; }
 .quiet-button:hover { color: var(--aqua); text-decoration: underline; }
-.options-button { justify-self: center; padding: 0 24px; }
+.menu-utilities { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.menu-utilities .quiet-button { padding: 0 14px; }
 
 dialog {
   color: inherit;
