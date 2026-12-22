@@ -28,8 +28,31 @@ export function fishCollides(world, player, x, y, width = 12, height = 8) {
   return false;
 }
 
+// Snapshot hunting positions before any creatures move this tick.
+export function huntingFish(mobs) {
+  const predators = [];
+  for (const m of mobs) {
+    if (m.health <= 0 || m.respawn > 0 || m.dying) continue;
+    const radius = m.kind === 'shark' ? 118 : m.kind === 'squid' ? 66 :
+      m.kind === 'fish' && m.enemyType ? 56 : 0;
+    if (radius) predators.push({ x: m.x, y: m.y, radius });
+  }
+  return predators;
+}
+
+function nearestThreat(prey, predators) {
+  let nearest, best = 1;
+  for (const hunter of predators) {
+    const dx = prey.x - hunter.x, dy = prey.y - hunter.y;
+    if (Math.abs(dx) >= hunter.radius || Math.abs(dy) >= hunter.radius) continue;
+    const score = (dx*dx + dy*dy) / (hunter.radius*hunter.radius);
+    if (score < best) { best = score; nearest = hunter; }
+  }
+  return nearest;
+}
+
 // Snapshot each school once per tick so all fish react to the same group state.
-export function snapshotFishSchools(mobs, px, py, playerInWater, playerMoving) {
+export function snapshotFishSchools(mobs, px, py, playerInWater, playerMoving, predators = huntingFish(mobs)) {
   const schools = new Map();
   for (const mob of mobs) {
     if (!mob.schoolId || mob.enemyType || mob.health <= 0 || mob.respawn > 0) continue;
@@ -43,8 +66,10 @@ export function snapshotFishSchools(mobs, px, py, playerInWater, playerMoving) {
   for (const school of schools.values()) {
     school.x /= school.members.length;
     school.y /= school.members.length;
-    school.escapeX = school.x - px;
-    school.escapeY = school.y - py;
+    const threat = nearestThreat(school, predators);
+    school.hunted = Boolean(threat);
+    school.escapeX = school.x - (threat?.x ?? px);
+    school.escapeY = school.y - (threat?.y ?? py);
   }
   return schools;
 }
@@ -59,7 +84,7 @@ export function stepSchoolFish(world, player, mob, dt, time, school) {
   let targetDx = Math.cos(phase) * mob.span * .31 + (centerX + offsetX - mob.x) * 1.7;
   let targetDy = (centerY + offsetY + Math.sin(time * 2.3 + mob.phase) * 2 - mob.y) * 1.8;
   if (school.startled) mob.flee = Math.max(mob.flee, 1.3);
-  if (mob.flee > 0) {
+  if (mob.flee > 0 || school.hunted) {
     const distance = Math.hypot(school.escapeX, school.escapeY) || 1;
     targetDx = school.escapeX / distance * mob.speed * 1.85 + (school.x + offsetX - mob.x) * .8;
     targetDy = school.escapeY / distance * mob.speed * 1.45 + (school.y + offsetY - mob.y) * .8;
@@ -74,7 +99,7 @@ export function stepSchoolFish(world, player, mob, dt, time, school) {
       targetDy += y / d * (11 - d) * 2.8;
     }
   }
-  const maxSpeed = mob.speed * (mob.flee > 0 ? 1.9 : 1.35);
+  const maxSpeed = mob.speed * (mob.flee > 0 || school.hunted ? 1.9 : 1.35);
   const magnitude = Math.hypot(targetDx, targetDy) || 1;
   targetDx *= Math.min(1, maxSpeed / magnitude);
   targetDy *= Math.min(1, maxSpeed / magnitude);
@@ -102,7 +127,7 @@ export function stepFish(
   dt,
   time,
   enemies,
-  { dist, diffX, diffY, playerInWater, playerMoving },
+  { dist, diffX, diffY, playerInWater, playerMoving, predators = [] },
 ) {
   let hit;
   if (!mob.enemyType && playerInWater && dist < 44 && playerMoving) {
@@ -112,7 +137,13 @@ export function stepFish(
 
   let targetDx;
   let targetDy;
-  if (mob.enemyType && playerInWater && dist < (mob.wardenTaunt > 0 ? 192 : 108) && mob.remainingLife > 2) {
+  const hunter = !mob.enemyType && nearestThreat(mob, predators);
+  if (hunter) {
+    const dx = mob.x - hunter.x, dy = mob.y - hunter.y;
+    const length = Math.hypot(dx,dy);
+    targetDx = mob.speed * 1.8 * (length ? dx / length : mob.facing);
+    targetDy = length ? mob.speed * 1.4 * dy / length : 0;
+  } else if (mob.enemyType && playerInWater && dist < (mob.wardenTaunt > 0 ? 192 : 108) && mob.remainingLife > 2) {
     targetDx = (-diffX / dist) * mob.speed;
     targetDy = (-diffY / dist) * mob.speed;
     if (

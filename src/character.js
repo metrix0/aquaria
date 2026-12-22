@@ -180,7 +180,7 @@ export function createCharacterRenderer(ctx) {
       [x + swing, y + 5 - Math.floor(Math.abs(swing) / 2)], skin, shirt, far, ring, venom);
   }
 
-  function head(style, hair, skin, x, y, sway) {
+  function head(style, hair, skin, x, y, sway, blink = false) {
     ctx.save();
     ctx.translate(x, y);
     if (style === 'ponytail') {
@@ -196,7 +196,8 @@ export function createCharacterRenderer(ctx) {
     rect(-1, 3, 5, 5, skin.face);
     rect(4, 5, 2, 2, skin.arm);
     rect(1, 8, 3, 1, skin.face);
-    rect(3, 4, 1, 2, eye);
+    if (blink) rect(2, 5, 2, 1, skin.shade);
+    else rect(3, 4, 1, 2, eye);
     rect(-2, 6, 1, 1, skin.hand);
     rect(2, 7, 2, 1, skin.hand);
     if (style !== 'shaved') {
@@ -673,16 +674,21 @@ export function createCharacterRenderer(ctx) {
     rect(-(waist - 3) / 2, 16, waist - 2, 1, '#5e4946');
     rect(-1, 16, 2, 1, '#d9ac75');
     if (!strideWeight) leg([1, 17], climb ? climbFoot(1, secondRung) : nearFoot, pants, false, swimming && !climb, feetGear);
-    head(hairStyles[appearance.hair], hair, skin, 0, 0, swimming ? -Math.sign(kick) : 0);
-    if (gear) divingSnorkel(0, 0, gear);
+    const resting = !reducedMotion && player.grounded && !climb && !swimming && !dancing &&
+      !attack && !miningSwing && speed < 3 && !(player.stun > 0);
+    const breath = resting && Math.sin(time*2.4) > .48 ? -1 : 0;
+    const blink = resting && time % 4.9 > 4.76;
+    const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
+    head(hairStyles[appearance.hair], hair, skin, 0, breath, sway, blink);
+    if (gear) divingSnorkel(0, breath, gear);
     rect(-2, 9, 5, 1, '#efc48d');
     rect(-2, 10, 2, 1, '#b4755a');
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
     if (climb && !attack && !miningSwing && !(player.beastDrinkTime > 0)) drawClimbArm(1, firstRung);
-    else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11);
+    else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11 + breath);
     drawMuscles(11);
-    drawParrot(-shoulderX - 1, 5);
+    drawParrot(-shoulderX - 1, 5 + breath);
 
     if (swimming) {
       for (let i = 0; i < 3; i++) {

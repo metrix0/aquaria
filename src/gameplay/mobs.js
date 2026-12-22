@@ -14,7 +14,7 @@ import { isCaveRefuge } from '../world/island-cave.js';
 
 import { playerWaterborne, takeDamage } from './player.js';
 import { crabCollides, crabSpec, stepCrab } from './friends/crab.js';
-import { fishCollides, fishSpec, stepFish, snapshotFishSchools, stepSchoolFish } from './friends/fish.js';
+import { fishCollides, fishSpec, stepFish, huntingFish, snapshotFishSchools, stepSchoolFish } from './friends/fish.js';
 import { mermaidCollides, mermaidSpec, stepMermaid } from './friends/mermaid.js';
 import { naturalSpawnHidden, updateEnemySpawns } from './enemies/enemy-fish.js';
 import { jellyfishShockRadius, jellyfishSpec, stepJellyfish } from './enemies/jellyfish.js';
@@ -401,7 +401,8 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
   }
   enemies.hitCooldown = Math.max(0, enemies.hitCooldown - dt);
   const waterborne=new Map(targets.map(p=>[p,playerWaterborne(world,p)]));
-  const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, playerWaterborne(world,player), Math.hypot(player.dx,player.dy)>14||mining);
+  const predators = huntingFish(world.mobs);
+  const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, playerWaterborne(world,player), Math.hypot(player.dx,player.dy)>14||mining, predators);
   let hit;
 
   for (const mob of [...world.mobs]) {
@@ -601,6 +602,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
       }
     } else if (mob.kind === 'fish') {
       const fishHit = stepFish(world, player, mob, dt, time, enemies, {
+        predators,
         dist,
         diffX,
         diffY,

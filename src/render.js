@@ -42,6 +42,7 @@ import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
 import { drawContacts } from "./combat-feedback.js";
+import { drawBossArrival } from "./boss-hud.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
 import { playerHeadInWater, playerInWater } from "./gameplay/player.js";
@@ -98,6 +99,7 @@ import {
 } from "./world/underground-lighting.js";
 import { atmosphereTint, auroraWorldX, auroraBloomWorldX, hasBackgroundWall, nightShadeAlpha } from "./world/atmosphere.js";
 import { createSceneAtmosphere } from "./world/scene-atmosphere.js";
+import { drawBiomeEvents, drawSkyBanks, rainDensity } from "./world/immersion.js";
 import { drawMovingLights, groundShadow, movingLights } from "./world/scene-lighting.js";
 import { lightningAt, lightningAnchor, distantThunderAt } from "./lightning.js";
 import { visibleMeteors } from "./world/meteors.js";
@@ -507,7 +509,8 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function sky(camera, surface, time, { darkness, night, skyProgress, rain, atmosphere, dayAtmosphere, sunIntensity = 1 }, reducedMotion = false) {
+  function sky(camera, surface, time, conditions, reducedMotion = false) {
+    const { darkness, night, skyProgress, rain, atmosphere, dayAtmosphere, sunIntensity = 1 } = conditions;
     if (surface <= 0) return;
     const { width } = camera;
     const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
@@ -673,7 +676,8 @@ export function createRenderer(canvas) {
       }
     }
 
-    ctx.globalAlpha = (1 - darkness * 0.65) * (atmosphere === "sunny" ? .35 : atmosphere === "cloudy" ? 1.3 : .85);
+    drawSkyBanks(ctx, rect, camera, surface, reducedMotion ? 0 : time, conditions);
+    ctx.globalAlpha = (1 - darkness * 0.65) * (atmosphere === "sunny" ? .25 : atmosphere === "cloudy" ? .95 : .55);
     for (let i = -2; i < 18; i++) {
       const span = Math.max(960, width + 260);
       const raw =
@@ -889,7 +893,7 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.strokeStyle = "#c3e5e9";
     ctx.lineWidth = 1;
-    for (const { tx, y, water } of impacts) {
+    for (const { tx, y, water, density } of impacts) {
       const interval = 0.58 + noise(tx, 281) * 0.62;
       const elapsed = time + noise(tx, 282) * interval;
       const strike = Math.floor(elapsed / interval);
@@ -905,7 +909,7 @@ export function createRenderer(canvas) {
       const surfaceY = water
         ? y + surfaceWave(x - WEST_EXTENSION * TILE, time)
         : y;
-      ctx.globalAlpha = intensity * (1 - progress) * 0.88;
+      ctx.globalAlpha = density * intensity * (1 - progress) * 0.88;
       if (water) {
         ctx.beginPath();
         ctx.ellipse(
@@ -930,7 +934,7 @@ export function createRenderer(canvas) {
     camera,
     surface,
     time,
-    { rain: intensity, rainSlope: slope },
+    { rain: intensity, rainSlope: slope, front },
   ) {
     if (intensity <= 0 || surface <= 0) return;
     const { width } = camera;
@@ -959,7 +963,7 @@ export function createRenderer(canvas) {
       ctx.rect(tx * TILE - xOffset, 0, TILE, height);
       rainBottom = Math.max(rainBottom, height);
       if (height <= camera.height + 5)
-        impacts.push({ tx, y: height, water: waterTileAt(world, tx, ty) });
+        impacts.push({ tx, y: height, water: waterTileAt(world, tx, ty), density: rainDensity(tx*TILE, front) });
     }
     ctx.clip();
     ctx.globalAlpha = intensity * 0.74;
@@ -981,8 +985,10 @@ export function createRenderer(canvas) {
       (xOffset + width - Math.min(topShift, bottomShift)) / bandWidth,
     );
     for (let band = firstBand; band < endBand; band++) {
+      const density = rainDensity((band+.5)*bandWidth, front);
       for (let drop = 0; drop < dropsPerBand; drop++) {
         const i = band * dropsPerBand + drop;
+        if (noise(i,274) > density) continue;
         const trackX = (band + noise(i, 271)) * bandWidth - xOffset;
         const speed = 140 + noise(i, 272) * 75;
         const phase = (noise(i, 273) * fall + time * speed) % fall;
@@ -5534,6 +5540,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     targetMob,
     particles,
     contacts,
+    bossIntro,
     contactTime,
     reducedMotion,
     conditions,
@@ -5658,6 +5665,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const bend = plantMotion(world, camera, player, peers, time, conditions, still);
     terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow);
     if (!still) drawMotes(rect, world, camera, player, time, conditions);
+    if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
     groundEffects(rect, world, player, time, miningSwing, still);
     if (!inTemple) drawGatekeeperArena(ctx, world, camera, time);
     doors(world, player, camera);
@@ -5952,6 +5960,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     tintWater(camera, surface, water);
+    if (bossIntro && !still) drawBossArrival(ctx, camera, bossIntro);
     inkOverlay(camera, player);
     blindnessOverlay(camera, player);
     if ((player.confused ?? 0) > 0) {

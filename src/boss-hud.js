@@ -4,10 +4,48 @@ import { formatBossHp } from './kraken-art.js';
 import { clamp } from './world/generation.js';
 
 const accents = {
+  kraken: '#ca9aef', 'jade-serpent': '#b7ffb4',
   gatekeeper: '#ffc580', 'captain-ghost': '#a0eaff',
   'false-wayfarer': '#b6e993', 'false-warden': '#ff9e85', 'false-scholar': '#c8a2ff',
   'bone-parasite': '#f7d9a4',
 };
+
+// Frame the existing camera lead. The HUD and attack warnings are drawn
+// above this pass and the encounter never takes control away from the player.
+export function bossArrival(boss, age) {
+  if (!boss || age <= 0 || age >= 1.65 || bossWarning(boss.mob)) return null;
+  return { color: accents[boss.id] ?? '#88efbf', strength: Math.sin(Math.PI*age/1.65) };
+}
+
+export function drawBossArrival(ctx, camera, arrival) {
+  const {width, height} = camera;
+  const {strength, color} = arrival;
+  const bar = Math.round(Math.min(12, height*.03)*strength);
+  if (!bar) return;
+  ctx.save();
+  const fade = ctx.createLinearGradient(0, 0, 0, height);
+  fade.addColorStop(0, '#05091bdd');
+  fade.addColorStop(.24, '#05091b00');
+  fade.addColorStop(.76, '#05091b00');
+  fade.addColorStop(1, '#05091bdd');
+  ctx.globalAlpha = strength*.75;
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#06081a';
+  ctx.fillRect(0,0,width,bar);
+  ctx.fillRect(0,height-bar,width,bar);
+  ctx.fillStyle = color;
+  const length = Math.round(width*.29*strength);
+  for (const y of [bar,height-bar-1]) {
+    for (const side of [-1,1]) {
+      const end = side < 0 ? length : width-length;
+      ctx.fillRect(side < 0 ? 0 : end, y, length, 1);
+      ctx.fillRect(end-1,y-1,3,3);
+      ctx.fillRect(end-side*6,y,2,1);
+    }
+  }
+  ctx.restore();
+}
 
 // Only announce attacks while the enemy is actually winding up.
 export function bossWarning(mob) {

@@ -3,6 +3,7 @@ import { JUNGLE_CAVE, TILE, WATER_ROW, WEST_EXTENSION, clamp, noise } from './ge
 import { ROOT_GROVE } from './island-cave.js';
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from './shipwreck.js';
 import { WATER_TEMPLE_ZONE } from './water-temple-interior.js';
+import { cloudShade } from './immersion.js';
 
 // RGB overlay (128 is neutral), mist RGB and maximum mist opacity in bytes.
 const coast = [162, 135, 101, 255, 222, 161, 34];
@@ -107,6 +108,7 @@ export function createSceneAtmosphere(canvas, firstCaveRows, jungleMixAt) {
     for (let x = left; x < right; x++) {
       const ground = firstCaveRows[x];
       const green = jungleMixAt((x+.5)*TILE);
+      const shade = inTemple || top >= ground ? 0 : cloudShade((x+.5)*TILE, time, conditions);
       let index = stride + x-left+1;
       for (let y = top, p = 4*(x-left); y < bottom; y++, p += 4*width, index += stride) {
         const below = inTemple || y >= ground;
@@ -117,6 +119,14 @@ export function createSceneAtmosphere(canvas, firstCaveRows, jungleMixAt) {
         colors[p+1] = palette[1];
         colors[p+2] = palette[2];
         colors[p+3] = sky ? air*53*(1-conditions.darkness) : below ? 78 : 112;
+        if (shade && !below) {
+          const depth = Math.max(0,y-WATER_ROW);
+          const shadow = shade * (sky ? air*air : clamp(1-depth/12,0,1));
+          colors[p] -= shadow*275;
+          colors[p+1] -= shadow*205;
+          colors[p+2] -= shadow*95;
+          colors[p+3] += shadow*165;
+        }
         if (solids[index] || !air) {
           data[p+3] = 0;
           continue;

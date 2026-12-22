@@ -3,6 +3,7 @@ import { mobSpec } from './gameplay/mobs.js';
 import { tileAt, treeAt, waterTileAt } from './world.js';
 import { JUNGLE_ISLAND, TILE, WEST_EXTENSION, clamp, groundAt, noise } from './world/generation.js';
 import { inRootGrove } from './world/island-cave.js';
+import { currentAt } from './world/immersion.js';
 
 // Index by horizontal reach so a grove of hundreds of blades only checks nearby bodies.
 export function plantMotion(world, camera, player, peers, time, conditions, still) {
@@ -30,6 +31,8 @@ export function plantMotion(world, camera, player, peers, time, conditions, stil
   return (x, y, length, exposed = false) => {
     const wave = Math.sin(time * 1.8 + x * .047 + y * .019);
     let bend = wave * .095 + (exposed ? wind * (.22 + wave * .08) : 0);
+    if (!exposed && waterTileAt(world, Math.floor(x/TILE), Math.floor((y-Math.sign(length))/TILE)))
+      bend += currentAt(x,y,time)*.32;
     const nearby = bands.get(Math.floor(x / 64));
     if (nearby) for (const body of nearby) {
       const dx = x - body.x, dy = y - length * .4 - body.y;
@@ -75,6 +78,8 @@ export function drawMotes(rect, world, camera, player, time, conditions) {
       const column = tx - WEST_EXTENSION;
       const shimmer = Math.cos(phase * 1.8) > .4;
       if (waterTileAt(world, tx, ty)) {
+        const drift = x + currentAt(x,y,time)*14;
+        if (waterTileAt(world, Math.floor(drift/TILE), ty)) x = drift;
         rect(x, y, seed > .73 ? 2 : 1, 1, shimmer ? '#c3faf5a6' : '#99dfdb62');
       } else if (!world.grid && inRootGrove(column, ty)) {
         if (shimmer) rect(x - 1, y - 1, 4, 4, '#ffc55529');

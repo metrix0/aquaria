@@ -70,17 +70,26 @@ export function worldConditions(seconds, weatherSeed, mode = 'auto') {
   const start = 90 + noise(window, 1, weatherSeed) * 125;
   const duration = 30 + noise(window, 2, weatherSeed) * 25;
   const rainTime = seconds % weatherWindow - start;
-  const rain = noise(window, 3, weatherSeed) < rainChance
+  const shower = noise(window, 3, weatherSeed) < rainChance;
+  const rain = shower
     ? smoothStep(Math.min(rainTime, duration - rainTime) / 4)
     : 0;
   const direction = noise(window, 4, weatherSeed) < .5 ? -1 : 1;
   const slope = .12 + noise(window, 5, weatherSeed) * .48;
+  const clearing = rainTime - duration;
+  const front = shower ? {
+    center: 1430 * noise(window, 6, weatherSeed) + direction * rainTime * 23,
+    cover: smoothStep(Math.min(rainTime+16, 18-clearing)/16),
+    bow: noise(window, 7, weatherSeed) < .34
+      ? smoothStep(Math.min(clearing, 24-clearing)/7) : 0,
+  } : null;
 
   return {
     night,
     skyProgress: night ? (phase - daySeconds) / (cycleSeconds - daySeconds) : phase / daySeconds,
     darkness: smoothStep(Math.min(dusk, dawn)),
     rain,
+    front,
     rainSlope: rain > 0 ? direction * slope : 0,
     atmosphere: night ? nightMood : dayMood,
     dayAtmosphere: dayMood,
