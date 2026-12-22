@@ -29,6 +29,11 @@
     <div class="menu-content">
       <h1 class="menu-brand"><img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
       <nav class="menu-actions" aria-label="Main menu">
+        <button id="continue-world" class="menu-button continue-card" type="button" hidden>
+          <canvas width="36" height="33" aria-hidden="true"></canvas>
+          <span><small>Continue</small><strong id="continue-name"></strong><small id="continue-detail"></small></span>
+          <svg class="ui-icon action-glyph" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
+        </button>
         <button id="start-game" class="menu-button primary" type="button" aria-labelledby="solo-label" aria-describedby="solo-detail">
           <span class="menu-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg></span><span><strong id="solo-label">Singleplayer</strong><small id="solo-detail">Start a private world</small></span><svg class="ui-icon action-glyph" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>
         </button>
@@ -50,6 +55,24 @@
   <dialog id="account-panel" class="small-panel" aria-labelledby="account-title">
     <button class="dialog-close" type="button" data-close aria-label="Back to main menu"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button>
     <h2 id="account-title">Save across devices</h2>
+    <section id="start-settings" hidden>
+      <fieldset id="audio-settings"><legend>Audio</legend>
+        <label>Master<input id="volume-master" data-audio="master" type="range" min="0" max="100"><output for="volume-master"></output></label>
+        <label>Music<input id="volume-music" data-audio="music" type="range" min="0" max="100"><output for="volume-music"></output></label>
+        <label>Ambience<input id="volume-ambience" data-audio="ambience" type="range" min="0" max="100"><output for="volume-ambience"></output></label>
+        <label>Effects<input id="volume-sfx" data-audio="sfx" type="range" min="0" max="100"><output for="volume-sfx"></output></label>
+        <label>Interface<input id="volume-ui" data-audio="ui" type="range" min="0" max="100"><output for="volume-ui"></output></label>
+      </fieldset>
+      <fieldset><legend>Graphics &amp; accessibility</legend>
+        <label><input type="checkbox" data-pref="stillScene">Still menu background</label>
+        <label><input type="checkbox" data-pref="reduceMotion">Reduce motion in menus and gameplay</label>
+      </fieldset>
+      <fieldset><legend>Controls</legend>
+        <label><input type="checkbox" data-pref="spaceJump">Use Space or ↑ for jump (disable W)</label>
+        <small>A / D or ← / → to move · E to interact · Tab for backpack</small>
+      </fieldset>
+      <h3>Account &amp; saves</h3>
+    </section>
     <p id="account-description">Sign in by email to sync your worlds. Guest saves stay in this browser.</p>
     <form id="account-form">
       <label for="account-email">Email address</label>

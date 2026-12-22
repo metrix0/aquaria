@@ -3,7 +3,8 @@ import { bossArrival, cameraLead, createBossHud, createBossTracker, frameKraken 
 import { createCombatFeedback } from './combat-feedback.js';
 import { createEnvironmentAudio } from './world/environment-audio.js';
 import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
-import { playSound } from './audio/engine.js';
+import { reducedEffects } from './display-preferences.js';
+import { audio, playSound } from './audio/engine.js';
 import { createWorldAudio } from './gameplay/world-audio.js';
 import { lootCatalog } from './loot-catalog.js';
 import { bindAudioControls } from './audio/controls.js';
@@ -59,9 +60,15 @@ const worldId = active();
 const soloSave = createBrowserSave(saveKey(worldId));
 let hosting = false;
 let combatSync;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = reducedEffects();
 const newAppearance = consumeNewGame();
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
+if (arrival) {
+  // Resume the shared mixer after navigation when browser policy allows it.
+  void audio.unlock().then(ready => {
+    if (ready && arrival.active) playSound('sfx.world.landfall');
+  });
+}
 const available = Boolean(config.url && config.publishableKey);
 const viewport = { width: 1, height: 1 };
 const camera = { x: 0, y: 0, width: 1, height: 1, swimSeconds: 0, swimBlend: 0, crawlSeconds: 0 };

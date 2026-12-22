@@ -37,6 +37,12 @@ export function createIslandReveal(reducedMotion = false) {
     opacity: '1', pointerEvents: 'auto',
     transition: reducedMotion ? 'none' : 'opacity 1650ms ease-in-out',
   });
+  if (!reducedMotion) {
+    veil.className = 'island-landfall';
+    const light = document.createElement('div');
+    light.className = 'landfall-light';
+    veil.append(light);
+  }
   document.body.append(veil);
   let started = false;
   let finished = false;

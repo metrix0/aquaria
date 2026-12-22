@@ -1,3 +1,8 @@
+import { preference, reducedEffects, setPreference } from '../src/display-preferences.js';
+import { createCharacterRenderer } from '../src/character.js';
+import { areaFor } from '../src/audio/director.js';
+import { START_WORLD_TIME } from '../src/environment.js';
+import { TILE, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
 import { audio } from '../src/audio/engine.js';
 import { bindAudioControls } from '../src/audio/controls.js';
 import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
@@ -20,7 +25,13 @@ const email = byId('account-email');
 const name = byId('world-name');
 const soundButton = byId('menu-sound');
 const canSignIn = Boolean(config.url && config.publishableKey);
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+for (const control of document.querySelectorAll('[data-pref]')) {
+  control.checked = preference(control.dataset.pref);
+  control.addEventListener('change', () => {
+    setPreference(control.dataset.pref, control.checked);
+    window.dispatchEvent(new Event('aquaria-preferences'));
+  });
+}
 const actions = ['start-game', 'multiplayer', 'load-game', 'game-options'];
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let mode;
@@ -91,7 +102,59 @@ function status(id, text = '') {
   element.hidden = !text;
 }
 
+const resumeButton = byId('continue-world');
+const drawExplorer = createCharacterRenderer(resumeButton.querySelector('canvas').getContext('2d'));
+let menuSession;
+
+function lastWorld() {
+  const id = localStorage.getItem('aquaria.last') || 'legacy';
+  return worlds().find(world => world.id === id && (!world.owner || world.owner === menuSession?.user?.id));
+}
+
+function renderContinue() {
+  resumeButton.hidden = true;
+  try {
+    const world = lastWorld();
+    if (!world) return;
+    const snapshot = JSON.parse(localStorage.getItem(saveKey(world.id)));
+    if (!snapshot?.player) return;
+    const { x, y } = snapshot.player;
+    const details = [];
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const player = { x: x + WEST_EXTENSION * TILE, y, height: 23 };
+      const region = areaFor({ player }, y > WATER_ROW * TILE);
+      details.push(region.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase()));
+    }
+    if (Number.isFinite(snapshot.worldTime)) {
+      const minutes = Math.floor(Math.max(0, snapshot.worldTime - START_WORLD_TIME) / 60);
+      details.push(minutes < 1 ? '<1 min solo' : minutes + ' min solo');
+    }
+    byId('continue-name').textContent = world.name;
+    byId('continue-detail').textContent = details.join(' · ');
+    const canvas = resumeButton.querySelector('canvas');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    drawExplorer({ x: 18, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, normalizeAppearance(snapshot.appearance));
+    resumeButton.hidden = false;
+  } catch { /* Leave new-game actions available if a local save cannot be read. */ }
+}
+resumeButton.addEventListener('click', () => {
+  const world = lastWorld();
+  if (!world || !localStorage.getItem(saveKey(world.id))) { renderContinue(); return; }
+  selectWorld(world.id);
+  enterGame();
+});
+window.addEventListener('storage', renderContinue);
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  leaving = false;
+  byId('page-fade').classList.remove('visible');
+  renderContinue();
+});
+renderContinue();
+
 function renderAccount(session) {
+  menuSession = session;
+  renderContinue();
   const address = session?.user?.email;
   byId('signed-in-email').textContent = address || '';
   byId('signed-in-account').hidden = !address;
@@ -130,9 +193,9 @@ void watchAccount();
 function enterGame() {
   if (leaving) return;
   leaving = true;
-  playSound('sfx.ui.confirm');
+  playSound('sfx.movement.water-enter', { gain: .85 });
   byId('page-fade').classList.add('visible');
-  setTimeout(() => location.assign('/play'), reducedMotion.matches ? 0 : 330);
+  setTimeout(() => location.assign('/play'), reducedEffects() ? 0 : 520);
 }
 
 const editor = createCharacterEditor(panel, (appearance) => {
@@ -230,7 +293,8 @@ async function choose(action) {
     proceed(session);
     return;
   }
-  byId('account-title').textContent = options ? 'Account & saves' : 'Save across devices';
+  byId('start-settings').hidden = !options;
+  byId('account-title').textContent = options ? 'Options' : 'Save across devices';
   byId('account-description').textContent = session ? 'Signed in as ' + session.user.email
     : 'Sign in by email to sync your worlds. Guest saves stay in this browser.';
   form.hidden = !canSignIn || Boolean(session);

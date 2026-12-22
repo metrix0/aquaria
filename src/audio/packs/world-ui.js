@@ -48,6 +48,7 @@ export default {
   'sfx.world.pirate.splash': world('pirate-splash', 3, .82, 540, .12, 2),
   'sfx.world.pirate.board': world('pirate-board', 3, .8, 420),
   'sfx.world.pirate.sink': world('pirate-sink', 1, .9, 850, 1, 3),
+  'sfx.world.landfall': { bus: 'sfx', files: ['world-ui/island-landfall.wav'], gain: .9, pitchVariance: 0 },
   'sfx.ui.navigate': ui('ui-navigate', 4),
   'sfx.ui.confirm': ui('ui-confirm', 3),
   'sfx.ui.cancel': ui('ui-cancel', 3),

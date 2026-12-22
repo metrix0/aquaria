@@ -1335,3 +1335,20 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .boss-eye-aura { animation: none; }
   .boss-bar-fill, .boss-bar-ghost, .boss-bar { transition: none; }
 }
+
+/* The new-world veil catches surface light before the shoreline comes into view. */
+.island-landfall { overflow: hidden; }
+.landfall-light {
+  position: absolute; inset: -20%;
+  background: radial-gradient(ellipse at 55% 0%, #74cebca8, transparent 56%),
+    repeating-conic-gradient(from 145deg at 53% -9%, #86d8d315 0 3deg, transparent 6deg 13deg),
+    linear-gradient(#143d4b,#061320);
+  animation: landfall-surface 1.85s ease-out both;
+}
+.landfall-light::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 60%, transparent 26%, #abdccd4d 27%, transparent 28%, transparent 35%, #abdccd26 36%, transparent 37%);
+  animation: landfall-rings 1.75s ease-out both;
+}
+@keyframes landfall-surface { from { transform: translateY(6%) scale(1.1); opacity: .15; } to { transform: translateY(-3%); opacity: .9; } }
+@keyframes landfall-rings { from { transform: scale(.45); } to { transform: scale(1.65); opacity: 0; } }

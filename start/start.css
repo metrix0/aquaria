@@ -288,3 +288,45 @@ input::placeholder { color: #9ab0b2; }
   .ruins img { transform: none !important; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
+
+/* Sunbeams drift over the ruins behind the existing schools and jellyfish. */
+.start-scene::before {
+  content: ""; position: absolute; inset: -8% -4%; z-index: 1; pointer-events: none;
+  background: conic-gradient(from 143deg at 79% -12%, transparent 0deg 9deg, #b8f6e917 11deg, transparent 15deg 20deg, #d5ffef21 22deg, transparent 25deg 32deg, #8cf6ef15 34deg, transparent 38deg);
+  mask-image: linear-gradient(black, #0009 58%, transparent);
+  animation: shaft-drift 14s ease-in-out infinite alternate;
+}
+@keyframes shaft-drift { to { transform: translateX(-2%) rotate(-3deg); opacity: .58; } }
+.menu-button:is(:focus-visible,:hover) {
+  border-color: #e1c698; box-shadow: inset 3px 0 #d7b985, 0 3px 18px #02101477;
+}
+.menu-icon, .action-glyph { transition: transform .22s ease, filter .22s ease; }
+.menu-button:is(:focus-visible,:hover) .menu-icon { transform: translateY(-2px); filter: drop-shadow(0 0 5px #9cf9dfaa); }
+.menu-button:is(:focus-visible,:hover) .action-glyph { transform: translateX(2px); color: var(--gold); }
+.continue-card { grid-template-columns: 52px minmax(0,1fr) 16px; border-color: #ad9569; background: linear-gradient(105deg,#163d44,#102530); }
+.continue-card canvas { width: 52px; image-rendering: pixelated; }
+.continue-card strong { overflow-wrap: anywhere; }
+.continue-card small:first-child { color: var(--gold); }
+#start-settings fieldset { margin: 16px 0; border: 0; border-top: 1px solid var(--line); padding: 8px 0 0; }
+#start-settings legend { padding-right: 10px; color: var(--gold); font-weight: 600; }
+#start-settings label { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+#start-settings input { accent-color: var(--aqua); }
+#start-settings #audio-settings label { display: grid; grid-template-columns: 5em 1fr 3em; }
+#start-settings input[type=range] { width: 100%; min-width: 0; }
+#start-settings output { text-align: right; font-variant-numeric: tabular-nums; }
+#start-settings small { color: var(--soft); }
+.page-fade { background: radial-gradient(ellipse at 65% 0%, #17494d, #071c29 53%, #030c13); transition-duration: .48s; }
+.page-fade.visible::after {
+  content: ""; position: absolute; inset: -30%; border-radius: 50%;
+  background: radial-gradient(ellipse, transparent 44%, #a6efda30 48%, transparent 52%);
+  animation: dive-ripple .52s ease-out both;
+}
+@keyframes dive-ripple { from { transform: scale(.3); } to { transform: scale(1.3); opacity: 0; } }
+#account-panel, #customize-panel, #world-panel { --menu-closed-transform: translateY(12px) scale(.985); }
+.still-scene .start-scene canvas, .still-scene .start-scene::before { display: none; }
+.still-scene .ruins img { transform: none !important; }
+.reduce-effects *, .reduce-effects *::before, .reduce-effects *::after { animation: none !important; transition-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .start-scene::before, .page-fade.visible::after { animation: none; }
+  .menu-button:hover .menu-icon, .menu-button:hover .action-glyph { transform: none; }
+}

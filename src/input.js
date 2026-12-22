@@ -1,3 +1,5 @@
+import { preference } from './display-preferences.js';
+
 const movement = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
@@ -6,6 +8,7 @@ const movement = {
 };
 
 export function bindInput(canvas, camera, actions) {
+  const disableW = preference('spaceJump');
   const keys = new Set();
   const moveKeys = new Set(Object.values(movement).flat());
   const pointer = { x: 0, y: 0, active: false };
@@ -70,6 +73,7 @@ export function bindInput(canvas, camera, actions) {
       actions.pause();
       return;
     }
+    if (disableW && code === 'KeyW') return;
     if (moveKeys.has(code)) {
       event.preventDefault();
       if (!event.repeat && movement.up.includes(code)) jump = true;

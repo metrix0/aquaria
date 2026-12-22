@@ -1,3 +1,4 @@
+import { preference, reducedEffects } from '../src/display-preferences.js';
 import { renderRuins } from './ruins.js';
 import { jellyfish, manta, school } from './wildlife.js';
 
@@ -165,7 +166,10 @@ function animate(now) {
 function sync() {
   cancelAnimationFrame(frame);
   last = 0;
-  if (reduced.matches || document.hidden || !ctx) return;
+  const still = reducedEffects() || preference('stillScene');
+  document.documentElement.classList.toggle('still-scene', still);
+  document.documentElement.classList.toggle('reduce-effects', reducedEffects());
+  if (still || document.hidden || !ctx) return;
   if (render === undefined && image.naturalWidth) render = renderRuins(ruins, image);
   resize();
   frame = requestAnimationFrame(animate);
@@ -187,6 +191,7 @@ window.addEventListener('pointerup', event => { if (event.pointerType !== 'mouse
 window.addEventListener('pointercancel', center);
 document.documentElement.addEventListener('pointerleave', center);
 window.addEventListener('resize', sync);
+window.addEventListener('aquaria-preferences', sync);
 document.addEventListener('visibilitychange', sync);
 reduced.addEventListener('change', sync);
 ruins.addEventListener('webglcontextlost', event => {
