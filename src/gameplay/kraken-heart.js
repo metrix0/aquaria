@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { ADDONS } from '../content.js';
 import { TILE } from '../world/generation.js';
 import { mobSpec } from './mobs.js';
@@ -49,6 +50,7 @@ export function stepKrakenHeart(game, dt, effects) {
   const blinded = blindMobsAround(world, x, y, reach, blindSeconds);
   game.inkReadyAt = game.elapsed + cooldown;
   game.inkCloud = { x, y, radius: reach, age: 0 };
+  combatSound('relic.kraken-heart');
   effects.push({
     x, y, color: '#140d1f', count: 26, spread: reach * 1.4,
     message: blinded

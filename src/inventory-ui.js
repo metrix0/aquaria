@@ -1,3 +1,4 @@
+import { playSound } from './audio/engine.js';
 import { ADDONS, ARROW, BOW, CHEST_SIZE, FEET_GEAR, KELP_DRESSING, MATERIAL, POISON_ARROW, SNORKELS, FOODS, STEW, stewRecipe } from './content.js';
 import { BACKPACK_SIZE, EQUIPMENT_ITEMS, GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, HOTBAR_SIZE, ITEMS, ROOT_RING, weaponDamageMultiplier } from './inventory.js';
 import { TILE } from './world/generation.js';
@@ -260,12 +261,13 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (moveInventoryStack(chestId, source, target)) {
       chestStatus.textContent = '';
       onMove();
-    }
+      playSound('sfx.ui.confirm');
+    } else playSound('sfx.ui.invalid');
   }
 
   function activate(button) {
     if (picked) move(picked, button);
-    else if (stackAt(button)) pick(button);
+    else if (stackAt(button)) { pick(button); playSound('sfx.ui.navigate'); }
   }
 
   function endGesture() {
@@ -278,7 +280,8 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (!canMove() || gesture) return;
     showTooltip(null);
     pick(null);
-    if (collectChest(chestId)) onMove();
+    if (collectChest(chestId)) { onMove(); playSound('sfx.ui.confirm'); }
+    else playSound('sfx.ui.invalid');
     chestStatus.textContent = collectAll.disabled ? '' : 'Inventory full. Remaining items are in the chest.';
   });
 

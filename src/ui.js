@@ -1,3 +1,4 @@
+import { playSound } from './audio/engine.js';
 import { bindSupport } from './support-ui.js';
 import { createLifeAnimation } from './life-animation.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, breathFlaskCooldown, breathFlaskTimeLabel } from './breath-flask.js';
@@ -236,8 +237,13 @@ export function createUI(actions, version) {
   const skyPanels = new Set([byId('classes-panel'), byId('skilltree-panel')]);
   let skyProgress = 0;
   const skyReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function closePanel(panel, immediate = false) {
-    if (!panel.open) return;
+  function closePanel(panel, immediate = false, silent = immediate) {
+    if (!panel.open || panel.classList.contains('sky-leaving') && !immediate) return;
+    if (!silent) {
+      if (panel.id === 'backpack-panel') {
+        playSound(inventoryUI.openChestId() ? 'sfx.world.chest.close' : 'sfx.ui.inventory.close');
+      } else playSound('sfx.ui.cancel');
+    }
     if (!skyPanels.has(panel) || immediate || skyReducedMotion()) {
       panel.classList.remove('sky-leaving');
       panel.close();
@@ -246,7 +252,7 @@ export function createUI(actions, version) {
     }
     panel.classList.add('sky-leaving');
   }
-  for (const panel of skyPanels) {
+  for (const panel of panels) {
     panel.addEventListener('cancel', event => { event.preventDefault(); closePanel(panel); });
     panel.addEventListener('close', () => {
       if (!panel.open) panel.classList.remove('sky-leaving');
@@ -284,6 +290,9 @@ export function createUI(actions, version) {
       panel.style.setProperty('--sky-opacity', String(skyInterfaceOpacity(skyProgress)));
     } else skyProgress = 0;
     panel.showModal();
+    if (id === 'backpack-panel') {
+      if (!source) playSound('sfx.ui.inventory.open');
+    } else if (!source) playSound('sfx.ui.navigate');
   }
 
   bindSupport(open);
@@ -317,7 +326,7 @@ export function createUI(actions, version) {
     button.addEventListener('click', () => open(panels[button.dataset.menu]));
   }
   byId('multiplayer').addEventListener('click', () => open('room-panel'));
-  byId('resume').addEventListener('click', () => byId('pause-panel').close());
+  byId('resume').addEventListener('click', () => closePanel(byId('pause-panel')));
   byId('reset-world').addEventListener('click', actions.restart);
   createDeployUi(byId('deploy'), byId('deploy-age'), byId('deploy-status'), notify);
   const zoomOut = byId('zoom-out');
@@ -416,7 +425,7 @@ export function createUI(actions, version) {
     setWeather(label) {
       weatherValue.value = label;
     },
-    close: (id) => closePanel(byId(id)),
+    close: (id) => closePanel(byId(id), false, true),
     activePanel: () => panels.find((panel) => panel.open)?.id,
     updateSky,
     updateCraft: craftingUI.render,

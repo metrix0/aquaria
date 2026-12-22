@@ -1,3 +1,4 @@
+import { playSound } from '../audio/engine.js';
 import { MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT } from '../content.js';
 import { ITEMS } from '../inventory.js';
 import { solidAt, waterTileAt } from '../world.js';
@@ -240,6 +241,7 @@ export function placeRaftLog(game, slot, wx, wy) {
   raft.pendingSync = true;
   inventory.consume(inventory.hotbar, slot, 1);
   game.dirty = true;
+  playSound('sfx.raft.launch');
   return { ok: true, inventoryChanged: true, message: `Raft started. Lay more logs beside it, up to ${RAFT_TUNING.maxLogs}.` };
 }
 
@@ -307,6 +309,7 @@ export function maintainRaft(game, item) {
     if (raft.anchor.lowered) { raft.vx = 0; raft.vy = 0; raft.dockX = null; }
     touch(raft);
     game.dirty = true;
+    playSound(raft.anchor.lowered ? 'sfx.raft.anchor.lower' : 'sfx.raft.anchor.raise');
     return raft.anchor.lowered ? 'Anchor lowered.' : 'Anchor raised.';
   }
   if (current.kind === 'raft-sail') {
@@ -317,11 +320,14 @@ export function maintainRaft(game, item) {
   }
   touch(raft);
   game.dirty = true;
+  playSound(current.kind === 'raft-leak' ? 'sfx.raft.repair'
+    : sailRaised(raft) ? 'sfx.raft.sail.raise' : 'sfx.raft.sail.lower');
   return current.kind === 'raft-leak' ? 'Leak patched!' : sailRaised(raft) ? 'Sail raised.' : 'Sail lowered.';
 }
 
 function letGo(game, raft) {
   const { player } = game;
+  if (player.isSailingOnRaft && !player.downed && player.health > 0 && raft) playSound('sfx.raft.wheel.release');
   player.isSailingOnRaft = false;
   if (raft && isMine(game, raft.driver)) {
     raft.driver = null;
@@ -347,6 +353,7 @@ export function toggleRaftHelm(game) {
   player.climb = null;
   player.hook = null;
   lockToHelm(raft, player);
+  playSound('sfx.raft.wheel.grab');
   return 'Sailing! A/D to steer. Press E or Space to let go.';
 }
 
@@ -769,6 +776,7 @@ function packRaft(game, part) {
   (world.removedRafts ??= []).push(raft.id);
   if (player.raftId === raft.id) Object.assign(player, { raftId: null, onRaft: false, isSailingOnRaft: false });
   game.dirty = true;
+  playSound('sfx.raft.reclaim');
   return { inventoryChanged: true, message: 'Raft reclaimed. Right-click open water to launch it again.' };
 }
 
@@ -798,6 +806,7 @@ export function launchPackedRaft(game, slot, wx, wy) {
   raft.pendingSync = true;
   inventory.consume(inventory.hotbar, slot, 1);
   game.dirty = true;
+  playSound('sfx.raft.launch');
   return { ok: true, inventoryChanged: true, message: 'Raft launched.' };
 }
 

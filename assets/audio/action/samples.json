@@ -1,0 +1,619 @@
+{
+  "revision": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+  "instruments": {
+    "cello": [
+      {
+        "note": 31,
+        "path": "Strings/Cello Section/spic/spic_G1_v1_RR1.wav"
+      },
+      {
+        "note": 31,
+        "path": "Strings/Cello Section/spic/spic_G1_v1_RR2.wav"
+      },
+      {
+        "note": 35,
+        "path": "Strings/Cello Section/spic/spic_B1_v1_RR1.wav"
+      },
+      {
+        "note": 35,
+        "path": "Strings/Cello Section/spic/spic_B1_v1_RR2.wav"
+      },
+      {
+        "note": 38,
+        "path": "Strings/Cello Section/spic/spic_D2_v1_RR1.wav"
+      },
+      {
+        "note": 38,
+        "path": "Strings/Cello Section/spic/spic_D2_v1_RR2.wav"
+      },
+      {
+        "note": 41,
+        "path": "Strings/Cello Section/spic/spic_F2_v1_RR1.wav"
+      },
+      {
+        "note": 41,
+        "path": "Strings/Cello Section/spic/spic_F2_v1_RR2.wav"
+      },
+      {
+        "note": 45,
+        "path": "Strings/Cello Section/spic/spic_A2_v1_RR1.wav"
+      },
+      {
+        "note": 45,
+        "path": "Strings/Cello Section/spic/spic_A2_v1_RR2.wav"
+      },
+      {
+        "note": 48,
+        "path": "Strings/Cello Section/spic/spic_C3_v1_RR1.wav"
+      },
+      {
+        "note": 48,
+        "path": "Strings/Cello Section/spic/spic_C3_v1_RR2.wav"
+      },
+      {
+        "note": 55,
+        "path": "Strings/Cello Section/spic/spic_G3_v1_RR1.wav"
+      },
+      {
+        "note": 55,
+        "path": "Strings/Cello Section/spic/spic_G3_v1_RR2.wav"
+      },
+      {
+        "note": 59,
+        "path": "Strings/Cello Section/spic/spic_B3_v1_RR1.wav"
+      },
+      {
+        "note": 59,
+        "path": "Strings/Cello Section/spic/spic_B3_v1_RR2.wav"
+      }
+    ],
+    "viola": [
+      {
+        "note": 43,
+        "path": "Strings/Viola Section/spic/Violas_spic_G2_v1_rr1.wav"
+      },
+      {
+        "note": 43,
+        "path": "Strings/Viola Section/spic/Violas_spic_G2_v1_rr2.wav"
+      },
+      {
+        "note": 47,
+        "path": "Strings/Viola Section/spic/Violas_spic_B2_v1_rr1.wav"
+      },
+      {
+        "note": 47,
+        "path": "Strings/Viola Section/spic/Violas_spic_B2_v1_rr2.wav"
+      },
+      {
+        "note": 50,
+        "path": "Strings/Viola Section/spic/Violas_spic_D3_v1_rr1.wav"
+      },
+      {
+        "note": 50,
+        "path": "Strings/Viola Section/spic/Violas_spic_D3_v1_rr2.wav"
+      },
+      {
+        "note": 57,
+        "path": "Strings/Viola Section/spic/Violas_spic_A3_v1_rr1.wav"
+      },
+      {
+        "note": 57,
+        "path": "Strings/Viola Section/spic/Violas_spic_A3_v1_rr2.wav"
+      },
+      {
+        "note": 60,
+        "path": "Strings/Viola Section/spic/Violas_spic_C4_v1_rr1.wav"
+      },
+      {
+        "note": 60,
+        "path": "Strings/Viola Section/spic/Violas_spic_C4_v1_rr2.wav"
+      },
+      {
+        "note": 64,
+        "path": "Strings/Viola Section/spic/Violas_spic_E4_v1_rr1.wav"
+      },
+      {
+        "note": 64,
+        "path": "Strings/Viola Section/spic/Violas_spic_E4_v1_rr2.wav"
+      },
+      {
+        "note": 67,
+        "path": "Strings/Viola Section/spic/Violas_spic_G4_v1_rr1.wav"
+      },
+      {
+        "note": 67,
+        "path": "Strings/Viola Section/spic/Violas_spic_G4_v1_rr2.wav"
+      },
+      {
+        "note": 71,
+        "path": "Strings/Viola Section/spic/Violas_spic_B4_v1_rr1.wav"
+      },
+      {
+        "note": 71,
+        "path": "Strings/Viola Section/spic/Violas_spic_B4_v1_rr2.wav"
+      }
+    ],
+    "strings": [
+      {
+        "note": 50,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav"
+      },
+      {
+        "note": 54,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav"
+      },
+      {
+        "note": 60,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav"
+      },
+      {
+        "note": 64,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav"
+      },
+      {
+        "note": 71,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav"
+      },
+      {
+        "note": 74,
+        "path": "Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav"
+      }
+    ],
+    "bow": [
+      {
+        "note": 31,
+        "path": "Strings/Cello Section/susvib/susvib_G1_v1_1.wav"
+      },
+      {
+        "note": 35,
+        "path": "Strings/Cello Section/susvib/susvib_B1_v1_1.wav"
+      },
+      {
+        "note": 41,
+        "path": "Strings/Cello Section/susvib/susvib_F2_v1_1.wav"
+      },
+      {
+        "note": 45,
+        "path": "Strings/Cello Section/susvib/susvib_A2_v1_1.wav"
+      },
+      {
+        "note": 48,
+        "path": "Strings/Cello Section/susvib/susvib_C3_v1_1.wav"
+      },
+      {
+        "note": 55,
+        "path": "Strings/Cello Section/susvib/susvib_G3_v1_1.wav"
+      },
+      {
+        "note": 59,
+        "path": "Strings/Cello Section/susvib/susvib_B3_v1_1.wav"
+      },
+      {
+        "note": 65,
+        "path": "Strings/Cello Section/susvib/susvib_F4_v1_1.wav"
+      }
+    ],
+    "bass": [
+      {
+        "note": 19,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr1.wav"
+      },
+      {
+        "note": 19,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr2.wav"
+      },
+      {
+        "note": 24,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr1.wav"
+      },
+      {
+        "note": 24,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr2.wav"
+      },
+      {
+        "note": 28,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr1.wav"
+      },
+      {
+        "note": 28,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr2.wav"
+      },
+      {
+        "note": 32,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr1.wav"
+      },
+      {
+        "note": 32,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#1_v1_rr2.wav"
+      },
+      {
+        "note": 37,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr1.wav"
+      },
+      {
+        "note": 37,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C#2_v1_rr2.wav"
+      },
+      {
+        "note": 40,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr1.wav"
+      },
+      {
+        "note": 40,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr2.wav"
+      },
+      {
+        "note": 44,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr1.wav"
+      },
+      {
+        "note": 44,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G#2_v1_rr2.wav"
+      },
+      {
+        "note": 47,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr1.wav"
+      },
+      {
+        "note": 47,
+        "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr2.wav"
+      }
+    ],
+    "harp": [
+      {
+        "note": 38,
+        "path": "Strings/Harp/KSHarp_D2_mf.wav"
+      },
+      {
+        "note": 45,
+        "path": "Strings/Harp/KSHarp_A2_mf.wav"
+      },
+      {
+        "note": 48,
+        "path": "Strings/Harp/KSHarp_C3_mf.wav"
+      },
+      {
+        "note": 52,
+        "path": "Strings/Harp/KSHarp_E3_mf.wav"
+      },
+      {
+        "note": 59,
+        "path": "Strings/Harp/KSHarp_B3_mf.wav"
+      },
+      {
+        "note": 62,
+        "path": "Strings/Harp/KSHarp_D4_mf.wav"
+      },
+      {
+        "note": 69,
+        "path": "Strings/Harp/KSHarp_A4_mf.wav"
+      },
+      {
+        "note": 72,
+        "path": "Strings/Harp/KSHarp_C5_mf.wav"
+      },
+      {
+        "note": 79,
+        "path": "Strings/Harp/KSHarp_G5_mf.wav"
+      },
+      {
+        "note": 83,
+        "path": "Strings/Harp/KSHarp_B5_mf.wav"
+      },
+      {
+        "note": 89,
+        "path": "Strings/Harp/KSHarp_F6_mf.wav"
+      }
+    ],
+    "flute": [
+      {
+        "note": 57,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_A3_v1_1.wav"
+      },
+      {
+        "note": 60,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_C4_v1_1.wav"
+      },
+      {
+        "note": 64,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_E4_v1_1.wav"
+      },
+      {
+        "note": 69,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_A4_v1_1.wav"
+      },
+      {
+        "note": 76,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_E5_v1_1.wav"
+      },
+      {
+        "note": 81,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_A5_v1_1.wav"
+      },
+      {
+        "note": 84,
+        "path": "Woodwinds/Flute/expvib/LDFlute_expvib_C6_v1_1.wav"
+      }
+    ],
+    "clarinet": [
+      {
+        "note": 46,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_A#2_v2_rr1_sum.wav"
+      },
+      {
+        "note": 50,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_D3_v2_rr1_sum.wav"
+      },
+      {
+        "note": 53,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_F3_v2_rr1_sum.wav"
+      },
+      {
+        "note": 58,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_A#3_v2_rr1_sum.wav"
+      },
+      {
+        "note": 65,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_F4_v2_rr1_sum.wav"
+      },
+      {
+        "note": 70,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_A#4_v2_rr1_sum.wav"
+      },
+      {
+        "note": 74,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_D5_v2_rr1_sum.wav"
+      },
+      {
+        "note": 78,
+        "path": "Woodwinds/Clarinet/susLong/DCClar_susLong_F#5_v2_rr1_sum.wav"
+      }
+    ],
+    "bassoon": [
+      {
+        "note": 29,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_F1_v1_rr1.wav"
+      },
+      {
+        "note": 29,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_F1_v1_rr2.wav"
+      },
+      {
+        "note": 33,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_A1_v1_rr1.wav"
+      },
+      {
+        "note": 33,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_A1_v1_rr2.wav"
+      },
+      {
+        "note": 40,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_E2_v1_rr1.wav"
+      },
+      {
+        "note": 40,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_E2_v1_rr2.wav"
+      },
+      {
+        "note": 45,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_A2_v1_rr1.wav"
+      },
+      {
+        "note": 45,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_A2_v1_rr2.wav"
+      },
+      {
+        "note": 48,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_C3_v1_rr1.wav"
+      },
+      {
+        "note": 48,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_C3_v1_rr2.wav"
+      },
+      {
+        "note": 55,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_G3_v1_rr1.wav"
+      },
+      {
+        "note": 55,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_G3_v1_rr2.wav"
+      },
+      {
+        "note": 60,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_C4_v1_rr1.wav"
+      },
+      {
+        "note": 60,
+        "path": "Woodwinds/Bassoon/stac/PSBassoon_C4_v1_rr2.wav"
+      }
+    ],
+    "horn": [
+      {
+        "note": 34,
+        "path": "Brass/F Horn/sus/MOHorn_sus_A#1_v2_1.wav"
+      },
+      {
+        "note": 41,
+        "path": "Brass/F Horn/sus/MOHorn_sus_F2_v2_1.wav"
+      },
+      {
+        "note": 45,
+        "path": "Brass/F Horn/sus/MOHorn_sus_A2_v2_1.wav"
+      },
+      {
+        "note": 48,
+        "path": "Brass/F Horn/sus/MOHorn_sus_C3_v2_1.wav"
+      }
+    ],
+    "glock": [
+      {
+        "note": 67,
+        "path": "Percussion/Glock/glock_medium_G4.wav"
+      },
+      {
+        "note": 72,
+        "path": "Percussion/Glock/glock_medium_C5.wav"
+      },
+      {
+        "note": 79,
+        "path": "Percussion/Glock/glock_medium_G5.wav"
+      },
+      {
+        "note": 84,
+        "path": "Percussion/Glock/glock_medium_C6.wav"
+      },
+      {
+        "note": 91,
+        "path": "Percussion/Glock/glock_medium_G6.wav"
+      },
+      {
+        "note": 96,
+        "path": "Percussion/Glock/glock_medium_C7.wav"
+      }
+    ],
+    "marimba": [
+      {
+        "note": 36,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav"
+      },
+      {
+        "note": 43,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav"
+      },
+      {
+        "note": 47,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav"
+      },
+      {
+        "note": 53,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav"
+      },
+      {
+        "note": 60,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav"
+      },
+      {
+        "note": 67,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav"
+      },
+      {
+        "note": 71,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_B4_loud_01.wav"
+      },
+      {
+        "note": 77,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_F5_loud_01.wav"
+      },
+      {
+        "note": 84,
+        "path": "Percussion/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav"
+      }
+    ],
+    "drum": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/bass/bdrum_f_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/bass/bdrum_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/bass/bdrum_mp_2.wav"
+      }
+    ],
+    "hand": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_mp_2.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_mp_3.wav"
+      }
+    ],
+    "conga": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/congo/open/ethnicHighOpen_hit_f_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/congo/open/ethnicHighOpen_hit_f_2.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/congo/open/ethnicLowOpen_hit_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/other/ethnic/congo/open/ethnicLowOpen_hit_mp_2.wav"
+      }
+    ],
+    "wood": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/log_drum/slitdrum0_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/log_drum/slitdrum1_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/log_drum/slitdrum2_mp_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/log_drum/slitdrum3_mp_1.wav"
+      }
+    ],
+    "shaker": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/Camo's Shaker/shake1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/Camo's Shaker/shake3.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/Camo's Shaker/shake5.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/varWood/Camo's Shaker/shake7.wav"
+      }
+    ],
+    "snare": [
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/snare/drum3_marching/snare3_f_1.wav"
+      },
+      {
+        "note": null,
+        "path": "VSCO 1 Percussion/drums/snare/drum3_marching/snare3_mp_1.wav"
+      }
+    ],
+    "timp": [
+      {
+        "note": null,
+        "path": "Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav"
+      },
+      {
+        "note": null,
+        "path": "Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav"
+      },
+      {
+        "note": null,
+        "path": "Percussion/Timpani/Timpani3_Hit_v3_rr1_Sum.wav"
+      }
+    ]
+  }
+}

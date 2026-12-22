@@ -1,8 +1,12 @@
+import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
+import { playSound } from '../audio/engine.js';
 import { normalizeLives, loseLife, restoreLife, HEART_GEMSTONE, chestHeartGemstone } from '../lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK, BREATH_FLASK_CHEST, breathFlaskCooldown, breathFlaskTimeLabel, normalizeBreathFlaskCooldown } from '../breath-flask.js';
 import { scheduleKelpRegrowth, stepKelpRegrowth } from '../world.js';
 import { wreckChestRareLoot } from '../world/shipwreck.js';
-import { KRAKEN_CHEST_LOOT } from '../loot.js';
+import { KRAKEN_CHEST_LOOT, RARITIES, WILD_CHEST_LOOT_TABLES, WRECK_RARE_DROP, fixedDrop } from '../loot.js';
+import { itemCue, terrainItemCue } from '../audio/packs/items.js';
+import { MATERIAL_IDS } from '../content.js';
 import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
@@ -29,7 +33,7 @@ import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PIST
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
@@ -305,7 +309,10 @@ function stepProjectiles(game, dt) {
       const ty = Math.floor(arrow.y / TILE);
       if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) || solidAt(world, tx, ty)) {
         if (arrow.spell) { arrow.x=prevX; arrow.y=prevY; spellImpact(game,arrow); }
-        else effects.push({ x: arrow.x, y: arrow.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
+        else {
+          combatSurfaceSound(tileAt(world, tx, ty), arrow);
+          effects.push({ x: arrow.x, y: arrow.y, material: tileAt(world, tx, ty) || MATERIAL.wood, count: 4, spread: 42 });
+        }
         removed = true;
         break;
       }
@@ -320,12 +327,13 @@ function stepProjectiles(game, dt) {
           const damage = arrow.damage + ((mob.rooted || 0) > 0 ? arrow.rootedDamage || 0 : 0);
           if (arrow.spell) {
             spellImpact(game,arrow,mob);
-          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true);
+          } else strikeMob(game, mob, damage, Math.atan2(arrow.dy, arrow.dx), arrow.knockback, true, 'arrow');
           arrow.hitMobs?.add(mob);
           if (arrow.poisonDuration > 0 && mob.health > 0) {
             mob.poison = Math.max(mob.poison ?? 0, arrow.poisonDuration);
             world.remoteMobStatus?.(mob,['poison']);
             mob.poisonTick = mob.poisonTick ?? 1;
+            combatSound('poison.apply', mob);
           }
           if ((arrow.pierce || 0) > 0) {
             arrow.pierce--;
@@ -368,6 +376,7 @@ export function useDressing(game, slot) {
   }
   if (catalyst) player.catalystSeconds = Math.max(player.catalystSeconds || 0, buffs.catalystSeconds);
   game.dirty = true;
+  playSound(itemCue('use', KELP_DRESSING.id));
   return { inventoryChanged: true, message: 'Remedy used' +
     (healed ? ': +' + Math.round(healed) + ' health' : '') +
     (catalyst ? ' and invigorated for ' + buffs.catalystSeconds + 's' : '') + '.' };
@@ -388,6 +397,7 @@ export function useFood(game, slot, random = Math.random) {
       player.poison=Math.max(player.poison||0,harmful(player,FOODS[ingredient].poisonDuration));poisoned=true;
     }
     game.dirty=true;
+    playSound(itemCue('use', id));
     return {inventoryChanged:true,poisoned,message:'Stew: +'+Math.round(heal)+' health, +'+Math.round(oxygen)+' oxygen'+(poisoned?' (poisoned!)':'.')};
   }
   const food = FOODS[id];
@@ -418,6 +428,7 @@ export function useFood(game, slot, random = Math.random) {
     player.poison = Math.max(player.poison ?? 0, harmful(player, food.poisonDuration ?? 5));
   }
   game.dirty = true;
+  playSound(itemCue('use', id));
   const amountText = Number.isInteger(restored) ? String(restored) : restored.toFixed(1).replace(/\.0$/, '');
   return {
     inventoryChanged: true,
@@ -506,6 +517,7 @@ export function useSpell(game, slot, wx, wy) {
       splash: spell.splash ? skillAttackDamage(player,power(spell.splash),false,false) : undefined,
       pierce: spell.pierce ?? 0, hitMobs: new Set(), knockback: 110, life: 1.2 });
     game.effects.push({x:x+dx*8,y:y+dy*8,color:spell.color,count:8,spread:48});
+    combatSound('spell.' + item.spell + '.cast');
   }
   if (item.form === 'scroll') game.inventory.consume(game.inventory.hotbar, slot, 1);
   else if (!payment.manaSpent && !game.autoResetWeaponCooldown) (game.spellReadyAt ??= {})[item.spell] = game.elapsed + payment.cooldown;
@@ -544,6 +556,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
       knockback: weapon.knockback,
       flail: { progress: 0, angle, maxRange, hitMobs: new Set(), wallHit: false, blockedDist: null },
     };
+    combatSound('melee.morningstar.swing');
     return { handled: true };
   }
   if (weapon?.id !== BOW.id) {
@@ -555,6 +568,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
       kind: weapon?.id ?? 'melee', angle, facing, timer: duration, duration,
       tier: item?.pickaxe, emptyHand: !itemId, damage: skillAttackDamage(game.player, (weapon?.damage ?? 1) * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, Boolean(weapon)), knockback: weapon?.knockback, hitMobs: new Set(),
     };
+    if (!item?.pickaxe) combatSound(meleeCue(game.attack.kind, 'swing'));
     return { handled: true };
   }
 
@@ -570,6 +584,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     return { handled: true, message: 'Out of arrows. Craft more in Crafting.' };
   }
   game.inventory.spend(ammo.id, 1);
+  combatSound('bow.release');
   game.audioCombatSerial = (game.audioCombatSerial ?? 0) + 1;
   game.dirty = true;
   const buffs = game.player.skillBonuses || {};
@@ -602,6 +617,7 @@ export function beginBowDraw(game, slot, wx, wy) {
   if (!game.inventory.count(ARROW.id) && !game.inventory.count(POISON_ARROW.id)) return { message: 'Out of arrows. Craft more in Crafting.' };
   game.bowDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimBow(game, wx, wy);
+  combatSound('bow.draw');
   return true;
 }
 export function aimBow(game, wx, wy) {
@@ -629,6 +645,7 @@ export function beginMorningstarSwing(game, slot, wx, wy) {
   if (game.attack || game.bowDraw || game.morningstarDraw || (game.morningstarCooldown ?? 0) > 0 || wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
   game.morningstarDraw = { slot, id: game.inventory.hotbar[slot].id, quality: game.inventory.hotbar[slot].quality, elapsed: 0, wx, wy };
   aimMorningstar(game, wx, wy);
+  combatSound('melee.morningstar.windup');
   return true;
 }
 export function aimMorningstar(game, wx, wy) {
@@ -674,7 +691,7 @@ function stepMorningstarSpinHits(game, draw, dt) {
       : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 6;
     if (hit) {
       draw.hitCooldowns.set(mob, 0.32);
-      strikeMob(game, mob, damage, draw.angle, 90);
+      strikeMob(game, mob, damage, draw.angle, 90, false, MORNINGSTAR.id);
     }
   }
 }
@@ -699,6 +716,7 @@ function stepAttack(game, dt) {
       const sx = handX + Math.cos(flail.angle) * dist;
       const sy = handY + Math.sin(flail.angle) * dist;
       if (solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) {
+        if (!flail.wallHit) combatSurfaceSound(tileAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE)), { x: sx, y: sy });
         blockedDist = Math.max(0, dist - 4);
         break;
       }
@@ -728,7 +746,7 @@ function stepAttack(game, dt) {
         : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 7;
       if (hit) {
         flail.hitMobs.add(mob);
-        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback);
+        strikeMob(game, mob, attack.damage, flail.angle, attack.knockback, false, MORNINGSTAR.id);
       }
     }
     return;
@@ -744,7 +762,7 @@ function stepAttack(game, dt) {
     if (spec && overlapsMob(hitbox, mob, spec)) {
       attack.hitMobs.add(mob);
       const before = mob.health;
-      strikeMob(game, mob, attack.damage, angle, attack.knockback);
+      strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind);
       if (attack.emptyHand && mob.health < before) confuseOnHit(game,mob);
     }
   }
@@ -814,8 +832,15 @@ export function stepGame(game, input, dt) {
   stepJungleMonoliths(world, player, dt);
   if (player.noDebuff) clearPlayerDebuffs(player);
   const prevPlayerBottom = player.y + player.height;
+  const previousMoveX = player.x, previousMoveY = player.y, wasGrounded = player.grounded;
   let fallDamage = movePlayer(world, player, moveInput, dt);
-  if (advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump)) fallDamage = 0;
+  const groundedDuringMove = player.grounded, pistonImpact = player.dy;
+  const pistonSupported = advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump);
+  if (pistonSupported) fallDamage = 0;
+  if (world.coliseumPiston) playPistonMovement(world, player, {
+    supported: pistonSupported && !groundedDuringMove,
+    previousX: previousMoveX, previousY: previousMoveY, wasGrounded, impact: pistonImpact, dt,
+  });
   stepWardenAfter(game, x, dt);
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
@@ -879,6 +904,7 @@ export function stepGame(game, input, dt) {
     }
     const soulItem = SOUL_ITEMS[reward.type];
     if (!game.inventory.add(soulItem, 1)) continue;
+    playSound(itemCue('pickup', soulItem));
     game.classes.claimed.push(reward.id);
     rewardWorld.soulRewards.splice(rewardWorld.soulRewards.indexOf(reward), 1);
     game.dirty = true;
@@ -894,6 +920,7 @@ export function stepGame(game, input, dt) {
     const added = game.inventory.add(effect.drop.id, foodYield(player,effect.drop.id,effect.drop.count));
     const itemName = ITEMS[effect.drop.id]?.name ?? effect.drop.id;
     if (added) {
+      playSound(itemCue('pickup', effect.drop.id));
       game.dirty = true;
       effect.inventoryChanged = true;
       effect.message = `${effect.message} Got ${itemName.toLowerCase()}.`;
@@ -1085,6 +1112,7 @@ export function moveInventoryStack(game, chestId, from, to) {
   const isSoul = stack => Object.values(SOUL_ITEMS).includes(stack?.id);
   if (from.group !== to.group && ((to.group === 'chest' && isSoul(source?.[from.index])) ||
       (from.group === 'chest' && isSoul(target?.[to.index])))) return false;
+  const movedItem = source?.[from.index]?.id;
   const fromEquip = Object.hasOwn(EQUIP_SLOTS, from.group);
   const toEquip = Object.hasOwn(EQUIP_SLOTS, to.group);
 
@@ -1105,8 +1133,14 @@ export function moveInventoryStack(game, chestId, from, to) {
       stack.count--;
       equipStacks[equipGroup][0] = { id: stack.id, count: 1 };
     } else if (!moveStack(source, from.index, target, to.index)) return false;
-    config.set(game, equipStacks[equipGroup][0]?.id ?? null);
-  } else if (!moveStack(source, from.index, target, to.index)) return false;
+    const equippedId = equipStacks[equipGroup][0]?.id ?? null;
+    config.set(game, equippedId);
+    playSound(itemCue('equip', equippedId ?? current?.id));
+  } else {
+    if (!moveStack(source, from.index, target, to.index)) return false;
+    if (from.group !== to.group && from.group === 'chest') playSound(itemCue('pickup', movedItem));
+    if (from.group !== to.group && to.group === 'chest') playSound(itemCue('drop', movedItem));
+  }
 
   if (from.group === 'chest') restockPendingWreckLoot(game, chestId, slots);
   game.dirty = true;
@@ -1125,6 +1159,7 @@ export function collectChest(game, chestId) {
   const slots = game.chests.get(chestId);
   if (!slots) return false;
 
+  const received = [];
   let collected = false;
   let freedSlot;
   do {
@@ -1132,12 +1167,32 @@ export function collectChest(game, chestId) {
     for (const [index, stack] of slots.entries()) {
       if (!stack || !game.inventory.add(stack.id, stack.count, stack)) continue;
       slots[index] = null;
+      received.push(stack);
       freedSlot = true;
       collected = true;
     }
   } while (freedSlot && restockPendingWreckLoot(game, chestId, slots));
 
-  if (collected) game.dirty = true;
+  if (collected) {
+    game.dirty = true;
+    if (received.length === 1) playSound(itemCue('pickup', received[0].id));
+    else {
+      const chest = game.world.items.find(item => item.id === chestId);
+      const table = WILD_CHEST_LOOT_TABLES[chest?.lootTable];
+      const fixed = [chest?.loot, ...(chest?.bonusLoot ?? [])].filter(Boolean);
+      const rank = stack => {
+        if (stack.id === HEART_GEMSTONE || stack.id === 'kraken-heart') return 3;
+        if (stack.id === WRECK_RARE_DROP.id) return RARITIES.indexOf(WRECK_RARE_DROP.rarity);
+        const entry = table?.entries.find(loot => loot.id === stack.id);
+        if (entry) return RARITIES.indexOf(entry.rarity);
+        const original = fixed.find(loot => loot.id === stack.id);
+        if (original) { try { return RARITIES.indexOf(fixedDrop(original).rarity); } catch { return 0; } }
+        return 0;
+      };
+      const rarity = RARITIES[Math.max(0, ...received.map(rank))].toLowerCase();
+      playSound(`sfx.items.loot.${rarity}`);
+    }
+  }
   return collected;
 }
 
@@ -1194,6 +1249,7 @@ export function activateTempleSign(game, item) {
   const alreadyLit = Boolean(world.sanctuaryLit && !world.signAwakening);
   world.signActivated = true;
   game.readingTempleSign = true;
+  if (!alreadyLit && !world.signAwakening) playSound('sfx.world.sign');
   if (!alreadyLit && !world.signAwakening) {
     world.signAwakening = { elapsed: 0, part1Shown: false, part2Shown: false };
   }
@@ -1342,6 +1398,7 @@ export function beginClassStatueAwakening(game, item) {
   if (!statue || itemDistance(game.player, statue) >= INTERACTION_RANGE) return false;
   // Reopening an already attuned class never resets its combat state.
   world.statueAwakening = { id: statue.id, classId: statue.classId, elapsed: 0 };
+  playSound('sfx.world.class.awaken');
   return true;
 }
 
@@ -1355,6 +1412,7 @@ export function activatePistonHelm(game, item) {
   if (piston.status !== 'idle' && piston.status !== 'raised') return false;
   const helm = world.items.find(entry => entry.kind === 'piston-helm' && (!item || entry.id === item.id));
   if (!helm || templeDoorDistance(game.player, helm) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.lever', { position: { x: helm.x, y: helm.y } });
   if (piston.status === 'idle') {
     piston.status = 'rising';
     piston.elapsed = 0;
@@ -1484,6 +1542,7 @@ export function activateColiseumPedestal(game, item) {
   if (world.coliseumTrial && world.coliseumTrial.status !== 'idle') return false;
   const pedestal = world.items.find(entry => entry.kind === 'coliseum-pedestal' && (!item || entry.id === item.id));
   if (!pedestal || templeDoorDistance(game.player, pedestal) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.pedestal', { position: { x: pedestal.x, y: pedestal.y } });
   world.coliseumTrial = {
     ...createColiseumTrial(),
     status: 'awakening',
@@ -1616,6 +1675,7 @@ export function activateTelescope(game, item) {
   if (game.usingTelescope) return true;
   const scope = world.items.find(entry => entry.kind === 'telescope' && (!item || entry.id === item.id));
   if (!scope || templeDoorDistance(game.player, scope) > INTERACTION_RANGE + 16) return false;
+  playSound('sfx.world.telescope');
   const { player } = game;
   player.hook = null;
   player.climb = null;
@@ -1858,6 +1918,7 @@ export function craftItem(game, recipe, station, random = Math.random) {
     game.player.armor = recipe.id;
     game.player.perfectArmor = random() < (game.player.skillBonuses?.perfectArmor ?? 0);
     game.dirty = true;
+    playSound(itemCue('craft', game.player.perfectArmor ? 'perfect' : recipe.id));
     return true;
   }
   const perfect = Boolean(ITEMS[recipe.id]?.weapon && game.player.skillBonuses?.perfectWeapon && random() < game.player.skillBonuses.perfectWeapon);
@@ -1870,6 +1931,7 @@ export function craftItem(game, recipe, station, random = Math.random) {
     else if (Object.hasOwn(HOOKS, recipe.id)) game.progress.offhand = recipe.id;
   }
   game.dirty = true;
+  playSound(itemCue('craft', perfect ? 'perfect' : recipe.id));
   return true;
 }
 
@@ -1895,6 +1957,7 @@ export function useUtilityItem(game, slot, target) {
     if (!restoreLife(game.player)) return { message: "You cannot restore a heart right now." };
     inventory.consume(inventory.hotbar, slot, 1);
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: "A heart has been restored." };
   }
   if (held === EMPTY_BREATH_FLASK.id) return { message: 'Refill the empty flask with 1 kelp in Crafting.' };
@@ -1921,6 +1984,7 @@ export function useUtilityItem(game, slot, target) {
     game.player.oxygen = capacity;
     game.breathFlaskReadyAt = game.elapsed + BREATH_FLASK.cooldown;
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: 'Breath restored. Refill the empty flask in Crafting.' };
   }
   if (held === SOUL_ITEMS.lesser || held === SOUL_ITEMS.greater) {
@@ -1933,6 +1997,7 @@ export function useUtilityItem(game, slot, target) {
     const duration = beneficial(game.player,90 * (1 + (game.player.skillBonuses?.torchDuration || 0)));
     game.player.glowSeconds = Math.max(game.player.glowSeconds ?? 0, duration);
     game.dirty = true;
+    playSound(itemCue('use', held));
     return { inventoryChanged: true, message: 'Glowshroom lit for ' + Math.round(duration) + ' seconds.' };
   }
   if (held !== 'rope-bundle') return null;
@@ -1956,6 +2021,7 @@ export function useUtilityItem(game, slot, target) {
   world.caveClimbs.push(rope);
   inventory.consume(inventory.hotbar, slot, 1);
   game.dirty = true;
+  playSound('sfx.items.place.rope-bundle', { position: { x: (tx + .5) * TILE, y: (top + .5) * TILE } });
   return { inventoryChanged: true, message: 'Rope placed.' };
 }
 
@@ -1972,6 +2038,7 @@ export function retrievePlacedRope(game, rope) {
   if (climbIndex !== -1) world.caveClimbs.splice(climbIndex, 1);
   if (player.climb === rope) player.climb = null;
   game.dirty = true;
+  playSound(itemCue('pickup', 'rope-bundle'));
   return { inventoryChanged: true, message: 'Rope retrieved.' };
 }
 
@@ -2067,7 +2134,16 @@ export function advanceMining(game, target, current, dt, slot = 0) {
     (equippedAddon(game, 'hands')?.miningSpeed ? 1 - equippedAddon(game, 'hands').miningSpeed : 1) *
     (1 - (game.player.skillBonuses?.mine ?? 0)) *
     (playerInWater(game.world, game.player) ? 4 : 1);
-  const progress = (same ? current.progress : 0) + dt / duration;
+  const previousProgress = same ? current.progress : 0;
+  const progress = previousProgress + dt / duration;
+  // A strike is one completed impact within the active mining swing. It is
+  // derived from accepted progress, so blocked tools and stationary clicks are silent.
+  const swings = Math.max(1, Math.round(duration / .42));
+  if (Math.floor(previousProgress * swings + .5) < Math.floor(Math.min(progress, 1) * swings + .5)) {
+    playSound(terrainItemCue('mine', action, MATERIAL_IDS[before]), {
+      position: { x: (tx + .5) * TILE, y: (ty + .5) * TILE }, gain: tier ? 1 : .7,
+    });
+  }
   return { tx, ty, material: before, duration, progress, action, tier, tool };
 }
 
@@ -2126,7 +2202,8 @@ export function commitTileAction(game, action) {
   awardTileAction(game, action);
 }
 
-export function awardTileAction(game, { item, amount, slot, supportedDoor, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount }, removedDoor = Boolean(supportedDoor)) {
+export function awardTileAction(game, action, removedDoor = Boolean(action.supportedDoor)) {
+  const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
@@ -2139,6 +2216,9 @@ export function awardTileAction(game, { item, amount, slot, supportedDoor, suppo
   if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount);
   if (supportedTent) game.inventory.add(TENT.id, 1);
   game.dirty = true;
+  playSound(terrainItemCue(amount < 0 ? 'place' : 'break', action, MATERIAL_IDS[action.before]), {
+    position: { x: (action.tx + .5) * TILE, y: (action.ty + .5) * TILE },
+  });
 }
 
 export function areaDepth(game) {

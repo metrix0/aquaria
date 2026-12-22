@@ -1,5 +1,7 @@
 import { RAFT_LOG, RAFT_HELM, RAFT_SAIL } from './content.js';
 import { CORAL_OPEN_ID } from './world/ocean-layout.js';
+import { playSound } from './audio/engine.js';
+import { itemCue } from './audio/packs/items.js';
 
 // Register future discoverable recipes here; ordinary recipes remain available.
 export const RECIPE_SCROLLS = Object.freeze(Object.fromEntries([
@@ -31,7 +33,10 @@ export function claimRecipeRewards(game, world) {
   for (const scroll of Object.values(RECIPE_SCROLLS)) {
     if (!scroll.completed(world) || progress.learnedRecipes.includes(scroll.recipeId) ||
         progress.recipeRewards.includes(scroll.id)) continue;
-    if (!game.inventory.count(scroll.id) && !game.inventory.add(scroll.id, 1)) continue;
+    if (!game.inventory.count(scroll.id)) {
+      if (!game.inventory.add(scroll.id, 1)) continue;
+      playSound(itemCue('pickup', scroll.id));
+    }
     progress.recipeRewards.push(scroll.id);
     game.dirty = true;
     received.push(scroll);
@@ -47,5 +52,6 @@ export function learnRecipeScroll(game, slot) {
   inventory.consume(inventory.hotbar, slot, 1);
   game.progress.learnedRecipes.push(scroll.recipeId);
   game.dirty = true;
+  playSound(itemCue('learn', scroll.id));
   return { inventoryChanged: true, message: 'Learned recipe: ' + scroll.recipeName };
 }

@@ -1,5 +1,6 @@
 // Mechanics shared by the three starter classes. The class definitions own the
 // numbers; these hooks keep combat and consumable behavior in the simulation.
+import { combatSound, meleeCue } from './combat-audio.js';
 import { beneficial } from './effect-potency.js';
 import { MAX_HEALTH } from './player.js';
 import { damageMob } from './mobs.js';
@@ -25,14 +26,18 @@ export function classHit(game, mob, damageDealt, bow = false) {
     game.player.markArmed = 0;
     if (mob.health > 0) mob.markedTime = 12;
     game.effects.push({ x: mob.x, y: mob.y, color: '#c5ed99', count: 8, spread: 28, message: 'Enemy marked!' });
+    if (mob.health > 0) combatSound('skill.hunters-mark.hit', mob);
   }
   const lifesteal = (bonus.lifesteal || 0) + (bonus.rage && game.player.rageTime > 0 ? .30 : 0);
   if (lifesteal && game.player.health > 0) {
-    game.player.health = Math.min(MAX_HEALTH, game.player.health + damageDealt * lifesteal);
+    const health = game.player.health;
+    game.player.health = Math.min(MAX_HEALTH, health + damageDealt * lifesteal);
+    if (game.player.health > health) combatSound('skill.lifesteal');
   }
   if (bow && bonus.snare && mob.health > 0 && mob.kind !== 'kraken') {
     mob.rooted = Math.max(mob.rooted || 0, bonus.snare);
     mob.rootLift = 0;
+    combatSound('snare', mob);
   }
   if (bonus.poison && mob.health > 0 && mob.kind !== 'kraken') {
     mob.skillVenom = {
@@ -40,17 +45,25 @@ export function classHit(game, mob, damageDealt, bow = false) {
       accumulated: 0,
       damage: bonus.poison,
     };
+    combatSound('poison.apply', mob);
   }
   game.world.remoteMobStatus?.(mob,[...(bonus.huntersMark&&mob.markedTime===12?['markedTime']:[]),...(bow&&bonus.snare?['rooted','rootLift']:[]),...(bonus.poison?['skillVenom']:[])]);
   game.dirty = true;
 }
 
 // Shared by both melee and projectile hits, so the damage source never matters.
-export function strikeMob(game, mob, damage, angle, knockback, bow = false) {
+export function strikeMob(game, mob, damage, angle, knockback, bow = false, weapon = null) {
   if (mob.health <= 0 || mob.respawn > 0) return;
   const before = mob.health;
-  damageMob(game.world, mob, damage, angle, knockback, game.effects,
+  const result = damageMob(game.world, mob, damage, angle, knockback, game.effects,
     { melee: !bow, attacker: game.player });
+  if (result?.bounced) combatSound('impact.armor', mob);
+  else if (result) {
+    combatSound(bow ? 'arrow.hit' : weapon === 'pickaxe' ? 'impact.metal' : meleeCue(weapon, 'hit'), mob);
+    if (['armored-skeleton', 'greatsword', 'gatekeeper', 'false-warden', 'temple-guardian'].includes(mob.kind)) {
+      combatSound('impact.armor', mob, { gain: .65 });
+    }
+  }
   classHit(game, mob, Math.max(0, before - mob.health), bow);
 }
 
@@ -77,6 +90,7 @@ export function stepClassEffects(game, dt) {
       const ticks = Math.floor(venom.accumulated);
       venom.accumulated -= ticks;
       damageMob(game.world, mob, venom.damage * ticks, 0, 0, game.effects, { poisonTick: true });
+      if (!game.world.combatTargets) combatSound('poison.tick', mob);
       game.effects.push({ x: mob.x, y: mob.y, color: '#b3dc71', count: 3, spread: 20 });
       game.dirty = true;
     }

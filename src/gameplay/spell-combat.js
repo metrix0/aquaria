@@ -1,3 +1,4 @@
+import { combatSound } from './combat-audio.js';
 import { TILE } from '../world/generation.js';
 import { solidAt, worldCols, worldRows, worldTopRow } from '../world.js';
 import { damageMob, mobSpec } from './mobs.js';
@@ -33,6 +34,7 @@ function hit(game,mob,amount,x,y,force) {
 }
 export function burstSpell(game,kind,x,y,damage,radius,direct=null,splash=damage) {
   const spell=SPELLS[kind],excluded=new Set(direct?[direct]:[]);
+  combatSound(kind === 'tidal-pulse' ? 'spell.tidal-pulse' : 'spell.' + kind + '.impact', {x,y});
   for(const entry of candidates(game,x,y,radius,excluded)) {
     const falloff=Math.max(.45,1-Math.max(0,entry.d-(entry.radius??0))/radius*.55);
     hit(game,entry.mob,Math.max(1,Math.round(splash*falloff)),x,y,kind==='tidal-pulse'?210:130);
@@ -76,11 +78,13 @@ export function castStormArc(game,wx,wy,damage) {
     if(contact){target=contact.mob;break;}
   }
   if(Math.hypot(ex-x,ey-y)>5)spellVisual(game,'beam',ox,oy,0,spell.color,ex,ey);
+  combatSound('spell.storm-arc.cast');
   spellImpact(game,{x:ex,y:ey,spell:'storm-arc',damage,dx,dy,knockback:110},target);
 }
 
 export function spellImpact(game,projectile,mob=null) {
   const {x,y,spell:kind}=projectile,spell=SPELLS[kind];
+  if (kind !== 'firebolt') combatSound('spell.' + kind + '.impact', {x,y});
   if(mob) {
     hit(game,mob,projectile.damage,x-projectile.dx*.02,y-projectile.dy*.02,projectile.knockback);
     if(projectile.root&&mob.health>0&&mob.kind!=='kraken') {
@@ -93,6 +97,7 @@ export function spellImpact(game,projectile,mob=null) {
     for(let jump=1;jump<spell.chain;jump++) {
       const next=candidates(game,ox,oy,spell.radius,hitMobs)[0];if(!next) break;
       hitMobs.add(next.mob);
+      combatSound('spell.storm-arc.chain', next, { emitter: next.mob.id });
       spellVisual(game,'beam',ox,oy,0,spell.color,next.x,next.y);
       spellVisual(game,'storm-arc',next.x,next.y,10,spell.color);
       hit(game,next.mob,Math.max(1,Math.round(projectile.damage*.72**jump)),ox,oy,90);
@@ -116,6 +121,7 @@ export function mendTarget(game,wx,wy) {
 }
 export function castMend(game,target,local,amount) {
   const p=game.player,y=p.y+p.height/2,ty=target.y+target.height/2;
+  combatSound('spell.mend.cast');
   if(local) {
     p.health=Math.min(MAX_HEALTH,p.health+beneficial(p,amount));
     spellVisual(game,'mend',p.x,y,19,SPELLS.mend.color);
@@ -141,6 +147,7 @@ export function receiveMends(game) {
     const y=p.y+p.height/2;
     if(Math.hypot(p.x-pulse.x,y-pulse.y)>SPELLS.mend.range+16||!spellLineClear(game.world,pulse.x,pulse.y,p.x,y)||!Number.isFinite(pulse.amount)||pulse.amount<=0) continue;
     p.health=Math.min(MAX_HEALTH,p.health+beneficial(p,Math.min(SPELLS.mend.heal*1.2,pulse.amount)));
+    combatSound('spell.mend.receive');
     spellVisual(game,'healing-stream',pulse.x,pulse.y,0,SPELLS.mend.color,p.x,y);
     spellVisual(game,'mend',p.x,y,19,SPELLS.mend.color);
     game.effects.push({x:p.x,y,color:SPELLS.mend.color,count:18,spread:55});game.dirty=true;
