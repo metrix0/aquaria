@@ -7,7 +7,7 @@ import { groveDistance, inRootGrove, isDryIslandCave, ROOT_GROVE } from '../worl
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from '../world/shipwreck.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
 import { playerHeadInWater, playerInWater } from '../gameplay/player.js';
-import { bossEncounter } from '../gameplay/boss-encounter.js';
+import { bossEncounter, musicEncounter } from '../gameplay/boss-encounter.js';
 
 export { bossIds } from '../gameplay/boss-encounter.js';
 const AREA_SETTLE_MS = 1200;
@@ -106,14 +106,14 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     // Brief gaps between enemy attacks can clear the HUD encounter. Retain
     // the same living boss for these gaps, never across a death or world change.
     const previousBoss = boss;
-    const active = encounter === undefined ? bossEncounter(game) : encounter;
-    if (p.downed || p.flightOrigin || p.godMode) {
+    const active = musicEncounter(game, encounter);
+    if (p.downed) {
       boss = null;
     } else if (active) {
       boss = active;
       lastBossAt = now;
       if (boss.id !== previousBoss?.id) void engine.play('sfx.boss.' + boss.id + '.intro');
-    } else if (!boss?.mob || boss.mob.health <= 0 || boss.mob.respawn > 0 ||
+    } else if (p.flightOrigin || p.godMode || !boss?.mob || boss.mob.health <= 0 || boss.mob.respawn > 0 ||
         now - lastBossAt >= BOSS_RELEASE_MS) {
       boss = null;
     }

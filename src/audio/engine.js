@@ -1,3 +1,4 @@
+import { createTabOutput } from './tab-output.js';
 import { catalog, resolveCue } from './catalog.js';
 
 const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n));
@@ -15,7 +16,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export function createAudioEngine({ registry = catalog, random = Math.random, contextFactory = () => {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
   return Context ? new Context() : null;
-}, storage, fetcher = globalThis.fetch?.bind(globalThis),
+}, storage, sharedOutput = false, fetcher = globalThis.fetch?.bind(globalThis),
   mediaFactory = typeof globalThis.Audio === 'function' ? () => new Audio() : null } = {}) {
   let settings = { ...defaults };
   try {
@@ -27,6 +28,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     }
     if (typeof saved.muted === 'boolean') settings.muted = saved.muted;
   } catch {}
+  let tabOutput, audible = !sharedOutput;
   let ctx, master, output, hidden = false, disposed = false;
   const mix = {}, cache = new Map(), pending = new Map(), failures = new Map(), voices = new Set();
   const layers = new Map(), lastPlayed = new Map();
@@ -40,7 +42,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   function applyMix() {
     if (!ctx) return;
     // Keep the continuous score and ambience audible in background tabs.
-    ramp(master.gain, settings.muted ? 0 : settings.master);
+    ramp(master.gain, settings.muted || !audible ? 0 : settings.master, audible ? .08 : .012);
     for (const bus of buses) ramp(mix[bus].gain, settings[bus] * trim[bus]);
   }
   async function unlock() {
@@ -68,6 +70,14 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
       }
       if (ctx.state !== 'running') await ctx.resume();
       if (ctx.state !== 'running') return false;
+      if (sharedOutput) {
+        tabOutput ??= createTabOutput(enabled => {
+          if (audible === enabled) return;
+          audible = enabled;
+          applyMix();
+        });
+        tabOutput.claim(!hidden);
+      }
       for (const [name, layer] of layers) if (!layer.ready && !layer.loading && (layer.retryAt ?? 0) <= Date.now()) void reconcile(name, layer);
       return true;
     } catch { return false; }
@@ -197,7 +207,12 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
       gain.connect(mix[cue.bus]);
       v = { media, source, gain, nodes: [source, gain], bus: cue.bus, cue, loop: true, priority: 5 };
       layer.pendingStream = v;
-      await media.play();
+      let timeout;
+      try {
+        await Promise.race([media.play(), new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Audio stream did not start')), 6000);
+        })]);
+      } finally { clearTimeout(timeout); }
       return v;
     } catch {
       if (v) cleanup(v);
@@ -247,7 +262,15 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     if (disposed) return;
     const previous = layers.get(name);
     if (previous && previous.id === id) {
-      if (previous.gain !== gain && previous.voice && !previous.voice.stopping && !previous.voice.cleaned) {
+      // A browser can pause or drop a media element without ending its loop.
+      // A matching cue ID alone does not mean the requested score is audible.
+      const media = previous.voice?.media;
+      if (previous.ready && id && media && (media.error || media.ended || media.paused)) {
+        previous.ready = false;
+        cleanup(previous.voice);
+        previous.voice = null;
+      }
+      if (previous.gain !== gain && previous.voice?.id === id && previous.voice && !previous.voice.stopping && !previous.voice.cleaned) {
         const cue = previous.voice.cue ?? registry[resolveCue(id, registry)];
         ramp(previous.voice.gain.gain, clamp((cue?.gain ?? 1) * gain, 0, 2), .35);
       }
@@ -292,6 +315,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   }
   function dispose() {
     disposed = true;
+    tabOutput?.dispose();
     for (const layer of layers.values()) cleanup(layer.pendingStream);
     for (const v of voices) { if (v.media) cleanup(v); else stop(v, .03); }
     layers.clear(); cache.clear(); pending.clear(); failures.clear();
@@ -299,5 +323,5 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   }
   return { unlock, play, setLoop, setListener, setHidden, setSettings, getSettings: () => ({ ...settings }), getState: () => ({ unlocked: ctx?.state === 'running', voices: voices.size, musicVoices: [...voices].filter(v => v.bus === 'music' && !v.cleaned).length, streamingVoices: [...voices].filter(v => v.media && !v.cleaned).length, cacheBytes, layers: [...layers].map(([name, l]) => ({name, id:l.id, playing:!!l.voice && l.voice.id === l.id && !l.voice.stopping && !l.voice.cleaned})) }), synth, dispose };
 }
-export const audio = createAudioEngine();
+export const audio = createAudioEngine({ sharedOutput: typeof window !== 'undefined' });
 export const playSound = (id, options) => { void audio.play(id, options); };

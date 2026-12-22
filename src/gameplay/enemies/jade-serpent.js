@@ -36,6 +36,7 @@ export function stepJadeSerpent(world, player, mob, dt, effects) {
   const dist = Math.hypot(px - mob.x, py - centerY);
   const active = !player.flightOrigin && dist <= 250 && clearPath(world, mob.x, centerY, px, py);
 
+  mob.engaged = active;
   let targetX;
   let targetY;
   let speed = jadeSerpentSpec.speed;
