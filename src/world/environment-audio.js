@@ -2,29 +2,31 @@ import { audio } from '../audio/engine.js';
 import { areaFor } from '../audio/director.js';
 import { playerHeadInWater } from '../gameplay/player.js';
 import { distantThunderAt, lightningAt, playerSurfaceTileY } from '../lightning.js';
-import { birdFlightAt } from './birds.js';
+import { birdFlightsAt } from './birds.js';
 import { WATER_ROW } from './generation.js';
 
 // The sky's seeded events exist independently on every client. Observe them
 // locally, once per event, even when the simulation is remote or paused.
 export function createEnvironmentAudio(engine = audio) {
-  let previousGame, lastLightning, lastDistant, lastBird;
+  let previousGame, lastLightning, lastDistant;
+  const lastBirdPasses = new Map();
 
   return {
     update(game, conditions, { worldTime, playing }) {
       const player = game.player;
       const lightning = lightningAt(worldTime, game.weatherSeed, conditions);
       const distant = distantThunderAt(worldTime, game.weatherSeed, conditions);
-      const bird = birdFlightAt(worldTime, game.weatherSeed);
-      const birdPass = bird && Math.round(worldTime - bird.age);
+      const birds = birdFlightsAt(worldTime, game.weatherSeed);
       if (previousGame !== game) {
         previousGame = game;
         lastLightning = lightning?.event;
         lastDistant = distant?.event;
-        lastBird = birdPass;
+        lastBirdPasses.clear();
+        for (const bird of birds) lastBirdPasses.set(bird.seagull, bird.pass);
       }
       if ((!lightning || lightning.event === lastLightning) &&
-          (!distant || distant.event === lastDistant) && (!bird || birdPass === lastBird)) return;
+          (!distant || distant.event === lastDistant) &&
+          birds.every(bird => lastBirdPasses.get(bird.seagull) === bird.pass)) return;
 
       const underwater = playerHeadInWater(game.world, player);
       const area = areaFor(game, underwater);
@@ -51,11 +53,12 @@ export function createEnvironmentAudio(engine = audio) {
         if (audible) void engine.play('sfx.environment.thunder.distant', { gain: .64, emitter: 'weather-thunder' });
       }
 
-      if (bird && birdPass !== lastBird) {
+      for (const bird of birds) {
+        if (lastBirdPasses.get(bird.seagull) === bird.pass) continue;
         if (!audible || conditions.night || conditions.rain >= .7) {
-          lastBird = birdPass;
+          lastBirdPasses.set(bird.seagull, bird.pass);
         } else if (Math.hypot(bird.x - player.x, bird.y - player.y) < 440) {
-          lastBird = birdPass;
+          lastBirdPasses.set(bird.seagull, bird.pass);
           void engine.play(bird.seagull ? 'sfx.environment.bird.gull' : 'sfx.environment.bird.land', {
             position: { x: bird.x, y: bird.y }, emitter: 'sky-bird',
             gain: 1 - conditions.rain,

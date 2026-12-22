@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEnvironmentAudio } from '../src/world/environment-audio.js';
 import { createGame } from '../src/gameplay/simulation.js';
-import { birdFlightAt } from '../src/world/birds.js';
+import { birdFlightsAt } from '../src/world/birds.js';
 import { stormBurstAt } from '../src/lightning.js';
 import { createAudioDirector } from '../src/audio/director.js';
 import { catalog } from '../src/audio/catalog.js';
 import { ROOT_GROVE } from '../src/world/island-cave.js';
 import { shipwreckOrigin } from '../src/world/shipwreck.js';
-import { TILE, WEST_EXTENSION, WATER } from '../src/world/generation.js';
+import { TILE, WEST_EXTENSION, WATER, groundAt } from '../src/world/generation.js';
 
 const storm = { night: true, rain: 1, darkness: 1 };
 const day = { night: false, rain: 0, darkness: 0 };
@@ -50,21 +50,62 @@ test('surface lightning is local, positional and plays once per seeded strike', 
 test('a nearby daylight bird pass calls once and is silent at night', () => {
   const { game, calls, update } = fixture();
   update(0, day);
+  const islandBirdAt = time => birdFlightsAt(time, game.weatherSeed).find(bird => !bird.seagull);
   let time = 0;
-  while (!birdFlightAt(time, game.weatherSeed)) time += .1;
+  while (!islandBirdAt(time)) time += .1;
   time += 2;
-  const bird = birdFlightAt(time, game.weatherSeed);
+  const bird = islandBirdAt(time);
   game.player.x = bird.x;
   update(time, day);
   update(time + .1, day);
   assert.equal(calls.filter(call => call.id === 'sfx.environment.bird.land').length, 1);
 
-  let next = 45;
-  while (!birdFlightAt(next, game.weatherSeed)) next += .1;
-  game.player.x = birdFlightAt(next, game.weatherSeed).x;
+  let next = 90;
+  while (!islandBirdAt(next)) next += .1;
+  game.player.x = islandBirdAt(next).x;
   update(next, { ...day, night: true });
   update(next + .1, day);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.filter(call => call.id === 'sfx.environment.bird.land').length, 1);
+});
+
+test('seagulls fly continuously between both coasts and stay opaque throughout', () => {
+  for (const seed of [0, 123, 456]) {
+    let previous;
+    let left = Infinity, right = -Infinity;
+    for (let time = 0; time <= 360; time += .1) {
+      const gulls = birdFlightsAt(time, seed).filter(bird => bird.seagull);
+      assert.equal(gulls.length, 1);
+      const gull = gulls[0];
+      assert.equal(gull.opacity, 1);
+      assert.ok(gull.y + 6 < groundAt(Math.floor(gull.x / TILE)) * TILE);
+      if (previous) assert.ok(Math.hypot(gull.x - previous.x, gull.y - previous.y) < 4);
+      left = Math.min(left, gull.x);
+      right = Math.max(right, gull.x);
+      previous = gull;
+    }
+    assert.ok(right - left > 100 * TILE);
+  }
+});
+
+test('a continuous gull calls once per crossing and respects night', () => {
+  const { game, calls, update } = fixture();
+  const gullAt = time => birdFlightsAt(time, game.weatherSeed).find(bird => bird.seagull);
+  update(0, day);
+  const nextCrossing = start => {
+    const pass = gullAt(start).pass;
+    let time = start;
+    while (gullAt(time).pass === pass) time++;
+    while (Math.abs(gullAt(time).x - game.player.x) > 200) time++;
+    return time;
+  };
+  const time = nextCrossing(0);
+  update(time, day);
+  update(time + .1, day);
+  assert.equal(calls.filter(call => call.id === 'sfx.environment.bird.gull').length, 1);
+  const next = nextCrossing(time);
+  update(next, { ...day, night: true });
+  update(next + .1, day);
+  assert.equal(calls.filter(call => call.id === 'sfx.environment.bird.gull').length, 1);
 });
 
 test('the full ambience catalog is available and special landmark beds use the director', () => {

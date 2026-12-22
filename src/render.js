@@ -80,7 +80,7 @@ import {
 import { createShipwreckArt } from "./shipwreck-art.js";
 import { createWaterTempleArt } from "./water-temple-art.js";
 import { waterTempleStoneAt, waterTempleFoundationTop } from "./world/water-temple.js";
-import { birdFlightAt } from "./world/birds.js";
+import { birdFlightsAt } from "./world/birds.js";
 import { HELMET_WRECK_COLUMN } from "./world/shipwreck.js";
 import { createSurfaceLight } from "./world/lighting.js";
 import {
@@ -5524,11 +5524,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         !conditions.night &&
         conditions.rain < 1
       ) {
-        skyBird(
-          camera,
-          birdFlightAt(worldTime, weatherSeed),
-          (1 - conditions.darkness) * (1 - conditions.rain),
-        );
+        const birdOpacity = (1 - conditions.darkness) * (1 - conditions.rain);
+        for (const flight of birdFlightsAt(worldTime, weatherSeed)) {
+          skyBird(camera, flight, birdOpacity);
+        }
       }
       if (inTemple) {
         const horizonPath = typeof Path2D !== "undefined" ? new Path2D() : null;
