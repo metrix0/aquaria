@@ -1,6 +1,5 @@
 import { WATER, clamp } from './world/generation.js';
-import { KRAKEN_TENTACLE_ROOT } from './gameplay/enemies/kraken.js';
-import { KRAKEN_PIXEL as PX, armRadius, bodyArms, sampleFluidArm, strikeArms } from './gameplay/enemies/kraken-pose.js';
+import { KRAKEN_PIXEL as PX, armRadius, bodyArms } from './gameplay/enemies/kraken-pose.js';
 
 export const KRAKEN_BAR_Y = -368;
 
@@ -305,7 +304,7 @@ function paintArm(mainBuf, pts, {
 }
 
 // Fit the pixel grid to the full reach of a lash or capture.
-function renderDynamicAttackArm(rect, pts, opts = {}) {
+function renderDynamicAttackArm(rect, pts, opts, palette) {
   const pad = Math.ceil((opts.r0 ?? 6) + 5);
   let minX = Infinity;
   let maxX = -Infinity;
@@ -323,21 +322,22 @@ function renderDynamicAttackArm(rect, pts, opts = {}) {
   const h = Math.max(8, Math.ceil(maxY) + pad - iy0 + 1);
   const buf = createPixelBuffer(w, h, -ix0, -iy0);
   paintArm(buf, pts, opts);
-  buf.flush(rect, PALETTE);
+  buf.flush(rect, palette);
 }
 
 /**
- * Capture coils & snapping jaws over the player during devour.
+ * Draw the coils at the captured swimmer, including when a teammate is pulled.
  */
 export function drawKrakenCapture(ctx, rect, polygon, world, player) {
   for (const mob of world.mobs ?? []) {
-    const grab = mob.kind === 'kraken' ? mob.devour : null;
-    if (!grab?.phase || grab.phase === 'lash') continue;
-    const px = Math.round(player.x);
-    const py = Math.round(player.y + player.height / 2);
-    const squeeze = grab.phase === 'wrap' ? grab.progress : 1;
-    const turn = grab.phase === 'pull' ? grab.progress : grab.phase === 'bite' ? 1 : 0;
-    for (let c = 0; c < 3; c++) {
+    if (mob.kind !== 'kraken') continue;
+    const grab = mob.devour;
+    if (!mob.grabbing && (!grab || grab.phase === 'lash')) continue;
+    const px = Math.round(mob.tentacleTarget?.x ?? player.x);
+    const py = Math.round(mob.tentacleTarget?.y ?? player.y + player.height / 2);
+    const squeeze = grab?.phase === 'wrap' ? grab.progress : 1;
+    const turn = grab?.phase === 'pull' ? grab.progress : 0;
+    for (let c = mob.grabbing ? 1 : 0; c < 3; c++) {
       const cy = py - 9 + c * 8;
       const w = Math.round(22 - squeeze * 6);
       const shift = Math.round(Math.sin(turn * 7 + c * 1.3) * 2);
@@ -347,25 +347,6 @@ export function drawKrakenCapture(ctx, rect, polygon, world, player) {
       rect(left, cy - 2, w - 3, 2, BODY_LIT);
       rect(left + 2, cy + 1, 2, 2, PAD);
       rect(left + w - 5, cy + 1, 2, 2, PAD);
-    }
-    if (grab.phase === 'bite') {
-      const gap = Math.round((1 - Math.min(1, grab.progress * 1.7)) * 14);
-      polygon(
-        [[px - 18, py - 2 - gap], [px + 2, py - 20 - gap], [px + 18, py - 6 - gap], [px + 4, py - 4 - gap]],
-        INK,
-      );
-      polygon(
-        [[px - 14, py - 3 - gap], [px + 2, py - 16 - gap], [px + 14, py - 7 - gap], [px + 3, py - 5 - gap]],
-        BODY_SHADOW,
-      );
-      polygon(
-        [[px - 18, py + 2 + gap], [px + 4, py + 4 + gap], [px + 16, py + 15 + gap], [px - 2, py + 16 + gap]],
-        INK,
-      );
-      polygon(
-        [[px - 14, py + 3 + gap], [px + 3, py + 5 + gap], [px + 12, py + 13 + gap], [px - 2, py + 14 + gap]],
-        BODY_MID,
-      );
     }
   }
 }
@@ -531,7 +512,6 @@ function drawKrakenEyes(rect, mob, player) {
 
 export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMotion, options = {}) {
   const waterY = options.waterY ?? WATER;
-  const tentacleRoot = options.KRAKEN_TENTACLE_ROOT ?? KRAKEN_TENTACLE_ROOT;
   const clampFn = options.clamp ?? clamp;
 
   const t = reducedMotion ? 0 : mob.poseTime ?? time;
@@ -549,12 +529,6 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   const pulse = reducedMotion ? 0 : Math.sin(t * 1.6 + 0.6) * 0.9;
   const hy = -28;
   const hx = 0;
-  // Attack arms emerge directly beneath the eyes.
-  const atkOxArt = tentacleRoot.x / PX;
-  const atkOyArt = tentacleRoot.y / PX;
-  const atkOxWorld = atkOxArt * PX;
-  const atkOyWorld = atkOyArt * PX;
-
   // Keep the entire glow inside its drawing bounds.
   if (enraged && submerge > 0.5) {
     const rad = 320;
@@ -639,63 +613,37 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   oval(5, 6, 5, 4, .1, C_INK);
   buf.stampLayer(head);
 
+  // Render each limb once. Only a fully outstretched arm needs more room
+  // than the normal sprite buffer (for example, towing a deep swimmer).
+  const extended = [];
   for (const arm of arms) {
-    if (!arm.back) paintArm(buf, arm.pixels, arm);
+    if (arm.back) continue;
+    if (arm.active && arm.pixels.some(p =>
+      p.x - p.radius < -BUF_OX + 2 || p.x + p.radius > BUF_W - BUF_OX - 2 ||
+      p.y - p.radius < -BUF_OY + 2 || p.y + p.radius > BUF_H - BUF_OY - 2)) {
+      extended.push(arm);
+    } else {
+      paintArm(buf, arm.pixels, arm);
+    }
   }
   const palette = mob.hurt > .22 ? HIT_PALETTE : PALETTE;
   drawBody(ctx, rect, buf, palette);
+  for (const arm of extended) renderDynamicAttackArm(rect, arm.pixels, arm, palette);
   drawKrakenEyes(rect, mob, player);
 
-  // Use the combat path for the entire strike, including grip release.
-  const strikes = strikeArms(mob);
-  for (const { points, side } of strikes) {
-    const pixels = points.map(({ x, y, radius }, i) => ({
-      x: x / PX, y: y / PX, radius: radius / PX, t: i / (points.length - 1),
-    }));
-    renderDynamicAttackArm(rect, pixels, { r0: pixels[0].radius, underSide: side });
-  }
-  if (strikes.length) {
-    const { x: txWorld, y: tyWorld } = strikes[0].points.at(-1);
-    const reach = mob.tentacleReach ?? 0;
-    if (mob.attackMode === 'tackle' && reach > 0.8) {
-      rect(Math.round(txWorld) - 2, Math.round(tyWorld) - 2, 4, 4, '#f0c88b');
-    } else if (mob.grabbing) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (const [width, color] of [[8, INK], [4, BODY_MID]]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.arc(txWorld, tyWorld, 13, -2.5, 2.3);
-        ctx.stroke();
+  // A moving edge of spray follows the sweeping part of the limb.
+  if (!reducedMotion && mob.actionTime > 0 && !mob.grabbing && !mob.armRecovering) {
+    const speed = Math.sin(Math.PI * (mob.tentacleReach ?? 0));
+    for (const arm of arms) {
+      if (!arm.active || speed < .1) continue;
+      for (let i = 0; i < 11; i++) {
+        const u = .5 + i * .047;
+        const p = arm.pixels[Math.round(u * (arm.pixels.length - 1))];
+        const lift = (arm.upper ? -1 : 1) * (p.radius * PX + 4 + (i * 13 % 17) * speed);
+        const x = Math.round(p.x * PX + Math.sin(i * 11 + t * 4) * 5);
+        const y = Math.round(p.y * PX + lift);
+        rect(x, y, 2 + Math.round(4 * speed), 2, PALETTE[i % 3 ? C_FOAM_MID : C_FOAM_BRIGHT]);
       }
-      ctx.restore();
-    } else if (reach > 0.8) {
-      rect(Math.round(txWorld) - 6, Math.round(tyWorld) - 6, 12, 12, INK);
-      rect(Math.round(txWorld) - 3, Math.round(tyWorld) - 3, 6, 6, FLARE);
-    }
-  }
-
-  // The devour arm follows the captured swimmer.
-  if (mob.devour) {
-    const grab = mob.devour;
-    const txWorld = Math.round(player.x - mob.x);
-    const tyWorld = Math.round(player.y + player.height / 2 - mob.y);
-    const reachD = grab.phase === 'lash' ? 1 - Math.pow(1 - (grab.progress ?? 0), 3) : 1;
-    const tipX = (atkOxWorld + (txWorld - atkOxWorld) * reachD) / PX;
-    const tipY = (atkOyWorld + (tyWorld - atkOyWorld) * reachD) / PX;
-    const sag = Math.min(28, Math.hypot(tipX - atkOxArt, tipY - atkOyArt) * 0.25);
-    const pts = sampleFluidArm(
-      [atkOxArt, atkOyArt],
-      [atkOxArt + (tipX - atkOxArt) * 0.35, Math.max(atkOyArt, tipY) + sag],
-      [atkOxArt + (tipX - atkOxArt) * 0.72, Math.max(atkOyArt, tipY) + sag * 0.5],
-      [tipX, tipY],
-      { time: t, amp: 1.3, enraged },
-    );
-    renderDynamicAttackArm(rect, pts, { r0: 6.4, r1: 2.6, underSide: 1, suckerSpacing: 6.5 });
-    if (grab.phase === 'lash') {
-      rect(Math.round(tipX * PX) - 5, Math.round(tipY * PX) - 5, 10, 10, INK);
-      rect(Math.round(tipX * PX) - 3, Math.round(tipY * PX) - 3, 6, 6, FLARE);
     }
   }
 
@@ -751,6 +699,28 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
           PX * 2,
           d % 3 === 0 ? PALETTE[C_FOAM_BRIGHT] : PALETTE[C_FOAM_MID],
         );
+      }
+    }
+    ctx.restore();
+  }
+
+  // The impact throws two fans of foam out from the waterline. Leave the
+  // middle clear so a swimmer can see the arm that has caught them.
+  if (!reducedMotion && mob.surfaceHit) {
+    const age = clampFn((t - mob.surfaceHit.time) / .6, 0, 1);
+    const x = mob.surfaceHit.x - mob.x;
+    ctx.save();
+    setAlpha(ctx, .88 * (1 - age * age));
+    for (const side of [-1, 1]) {
+      const front = side * (9 + age * 90);
+      rect(Math.round(x + front - 13), Math.round(relWaterY), 26, 2, PALETTE[C_FOAM_BRIGHT]);
+      for (let i = 0; i < 13; i++) {
+        const spread = 9 + age * (24 + i * 5);
+        const rise = age * ((i * 17 % 61) + 67 - age * 140);
+        if (rise <= 0) continue;
+        const size = i % 3 ? 3 : 5;
+        rect(Math.round(x + side * spread), Math.round(relWaterY - rise), size, size - 1,
+          PALETTE[i % 3 ? C_FOAM_BRIGHT : C_FOAM_MID]);
       }
     }
     ctx.restore();

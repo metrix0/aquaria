@@ -39,7 +39,7 @@ function eventFor(mob, action) {
   const kind = kindFor(mob);
   const id = cueFor(kind, action);
   if (!catalog[id]) return null;
-  const atTip = kind === 'kraken' && !mob.devour && (action === 'grab' || action === 'release');
+  const atTip = kind === 'kraken' && !mob.devour && (action === 'grab' || action === 'release' || action === 'tackle');
   const { x, y } = atTip && mob.tentacleTarget ? mob.tentacleTarget : mob;
   return { id, emitter: emitterFor(mob), position: { x, y }, time: performance.now() };
 }
@@ -91,7 +91,7 @@ const fields = [
   'webCooldown', 'wasInSolid', 'aggroTimer', 'burstCount', 'venomIn', 'awakened',
   'cultAggro', 'engaged', 'pufferState', 'airborne', 'naturalBreach', 'breachingUp',
   'attackMode', 'gatePhase', 'gateKind', 'gateEnraged', 'enraged', 'stance',
-  'territoryWarning', 'grabbing', 'deathImploded', 'parasiteMode', 'parasiteAttack',
+  'territoryWarning', 'strikeImpact', 'grabbing', 'deathImploded', 'parasiteMode', 'parasiteAttack',
   'rageCast', 'battleTemper', 'counterTime', 'counterFlash', 'markArmed', 'beastDrinkTime',
   'feastSelecting', 'orbWindup', 'waveWindup', 'blinkFlash', 'pendingBurst',
   'ghostAttack', 'ghostTimer', 'ghostSummonSerial', 'atHelm', 'respawn', 'health',
@@ -129,13 +129,14 @@ function specialAction(a, b) {
         if (b.devour === 'lash') return 'devour-lash';
         if (b.devour === 'wrap') return 'grab';
         if (b.devour === 'pull') return 'devour-pull';
-        if (b.devour === 'bite') return 'devour-bite';
+        if (a.devour === 'pull' && b.health > 0) return 'release';
       }
       if (a.grabbing && !b.grabbing && b.health > 0) return 'release';
       if (rose(a,b,'grabbing')) return 'grab';
+      if (rose(a,b,'strikeImpact') && b.attackMode === 'tackle') return 'tackle';
       if (ended(a,b,'windup')) {
-        if (a.attackMode === 'grab') return 'attack';
-        if (['tackle','summon','ink-burst'].includes(a.attackMode)) return a.attackMode;
+        if (a.attackMode === 'grab' || a.attackMode === 'tackle') return 'attack';
+        if (['summon','ink-burst'].includes(a.attackMode)) return a.attackMode;
       }
       if (changedTo(a,b,'stance','surfaced')) return 'breach';
       if (changedTo(a,b,'stance','submerged')) return 'dive';

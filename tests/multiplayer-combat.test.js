@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSync, combatTarget } from '../src/multiplayer/combat-sync.js';
 import { stateMobs, statePacket } from '../src/multiplayer/mob-packets.js';
+import { krakenTerritoryX } from '../src/gameplay/enemies/kraken.js';
 import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
@@ -143,6 +144,25 @@ test('authority transfers enemy damage to the targeted guest, not the host',()=>
   frame(1750);
   assert.equal(guest.player.health,hp-12);
   assert.equal(host.player.health,hh);
+});
+
+test('a Kraken boundary pull returns a guest to the fight with ordinary damage', () => {
+  const {host,guest,a,deliver} = harness();
+  const kraken = host.world.mobs.find(m => m.kind === 'kraken');
+  host.world.mobs = [kraken];
+  const edge = krakenTerritoryX(kraken);
+  Object.assign(host.player, {x: kraken.x - 100, y: kraken.y});
+  Object.assign(guest.player, {x: edge + 5, y: kraken.y, health: 100});
+  for (let i = 0; i < 28; i++) {
+    a.prepare([{...guest.player,id:'guest',zone:OVERWORLD_ZONE,seenAt:i+2}], .1);
+    stepMobs(host.world,host.player,.1,i*.1,null,false,host.enemies,host.effects);
+    a.tick(1500 + i * 100, .1, []);
+    deliver();
+  }
+  assert.equal(host.player.health, 100);
+  assert.equal(guest.player.health, 76);
+  assert.ok(guest.player.x < edge);
+  assert.equal(kraken.devour, null);
 });
 
 test('host death shares souls with every connected peer, including another zone',()=>{

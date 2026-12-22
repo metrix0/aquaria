@@ -30,7 +30,7 @@ test('kraken-summoned squids render red, track the player while kraken engages, 
   kraken.actionTime = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 1;
-  for (let i = 0; i < 45; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, game.effects);
+  for (let i = 0; i < 65; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, game.effects);
 
   const redSquids = world.mobs.filter((m) => m.krakenMinion && m.kind === 'squid');
   assert.equal(redSquids.length, 3, 'kraken summons three red squids');

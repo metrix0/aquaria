@@ -1793,7 +1793,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
     stepKraken(world, player, kraken, .2, 0, game.effects);
     assert.ok(kraken.devour && player.health === 100);
     for (let i = 0; i < 40 && kraken.devour; i++) stepKraken(world, player, kraken, .1, 0, game.effects);
-    assert.equal(player.health, 0);
+    assert.equal(player.health, 76);
     assert.equal(player.x, kraken.x + KRAKEN_MOUTH.x);
   }
 
@@ -1807,12 +1807,14 @@ test('giant kraken guards the far right edge at all depths and performs all thre
 
   // Isolate kraken for deterministic attack testing.
   world.mobs = [kraken];
-  Object.assign(player, { x: barrierX - 110, y: kraken.y - 4 * TILE, dx: 0, dy: 0, hurt: 0, health: 100 });
+  Object.assign(player, { x: barrierX - 110, y: WATER + 7 * TILE, dx: 0, dy: 0, hurt: 0, health: 100 });
 
-  // Primary attack: tentacle tackle.
+  // Primary attack: tentacle tackle below the shallows.
+  kraken.armRelease = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 0;
-  for (let i = 0; i < 70; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 118; i++) stepGame(game, {}, 1 / 60);
+  assert.equal(kraken.attackMode, 'tackle');
   assert.ok(player.health < 100);
   assert.ok(player.dx < 0 || player.x < barrierX - 70);
 
@@ -1823,7 +1825,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   kraken.actionTime = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 1;
-  for (let i = 0; i < 45; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 65; i++) stepGame(game, {}, 1 / 60);
   const minions = world.mobs.filter((mob) => mob.krakenMinion && mob.kind === 'squid');
   assert.equal(minions.length, 3);
   assert.ok(kraken.sonarTime > 0);
@@ -1837,7 +1839,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   kraken.actionTime = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 2;
-  for (let i = 0; i < 75; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 145; i++) stepGame(game, {}, 1 / 60);
   assert.ok(player.y > beforeGrabY);
   assert.equal(kraken.tentacleTarget.ox, kraken.x + KRAKEN_TENTACLE_ROOT.x);
   assert.equal(kraken.tentacleTarget.oy, kraken.y + KRAKEN_TENTACLE_ROOT.y);
@@ -1850,7 +1852,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   kraken.actionTime = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 0;
-  for (let i = 0; i < 75; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 145; i++) stepGame(game, {}, 1 / 60);
   assert.equal(kraken.attackMode, 'grab');
   assert.ok(kraken.grabbing || player.health < 100);
   assert.ok(player.y > beforeFarGrabY);
@@ -1881,7 +1883,7 @@ test('giant kraken guards the far right edge at all depths and performs all thre
   kraken.actionTime = 0;
   kraken.attackTimer = 0;
   kraken.attackIndex = 0;
-  for (let i = 0; i < 45; i++) stepGame(game, {}, 1 / 60);
+  for (let i = 0; i < 65; i++) stepGame(game, {}, 1 / 60);
   assert.equal(kraken.engaged, true);
   assert.ok(player.health < 100, 'player behind kraken takes damage from Abyssal Ink Nova');
   assert.ok(world.projectiles.some((p) => p.kind === 'paint-bubble'), 'ink nova fires radial ink projectiles');
@@ -1982,7 +1984,7 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
 
         fillRects.length = 0;
         mob.attackMode = 'tackle';
-        mob.tacklePhase = 0.4;
+        mob.actionTime = 1.4;
         mob.tentacleReach = 0.9;
         mob.tentacleTarget = { x: mob.x - 140, y: mob.y, ox: mob.x - 4, oy: mob.y + 4 };
         renderer.draw({
@@ -1993,7 +1995,7 @@ test('renderer draws visible friendly and hostile mobs including the kraken', ()
           particles: [], reducedMotion: false, conditions: { darkness: 0, rain: 0, night: false },
           worldTime: 0, weatherSeed: 0, caveShadowsHidden: true, openChestId: null,
         });
-        assert.ok(fillRects.some(([, , w, h, color]) => w === 4 && h === 4 && color === '#f0c88b'));
+        assert.ok(fillRects.some(([, , w, h, color]) => w > 2 && h === 2 && color === '#e3f5f8'), 'the swinging arm trails spray');
 
         strokeStyles.length = 0;
         mob.attackMode = 'idle';

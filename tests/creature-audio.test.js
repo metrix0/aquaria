@@ -28,19 +28,20 @@ test('Kraken attacks, devour phases and implosion play once for each state edge'
   const { tick, sounds } = fixture([kraken]);
   kraken.attackMode = 'tackle'; kraken.windup = .52; tick(); tick();
   kraken.windup = 0; tick(); tick();
+  kraken.strikeImpact = true; tick(); tick();
   kraken.attackMode = 'ink-burst'; kraken.windup = .48; tick();
   kraken.attackMode = 'idle'; kraken.windup = 0; tick();
   kraken.devour = { phase: 'lash' }; tick();
   kraken.devour.phase = 'wrap'; tick();
   kraken.devour.phase = 'pull'; tick();
-  kraken.devour.phase = 'bite'; tick();
-  kraken.devour = null; kraken.enraged = true; tick(); tick();
+  kraken.devour = null; tick(); tick();
+  kraken.enraged = true; tick(); tick();
   kraken.health = 0; kraken.deathImploded = true; tick(); tick();
   assert.deepEqual(ids(sounds), [
-    'sfx.creature.kraken.telegraph', 'sfx.boss.kraken.tackle',
+    'sfx.creature.kraken.telegraph', 'sfx.creature.kraken.attack', 'sfx.boss.kraken.tackle',
     'sfx.creature.kraken.telegraph', 'sfx.boss.kraken.ink-burst',
     'sfx.boss.kraken.devour-lash', 'sfx.boss.kraken.grab', 'sfx.boss.kraken.devour-pull',
-    'sfx.boss.kraken.devour-bite', 'sfx.boss.kraken.enrage', 'sfx.boss.kraken.implosion',
+    'sfx.boss.kraken.release', 'sfx.boss.kraken.enrage', 'sfx.boss.kraken.implosion',
   ]);
   assert.ok(sounds.every(sound => sound.emitter === 'kraken' && sound.position.x === 40));
 });

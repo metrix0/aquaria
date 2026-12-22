@@ -86,7 +86,7 @@ test('blinded foes stop acting until the ink wears off', () => {
   assert.equal(shark.blind, 0);
 });
 
-test('kraken territory edge is configurable, warns on approach and devours trespassers in stages', () => {
+test('kraken territory edge is configurable, warns on approach and pulls trespassers back for one normal hit', () => {
   const game = createGame();
   const { world, player } = game;
   const kraken = world.mobs.find((mob) => mob.kind === 'kraken');
@@ -110,27 +110,48 @@ test('kraken territory edge is configurable, warns on approach and devours tresp
   stepKraken(world, player, kraken, 1 / 60, 30, effects);
   assert.equal(kraken.territoryWarning, 0);
 
-  // Crossing the edge triggers the capture: lash, wrap, pull toward the beak, bite.
+  // Crossing the edge triggers a lash, wrap and tow followed by a release.
   player.x = edge;
   stepKraken(world, player, kraken, 1 / 60, 31, effects);
   player.x = edge + 1;
   const phases = [];
   let lastDistance = Infinity;
   let approached = true;
-  for (let i = 0; i < 200 && player.health > 0; i++) {
+  for (let i = 0; i < 200; i++) {
     stepKraken(world, player, kraken, 1 / 60, 31 + i / 60, effects);
-    if (kraken.devour && phases.at(-1) !== kraken.devour.phase) phases.push(kraken.devour.phase);
+    if (!kraken.devour) break;
+    if (phases.at(-1) !== kraken.devour.phase) phases.push(kraken.devour.phase);
     if (kraken.devour?.phase === 'pull') {
       const d = Math.hypot(player.x - (kraken.x + KRAKEN_MOUTH.x), player.y + player.height / 2 - (kraken.y + KRAKEN_MOUTH.y));
       if (d > lastDistance + 0.001) approached = false;
       lastDistance = d;
     }
   }
-  assert.deepEqual(phases, ['lash', 'wrap', 'pull', 'bite']);
+  assert.deepEqual(phases, ['lash', 'wrap', 'pull']);
   assert.ok(approached, 'player is pulled steadily toward the mouth');
-  assert.equal(player.health, 0);
+  assert.equal(player.health, 100 - KRAKEN_TERRITORY.pullDamage);
   assert.equal(player.x, kraken.x + KRAKEN_MOUTH.x);
+  assert.ok(player.dx < 0 && player.dy < 0);
+  assert.ok(kraken.armRelease > 0);
+  for (let i = 0; i < 90; i++) stepKraken(world, player, kraken, 1 / 60, 34 + i / 60, effects);
+  assert.equal(player.health, 100 - KRAKEN_TERRITORY.pullDamage);
+  assert.equal(kraken.devour, null);
   assert.ok(KRAKEN_DEVOUR_DURATION > 1.5);
+});
+
+test('the territory tow respects shields and releases the swimmer even during the final dive', () => {
+  const { world, player, kraken } = grabSetup();
+  const boundary = krakenTerritoryX(kraken);
+  Object.assign(kraken, { lastPlayerX: boundary, health: kraken.maxHealth * .3 });
+  Object.assign(player, { x: boundary + 1, y: WATER + 16, health: 100, wardShield: 10 });
+  const effects = [];
+  for (let i = 0; i < 160; i++) stepKraken(world, player, kraken, 1/60, i/60, effects);
+  assert.equal(kraken.devour, null);
+  assert.equal(kraken.stance, 'submerged');
+  assert.ok(player.x < boundary);
+  assert.equal(player.wardShield, 0);
+  assert.equal(player.health, 86);
+  assert.equal(player.damageSequence, 1);
 });
 
 test('kraken roams inside its lair box, presses toward the player and keeps the territory edge fixed', () => {
@@ -236,7 +257,7 @@ test('kraken grab is telegraphed at a locked aim point and can be dodged', () =>
   assert.deepEqual(kraken.aim, { x: player.x, y: player.y + player.height / 2 });
   // Swim off the marked line during the windup.
   player.y += 90;
-  for (let i = 0; i < 120; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, effects);
+  for (let i = 0; i < 240; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, effects);
   assert.equal(kraken.grabbing, false);
   assert.equal(player.health, 100);
 });
@@ -249,7 +270,7 @@ test('striking the kraken or its gripping arm breaks the grab and pushes the pla
   Object.assign(kraken, { attackMode: 'idle', windup: 0, actionTime: 0, attackTimer: 0, attackIndex: 0 });
   Object.assign(player, { x: kraken.x - 300, y: kraken.y, health: 100, dx: 0, dy: 0 });
   const effects = [];
-  for (let i = 0; i < 120 && !kraken.grabbing; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, effects);
+  for (let i = 0; i < 160 && !kraken.grabbing; i++) stepKraken(world, player, kraken, 1 / 60, i / 60, effects);
   assert.ok(kraken.grabbing);
   // The gripping arm is part of the hitbox: aiming at the player targets the Kraken.
   assert.equal(targetMobAt(game, player.x, player.y + player.height / 2), kraken);

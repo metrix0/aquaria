@@ -163,7 +163,64 @@ test('Breaking a grip releases the player immediately and lets the visible arm r
   stepKraken(world, player, mob, .15, .15, []);
   assert.ok(extent() > 0 && extent() < start);
   stepKraken(world, player, mob, .18, .33, []);
-  assert.equal(krakenPose(mob, .33).strikes.length, 0);
+  assert.equal(krakenPose(mob, .33).strikes.length, 1);
+  stepKraken(world, player, mob, .62, .95, []);
+  assert.equal(krakenPose(mob, .95).strikes.length, 0);
+});
+
+test('Kraken draws back existing arms, sweeps through the target once and takes time to recover', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find(m => m.kind === 'kraken');
+  Object.assign(mob, { attackTimer: 0, attackIndex: 0 });
+  Object.assign(player, { x: mob.x - 180, y: WATER + 7 * TILE, health: 100 });
+  const effects = [];
+  let launch, contact, recovery, end;
+  for (let frame = 0; frame < 245; frame++) {
+    const time = frame / 60;
+    stepKraken(world, player, mob, 1/60, time, effects);
+    if (frame === 0) assert.equal(mob.attackMode, 'tackle');
+    const pose = krakenPose(mob, time);
+    assert.equal(pose.body.length + pose.strikes.length, 9);
+    if (mob.attackMode === 'idle') { end = time; break; }
+    assert.equal(pose.strikes.length, 2);
+    if (mob.windup > 0) assert.equal(player.health, 100);
+    else launch ??= time;
+    if (mob.armRecovering) recovery ??= time;
+    if (player.health < 100 && contact == null) {
+      contact = time;
+      assert.ok(pose.strikes.some(({points}) => points.some(p =>
+        Math.hypot(mob.x + p.x - player.x, mob.y + p.y - player.y - player.height/2) <= p.radius + 14)));
+    }
+  }
+  assert.ok(launch >= 1 && contact - launch >= .5);
+  assert.ok(recovery > contact && end - recovery >= .9);
+  assert.equal(player.health, 76);
+  assert.equal(effects.filter(e => e.color === '#d9faff').length, 1);
+});
+
+test('At exactly 30% the Kraken dives mid-attack and stays below a surface swimmer', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find(m => m.kind === 'kraken');
+  Object.assign(player, { x: mob.x - 295, y: WATER + 6, health: 100 });
+  Object.assign(mob, { health: mob.maxHealth * .31, attackTimer: 0, stance: 'surfaced' });
+  const effects = [];
+  for (let i = 0; i < 75; i++) stepKraken(world, player, mob, 1/60, i/60, effects);
+  assert.equal(mob.stance, 'surfaced');
+  assert.ok(mob.actionTime > 0);
+  mob.health = mob.maxHealth * .3;
+  stepKraken(world, player, mob, 1/60, 1.25, effects);
+  assert.equal(mob.stance, 'diving');
+  let attacked = false;
+  for (let i = 1; i < 540; i++) {
+    stepKraken(world, player, mob, 1/30, 1.25 + i/30, effects);
+    if (i > 100) {
+      assert.equal(mob.stance, 'submerged');
+      assert.ok(mob.y >= KRAKEN_SUBMERGED_Y - 10);
+      if (mob.windup > 0) attacked = true;
+    }
+  }
+  assert.ok(attacked);
+  assert.ok(effects.some(e => e.color === '#8bdfd0' && e.y === WATER + 6));
 });
 
 test('Kraken settles beside a stationary player without reversing at close range', () => {
@@ -286,9 +343,9 @@ test('Reworked Kraken renders surfaced foam, violet skin, sea-glass eyes, poison
   drawKrakenDeath(ctx, rect, polygon, { ...baseMob, deathTime: KRAKEN_DEATH_DURATION * 0.8 }, 1.0, KRAKEN_DEATH_DURATION);
   drawKrakenDeath(ctx, rect, polygon, { ...baseMob, deathTime: KRAKEN_DEATH_DURATION * 0.2 }, 1.0, KRAKEN_DEATH_DURATION);
 
-  // Capture coils + bite
+  // Capture coils release without closing jaws.
   drawKrakenCapture(ctx, rect, polygon, {
-    mobs: [{ kind: 'kraken', devour: { phase: 'bite', progress: 0.5 } }],
+    mobs: [{ kind: 'kraken', devour: { phase: 'pull', progress: 0.5 } }],
   }, player);
 });
 

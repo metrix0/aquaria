@@ -4165,7 +4165,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  // Coils and snapping beak drawn over the player while the Kraken devours them.
+  // Draw the coils over the captured swimmer during grabs and territory pulls.
   function renderKrakenCapture(world, player) {
     drawKrakenCapture(ctx, rect, polygon, world, player);
   }
