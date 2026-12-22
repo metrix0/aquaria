@@ -1,6 +1,7 @@
 import { drawGemGrowth } from './gem-growth-art.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
+import { createOceanEffects, oceanLight, skyBodyX } from "./ocean-effects.js";
 import { drawRaftWind, drawRaftLeak, drawWindPennant } from "./raft-weather-art.js";
 import { sailRaised, raftWindStatus } from "./gameplay/raft-weather.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
@@ -260,14 +261,18 @@ const OCEAN_JUNGLE_STOPS = [
   [1, "#081e15"],
 ];
 const TINT_BLUE_STOPS = [
-  [0, "#183d4e07"],
-  [0.36, "#0a30422b"],
-  [1, "#06152666"],
+  [0, "#44d7c609"],
+  [0.15, "#0e72921c"],
+  [0.42, "#0a345036"],
+  [0.75, "#09204054"],
+  [1, "#060e226b"],
 ];
 const TINT_JUNGLE_STOPS = [
-  [0, "#184f2c08"],
-  [0.36, "#0d3c222e"],
-  [1, "#061f1266"],
+  [0, "#82df9309"],
+  [0.15, "#167b561c"],
+  [0.42, "#0d443636"],
+  [0.75, "#092d2c54"],
+  [1, "#061c196b"],
 ];
 
 function parseHexColor(hex) {
@@ -359,6 +364,7 @@ const NIGHT_SKIES = {
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext("2d", { alpha: false });
+  const oceanEffects = createOceanEffects(canvas, ctx);
   const drawCharacter = createCharacterRenderer(ctx);
   const characterLayer = createSpriteLayer(canvas, ctx, 64);
   const creatureLayer = createSpriteLayer(canvas, ctx, 48);
@@ -621,7 +627,7 @@ export function createRenderer(canvas) {
       }
     }
 
-    const bodyX = Math.round(width * (0.86 - 0.72 * skyProgress));
+    const bodyX = skyBodyX(width, skyProgress);
     if (night) {
       const moonY = Math.round(surface + 12 - 159 * altitude);
       ctx.globalAlpha = darkness * (1 - rain * 0.58) * (atmosphere === "deep" ? .25 : 1);
@@ -1267,17 +1273,16 @@ export function createRenderer(canvas) {
       }
     }
     if (surface > -200) {
-      const daylightAlpha =
-        1 -
-        conditions.darkness * 0.8 -
-        conditions.rain * (1 - conditions.darkness) * 0.65;
-      ctx.globalAlpha = daylightAlpha;
+      const daylightAlpha = Math.min(1, oceanLight(conditions));
       for (let i = -2; i < 10; i++) {
         const span = Math.max(width + 190, 900);
         const shift =
           (i * 124 - horizontalOffset * 0.37 + Math.sin(time * 0.5 + i) * 15) %
           span;
         const x = shift + (shift < -170 ? span : 0) - 45;
+        const crest = oceanWave(horizontalOffset + x, time);
+        const bend = crest * (3 + conditions.rain * 2);
+        ctx.globalAlpha = daylightAlpha * (.83 + crest * .055);
         const mix = jungleMixAt(camera.x + x);
         const wideGrad = ctx.createLinearGradient(0, surface, 0, surface + 228);
         wideGrad.addColorStop(0, mixPair(SUNBEAM_WIDE_PAIR, mix));
@@ -1287,8 +1292,8 @@ export function createRenderer(canvas) {
           [
             [x, surface],
             [x + 16 + noise(i, 5) * 21, surface],
-            [x - 57, surface + 224],
-            [x - 112, surface + 210],
+            [x - 57 + bend, surface + 224],
+            [x - 112 + bend, surface + 210],
           ],
           wideGrad,
         );
@@ -1300,8 +1305,8 @@ export function createRenderer(canvas) {
           [
             [x + 6, surface],
             [x + 13, surface],
-            [x - 49, surface + 182],
-            [x - 73, surface + 189],
+            [x - 49 + bend, surface + 182],
+            [x - 73 + bend, surface + 189],
           ],
           thinGrad,
         );
@@ -1670,8 +1675,9 @@ export function createRenderer(canvas) {
         if (by <= surface + 6 || by >= height) continue;
         const bx = baseX + Math.sin(time * 2.2 + b * 1.4 + stream) * 5;
         ctx.globalAlpha = 0.28 + (b % 2) * 0.14;
-        const r = b % 3 === 0 ? 3 : 2;
-        rect(bx, by, r, r, bubbleColor);
+        const size = 1 + Math.round((1 - rawY / riseSpan) * (b % 3 === 0 ? 3 : 2));
+        rect(bx, by, size, size, bubbleColor);
+        if (size >= 3) rect(bx, by, 1, 1, "#ecffff");
       }
     }
     ctx.restore();
@@ -5460,7 +5466,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
   }
 
-  function breathBubble({ x, y, bubbleRadius: r, life }) {
+  function breathBubble({ x, y, bubbleRadius, life, startY }) {
+    const r = bubbleRadius + clamp(Math.floor(((startY ?? y) - y) / 9), 0, 2);
     ctx.save();
     ctx.globalAlpha = Math.min(1, life * 4);
     rect(x - r + 1, y - r, r * 2 - 1, 1, "#a5dae5");
@@ -5499,7 +5506,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     held,
     attack,
     hasArrow,
-    playerArrows,
+    playerArrows = [],
     rootWave,
     inkCloud = null,
     hook,
@@ -5858,6 +5865,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (!caveShadowsHidden || inTemple) shadeUnderground(world, player, bounds, overview, conditions.darkness);
     ctx.restore();
 
+    oceanEffects({ world, player, camera, surface, water, time, elapsed: elapsed ?? time, conditions, shake,
+      reducedMotion, playerArrows, enabled: !overview && !inTemple });
     if (!inTemple) {
       rain(world, camera, surface, time, conditions);
       shadeAtmosphere(camera, conditions, time,

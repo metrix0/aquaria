@@ -1,0 +1,247 @@
+import { inWater, tileAt, waterTileAt } from "./world.js";
+import { clamp, noise, TILE, WATER, WATER_ROW, WEST_EXTENSION } from "./world/generation.js";
+import { oceanWave } from "./raft-motion-art.js";
+
+const SUNLIT_DEPTH = 320;
+const PERIOD = 320;
+const TAU = 2 * Math.PI;
+
+export function oceanLight({ darkness = 0, rain = 0, sunIntensity = 1 }) {
+  return clamp((1 - darkness * .94) * (1 - rain * .66) * sunIntensity, 0, 1.25);
+}
+
+export function skyBodyX(width, progress) {
+  return Math.round(width * (.86 - .72 * progress));
+}
+
+// Trace from the surface even when it is offscreen. Project onto the
+// first solid face and keep the water beneath a roof in shadow.
+export function sunlitClips(world, camera, surface) {
+  let open, floor;
+  const ox = Math.round(camera.x);
+  const limit = Math.min(SUNLIT_DEPTH, camera.height - surface);
+  for (let tx = Math.floor(ox / TILE); tx * TILE < ox + camera.width; tx++) {
+    let depth = 0;
+    while (depth < limit && waterTileAt(world, tx, WATER_ROW + depth / TILE)) depth += TILE;
+    if (!depth || surface + depth + TILE <= 0) continue;
+    const x = tx * TILE - ox;
+    if (surface + depth > 0) {
+      open ??= new Path2D();
+      open.rect(x, surface, TILE, depth);
+    }
+    if (depth < limit && tileAt(world, tx, WATER_ROW + depth / TILE)) {
+      floor ??= new Path2D();
+      floor.rect(x, surface + depth, TILE, TILE);
+    }
+  }
+  return { open, floor };
+}
+
+// A seamless, world-anchored field. Two crossing wave trains bend each
+// other's crests. Calculate one repeat, then attenuate each copy with depth.
+function createCaustics(canvas) {
+  const tile = canvas.ownerDocument.createElement("canvas");
+  tile.width = PERIOD;
+  tile.height = SUNLIT_DEPTH;
+  const paint = tile.getContext("2d");
+  const pixels = paint.createImageData?.(PERIOD, SUNLIT_DEPTH);
+  if (pixels) {
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      pixels.data[i] = 182;
+      pixels.data[i + 1] = 255;
+      pixels.data[i + 2] = 229;
+    }
+  }
+  const phase = new Float32Array(PERIOD);
+  const bend = new Float32Array(PERIOD);
+  let lastFrame;
+  return function texture(time) {
+    if (!pixels) return null;
+    const frame = Math.floor(time * 16);
+    if (lastFrame === frame) return tile;
+    lastFrame = frame;
+    const t = frame / 16;
+    const data = pixels.data;
+    for (let x = 0; x < PERIOD; x++) {
+      const u = x * TAU / PERIOD;
+      phase[x] = u * 7 + .8 * Math.sin(u * 3 + t) + .45 * Math.sin(u * 9 - t * .8);
+      bend[x] = 1.4 * Math.sin(u * 4 - t * .6) + .5 * Math.sin(u * 9 + t);
+    }
+    const rows = 112;
+    for (let y = 0; y < rows; y++) {
+      const v = y * TAU / rows;
+      const drift = 1.1 * Math.sin(2 * v + t * .7) + .45 * Math.sin(5 * v - t);
+      const cross = 4 * v + .6 * Math.sin(v - t * .8);
+      for (let x = 0; x < PERIOD; x++) {
+        const a = Math.sin(phase[x] + drift + v + t * .4);
+        const b = Math.sin(cross + bend[x] + a * .65 - t * .55);
+        const ridge = Math.max(0, 1 - Math.abs(a + b * .87) * 4);
+        for (let depth = y; depth < SUNLIT_DEPTH; depth += rows) {
+          const i = (depth * PERIOD + x) * 4;
+          data[i + 3] = 255 * ridge * (1 - depth / SUNLIT_DEPTH) ** 2;
+        }
+      }
+    }
+    paint.putImageData(pixels, 0, 0);
+    return tile;
+  };
+}
+
+// Use a single snapshot for all displaced strips. Reading directly from
+// the destination for every strip can feed already shifted pixels back in.
+function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake, reducedMotion, world, playerArrows }, time) {
+  const { width, height } = camera;
+  const reflected = Math.min(48, Math.floor(surface / 2), Math.floor(height - surface));
+  const blasts = world.pirates?.blasts ?? [];
+  const burst = fx => fx.spellFx === "firebolt" || fx.spellFx === "tidal-pulse";
+  const impacts = !reducedMotion && (blasts.length || playerArrows.some(burst));
+  if (reducedMotion ? reflected <= 0 : surface <= -SUNLIT_DEPTH && !impacts) return;
+  const sx = canvas.width / width, sy = canvas.height / height;
+  if (snapshot.width !== canvas.width) snapshot.width = canvas.width;
+  if (snapshot.height !== canvas.height) snapshot.height = canvas.height;
+  const start = impacts ? 0 : Math.max(0, Math.floor((surface + shake.y - 96) * sy));
+  const end = impacts ? canvas.height : Math.min(canvas.height, Math.ceil((surface + shake.y + SUNLIT_DEPTH) * sy));
+  if (end <= start) return;
+  snapshot.getContext("2d").drawImage(canvas, 0, start, canvas.width, end - start, 0, start, canvas.width, end - start);
+  const copy = (x, y, w, h, dx, dy) => ctx.drawImage(snapshot,
+    (x + shake.x) * sx, (y + shake.y) * sy, w * sx, h * sy, dx, dy, w, h);
+
+  if (reflected > 0) {
+    ctx.save();
+    ctx.translate(0, surface);
+    ctx.scale(1, -1);
+    const phase = Math.round(camera.x) - WEST_EXTENSION * TILE;
+    const bodyX = skyBodyX(width, conditions.skyProgress);
+    const sparkle = (conditions.night ? .42 : .68) * (1 - conditions.rain) * (conditions.sunIntensity ?? 1);
+    ctx.fillStyle = conditions.night ? "#cceaff" : "#fff1b9";
+    for (let d = 0; d < reflected; d += 2) {
+      const wave = oceanWave(phase + d * 11, time);
+      const shift = Math.round(wave * (.6 + d * .06) * (1 + conditions.rain * .5));
+      const fade = (1 - d / 48) ** 2;
+      ctx.globalAlpha = .38 * fade * (.8 + .2 * Math.sin(d * 2 + time * 3));
+      ctx.drawImage(snapshot, shake.x * sx, (surface + shake.y - d * 2 - 4) * sy,
+        canvas.width, 4 * sy, shift, -d - 2, width, 2);
+      if (Number.isFinite(bodyX)) {
+        const glint = oceanWave(phase + bodyX + d * 23, time);
+        ctx.globalAlpha = sparkle * fade * Math.abs(glint / 3);
+        ctx.fillRect(bodyX + Math.round(glint * (5 + d / 4)), -d - 2, 4 + Math.round(12 * noise(d, 21)), 1);
+      }
+    }
+    ctx.restore();
+  }
+  if (reducedMotion) return;
+
+  // Refract sparse bands by a single game pixel, leaving silhouettes legible.
+  const top = Math.max(0, -surface);
+  for (let d = Math.floor(top / 13) * 13; d < Math.min(SUNLIT_DEPTH - 9, height - surface); d += 13) {
+    const y = surface + d + 4 + Math.round(3 * Math.sin(d * .12 + time * 1.3));
+    const wave = Math.sin(d * .43 + time * 1.8);
+    ctx.globalAlpha = .42 * (1 - d / SUNLIT_DEPTH) * Math.abs(wave);
+    copy(0, y, width, 2, Math.sign(wave), y);
+  }
+
+  // Displace only the advancing ring, keeping the center and aim markers stable.
+  function pressureFront(fx, progress, radius) {
+    const x = Math.round(fx.x) - Math.round(camera.x);
+    const y = Math.round(fx.y) - Math.round(camera.y);
+    if (progress >= 1 || x < -radius || x > width + radius || y < -radius || y > height + radius ||
+        !inWater(world, fx.x, fx.y)) return;
+    const r = Math.round(radius * Math.sqrt(progress));
+    ctx.globalAlpha = .78 * (1 - progress);
+    for (let dy = -r; dy <= r; dy += 3) {
+      const dx = Math.round(Math.sqrt(r * r - dy * dy));
+      for (const dir of [-1, 1]) {
+        const left = x + dir * dx - 4;
+        copy(left - dir * 2, y + dy - Math.sign(dy), 8, 3, left, y + dy);
+      }
+    }
+  }
+  for (const fx of playerArrows) {
+    if (burst(fx)) pressureFront(fx, 1 - fx.life / fx.duration, fx.radius);
+  }
+  for (const blast of blasts)
+    pressureFront(blast, blast.age / blast.life, 42);
+}
+
+// Only the renderer owns this short-lived history. A new world, teleport,
+// paused clock or reduced motion must never synthesize an entry splash.
+export function createSwimmerWake() {
+  let last;
+  let ripples = [];
+  return function update(world, player, time, enabled) {
+    const x = player.x, feet = player.y + player.height;
+    const dt = time - last?.time;
+    if (!enabled || !last || last.world !== world || dt < 0 || dt > .25 ||
+        Math.abs(x - last.x) > 48 || Math.abs(feet - last.feet) > 64) {
+      ripples = [];
+    } else if (dt > 0) {
+      ripples = ripples.filter(r => time - r.born < .8);
+      const crossed = (last.feet < WATER) !== (feet < WATER);
+      const gliding = feet >= WATER && player.y <= WATER &&
+        Math.abs(player.dx) > 12 && time - (ripples.at(-1)?.born ?? -1) > .15;
+      if ((crossed || gliding) && waterTileAt(world, Math.floor(x / TILE), WATER_ROW)) {
+        const speed = crossed ? Math.abs(feet - last.feet) / dt : Math.abs(player.dx) * .45;
+        ripples.push({ x, born: time, strength: clamp(speed / 220, .12, 1), crossed });
+      }
+    }
+    last = enabled ? { world, x, feet, time } : null;
+    return ripples;
+  };
+}
+
+function drawWake(ctx, ripples, camera, surface, time, world) {
+  for (const { x, born, strength, crossed } of ripples) {
+    const age = time - born;
+    ctx.globalAlpha = (1 - age / .8) * .9;
+    ctx.fillStyle = "#d1fff2";
+    for (const dir of [-1, 1]) {
+      const edge = Math.round(x + dir * (4 + age * (19 + strength * 27)));
+      if (!waterTileAt(world, Math.floor(edge / TILE), WATER_ROW)) continue;
+      const wave = Math.round(oceanWave(edge - WEST_EXTENSION * TILE, time));
+      ctx.fillRect(edge - Math.round(camera.x) - 3, surface + wave + 1, 6, 1);
+      if (!crossed) continue;
+      for (let i = 1; i <= 2 + strength * 4; i++) {
+        const rise = age * ((42 + i * 12) * strength - 146 * age);
+        if (rise <= 0) continue;
+        const px = Math.round(x + dir * (3 + age * (65 - i * 8)));
+        ctx.fillRect(px - Math.round(camera.x), surface - Math.round(rise), 1, i % 2 + 1);
+      }
+    }
+  }
+}
+
+export function createOceanEffects(canvas, ctx) {
+  const snapshot = canvas.ownerDocument.createElement("canvas");
+  const texture = createCaustics(canvas);
+  const updateWake = createSwimmerWake();
+  return function draw(frame) {
+    const { world, player, camera, surface, water, time, elapsed, conditions, reducedMotion, enabled } = frame;
+    const ripples = updateWake(world, player, elapsed, enabled && !!water && !reducedMotion && !player.flightOrigin);
+    if (!enabled || !water) return;
+    const t = reducedMotion ? 0 : time;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    ctx.clip(water);
+    drawOptics(ctx, canvas, snapshot, frame, t);
+    ctx.restore();
+    if (surface + SUNLIT_DEPTH > 0) {
+      const { open, floor } = sunlitClips(world, camera, surface);
+      const tile = (open || floor) && texture(t);
+      const light = oceanLight(conditions);
+      const start = -(Math.round(camera.x) % PERIOD);
+      function project(clip, opacity) {
+        if (!clip || !tile) return;
+        ctx.save();
+        ctx.clip(clip);
+        ctx.globalAlpha = opacity * light;
+        for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x, surface);
+        ctx.restore();
+      }
+      project(open, .13);
+      project(floor, .3);
+    }
+    drawWake(ctx, ripples, camera, surface, elapsed, world);
+    ctx.restore();
+  };
+}

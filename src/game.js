@@ -1028,7 +1028,7 @@ function updateDrowningWarning(dt) {
   const count = reducedMotion ? 1 : 3;
   for (let i = 0; i < count; i++) {
     particles.push({
-      x: player.x + player.facing * (4 + i), y: player.y + 7 + i,
+      x: player.x + player.facing * (4 + i), y: player.y + 7 + i, startY: player.y + 7 + i,
       dx: player.facing * (5 + i * 5), dy: -20 - i * 7,
       life: 0.55 + i * 0.15, bubbleRadius: i === 1 ? 3 : 2,
     });
