@@ -146,52 +146,72 @@ def lead_offset(instrument):
     return 12 if instrument in LOW or instrument=='horn' else 24
 
 def kraken_bar(note, act, bar, phase, root, third, phrase, lead, alt, bass, rhythm, color):
-    # A rolling 3+3+2 under a rising fifth and octave call. Pull the drums
-    # out for the submerged answer before the two sections meet in act IV.
+    # Let the low orchestra carry the fight. The semitone in the opening
+    # motif returns in every section, with the enrage adding a second voice.
     submerged = act == 2 and bar < 6
-    tutti = act == 3 or (phase and act == 4)
-    voice = ['cello' if phase else lead, alt, 'clarinet', alt, lead][act]
-    pos = 0
+    climax = act == 3 or (phase and act == 4)
+    voice = [lead, alt, 'cello', alt, lead][act]
+    position = 0
     for token in phrase.split():
         pitch, beats = token.split(':')
         beats = float(beats)
         if pitch != 'r':
-            n = 50 + int(pitch)
-            amp = .62 if beats >= 1 else .49
-            note(voice, pos, beats * .91, n + (12 if voice in (alt,'clarinet') else 0), amp)
-            if tutti or phase and not submerged:
-                note(lead if voice != lead else alt, pos, beats * .8, n + (12 if voice == lead else 0), .37)
-            if beats >= 1.5 and (bar % 2 == 0 or submerged):
-                note('bells', pos + .03, 1.55, n + 24, .19)
-        pos += beats
+            melody = 50 + int(pitch)
+            strength = .65 if beats >= 1 else .48
+            note(voice, position, beats * .96, melody + (12 if voice == alt else 0), strength)
+            if not submerged and (climax or (phase and beats >= .75)):
+                secondary = lead if voice == alt else alt
+                note(secondary, position + .025, beats * .88,
+                     melody + (12 if secondary == alt else 0), .34 if climax else .28)
+        position += beats
 
-    note(bass, 0, 3.82, root, .59 if not submerged else .34)
-    note('cello', .07, 3.62, root + 7, .32)
-    note('trem', .32, 3.5, root + 24 + third, .23 if submerged else .32)
-    if not submerged:
-        for i, step in enumerate([0, 7, 12, 0, 7, 12 + third, 7, 12]):
-            strong = i in (0, 3, 6)
-            note(rhythm, i/2, .29, root + step, .59 if strong else .36)
-            if phase or tutti:
-                note('spic', i/2 + (.25 if phase else 0), .18, root + step + 24, .31 if strong else .21)
-        for offset, power in [(0,.95),(1.5,.68),(3,.79)]:
-            note('drum', offset, .7, 0, power)
-            if bar % 2 == 0 or tutti:
-                note('trombone', offset, .49, root + (7 if offset == 1.5 else 0), .39)
-        if phase:
-            for offset in (.75, 1, 2.5, 2.75, 3.5):
-                note('snare',offset,.33,0,.43 if offset in (1,3.5) else .19)
-        if bar in (3,7):
-            note('cymbal',3.5,1.7,0,.35)
-            for j in range(4):
-                note('log',3+j*.25,.4,0,.29+j*.08)
-    if bar == 0:
-        note('gong',0,3,0,.44)
-    if bar % 2 or submerged:
-        for i, step in enumerate([0,7,12,12+third,19,12+third,12,7]):
-            note(color,i*.5,.86,root+24+step,.36 if submerged else .22, .46-i*.085)
-    if act == 4 and bar == 7:
-        note('bow',2,2,0,.34)
+    # A deep pedal and widely spaced sustained chords create the scale of
+    # the creature. Inner strings and the bass have separate registers.
+    bottom = root - 12 if root >= 36 else root
+    note(bass, 0, 3.88, bottom, .74 if not submerged else .48)
+    note('cello', .04, 3.76, root + 7, .28)
+    note(color, .07, 3.82, root + 24 + third, .30 if submerged else .21)
+    note('violin', .16, 3.65, root + 24 + 7, .18 if not climax else .32)
+    if bar in (0, 4) or climax:
+        note('trombone', 0, 1.4, root + 12, .34 if not climax else .53)
+        note('horn', 1.5, 2.2, root + 12 + third, .24 if not climax else .38)
+
+    # Uneven strokes suggest rowing against a dragging current. The quieter
+    # middle section keeps the pulse while the second phase fills its gaps.
+    if submerged and not phase:
+        strokes = [(0, 0, .56), (2, 0, .39)]
+    elif phase:
+        strokes = [(0, 0, .7), (.5, 0, .38), (1, 7, .44), (1.5, 0, .62),
+                   (2, 12, .4), (2.5, 7, .43), (3, 0, .67), (3.5, third, .46)]
+    else:
+        strokes = [(0, 0, .64), (.75, 0, .36), (1.5, 7, .55),
+                   (2.5, 0, .42), (3, 0, .58), (3.5, third, .34)]
+    for offset, interval, strength in strokes:
+        note(rhythm, offset, .37, root + interval, strength)
+        if phase and not submerged:
+            note('spic', offset, .27, root + 12 + interval, strength * .48)
+
+    hits = [(0, .98), (2.5, .75)] if not phase else [(0, 1.05), (1.5, .80), (3, .90)]
+    if submerged:
+        hits = [(0, .63), (2.5, .48)]
+    for offset, strength in hits:
+        note('drum', offset, 1.2, 0, strength)
+    if phase and not submerged:
+        for offset, strength in [(1, .42), (2.25, .24), (3.5, .46)]:
+            note('snare', offset, .4, 0, strength)
+        if climax:
+            note('tuba', 0, 1.35, bottom + 12, .47)
+
+    # The ends of phrases turn into the next downbeat, including the loop.
+    if bar in (0, 4) and not submerged:
+        note('gong', 0, 3.2, 0, .42 if not phase else .56)
+    if bar in (3, 7):
+        for index in range(3 if phase else 2):
+            note('log', 3.25 + index * .25, .5, 0, .31 + index * .09)
+        if bar == 7:
+            note('cymbal', 3.75, 1.8, 0, .32 if not phase else .46)
+    if submerged or bar == 7:
+        note('bow', 1.8, 2.5, 0, .22 if submerged else .31)
 
 def render(score, phase, seed):
     id,title,key,meter,bpm1,bpm2,lead,alt,bass,rhythm,color,style,ha,hb,theme_a,theme_b=score
