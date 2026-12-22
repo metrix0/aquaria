@@ -365,20 +365,29 @@ export function createRenderer(canvas) {
   const tileCanvas = canvas.ownerDocument.createElement("canvas");
   tileCanvas.width = tileCanvas.height = TILE;
   const tileCtx = tileCanvas.getContext("2d");
+  function caveWallFade(gradient) {
+    gradient.addColorStop(0.05, "#000f");
+    gradient.addColorStop(0.45, "#0005");
+    gradient.addColorStop(1, "#0000");
+    return gradient;
+  }
   const caveWallEdges = TILE_NEIGHBORS.map(([dx, dy], index) => {
     const x = dx > 0 ? TILE : 0;
     const y = dy > 0 ? TILE : 0;
-    const fade = tileCtx.createLinearGradient(
+    const fade = caveWallFade(tileCtx.createLinearGradient(
       x,
       y,
       x - dx * caveWallFadeDepth,
       y - dy * caveWallFadeDepth,
-    );
-    fade.addColorStop(0.05, "#000f");
-    fade.addColorStop(0.45, "#0005");
-    fade.addColorStop(1, "#0000");
+    ));
     return { dx, dy, fade, bit: 1 << index };
   });
+  const caveWallCorners = [-1, 1].map((dx, index) => {
+    const x = dx > 0 ? TILE : 0;
+    const fade = caveWallFade(tileCtx.createRadialGradient(x, 0, 0, x, 0, caveWallFadeDepth));
+    return { dx, fade, bit: 1 << (caveWallEdges.length + index) };
+  });
+  const caveWallFades = [...caveWallEdges, ...caveWallCorners];
   let lightPixels;
   let colorLightPixels;
   let activeLightningAnchor = null;
@@ -2413,6 +2422,17 @@ export function createRenderer(canvas) {
       )
         exposedEdges |= bit;
     }
+    // At an inside corner, the top and side walls meet underneath exposed sky.
+    // Continue their edge fades around the shared corner with the same falloff.
+    if (!outsideCaveWall(tx, ty - 1)) {
+      for (const { dx, bit } of caveWallCorners) {
+        if (!outsideCaveWall(tx + dx, ty) &&
+            outsideCaveWall(tx + dx, ty - 1) &&
+            !tileAt(world, tx + dx, ty - 1)) {
+          exposedEdges |= bit;
+        }
+      }
+    }
     const context = exposedEdges ? tileCtx : ctx;
     const tileX = exposedEdges ? 0 : x;
     const tileY = exposedEdges ? 0 : y;
@@ -2490,7 +2510,7 @@ export function createRenderer(canvas) {
     }
     if (exposedEdges) {
       tileCtx.globalCompositeOperation = "destination-out";
-      for (const { fade, bit } of caveWallEdges) {
+      for (const { fade, bit } of caveWallFades) {
         if (!(exposedEdges & bit)) continue;
         tileCtx.fillStyle = fade;
         tileCtx.fillRect(0, 0, TILE, TILE);
