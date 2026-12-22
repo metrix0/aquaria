@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audio } from '../src/audio/engine.js';
+import { createAudioDirector } from '../src/audio/director.js';
 import combat from '../src/audio/packs/combat.js';
 import { Inventory, ITEMS } from '../src/inventory.js';
-import { useWeapon, beginBowDraw, releaseBowDraw } from '../src/gameplay/simulation.js';
+import { createGame, useWeapon, beginBowDraw, releaseBowDraw, stepGame } from '../src/gameplay/simulation.js';
 import { strikeMob } from '../src/gameplay/class-effects.js';
 import { damageMob } from '../src/gameplay/mobs.js';
 import { takeDamage } from '../src/gameplay/player.js';
@@ -21,6 +22,49 @@ test('combat cues cover every playable weapon and spell', () => {
       assert.ok(combat[name] || combat[name + '.cast'], item.spell);
     }
   }
+});
+
+test('only creature contact starts or extends action music, even when attacks are repeated', () => {
+  const game = createGame();
+  const player = game.player;
+  game.world.mobs = [];
+  game.inventory.add('arrow', 1);
+  let score;
+  const director = createAudioDirector({
+    setListener() {}, play() {}, setLoop(name, id) { if (name === 'score') score = id; },
+  });
+  const update = now => director.update(game, { night: false, rain: 0 }, { now });
+  const attack = id => {
+    game.attack = null;
+    game.inventory.hotbar[0] = id ? { id, count: 1 } : null;
+    useWeapon(game, 0, player.x + 100, player.y + player.height / 2);
+  };
+
+  update(0);
+  const exploration = score;
+  assert.match(exploration, /^music\.area\./);
+  for (const [index, id] of [null, 'iron-sword', 'morningstar', 'bow', 'firebolt-scroll', 'tidal-pulse-scroll'].entries()) {
+    attack(id);
+    update(100 + index * 200);
+    assert.equal(score, exploration, `${id ?? 'empty hand'} misses must keep the area music`);
+    for (let i = 0; i < 5; i++) stepGame(game, {}, 1 / 60);
+    update(200 + index * 200);
+    assert.equal(score, exploration);
+  }
+
+  const mob = { id: 'test-crab', kind: 'crab', x: player.x + 15, y: player.y + 10, health: 20, maxHealth: 20 };
+  game.world.mobs = [mob];
+  strikeMob(game, mob, 2, 0, 50, false, 'iron-sword');
+  assert.equal(mob.health, 18);
+  update(1500);
+  assert.equal(score, 'music.action.default');
+
+  game.world.mobs = [];
+  attack(null);
+  update(9400);
+  assert.equal(score, 'music.action.default');
+  update(9600);
+  assert.equal(score, exploration, 'misses do not extend an existing combat timer');
 });
 
 test('confirmed attacks and received buffs produce local, deduplicated audio', () => {

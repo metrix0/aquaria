@@ -66,16 +66,17 @@ export function musicFor({ area, night, boss, combat, downed, arrival, grove }, 
   return choices.find(id => id && registry[id]) ?? null;
 }
 export function createAudioDirector(engine = audio, registry = catalog) {
-  let previousGame, previousHealth, previousDowned, previousUnderwater, previousBoss, previousAttack, previousCombatSerial;
+  let previousGame, previousPlayer, previousHealth, previousDowned, previousUnderwater, previousBoss, previousCombatSerial;
   let combatUntil = 0, area, pendingArea, areaSince = 0, next = 0;
   let stableUnderwater = false, pendingUnderwater = false, waterSince = 0;
   function update(game, conditions, { now, arrival = false, playing = true } = {}) {
     if (!Number.isFinite(now) || now < next) return;
     next = now + 100;
     const p = game.player, underwater = playerHeadInWater(game.world, p);
+    const combatSerial = p.audioCombatSerial ?? 0;
     if (previousGame !== game) {
       previousGame = game; previousHealth = p.health; previousDowned = !!p.downed;
-      previousUnderwater = underwater; stableUnderwater = pendingUnderwater = underwater; waterSince = now; previousBoss = null; previousAttack = game.attack; previousCombatSerial = game.audioCombatSerial;
+      previousUnderwater = underwater; stableUnderwater = pendingUnderwater = underwater; waterSince = now; previousBoss = null; previousPlayer = p; previousCombatSerial = combatSerial;
       combatUntil = 0; area = null; pendingArea = null;
     }
     if (underwater !== pendingUnderwater) { pendingUnderwater = underwater; waterSince = now; }
@@ -83,11 +84,11 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     engine.setListener({ x: p.x, y: p.y + p.height / 2, underwater: stableUnderwater });
     if (playing) {
       if (p.health < previousHealth) { combatUntil = now + 8000; void engine.play('sfx.player.hurt'); }
-      if ((game.attack && game.attack !== previousAttack) || game.audioCombatSerial !== previousCombatSerial) combatUntil = now + 8000;
+      if (combatSerial > (previousPlayer === p ? previousCombatSerial : 0)) combatUntil = now + 8000;
       if (!!p.downed !== previousDowned) void engine.play(p.downed ? 'sfx.player.death' : 'sfx.player.respawn');
       if (underwater !== previousUnderwater) void engine.play(underwater ? 'sfx.movement.water-enter' : 'sfx.movement.water-exit');
     }
-    previousHealth = p.health; previousDowned = !!p.downed; previousUnderwater = underwater; previousAttack = game.attack; previousCombatSerial = game.audioCombatSerial;
+    previousHealth = p.health; previousDowned = !!p.downed; previousUnderwater = underwater; previousPlayer = p; previousCombatSerial = combatSerial;
     const candidate = areaFor(game, underwater);
     if (candidate !== pendingArea) { pendingArea = candidate; areaSince = now; }
     if (!area || now - areaSince >= 1200) area = candidate;

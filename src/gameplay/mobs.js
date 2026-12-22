@@ -645,6 +645,16 @@ function formatMobHp(value) {
 }
 
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
+  const result = applyMobDamage(world, mob, damage, angle, knockback, effects, options);
+  const attacker = options.attacker;
+  // Count successful local contacts, including blocked hits and replica hit predictions.
+  if (result && attacker && !attacker.remoteCombat && !options.poisonTick) {
+    attacker.audioCombatSerial = (attacker.audioCombatSerial ?? 0) + 1;
+  }
+  return result;
+}
+
+function applyMobDamage(world, mob, damage, angle, knockback, effects, options) {
   const spec = mobSpec(mob);
   if (!spec || mob.health <= 0 || mob.respawn > 0) return null;
   if (mob.kind === 'gatekeeper' && !mob.awakened) return null;
