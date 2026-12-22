@@ -3,44 +3,113 @@ import assert from 'node:assert/strict';
 import { awardTileAction, useWeapon, createGame, nearestItem, oxygenCapacity, stepGame } from '../src/gameplay/simulation.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 import { createRuneSync } from '../src/multiplayer/rune-sync.js';
-import { tileAt } from '../src/world.js';
+import { createWorld, tileAt } from '../src/world.js';
+import { strikeMob } from '../src/gameplay/class-effects.js';
+import { stepPoison, takeDamage, updateOxygen } from '../src/gameplay/player.js';
 import { BOW, MATERIAL } from '../src/content.js';
-import { POWERS } from '../src/gameplay/runes.js';
-import { protectedRuneSite } from '../src/world/rune-stones.js';
+import { PACT_HEALTH_COST, POWERS, runeValue } from '../src/gameplay/runes.js';
+import { MIN_RUNE_SPACING, placeRunes, protectedRuneSite } from '../src/world/rune-stones.js';
 import { TILE } from '../src/world/generation.js';
 
 const fresh = () => createGame({weatherSeed:42,world:{}});
 test('each cave biome has two or three stones with headroom and the sea has one', () => {
   const g=fresh(), copy=createGame(decodeSave(encodeSave(g)));
-  const counts = new Map(), combinations = new Set(), powers = new Set();
+  const counts = new Map(), combinations = new Set();
+  const island = [...g.world.runes.values()].filter(r=>r.area==='mines');
+  for (const [index,r] of island.entries()) for (const other of island.slice(index+1)) {
+    assert.ok(Math.hypot(r.x-other.x,r.y-other.y)>=MIN_RUNE_SPACING);
+  }
   for (const [id,r] of g.world.runes) {
     assert.deepEqual(copy.world.runes.get(id),r);
     assert.equal(new Set(r.offers).size,3);
     assert.equal(protectedRuneSite(g.world,r.x,r.y),false,id);
     combinations.add([...r.offers].sort().join(','));
-    r.offers.forEach(power => powers.add(power));
     const tx=Math.floor(r.x/TILE), row=r.y/TILE;
     assert.ok(tileAt(g.world,tx,row));
     for (let i=1;i<=r.height/TILE;i++) assert.equal(tileAt(g.world,tx,row-i),0);
     counts.set(r.area,(counts.get(r.area)||0)+1);
   }
   assert.equal(combinations.size,g.world.runes.size);
-  assert.deepEqual([...powers].sort(),Object.keys(POWERS).sort());
   assert.equal(counts.get('sea'),1);
-  for (const id of ['mines','grove','underground','jungle','crypt','flooded']) assert.ok([2,3].includes(counts.get(id)));
+  for (const id of ['mines','jungle','crypt','flooded']) assert.ok([2,3].includes(counts.get(id)));
+});
+
+test('thirty distinct powers scale with rank and appear across seeds', () => {
+  assert.equal(Object.keys(POWERS).length,30);
+  assert.equal(new Set(Object.values(POWERS).map(p=>p.glyph.join(''))).size,30);
+  for (const [id,power] of Object.entries(POWERS)) {
+    assert.ok(runeValue({[id]:2},id)>runeValue({[id]:1},id),id);
+    assert.notEqual(power.effect(1),power.effect(2),id);
+  }
+  const world = createWorld(), fixtures = world.items.slice(), discovered=new Set();
+  for (let seed=0;seed<100;seed++) {
+    world.items=fixtures.slice();
+    placeRunes(world,seed*352787);
+    const main=[...world.runes.values()].filter(r=>r.area==='mines');
+    assert.ok(main.length>=2 && main.length<=3);
+    for (let i=0;i<main.length;i++) for (const r of main.slice(i+1)) assert.ok(Math.hypot(main[i].x-r.x,main[i].y-r.y)>=MIN_RUNE_SPACING);
+    for (const r of world.runes.values()) {
+      assert.ok(!protectedRuneSite(world,r.x,r.y));
+      r.offers.forEach(id=>discovered.add(id));
+    }
+  }
+  assert.equal(discovered.size,30);
+});
+
+test('legacy spent grove and underground stones occupy main cave slots without deleting earned powers', () => {
+  const snapshot={weatherSeed:42,progress:{runes:{pact:1,breath:2}},world:{runes:{
+    'rune-grove-0':{token:'a',power:'pact'},
+    'rune-underground-0':{token:'b',power:'breath'},
+  }}};
+  const game=createGame(snapshot);
+  const spent=[...game.world.runes.values()].filter(r=>r.area==='mines' && r.receipt);
+  assert.equal(spent.length,2);
+  assert.deepEqual(game.progress.runes,snapshot.progress.runes);
+  const restored=createGame(decodeSave(encodeSave(game)));
+  assert.deepEqual([...restored.world.runes.values()].filter(r=>r.area==='mines' && r.receipt),spent);
 });
 
 test('a full draw spends one arrow and produces two independent spectral shots', () => {
   const game=fresh();
   game.progress.runes.shoal=2;
+  game.progress.runes.longshot=1;
+  game.progress.runes.swift=1;
   game.inventory.hotbar[0]={id:'bow',count:1};
   game.inventory.add('arrow',3);
   useWeapon(game,0,game.player.x+100,game.player.y,{elapsed:BOW.drawTime});
   assert.equal(game.inventory.count('arrow'),2);
   const [original,left,right]=game.projectiles;
   assert.ok(left.ghost && right.ghost && left.dy < right.dy);
-  assert.equal(left.damage,original.damage*.9);
+  assert.equal(left.damage,original.damage*runeValue(game.progress.runes,'shoal'));
   assert.notEqual(left.hitMobs,right.hitMobs);
+  assert.ok(Math.abs(Math.hypot(original.dx,original.dy)-240*1.12)<1e-7);
+  assert.ok(game.attack.duration<BOW.cooldown);
+});
+
+test('new defensive, retaliatory and resource powers work on an ordinary diver', t => {
+  const game=fresh(), p=game.player;
+  Object.assign(game.progress.runes,{shell:1,riposte:1,razor:1,desperate:1,execution:1,lung:1,gill:1,purifier:1,pulse:2,scavenger:1});
+  p.health=50;
+  assert.equal(takeDamage(p,20),19);
+  assert.ok(p.runeRiposteReady);
+  const mob=game.world.mobs.find(m=>m.kind==='crab');
+  Object.assign(mob,{health:25,maxHealth:100,respawn:0});
+  strikeMob(game,mob,10,0,65,false,'sword');
+  assert.ok(Math.abs(mob.health-8.4)<1e-7);
+  assert.equal(p.runeRiposteReady,false);
+
+  const stone=game.world.runes.get('rune-sea-0');
+  Object.assign(p,{x:stone.x,y:stone.y-50,oxygen:20});
+  updateOxygen(game.world,p,1,oxygenCapacity(game));
+  assert.ok(Math.abs(p.oxygen-19.1)<1e-7);
+  Object.assign(p,{poison:5,poisonTick:1});
+  stepPoison(p,.5,game.effects);
+  assert.ok(Math.abs(p.poison-4.4)<1e-7);
+  t.mock.method(Math,'random',()=>.01);
+  const before=game.inventory.count('copper'), health=p.health;
+  awardTileAction(game,{tx:Math.floor(p.x/TILE),ty:Math.floor(p.y/TILE),before:MATERIAL.copper,item:'copper',amount:1});
+  assert.equal(game.inventory.count('copper'),before+2);
+  assert.equal(p.health,health+3);
 });
 
 test('Ghost Fin spends one jump per press and recharges on landing', () => {
@@ -63,7 +132,7 @@ test('Stormvein discharges from the mined ore and Falling Star bursts on impact'
   Object.assign(mob,{x:(tx+2)*TILE,y:(ty+.5)*TILE,health:50,respawn:0});
   game.world.mobs=[mob];
   awardTileAction(game,{tx,ty,before:MATERIAL.copper,item:'copper',amount:1});
-  assert.equal(mob.health,32);
+  assert.equal(mob.health,40);
   assert.ok(game.projectiles.some(p=>p.spellFx==='beam'));
   game.world.mobs=[];
   p.y-=24*TILE;
@@ -71,14 +140,17 @@ test('Stormvein discharges from the mined ore and Falling Star bursts on impact'
   assert.ok(game.projectiles.some(p=>p.spellFx==='tidal-pulse'));
 });
 
-test('Abyssal Bargain buys air at exhaustion and leaves other deaths intact', () => {
+test('Abyssal Bargain uses health even with no mana and never prevents a non-drowning death', () => {
   const game=fresh(), p=game.player, r=game.world.runes.get('rune-sea-0');
-  Object.assign(p,{x:r.x,y:r.y-50,oxygen:.001,mana:16});
+  Object.assign(p,{x:r.x,y:r.y-50,oxygen:.001,mana:0});
   game.progress.runes.pact=2;
   stepGame(game,{},1/60);
-  assert.equal(p.oxygen,12);assert.equal(p.mana,8);assert.ok(!p.downed);
-  p.health=0; stepGame(game,{},1/60);
-  assert.ok(p.downed);assert.equal(p.mana,8);
+  assert.equal(p.oxygen,12);assert.equal(p.health,100-PACT_HEALTH_COST);assert.equal(p.mana,0);assert.ok(!p.downed);
+  p.health=PACT_HEALTH_COST; p.oxygen=.001;
+  stepGame(game,{},1/60);
+  assert.ok(p.downed);assert.equal(p.mana,0);
+  const unharmed=fresh(); unharmed.progress.runes.pact=1; unharmed.player.health=0;
+  stepGame(unharmed,{},1/60); assert.ok(unharmed.player.downed);
 });
 
 test('host serializes reservations, releases on cancel, and awards a repeated choice once across retries and reload', () => {
@@ -103,7 +175,7 @@ test('host serializes reservations, releases on cancel, and awards a repeated ch
   games.b.progress.runes.breath=1;
   const before=oxygenCapacity(games.b);
   clients.b.choose('breath');
-  assert.equal(oxygenCapacity(games.b),before+6);
+  assert.equal(oxygenCapacity(games.b),before+4);
   clients.host.receive('b',messages.find(m=>m.action==='claim'));
   clients.host.tick(2000);
   assert.deepEqual(awakenings,{host:1,a:1,b:1});

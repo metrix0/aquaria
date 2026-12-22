@@ -17,7 +17,7 @@ export default {
   'sfx.world.pedestal': world('pedestal', 1, .8, 520, .5, 3),
   'sfx.world.lever': world('piston', 3, .78, 500),
   'sfx.world.sign': world('sign', 1, .76),
-  'sfx.world.rune.awaken': world('rune-awaken', 1, .92, 480, .2, 4),
+  'sfx.world.rune.awaken': { ...world('rune-awaken', 1, .96, 480, .2, 4), pitchVariance: 0 },
   'sfx.world.class.awaken': world('class-awaken', 1, .82, 430, .7, 3),
   'sfx.world.teleport': world('teleport', 3, .72, 380, .23, 2),
   'sfx.world.telescope': world('telescope', 3, .7),

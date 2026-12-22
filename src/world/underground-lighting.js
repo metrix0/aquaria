@@ -1,3 +1,4 @@
+import { runeValue } from '../gameplay/runes.js';
 import { MATERIAL } from "../content.js";
 import { ROOT_GROVE, GATEKEEPER_ARENA } from "./island-cave.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
@@ -482,7 +483,7 @@ export function createUndergroundLight() {
     lastShelterTime = elapsed;
     shelterWorld = world;
     const playerSource = Math.round(
-      (player.glowSeconds > 0 ? glowshroomPlayerLight : playerLight) * shelterProgress,
+      Math.max(player.glowSeconds > 0 ? glowshroomPlayerLight : playerLight, playerLight+runeValue(player.runes,'glimmer')) * shelterProgress,
     );
     const seed = (x, y) => {
       const sx = centerX + x;

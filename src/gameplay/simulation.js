@@ -1,5 +1,5 @@
 import { placeRunes } from '../world/rune-stones.js';
-import { runeDistance, runeLevels } from './runes.js';
+import { PACT_HEALTH_COST, runeDistance, runeLevels, runeValue, settleRune } from './runes.js';
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
 import { playSound } from '../audio/engine.js';
@@ -57,7 +57,7 @@ export function equippedRing(game) {
 }
 
 export function oxygenCapacity(game) {
-  return BREATH_SECONDS + 6 * (game.progress?.runes?.breath || 0) + (equippedSnorkel(game)?.bonusSeconds ?? 0) + skillBonuses(game.classes).oxygen;
+  return BREATH_SECONDS + runeValue(game.progress?.runes,'breath') + (equippedSnorkel(game)?.bonusSeconds ?? 0) + skillBonuses(game.classes).oxygen;
 }
 
 function setSnorkel(game, id) {
@@ -126,6 +126,14 @@ export function createGame(snapshot) {
   game.progress.runes = runeLevels(snapshot?.progress?.runes);
   if (snapshot?.progress?.runeChoice) game.progress.runeChoice = snapshot.progress.runeChoice;
   placeRunes(world, game.weatherSeed, snapshot?.world?.runes);
+  const pendingRune = game.progress.runeChoice;
+  if (pendingRune) {
+    const recovered = [...world.runes.values()].find(rune => rune.receipt?.token === pendingRune.token);
+    if (recovered) {
+      pendingRune.id = recovered.id;
+      settleRune(game,recovered,recovered.receipt);
+    }
+  }
   world.coralMarks = normalizeCoralMarks(snapshot?.world?.coralMarks);
   for (const [x, y, material] of snapshot?.world.edits ?? []) editTile(world, x, y, material);
   if (Array.isArray(snapshot?.world.saplings)) world.saplings = snapshot.world.saplings.map((s) => ({ ...s }));
@@ -208,6 +216,7 @@ export function createGame(snapshot) {
       if (Number.isFinite(position.oxygen)) player.oxygen = clamp(position.oxygen, 1, oxygenCapacity(game));
     }
   }
+  game.player.runes = game.progress.runes;
   game.player.addons = game.progress.addons;
   game.player.perfectArmor = Boolean(game.player.armor && snapshot?.perfectArmor);
   game.player.skillBonuses = skillBonuses(game.classes);
@@ -361,7 +370,7 @@ export function useDressing(game, slot) {
   const { player, inventory } = game;
   if (inventory.hotbar[slot]?.id !== KELP_DRESSING.id) return;
   const buffs = player.skillBonuses || {};
-  const healed = Math.min(beneficial(player, KELP_DRESSING.heal * (1 + (buffs.healBoost || 0))), MAX_HEALTH - player.health);
+  const healed = Math.min(beneficial(player, KELP_DRESSING.heal * (1 + (buffs.healBoost || 0))) * (1 + runeValue(game.progress?.runes,'herbal')), MAX_HEALTH - player.health);
   const afflicted = (player.bleed || 0) > 0 || (player.neurotoxin || 0) > 0 ||
     (player.stun || 0) > 0 || (player.confused || 0) > 0 ||
     (player.poison || 0) > 0 || (player.blindness || 0) > 0;
@@ -395,7 +404,7 @@ export function useFood(game, slot, random = Math.random) {
   const id = inventory.hotbar[slot]?.id;
   const stew = id === STEW.id ? stewRecipe(inventory.hotbar[slot].ingredients) : null;
   if(stew) {
-    const heal = Math.min(MAX_HEALTH-player.health,beneficial(player,stew.heal));
+    const heal = Math.min(MAX_HEALTH-player.health,beneficial(player,stew.heal) * (1 + runeValue(game.progress?.runes,'herbal')));
     const oxygen = Math.min(oxygenCapacity(game)-player.oxygen,beneficial(player,stew.oxygen));
     if(heal<=0 && oxygen<=0) return {message:'Health and oxygen are already full.'};
     inventory.consume(inventory.hotbar,slot,1);
@@ -416,7 +425,7 @@ export function useFood(game, slot, random = Math.random) {
   if (food.heal) {
     const missing = MAX_HEALTH - player.health;
     if (missing <= 0) return { message: 'Health is already full.' };
-    restored = Math.min(beneficial(player, food.heal), missing);
+    restored = Math.min(beneficial(player, food.heal) * (1 + runeValue(game.progress?.runes,'herbal')), missing);
     player.health += restored;
     unit = 'health';
   } else if (food.oxygen) {
@@ -547,6 +556,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
 
   const ox = game.player.x;
   const oy = game.player.y + Math.ceil(game.player.height / 2);
+  const cooldownFactor = 1 - runeValue(game.progress?.runes,'swift');
   const angle = wx === ox && wy === oy ? (game.player.facing < 0 ? Math.PI : 0) : Math.atan2(wy - oy, wx - ox);
   if (weapon?.id === MORNINGSTAR.id) {
     if ((game.morningstarCooldown ?? 0) > 0) return { handled: true };
@@ -555,7 +565,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     const duration = 0.26 + 0.24 * charge;
     const facing = Math.cos(angle) < 0 ? -1 : 1;
     game.player.facing = facing;
-    game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown;
+    game.morningstarCooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown * cooldownFactor;
     game.attack = {
       kind: MORNINGSTAR.id, angle, facing, timer: duration, duration,
       damage: skillAttackDamage(game.player, weapon.damage * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, true),
@@ -566,7 +576,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     return { handled: true };
   }
   if (weapon?.id !== BOW.id) {
-    const duration = (weapon?.cooldown ?? 0.28) * 1.4;
+    const duration = (weapon?.cooldown ?? 0.28) * 1.4 * cooldownFactor;
     const facing = Math.sign(wx - ox) || game.player.facing;
     game.player.facing = facing;
     game.attack = {
@@ -592,10 +602,10 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   combatSound('bow.release');
   game.dirty = true;
   const buffs = game.player.skillBonuses || {};
-  const cooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown / (1 + (buffs.bowCooldown || 0));
+  const cooldown = game.autoResetWeaponCooldown ? 0 : weapon.cooldown * cooldownFactor / (1 + (buffs.bowCooldown || 0));
   const extra = Boolean(draw?.extra);
   const power = draw ? .5 + .5 * Math.min(1, draw.elapsed / BOW.drawTime) : 1;
-  const arrowSpeed = ammo.speed * (1 + (buffs.arrowSpeed || 0)) * (extra ? 1.25 : 1) * power;
+  const arrowSpeed = ammo.speed * (1 + (buffs.arrowSpeed || 0)) * (extra ? 1.25 : 1) * power * (1 + runeValue(game.progress?.runes,'longshot'));
   game.attack = cooldown > 0 ? { kind: BOW.id, angle, timer: cooldown, duration: cooldown } : null;
   const arrow = {
     x: ox + dirX * 10,
@@ -612,12 +622,12 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     life: 2.5,
   };
   game.projectiles.push(arrow);
-  const shoal = game.progress?.runes?.shoal;
+  const shoal = runeValue(game.progress?.runes,'shoal');
   if (shoal && draw?.elapsed >= BOW.drawTime - 1e-6) {
     for (const spread of [-.16,.16]) {
       game.projectiles.push({...arrow, ghost:true, hitMobs:new Set(),
         dx:Math.cos(angle+spread)*arrowSpeed, dy:Math.sin(angle+spread)*arrowSpeed,
-        damage:arrow.damage*.45*shoal, poisonDuration:0});
+        damage:arrow.damage*shoal, poisonDuration:0});
     }
   }
   return { handled: true, inventoryChanged: true };
@@ -849,8 +859,12 @@ export function stepGame(game, input, dt) {
   const prevPlayerBottom = player.y + player.height;
   const previousMoveX = player.x, previousMoveY = player.y, wasGrounded = player.grounded;
   const spentJumps = player.skyfinSpent ?? 0;
-  player.skyfinLevel = game.progress.runes?.skyfin ?? 0;
+  player.runes = game.progress.runes;
+  player.skyfinLevel = runeValue(player.runes,'skyfin');
+  const diveDamage = runeValue(player.runes,'seaquake');
+  const plunging = diveDamage && player.dy > 160 && !playerInWater(world,player) && !player.flightOrigin;
   let fallDamage = movePlayer(world, player, moveInput, dt);
+  if (plunging && playerInWater(world,player)) burstSpell(game,'tidal-pulse',player.x,player.y+player.height/2,diveDamage,60);
   if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
   const pistonSupported = advanceColiseumPiston(game, dt, input.reducedMotion, prevPlayerBottom, moveInput.jump);
@@ -863,8 +877,9 @@ export function stepGame(game, input, dt) {
   if (player.glowSeconds > 0) player.glowSeconds = Math.max(0, player.glowSeconds - dt);
   let fallLoss = 0;
   if (fallDamage) {
-    if (game.progress.runes?.comet) burstSpell(game,'tidal-pulse',player.x,player.y+player.height-3,15*game.progress.runes.comet,76);
-    fallLoss = applyDamage(player, Math.max(0, Math.round(fallDamage / (1 + .5 * (game.progress.runes?.feather || 0)) * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
+    const comet = runeValue(game.progress.runes,'comet');
+    if (comet) burstSpell(game,'tidal-pulse',player.x,player.y+player.height-3,comet,76);
+    fallLoss = applyDamage(player, Math.max(0, Math.round(fallDamage * (1 - runeValue(game.progress.runes,'feather')) * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
     player.hurt = Math.max(player.hurt, 0.85);
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
@@ -953,7 +968,7 @@ export function stepGame(game, input, dt) {
   }
   stepBleed(player, dt, game.effects);
   stepPoison(player, dt, game.effects);
-  if (player.health > 0) player.health = Math.min(MAX_HEALTH, player.health + ((player.skillBonuses?.regen ?? 0) + .5 * (game.progress.runes?.spring || 0)) * dt);
+  if (player.health > 0) player.health = Math.min(MAX_HEALTH, player.health + ((player.skillBonuses?.regen ?? 0) + runeValue(game.progress.runes,'spring')) * dt);
   const fatalBleed = (player.bleed ?? 0) > 0 && player.health === 0;
   const fatalPoison = (player.poison ?? 0) > 0 && player.health === 0;
   if (hit) {
@@ -966,9 +981,10 @@ export function stepGame(game, input, dt) {
   if (player.noDebuff) clearPlayerDebuffs(player);
   finishWayfarer(game,dt);
   const exhausted = updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed);
-  if (exhausted && player.health > 0 && player.oxygen === 0 && game.progress.runes?.pact && player.mana >= 8) {
-    player.mana -= 8;
-    player.oxygen = Math.min(capacity,6*game.progress.runes.pact);
+  const pact = runeValue(game.progress.runes,'pact');
+  if (exhausted && player.health > PACT_HEALTH_COST && player.oxygen === 0 && pact) {
+    player.health -= PACT_HEALTH_COST;
+    player.oxygen = Math.min(capacity,pact);
     spellVisual(game,'mend',player.x,player.y+player.height/2,18,'#b5a0ff');
     playSound('sfx.world.chest.rare');
     game.dirty = true;
@@ -1008,6 +1024,7 @@ function respawnAfterDeath(game) {
     const atTent = Boolean(world.tent && activeTent(world)?.placed);
     game.player = spawn(world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
     game.player.lives = lives;
+    game.player.runes = game.progress.runes;
     game.player.addons = game.progress.addons;
     game.player.perfectArmor = player.perfectArmor;
     game.player.damageSequence = player.damageSequence;
@@ -2159,7 +2176,7 @@ export function advanceMining(game, target, current, dt, slot = 0) {
     (fixture || (current.tx === tx && current.ty === ty && current.material === before));
   const duration = (tier ? rule.pickaxe * (ITEMS[tool].miningTime ?? 1) : rule.hand) *
     (equippedAddon(game, 'hands')?.miningSpeed ? 1 - equippedAddon(game, 'hands').miningSpeed : 1) *
-    (1 - (game.player.skillBonuses?.mine ?? 0)) / (1 + .2 * (game.progress.runes?.stone || 0)) *
+    (1 - (game.player.skillBonuses?.mine ?? 0)) / (1 + runeValue(game.progress.runes,'stone')) *
     (playerInWater(game.world, game.player) ? 4 : 1);
   const previousProgress = same ? current.progress : 0;
   const progress = previousProgress + dt / duration;
@@ -2193,6 +2210,7 @@ export function applyTerrain(game, tx, ty, material) {
     if (player.downed) return;
     game.player = spawn(game.world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
     game.player.lives = normalizeLives(player.lives);
+    game.player.runes = game.progress.runes;
     game.player.addons = game.progress.addons;
     game.player.skillBonuses = skillBonuses(game.classes);
     activateWard(game.player, true);
@@ -2233,11 +2251,18 @@ export function awardTileAction(game, action, removedDoor = Boolean(action.suppo
   const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
   if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
-  if (amount > 0 && ORE_MATERIALS.has(action.before) && game.progress.runes?.fault) {
-    strikeStormvein(game,(action.tx+.5)*TILE,(action.ty+.5)*TILE,9*game.progress.runes.fault);
-  }
-  if (amount > 0 && ORE_MATERIALS.has(action.before) && game.progress.runes?.pearl) {
-    game.player.oxygen = Math.min(oxygenCapacity(game), game.player.oxygen + 3 * game.progress.runes.pearl);
+  if (amount > 0 && ORE_MATERIALS.has(action.before)) {
+    const levels = game.progress?.runes;
+    const shock = runeValue(levels,'fault');
+    if (shock) strikeStormvein(game,(action.tx+.5)*TILE,(action.ty+.5)*TILE,shock);
+    const air = runeValue(levels,'pearl');
+    if (air) game.player.oxygen = Math.min(oxygenCapacity(game), game.player.oxygen + air);
+    const healing = runeValue(levels,'pulse');
+    if (healing && game.player.health > 0) game.player.health = Math.min(MAX_HEALTH,game.player.health+healing);
+    const luck = runeValue(levels,'scavenger');
+    if (luck && Math.random() < luck && game.inventory.add(item,1)) {
+      game.effects.push({x:(action.tx+.5)*TILE,y:action.ty*TILE,color:'#f3d06e',count:6,spread:25,message:'Prospector’s Luck · extra ore'});
+    }
   }
   if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
   if (supportedKelp) {

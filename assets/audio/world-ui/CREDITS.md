@@ -7,9 +7,11 @@ recorded locks, chain, wood, stone, fabric and water. The Belfry combines
 recorded orchestra gong with a pitched, layered creature response. The piratical
 cannon, ship structure and water impacts use separately processed source layers.
 
-The Ogg renders are 48 kHz Vorbis, mono for one-shots and stereo for the two
+The Ogg renders are 48 kHz Vorbis, mono for most one-shots and stereo for the rune awakening and the two
 continuous onboard layers. The original edits, levels, arrangements and shell
 mode synthesis are in render.py. No runtime network access or audio dependencies.
+
+The rune-awakening cue is an original synthesized stereo performance with no samples. Run `python render-rune-awaken.py` in this directory to reproduce it.
 
 ## Source recordings
 

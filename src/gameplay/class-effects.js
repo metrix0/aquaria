@@ -2,8 +2,9 @@
 // numbers; these hooks keep combat and consumable behavior in the simulation.
 import { combatSound, meleeCue } from './combat-audio.js';
 import { beneficial } from './effect-potency.js';
-import { MAX_HEALTH } from './player.js';
-import { damageMob } from './mobs.js';
+import { MAX_HEALTH, playerInWater } from './player.js';
+import { damageMob, mobSpec } from './mobs.js';
+import { runeValue } from './runes.js';
 
 export function skillAttackDamage(player, base, bow = false, meleeWeapon = !bow) {
   const bonus = player.skillBonuses || {};
@@ -54,11 +55,27 @@ export function classHit(game, mob, damageDealt, bow = false) {
 // Shared by both melee and projectile hits, so the damage source never matters.
 export function strikeMob(game, mob, damage, angle, knockback, bow = false, weapon = null, impact = null) {
   if (mob.health <= 0 || mob.respawn > 0) return;
+  const player = game.player, levels = game.progress?.runes;
+  const weaponHit = bow || Boolean(weapon && weapon !== 'melee' && weapon !== 'pickaxe');
+  const melee = weaponHit && !bow;
+  const vengeance = weaponHit && player.runeRiposteReady ? runeValue(levels,'riposte') : 0;
+  if (weaponHit) {
+    const modifiers = (melee ? runeValue(levels,'razor') : 0) +
+      (runeValue(levels,'surge') && playerInWater(game.world,player) ? runeValue(levels,'surge') : 0) +
+      (player.health <= MAX_HEALTH*.35 ? runeValue(levels,'desperate') : 0) +
+      (mob.health <= (mob.maxHealth ?? mobSpec(mob)?.maxHealth ?? mob.health)*.3 ? runeValue(levels,'execution') : 0);
+    damage *= 1 + modifiers + vengeance;
+  }
+  if (melee && knockback) knockback *= 1+runeValue(levels,'crush');
   const before = mob.health;
   const result = damageMob(game.world, mob, damage, angle, knockback, game.effects,
     { melee: !bow, attacker: game.player, impact });
   if (result?.bounced) combatSound('impact.armor', mob);
   else if (result) {
+    if (vengeance) {
+      player.runeRiposteReady = false;
+      game.effects.push({x:mob.x,y:mob.y,color:'#faab84',count:8,spread:45});
+    }
     combatSound(bow ? 'arrow.hit' : weapon === 'pickaxe' ? 'impact.metal' : meleeCue(weapon, 'hit'), mob);
     if (['armored-skeleton', 'greatsword', 'gatekeeper', 'false-warden', 'temple-guardian'].includes(mob.kind)) {
       combatSound('impact.armor', mob, { gain: .65 });
