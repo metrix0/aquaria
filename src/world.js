@@ -1,11 +1,11 @@
 import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
 import { shipwreckSkeletons } from './world/shipwreck.js';
-import { caveClimbs, caveStructures, islandTraps, mineDecks } from './world/island-cave.js';
+import { caveClimbs, caveStructures, groveGroundGrowth, inRootGrove, ISLAND_DEEPSTONE_ROW, islandTraps, isDryIslandCave, mineDecks, ROOT_GROVE } from './world/island-cave.js';
 import { jungleCaveClimbs, jungleCaveStructures, jungleCaveTraps } from './world/jungle-cave.js';
 import { MATERIAL, MATERIAL_IDS } from './content.js';
 import { DAY_CYCLE_SECONDS } from './environment.js';
-import { COLS, ROWS, TILE, WATER_ROW, WEST_EXTENSION, buildTree, generateCaveMushrooms, generateChunk, generateFixtures, generateMobs, generateTrees, generateVents, groundAt } from './world/generation.js';
+import { COLS, ROWS, TILE, WATER_ROW, WEST_EXTENSION, buildTree, generateCaveMushrooms, generateChunk, generateFixtures, generateMobs, generateTrees, generateVents, groundAt, noise } from './world/generation.js';
 import { jungleVillageStructures } from './world/jungle-village.js';
 import { OVERWORLD_ZONE, createOverworldTempleDoors, isTempleGateSolidAt } from './world/water-temple-interior.js';
 
@@ -148,6 +148,15 @@ export function tileAt(world, tx, ty) {
   if (ty < 0) return world.edits?.get(chunkKey(Math.floor(tx / CHUNK_SIZE), Math.floor(ty / CHUNK_SIZE)))?.get(offset(tx, ty)) ?? MATERIAL.air;
   const chunk = getChunk(world, Math.floor(tx / CHUNK_SIZE), Math.floor(ty / CHUNK_SIZE));
   return chunk.tiles[offset(tx, ty)];
+}
+
+export function groveGrassDensityAt(world, tx, row) {
+  const column = tx - WEST_EXTENSION;
+  if (world.grid || row < 36 || row >= ISLAND_DEEPSTONE_ROW ||
+      Math.abs(column - ROOT_GROVE.column) >= ROOT_GROVE.mossReach ||
+      !isDryIslandCave(column, row - 1) || tileAt(world, tx, row - 1) || !tileAt(world, tx, row)) return 0;
+  const density = groveGroundGrowth(column, row);
+  return inRootGrove(column, row) || noise(column, row, 141) <= density ** 1.6 ? density : 0;
 }
 
 export function waterTileAt(world, tx, ty) {

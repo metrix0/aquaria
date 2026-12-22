@@ -46,6 +46,7 @@ import { ITEMS } from "./inventory.js";
 import {
   TILE_NEIGHBORS,
   activeTent,
+  groveGrassDensityAt,
   hasExposedCaveFloor,
   activeGemGrowth,
   hasOpenFace,
@@ -3327,10 +3328,9 @@ export function createRenderer(canvas) {
       tx < Math.min(right, treeTile + ROOT_GROVE.mossReach); tx++) {
       const column = tx - WEST_EXTENSION;
       for (let row = Math.max(top, 36); row < Math.min(bottom, ISLAND_DEEPSTONE_ROW); row++) {
-        if (!isDryIslandCave(column, row - 1) || tileAt(world, tx, row - 1) || !tileAt(world, tx, row)) continue;
-        const density = groveGroundGrowth(column, row);
+        const density = groveGrassDensityAt(world, tx, row);
+        if (density <= 0) continue;
         const lush = inRootGrove(column, row);
-        if (density <= 0 || (!lush && noise(column, row, 141) > density ** 1.6)) continue;
         const x = tx * TILE;
         const y = row * TILE;
         rect(x, y, TILE, lush ? 4 : density > .6 ? 3 : 1, lush ? '#6da04e' : density > .45 ? '#547845' : '#455641');

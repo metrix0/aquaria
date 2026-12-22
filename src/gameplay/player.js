@@ -9,7 +9,7 @@ import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
-import { activeTent, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
+import { activeTent, groveGrassDensityAt, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
 import { COLS, ROWS, SPAWN, TILE, clamp } from '../world/generation.js';
 
 const jumpSpeed = 217;
@@ -23,6 +23,7 @@ const safeFallTiles = 8;
 const fallDamagePerTile = 4;
 const swimSpeed = 94;
 const flightSpeed = 240;
+const GROVE_GRASS_SPEED_REDUCTION = .4;
 
 export const PLAYER_SIZE = { width: 12, height: 23 };
 export const CRAWL_HEIGHT = TILE;
@@ -454,6 +455,15 @@ function footMaterial(world, player) {
   return 'stone';
 }
 
+function groveWalkMultiplier(world, player) {
+  if (!player.grounded) return 1;
+  const row = Math.floor((player.y + player.height + 1) / TILE);
+  const left = Math.floor((player.x - player.width / 2 + 1) / TILE);
+  const right = Math.floor((player.x + player.width / 2 - 1) / TILE);
+  const density = Math.max(groveGrassDensityAt(world, left, row), groveGrassDensityAt(world, right, row));
+  return 1 - GROVE_GRASS_SPEED_REDUCTION * density;
+}
+
 function resetStride(state) {
   state.mode = null;
   state.distance = 0;
@@ -744,7 +754,8 @@ export function movePlayer(world, player, input, dt) {
   const beastMove = player.beastTime > 0 ? beneficial(player,.25) : 0;
   const verticalSwimSpeed = swimSpeed * swimMultiplier * (1+feastMove+beastMove);
   const catalyst = (player.catalystSeconds || 0) > 0 ? player.skillBonuses?.catalystMove || 0 : 0;
-  const speed = (bodyInWater ? 102 * swimMultiplier : crawling ? 56 : 112) * (!bodyInWater ? monolithFactor * (1 + (player.addons?.feet === 'explorers-anklet' ? 0.05 : 0) + (player.skillBonuses?.move ?? 0) + catalyst) : 1) * (1+feastMove+beastMove);
+  const groundMultiplier = bodyInWater ? 1 : groveWalkMultiplier(world, player);
+  const speed = (bodyInWater ? 102 * swimMultiplier : crawling ? 56 : 112) * (!bodyInWater ? monolithFactor * (1 + (player.addons?.feet === 'explorers-anklet' ? 0.05 : 0) + (player.skillBonuses?.move ?? 0) + catalyst) : 1) * (1+feastMove+beastMove) * groundMultiplier;
   if (player.rushTime > 0) player.dx = horizontal * 260;
   else if (player.bracing || player.webbed) player.dx = 0;
   else player.dx += (horizontal * speed - player.dx) * Math.min(1, dt * (bodyInWater ? 5 : 13));

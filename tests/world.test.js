@@ -19,7 +19,7 @@ import { createItemsMenu, itemCategory } from '../src/items-menu.js';
 import { advanceMining, applyTerrain, canCraftItem, chestAt, commitTileAction, createGame, craftItem, equippedFeet, fireplaceAt, grantItem, moveInventoryStack, nearestItem, oxygenCapacity, planTileAction, resetRoomProgress, stepGame, targetTile, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from '../src/gameplay/simulation.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 import { createRenderer, OCEAN_GREEN_FADE_END_COLUMN, OCEAN_GREEN_FADE_START_COLUMN } from '../src/render.js';
-import { CHUNK_SIZE, activeTent, buildCellFree, createWorld, editTile, inWater, isTreeStanding, tileAt, waterTileAt } from '../src/world.js';
+import { CHUNK_SIZE, activeTent, buildCellFree, createWorld, editTile, groveGrassDensityAt, inWater, isTreeStanding, tileAt, waterTileAt } from '../src/world.js';
 import { CAVE_SYSTEM, COLS, EAST_EXTENSION, exposedUndergroundVeins, ISLAND_CAVE, JUNGLE_FADE_END_COLUMN, JUNGLE_FADE_START_COLUMN, JUNGLE_ISLAND, KRAKEN_COLUMN, MOB_HEALTH, ORIGINAL_COLS, ROWS, SPAWN, TILE, WATER, WATER_ROW, WEST_EXTENSION, generateCaveSystem, groundAt, isDeepstoneAt, undergroundRockBlendAt, waterwayAt } from '../src/world/generation.js';
 import { jungleVillageStructures } from '../src/world/jungle-village.js';
 import { JUNGLE_CAVE, isDryJungleCave, jungleMossProgress, jungleScriptureProgress } from '../src/world/jungle-cave.js';
@@ -513,6 +513,31 @@ test('grove moss spreads sideways while the refuge and water stay unchanged', ()
   assert.equal(isDryIslandCave(GROVE_FLOOR_GAP.right + 1, GROVE_FLOOR_GAP.row), false);
 });
 
+test('root grove grass slows grounded movement according to its density', () => {
+  const { world, player } = createGame();
+  const grassColumn = ROOT_GROVE.column + 18;
+  const grassFloor = groveFloor(grassColumn);
+  assert.ok(groveGrassDensityAt(world, WEST_EXTENSION + grassColumn, grassFloor) > .9);
+  assert.equal(groveGrassDensityAt(world, WEST_EXTENSION + ISLAND_CAVE.camp, ISLAND_CAVE.campFloor), 0);
+
+  const travel = (column, floor, airborne = false) => {
+    const walker = {
+      ...player, x: (WEST_EXTENSION + column + .5) * TILE,
+      y: floor * TILE - player.height - (airborne ? 4 * TILE : 0),
+      grounded: !airborne, dx: 0, dy: 0,
+    };
+    const start = walker.x;
+    for (let tick = 0; tick < 18; tick++) movePlayer(world, walker, { right: true }, 1 / 60);
+    return walker.x - start;
+  };
+
+  const ordinary = travel(ISLAND_CAVE.camp, ISLAND_CAVE.campFloor);
+  const grass = travel(grassColumn, grassFloor);
+  assert.ok(ordinary > 25);
+  assert.ok(grass < ordinary * .7 && grass > ordinary * .5);
+  assert.ok(Math.abs(travel(grassColumn, grassFloor, true) - ordinary) < .01);
+});
+
 test('the grove river sits one tile deep between dry banks and the satchel', () => {
   const { world, player } = createGame();
   const { approach, column, floor, bank, riverWest, riverEast } = ROOT_GROVE;
@@ -533,7 +558,7 @@ test('the grove river sits one tile deep between dry banks and the satchel', () 
     }
   }
   Object.assign(player, { x: xAt(approach), y: bank * TILE - player.height });
-  for (let i = 0; i < 720 && player.x > xAt(column); i++) {
+  for (let i = 0; i < 1080 && player.x > xAt(column); i++) {
     const nearGap = player.x < xAt(GROVE_FLOOR_GAP.right + 1) && player.x > xAt(GROVE_FLOOR_GAP.left - 4);
     movePlayer(world, player, { left: true, up: nearGap, jump: nearGap }, 1 / 60);
   }
