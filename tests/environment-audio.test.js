@@ -100,3 +100,39 @@ test('the full ambience catalog is available and special landmark beds use the d
   game.player.y = (ROOT_GROVE.floor - 9) * TILE;
   checkArea('root-grove');
 });
+
+test('the root grove music grows louder along the cave approach', () => {
+  const game = createGame();
+  const layers = new Map();
+  const engine = { setListener() {}, play() {}, setLoop: (name, id, options) => layers.set(name, { id, ...options }) };
+  const director = createAudioDirector(engine);
+  let now = 0;
+  const move = (column, row, playing = true) => {
+    game.player.x = (WEST_EXTENSION + column) * TILE;
+    game.player.y = row * TILE - game.player.height / 2;
+    now += 1500;
+    director.update(game, day, { now, playing });
+    now += 1500;
+    director.update(game, day, { now, playing });
+    return layers.get('score');
+  };
+
+  assert.equal(move(78, 150).id, 'music.area.cave');
+  const distant = move(70, 178);
+  assert.equal(distant.id, 'music.area.root-grove');
+  assert.ok(distant.gain > 0 && distant.gain < .1);
+  assert.equal(layers.get('environment').id, 'ambience.area.cave');
+  const approach = move(48, 178);
+  const closer = move(13, 180);
+  const near = move(ROOT_GROVE.column, ROOT_GROVE.floor - 9);
+  assert.ok(approach.gain > distant.gain && closer.gain > approach.gain && near.gain > closer.gain);
+  assert.ok([approach, closer, near].every(score => score.id === distant.id));
+  assert.equal(near.gain, 1);
+  assert.equal(layers.get('environment').id, 'ambience.area.root-grove');
+  assert.equal(move(ROOT_GROVE.column, ROOT_GROVE.floor - 9, false).gain, .65);
+  game.player.health -= 1;
+  assert.equal(move(ROOT_GROVE.column, ROOT_GROVE.floor - 9).id, 'music.action.default');
+  assert.equal(layers.get('score').gain, 1);
+  now += 9000;
+  assert.equal(move(78, 150).id, 'music.area.cave');
+});
