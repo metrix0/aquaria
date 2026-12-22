@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const browser = await chromium.launch({headless:true,channel:'chrome',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
-const base='http://localhost:6002', invite='11111111-1111-4111-8111-111111111111';
+const base='http://localhost:'+(process.env.PORT ?? 6002), invite='11111111-1111-4111-8111-111111111111';
+const benchmark = process.argv.includes('--benchmark');
 const ctx=await browser.newContext({viewport:{width:1440,height:900}});
 const mock=`
 globalThis.supabase={createClient(){
@@ -12,26 +13,69 @@ globalThis.supabase={createClient(){
    const handlers=new Map(), bc=new BroadcastChannel(topic);
    bc.onmessage=({data})=>handlers.get(data.event)?.({payload:data.payload});
    return {on(_,filter,fn){handlers.set(filter.event,fn);return this;},subscribe(fn){queueMicrotask(()=>fn('SUBSCRIBED'));return this;},
-    async send(msg){bc.postMessage(msg);return 'ok';},close(){bc.close();}};
+    async send(msg){
+     if(globalThis.measure) measure.bytes += new TextEncoder().encode(JSON.stringify(msg)).length;
+     bc.postMessage(msg);return 'ok';
+    },close(){bc.close();}};
   },
   async removeChannel(ch){ch.close();}
  };
 }};
 `;
 const failures=[];
+
+// Run with --benchmark against the local build. Focus each page separately
+// because Chrome can throttle animation frames in background tabs.
+async function sample(page, role) {
+  await page.bringToFront();
+  await page.waitForTimeout(1500);
+  const stats = await page.evaluate(async () => {
+    const { performanceStats, game } = __mpTest;
+    const original = performanceStats.sample;
+    const frames = [];
+    const start = game.elapsed;
+    globalThis.measure = {bytes:0};
+    performanceStats.sample = (now, update, draw, coords) => {
+      frames.push({now, cost:update+draw});
+      original(now, update, draw, coords);
+    };
+    await new Promise(resolve => setTimeout(resolve, 5500));
+    performanceStats.sample = original;
+    const {bytes} = globalThis.measure;
+    delete globalThis.measure;
+    if (frames.length < 2 || game.elapsed === start) throw new Error('Game was not advancing');
+    const seconds = (frames.at(-1).now - frames[0].now) / 1000;
+    const p95 = values => values.sort((a,b) => a-b)[Math.ceil(values.length*.95)-1].toFixed(1);
+    return {
+      fps: +((frames.length-1)/seconds).toFixed(1),
+      p95WorkMs: +p95(frames.map(f => f.cost)),
+      p95FrameMs: +p95(frames.slice(1).map((f,i) => f.now-frames[i].now)),
+      outgoingBytes: bytes,
+    };
+  });
+  console.log(role, stats);
+}
+
 try {
  await ctx.route('**/src/config.js',r=>r.fulfill({contentType:'application/javascript',body:"export const config={url:'https://mock.invalid',publishableKey:'sb_publishable_test'};"}));
  await ctx.route('**/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:mock}));
- await ctx.route('**/src/game.js',async r=>{const response=await r.fetch();const body=await response.text();await r.fulfill({response,body:body+'\n;globalThis.__mpTest={get game(){return game;},get room(){return room;},get hosting(){return hosting;},enterRoom};'});});
+ await ctx.route('**/src/game.js',async r=>{const response=await r.fetch();const body=await response.text();await r.fulfill({response,body:body+'\n;globalThis.__mpTest={get game(){return game;},get room(){return room;},get hosting(){return hosting;},enterRoom,ui,performanceStats};'});});
  const host=await ctx.newPage(),guest=await ctx.newPage();
  for(const p of [host,guest])p.on('pageerror',e=>{failures.push(e.message);console.error('PAGE ERROR',e.message);});
  await guest.setViewportSize({width:390,height:844});
  await host.goto(base+'/');await host.waitForFunction(()=>!!globalThis.__mpTest);
+ if (benchmark) await sample(host, 'Solo');
  await host.evaluate(()=>__mpTest.enterRoom());
  await host.waitForFunction(()=>__mpTest.hosting&&!!__mpTest.room);
  await guest.goto(base+'/#room='+invite);
  await guest.waitForFunction(()=>!!globalThis.__mpTest?.room);
  await guest.waitForFunction(()=>__mpTest.game.world.mobs.some(m=>m.kind==='gatekeeper'));
+ if (benchmark) {
+   await host.evaluate(()=>__mpTest.ui.close('room-panel'));
+   await host.waitForFunction(()=>__mpTest.game.wayfarerPeers.length===1);
+   await sample(host, 'Host');
+   await sample(guest, 'Guest');
+ }
  const pos=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='gatekeeper');return {x:m.x,y:m.y,hp:m.health,id:m.id};});
  await host.evaluate(p=>{const g=__mpTest.game;Object.assign(g.player,{x:p.x-30,y:p.y-30,godMode:true});g.world.mobs.find(m=>m.id===p.id).awakened=true;},pos);
  await guest.evaluate(p=>Object.assign(__mpTest.game.player,{x:p.x+30,y:p.y-30,godMode:true}),pos);

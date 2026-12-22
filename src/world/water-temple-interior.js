@@ -242,6 +242,7 @@ export function createPistonHelm() {
 }
 
 export function isTempleGateSolidAt(world, tx, ty) {
+  if (!world?.templeGate && !world?.coliseumGate && !world?.coliseumExitGate && !world?.coliseumPiston) return false;
   for (const gate of [world?.templeGate, world?.coliseumGate, world?.coliseumExitGate]) {
     if (!gate || gate.status === 'open') continue;
     if (

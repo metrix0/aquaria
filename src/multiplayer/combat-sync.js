@@ -11,6 +11,7 @@ import { spawnPirateShip } from '../gameplay/pirates.js';
 import { KRAKEN_CHEST_ID } from '../content.js';
 import { COLS, ROWS, TILE } from '../world/generation.js';
 import { OVERWORLD_ZONE } from '../world/water-temple-interior.js';
+import { statePacket, stateMobs } from './mob-packets.js';
 
 const validId = v => typeof v === 'string' && v.length > 0 && v.length <= 150;
 const validNumber = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -24,11 +25,22 @@ const idFor = mob => mob.id ??= 'room-mob-' + crypto.randomUUID();
 export function combatTarget(world, fallback, x, y, locked) {
   const targets = world.combatTargets;
   if (!targets?.length) return fallback;
-  const old = locked && targets.find(p => p.netPeerId === locked && !p.downed && p.health > 0);
-  if (old) return old;
-  const alive = targets.filter(p => !p.downed && p.health > 0 && !p.godMode && !p.flightOrigin);
-  return (alive.length ? alive : targets).reduce((best, p) =>
-    Math.hypot(p.x-x,p.y+p.height/2-y) < Math.hypot(best.x-x,best.y+best.height/2-y) ? p : best);
+  if (targets.length === 1) return targets[0];
+  let best, distance = Infinity, foundActive = false;
+  for (const p of targets) {
+    const alive = !p.downed && p.health > 0;
+    if (locked && alive && p.netPeerId === locked) return p;
+    const active = alive && !p.godMode && !p.flightOrigin;
+    if (!active && foundActive) continue;
+    const dx = p.x - x, dy = p.y + p.height / 2 - y;
+    const d = dx * dx + dy * dy;
+    if (!best || (active && !foundActive) || d < distance) {
+      best = p;
+      distance = d;
+      foundActive = active;
+    }
+  }
+  return best;
 }
 
 // The host alone steps the overworld enemy simulation. Guests use its entity IDs and snapshots,
@@ -43,7 +55,9 @@ export function createCombatSync(room, hosting, game) {
   const world = overworld(game);
   const temple = game.worlds?.['water-temple'];
   const templeSouls = new Set(['coliseum-false-warden', 'coliseum-false-scholar']);
-  let roomPeers = new Map();
+  const roomPeers = new Map();
+  const sentMobs = new WeakMap();
+  let snapshotRequested = false;
   function queueSoul(reward) {
     if (!reward || !validId(reward.id) || !['lesser','greater'].includes(reward.type)) return;
     if (game.classes.claimed.includes(reward.id)) return;
@@ -110,7 +124,8 @@ export function createCombatSync(room, hosting, game) {
 
   function prepare(peers, dt) {
     if (!hosting) return;
-    roomPeers = new Map(peers.map(peer => [peer.id,peer]));
+    roomPeers.clear();
+    for (const peer of peers) roomPeers.set(peer.id, peer);
     const players = [];
     if (game.world === world) {
       game.player.netPeerId = room.peerId;
@@ -129,12 +144,13 @@ export function createCombatSync(room, hosting, game) {
         shadow.hurt = Math.max(0, (shadow.hurt || 0)-dt);
       }
       shadow.before = {x:shadow.x,y:shadow.y,dx:shadow.dx,dy:shadow.dy,health:shadow.health,
-        oxygen:shadow.oxygen,hook:shadow.hook,climb:shadow.climb, ...Object.fromEntries(playerTimers.map(k=>[k,shadow[k]||0]))};
+        oxygen:shadow.oxygen,hook:shadow.hook,climb:shadow.climb};
+      for (const k of playerTimers) shadow.before[k] = shadow[k] || 0;
       shadow.damageEvents.length = 0;
       shadow.inkSplats = [];
       players.push(shadow);
     }
-    for (const id of shadows.keys()) if (!peers.some(p=>p.id===id)) shadows.delete(id);
+    for (const id of shadows.keys()) if (!roomPeers.has(id)) shadows.delete(id);
     world.combatTargets = players;
   }
 
@@ -161,13 +177,21 @@ export function createCombatSync(room, hosting, game) {
       lastPlayerSend=now;
       for(const [target,event] of playerQueue)send({type:'player',target,seq:++sequence,...event});
       playerQueue.clear();
+      for (const [key,event] of rewardsToSend) {
+        if (now > event.expires) rewardsToSend.delete(key);
+        else { const {expires,...payload}=event; send(payload); }
+      }
     }
   }
 
-  function sendState(now, peers, force=false) {
-    if (!hosting || (!force && now-lastState<200)) return;
+  function sendState(now, peers = []) {
+    if (!snapshotRequested && (now-lastState<200 || (!roomPeers.size && !peers.length))) return;
     lastState=now;
-    const full=force || now-lastFull>=15000;
+    const full=snapshotRequested || now-lastFull>=15000;
+    // A join request can precede its first pose. Use the original format
+    // for joins and mixed rooms until every peer supports compact packets.
+    const compact = !snapshotRequested && peers.length > 0 && peers.every(peer => peer.combatRows);
+    snapshotRequested=false;
     if (full) lastFull=now;
     const manifest=full || now-lastManifest>=1000;
     if (manifest) lastManifest=now;
@@ -176,15 +200,26 @@ export function createCombatSync(room, hosting, game) {
     for(const m of mobs) idFor(m);
     const players=(world.combatTargets??[]).filter(p=>!p.downed);
     const nearby=m=>players.some(p=>Math.abs(m.x-p.x)<1500 && Math.abs(m.y-p.y)<1000);
-    const changes=mobs.filter(m=>full || nearby(m) || m.hurt>.05 || m.deathTime>0)
-      .map(m=>copy(m));
+    // Send self-contained records on change and refresh nearby replicas at
+    // each manifest, even if a previous broadcast was lost. Snapshot the
+    // entire chunk at once so the transport never sees live mutable mobs.
     let chunk=[], size=0;
-    for(const m of changes) {
-      const length=JSON.stringify(m).length;
-      if(chunk.length && size+length>45000){send({type:'state',seq,mobs:chunk});chunk=[];size=0;}
-      chunk.push(m);size+=length;
+    const flush = () => {
+      send(statePacket(seq, JSON.parse('[' + chunk.join(',') + ']'), compact));
+      chunk=[];size=0;
+    };
+    for(const m of mobs) {
+      if (!full && !nearby(m) && !(m.hurt>.05 || m.deathTime>0)) {
+        sentMobs.delete(m);
+        continue;
+      }
+      const json = JSON.stringify(m);
+      if (!manifest && sentMobs.get(m) === json) continue;
+      sentMobs.set(m, json);
+      if (chunk.length && (size+json.length>45000 || chunk.length>=400)) flush();
+      chunk.push(json);size+=json.length+1;
     }
-    if(chunk.length) send({type:'state',seq,mobs:chunk});
+    if(chunk.length) flush();
     const chest=world.items.find(i=>i.id===KRAKEN_CHEST_ID);
     // Projectiles, pirate ship and boss progression are room state too.
     const pirates=world.pirates;
@@ -224,6 +259,7 @@ export function createCombatSync(room, hosting, game) {
     if(!peer) return;
     if(peer.downed||peer.health<=0){seen.set(key,ack);send(ack);return;}
     const mob=world.mobs.find(m=>m.id===msg.mob);
+    if (mob) sentMobs.delete(mob); // Reconcile guest prediction even on a rejected hit.
     if(msg.type==='hit' && mob && validNumber(msg.damage,0,1000) && validNumber(msg.angle,-Math.PI*4,Math.PI*4) &&
       (msg.knockback===null||validNumber(msg.knockback,0,1000)) &&
       Math.hypot(peer.x-mob.x,peer.y-mob.y)<MAX_RANGE) {
@@ -262,7 +298,7 @@ export function createCombatSync(room, hosting, game) {
   function receive(sender,msg) {
     if(!msg || typeof msg!=='object' || sender===room.peerId) return;
     if(hosting) {
-      if(msg.type==='request'){lastFull=-Infinity;lastState=-Infinity;}
+      if(msg.type==='request') snapshotRequested=true;
       else if(msg.type==='reward-received') {
         if(rewardsToSend.get(msg.key)?.target===sender) rewardsToSend.delete(msg.key);
       }
@@ -322,12 +358,14 @@ export function createCombatSync(room, hosting, game) {
     }
     if(!Number.isSafeInteger(msg.seq)||msg.seq<0)return;
     if(msg.type==='state') {
-      for(const m of Array.isArray(msg.mobs)?msg.mobs.slice(0,400):[]) {
+      const replicas = new Map();
+      for (const mob of world.mobs) replicas.set(mob.id, mob);
+      for(const m of stateMobs(msg)) {
         if(!validId(m?.id)||!mobSpec(m)||!validNumber(m.x,0,COLS*TILE)||!validNumber(m.y,-100,ROWS*TILE+100)||
            !validNumber(m.health,0,100000)||msg.seq<=(versions.get(m.id)??-1)||msg.seq<lastManifestSeq&&!manifestIds.has(m.id)) continue;
         versions.set(m.id,msg.seq);
         receiveCreatureHealth(world, m);
-        const old=world.mobs.find(o=>o.id===m.id);
+        const old=replicas.get(m.id);
         if(old) {
           // Preserve object identity for local projectiles and melee hit sets.
           const x=old.x,y=old.y;
@@ -363,10 +401,6 @@ export function createCombatSync(room, hosting, game) {
     if(hosting) {
       flushPlayers(now);
       sendState(now,peers);
-      if(now-lastPlayerSend<30)for(const [key,event] of rewardsToSend){
-        if(now>event.expires)rewardsToSend.delete(key);
-        else {const {expires,...payload}=event;send(payload);}
-      }
     } else {
       if(!initialized && now-lastRequest>=1000){lastRequest=now;send({type:'request'});}
       for(const msg of pending.values()) if(now-msg.sent>=500){msg.sent=now;const {sent,...payload}=msg;send(payload);}

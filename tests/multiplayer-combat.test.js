@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSync, combatTarget } from '../src/multiplayer/combat-sync.js';
+import { stateMobs, statePacket } from '../src/multiplayer/mob-packets.js';
 import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
@@ -28,6 +29,63 @@ function harness() {
   frame(1000); frame(1250);
   return {host,guest,a,b,frame,deliver,messages};
 }
+
+test('compact combat packets are independent, lossless and bounded', () => {
+  const mobs = JSON.parse(JSON.stringify(generateMobs()));
+  const packet = statePacket(5, mobs, true);
+  assert.ok(packet.rows);
+  assert.ok(JSON.stringify(packet).length < JSON.stringify(mobs).length * .75);
+  assert.deepEqual(stateMobs(structuredClone(packet)), mobs);
+  assert.deepEqual(stateMobs({layouts:[['__proto__']], rows:[[0,{}]]}), []);
+  assert.deepEqual(stateMobs({layouts:[['id']], rows:[[4,'bad'],[0],[0,'ok']]}), [{id:'ok'}]);
+  assert.deepEqual(stateMobs({layouts:[['id']], rows:Array(401).fill([0,'bad'])}), []);
+});
+
+test('host skips empty rooms, refreshes dropped changes and supports older peers', () => {
+  const host = createGame(), guest = createGame(), messages = [];
+  const a = createCombatSync({peerId:'host', sendCombat:msg => messages.push(msg)}, true, host);
+  const b = createCombatSync({peerId:'guest', sendCombat() {}}, false, guest);
+  const peer = {...guest.player, id:'guest', seenAt:1, combatRows:true};
+  function frame(now, peers) {
+    messages.length = 0;
+    a.prepare(peers, .016);
+    a.tick(now, .016, peers);
+    return messages.filter(m => m.type === 'state');
+  }
+  assert.deepEqual(frame(1000, []), []);
+  a.receive('guest', {type:'request'});
+  assert.ok(frame(1010, []).every(msg => msg.mobs));
+  for (const msg of messages) b.receive('host', msg);
+  assert.equal(guest.world.mobs.length, host.world.mobs.length);
+  assert.deepEqual(frame(1250, [peer]), []);
+  const mob = host.world.mobs.find(m => Math.abs(m.x-peer.x)<700 && Math.abs(m.y-peer.y)<500);
+  const replica = guest.world.mobs.find(m => m.id === mob.id);
+  mob.health -= .5;
+  const dropped = frame(1500, [peer]);
+  assert.equal(dropped.length, 1);
+  assert.deepEqual(dropped[0].mobs.map(m => m.id), [mob.id]);
+  assert.deepEqual(frame(1750, [peer]), []);
+  assert.ok(frame(2100, [peer]).some(msg => msg.rows));
+  for (const msg of messages) b.receive('host', msg);
+  assert.equal(replica.health, mob.health);
+  assert.equal(guest.world.mobs.find(m => m.id === mob.id), replica);
+  const mixed = frame(3200, [peer, {...peer, id:'older', combatRows:false}]);
+  assert.ok(mixed.length && mixed.every(msg => msg.mobs));
+});
+
+test('combat targeting keeps locks, active priority, ties and fallback order', () => {
+  const player = { x:0, y:0, height:20, health:100, godMode:true, netPeerId:'host' };
+  const a = {...player, godMode:false, netPeerId:'a', x:-10};
+  const b = {...a, netPeerId:'b', x:10};
+  const world = { combatTargets:[player,a,b] };
+  assert.equal(combatTarget(world, player, 0, 10), a);
+  assert.equal(combatTarget(world, player, 0, 10, 'b'), b);
+  assert.equal(combatTarget(world, player, 0, 10, 'host'), player);
+  b.downed = true;
+  assert.equal(combatTarget(world, player, 0, 10, 'b'), a);
+  a.health = 0;
+  assert.equal(combatTarget(world, player, 0, 10), player);
+});
 test('both players damage the same gatekeeper; command retries cannot double damage; late death is shared',()=>{
   const {host,guest,a,b,frame,deliver,messages}=harness();
   const mob=host.world.mobs.find(m=>m.kind==='gatekeeper');

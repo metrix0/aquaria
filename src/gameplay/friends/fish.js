@@ -1,5 +1,5 @@
 import { MATERIAL } from '../../content.js';
-import { solidAt, waterTileAt } from '../../world.js';
+import { barrierAt, waterTileAt } from '../../world.js';
 import { COLS, MOB_HEALTH, TILE, WATER, clamp, waterwayAt } from '../../world/generation.js';
 
 export const fishSpec = {
@@ -20,7 +20,7 @@ export function fishCollides(world, player, x, y, width = 12, height = 8) {
   const bottom = Math.floor((y + height / 2 - 0.01) / TILE);
   for (let ty = top; ty <= bottom; ty++) {
     for (let tx = left; tx <= right; tx++) {
-      if (!waterTileAt(world, tx, ty) || waterwayAt(tx, ty) || solidAt(world, tx, ty, player)) {
+      if (!waterTileAt(world, tx, ty) || waterwayAt(tx, ty) || barrierAt(world, tx, ty, player)) {
         return true;
       }
     }

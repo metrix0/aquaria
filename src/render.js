@@ -1,6 +1,7 @@
 import { drawParticles } from './particles.js';
 import { drawRune, drawRuneLight } from './rune-art.js';
 import { drawGemGrowth } from './gem-growth-art.js';
+import { createTerrainCache, staticTerrain } from './world/terrain-cache.js';
 import { createRaftWakePainter } from "./raft-wake-art.js";
 import { oceanWave, raftVisualMotion, raftSailRow } from "./raft-motion-art.js";
 import { createOceanEffects, oceanLight, skyBodyX } from "./ocean-effects.js";
@@ -388,6 +389,8 @@ export function createRenderer(canvas) {
   const caveLight = createCaveLight();
   const surfaceLight = createSurfaceLight();
   const atmosphere = createSceneAtmosphere(canvas, firstCaveRows, jungleMixAt);
+  const terrainBase = createTerrainCache(canvas, (world, x, y, material, painter) =>
+    drawTile(world, x, y, material, 0, false, 0, painter));
   let lastParallaxTime = null;
   let jungleParallaxMix = null;
   let lastParallaxCamX = null;
@@ -1989,7 +1992,7 @@ export function createRenderer(canvas) {
 
   // Blend the natural beach cap into neighboring rock, soil and reef.
   const beachEdgeMasks = new Map();
-  function blendBeachEdge(world, tx, ty, material) {
+  function blendBeachEdge(world, tx, ty, material, target) {
     const depth = ty - groundAt(tx);
     const isSubstrate = (m) => m === MATERIAL.soil || m === MATERIAL.stone || m === MATERIAL.reef;
     if (depth < 0 || depth > 3 || (material !== MATERIAL.sand && !isSubstrate(material))) return;
@@ -2046,10 +2049,11 @@ export function createRenderer(canvas) {
       if (beachEdgeMasks.size >= 256) beachEdgeMasks.clear();
       beachEdgeMasks.set(key, mask);
     }
-    ctx.drawImage(mask, tx * TILE, ty * TILE);
+    target.drawImage(mask, tx * TILE, ty * TILE);
   }
 
-  function drawTile(world, tx, ty, material, oreOpacity, overview, time = 0) {
+  const liveTiles = { target: ctx, rect };
+  function drawTile(world, tx, ty, material, oreOpacity, overview, time = 0, { target, rect } = liveTiles) {
     const x = tx * TILE;
     const y = ty * TILE;
     if (material === MATERIAL.cauldron) {
@@ -2220,7 +2224,7 @@ export function createRenderer(canvas) {
         }
       }
     }
-    blendBeachEdge(world, tx, ty, material);
+    blendBeachEdge(world, tx, ty, material, target);
     if (material === MATERIAL.sand || material === MATERIAL.soil || material === MATERIAL.reef) {
       // Follow a continuous contour across tile boundaries. Leave top edges readable.
       const sand = material === MATERIAL.sand;
@@ -3244,6 +3248,10 @@ export function createRenderer(canvas) {
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
     if (!inTemple) helmetWreckArt(bounds);
+    // Cache at native resolution only, leaving zoomed pixel edges unchanged.
+    const cached = terrainBase && !inTemple && camera.width === canvas.width && camera.height === canvas.height &&
+      right > left && bottom > top;
+    if (cached) terrainBase(ctx, world, bounds);
     const recordTile = castShadow && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
@@ -3282,7 +3290,7 @@ export function createRenderer(canvas) {
         }
         const oreOpacity = ore ? oreOpacityAt(world, player, x, y) : 0;
         if (material) {
-          if (overview || (!shipwreckArt.timber(world, x, y, material)))
+          if ((!cached || !staticTerrain(material)) && (overview || !shipwreckArt.timber(world, x, y, material)))
             drawTile(world, x, y, material, oreOpacity, overview, time);
           if (ore && !overview && (player.addons?.chest === 'prospectors-brooch' || (player.skillBonuses?.ore ?? 0) > 0) &&
               Math.hypot(x + .5 - player.x / TILE,
@@ -5618,7 +5626,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     peers = [],
   }) {
     // Remote characters are supplied as a one-shot iterator; multiple draw passes reuse them.
-    peers = Array.from(peers);
+    if (!Array.isArray(peers)) peers = Array.from(peers);
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
     lastParallaxTime = time;

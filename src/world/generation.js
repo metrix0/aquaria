@@ -112,8 +112,12 @@ function oceanFloor(x) {
   return Math.min(islandSurface(x), Math.round(depth + noise(x, 7) * 2));
 }
 
+// Surface height is independent of world edits. Lighting and terrain query
+// the same integer columns thousands of times while the camera scrolls.
+const groundRows = new Int16Array(COLS);
 export function groundAt(tx) {
-  return oceanFloor(tx - WEST_EXTENSION);
+  if (!Number.isInteger(tx) || tx < 0 || tx >= COLS) return oceanFloor(tx - WEST_EXTENSION);
+  return groundRows[tx] ||= oceanFloor(tx - WEST_EXTENSION);
 }
 
 export function deepstoneStartAt(tx, row) {

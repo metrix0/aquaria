@@ -138,6 +138,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       grounded: typeof payload.grounded === 'boolean' ? payload.grounded : payload.dy === 0,
       climb: climbsByColumn.get(payload.climbColumn) ?? null,
       id: payload.id, dx: payload.dx, dy: payload.dy, facing: payload.facing,
+      combatRows: payload.combatRows === 1,
       x: old?.x ?? x, y: old ? old.y + old.height - height : payload.y,
       targetX: x, targetY: payload.y, seenAt: performance.now(),
       snorkel: normalizeSnorkel(payload.snorkel ??
@@ -232,36 +233,36 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       return response;
     },
     tick(now, dt, player, snorkel, reviveTarget = null, held = null, zone = 'overworld') {
-      const pose = {
-        id: peerId,
-        x: Math.round(player.x - poseOffset), y: Math.round(player.y),
-        // Keep poses compatible with clients that cap animation velocity at 300.
-        dx: clamp(Math.round(player.dx), -maxPeerVelocity, maxPeerVelocity),
-        dy: clamp(Math.round(player.dy), -maxPeerVelocity, maxPeerVelocity),
-        facing: player.facing, grounded: player.grounded, snorkel, appearance: player.appearance,
-        armor: player.armor,
-        parrotPet: player.addons?.head === 'parrot-pet',
-        parrotFlutterTime: player.parrotFlutterTime || 0,
-        heldTome: SPELL_ITEMS[held]?.form === 'tome' ? held : null,
-        health: Math.round(player.health), zone, oxygen: Math.round(player.oxygen*10)/10,
-        hurt:Math.ceil((player.hurt||0)*4)/4, godMode:!!player.godMode, flying:!!player.flightOrigin,
-        onRaft:!!player.onRaft, raftId:player.raftId??null,
-        mendPulses: (player.mendPulses??[]).map(p=>({...p,x:p.x-poseOffset})),
-        damageSequence: player.damageSequence ?? 0,
-        aegisTime: Math.ceil((player.aegisTime || 0) * 4) / 4,
-        aegisFacing: player.aegisFacing ?? 1,
-        catching: Boolean(player.catching),
-        spinachTime: Math.ceil((player.spinachTime||0)*4)/4,
-        beastDrinkTime: Math.min(.7, Math.ceil((player.beastDrinkTime||0)*10)/10),
-        beastTime: Math.ceil((player.beastTime||0)*4)/4,
-        feastPulse: player.feastPulse ? {...player.feastPulse,x:player.feastPulse.x-poseOffset} : null,
-        downed: player.downed ?? null,
-        reviveTarget: player.downed ? null : reviveTarget,
-        feet: player.feet,
-        crawling: player.height === CRAWL_HEIGHT,
-        climbColumn: player.climb ? player.climb.tx - WEST_EXTENSION : null,
-      };
       if (connected && now - lastBroadcast >= 125) {
+        const pose = {
+          id: peerId, combatRows: 1,
+          x: Math.round(player.x - poseOffset), y: Math.round(player.y),
+          // Keep poses compatible with clients that cap animation velocity at 300.
+          dx: clamp(Math.round(player.dx), -maxPeerVelocity, maxPeerVelocity),
+          dy: clamp(Math.round(player.dy), -maxPeerVelocity, maxPeerVelocity),
+          facing: player.facing, grounded: player.grounded, snorkel, appearance: player.appearance,
+          armor: player.armor,
+          parrotPet: player.addons?.head === 'parrot-pet',
+          parrotFlutterTime: player.parrotFlutterTime || 0,
+          heldTome: SPELL_ITEMS[held]?.form === 'tome' ? held : null,
+          health: Math.round(player.health), zone, oxygen: Math.round(player.oxygen*10)/10,
+          hurt:Math.ceil((player.hurt||0)*4)/4, godMode:!!player.godMode, flying:!!player.flightOrigin,
+          onRaft:!!player.onRaft, raftId:player.raftId??null,
+          mendPulses: (player.mendPulses??[]).map(p=>({...p,x:p.x-poseOffset})),
+          damageSequence: player.damageSequence ?? 0,
+          aegisTime: Math.ceil((player.aegisTime || 0) * 4) / 4,
+          aegisFacing: player.aegisFacing ?? 1,
+          catching: Boolean(player.catching),
+          spinachTime: Math.ceil((player.spinachTime||0)*4)/4,
+          beastDrinkTime: Math.min(.7, Math.ceil((player.beastDrinkTime||0)*10)/10),
+          beastTime: Math.ceil((player.beastTime||0)*4)/4,
+          feastPulse: player.feastPulse ? {...player.feastPulse,x:player.feastPulse.x-poseOffset} : null,
+          downed: player.downed ?? null,
+          reviveTarget: player.downed ? null : reviveTarget,
+          feet: player.feet,
+          crawling: player.height === CRAWL_HEIGHT,
+          climbColumn: player.climb ? player.climb.tx - WEST_EXTENSION : null,
+        };
         const fingerprint = JSON.stringify(pose);
         if (fingerprint !== lastPose || now - lastBroadcast >= 1000 || pose.reviveTarget) {
           lastBroadcast = now;
@@ -274,7 +275,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
           forgetPeer(remoteId);
           continue;
         }
-        if(peer.mendPulses) peer.mendPulses=peer.mendPulses.filter(p=>(p.remaining-=dt)>0);
+        if(peer.mendPulses?.length) peer.mendPulses=peer.mendPulses.filter(p=>(p.remaining-=dt)>0);
         if(peer.feastPulse) { peer.feastPulse.remaining -= dt; if(peer.feastPulse.remaining <= 0) peer.feastPulse = null; }
         peer.parrotFlutterTime = Math.max(0,(peer.parrotFlutterTime||0)-dt);
         peer.spinachTime = Math.max(0,(peer.spinachTime||0)-dt);

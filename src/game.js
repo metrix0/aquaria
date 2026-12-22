@@ -1259,12 +1259,13 @@ function frame(now) {
   const activeZone = game.zone ?? OVERWORLD_ZONE;
   const snorkel = equippedSnorkel(game)?.id ?? null;
   const held = game.inventory.hotbar[selected]?.id;
-  const allPeers = Array.from(room?.tick(now, dt, game.player, snorkel, null, held, activeZone) ?? []);
-  const peers = allPeers.filter((peer) => (peer.zone ?? OVERWORLD_ZONE) === activeZone);
-  const reviveTarget = room && playing && input.holdingInteract() ? nearestDowned(game.player, peers)?.downed.id : null;
-  if (reviveTarget && room) {
-    room.tick(now, 0, game.player, snorkel, reviveTarget, held, activeZone);
-  }
+  // Use the same peers as the simulation. A second tick can miss the
+  // broadcast window if the first pose already consumed it.
+  const reviveTarget = room && playing && input.holdingInteract()
+    ? nearestDowned(game.player, (game.wayfarerPeersAll ?? []).filter(peer => (peer.zone ?? OVERWORLD_ZONE) === activeZone))?.downed.id
+    : null;
+  const allPeers = room ? Array.from(room.tick(now, dt, game.player, snorkel, reviveTarget, held, activeZone)) : [];
+  const peers = room ? allPeers.filter((peer) => (peer.zone ?? OVERWORLD_ZONE) === activeZone) : allPeers;
   ui.update(game, conditions, bosses.encounter, drowning);
   showBoss(playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null);
   game.wayfarerPeers = peers;

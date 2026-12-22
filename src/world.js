@@ -181,6 +181,7 @@ export function inWater(world, x, y) {
 }
 
 export function doorAt(world, tx, ty) {
+  if (!world.doors?.size) return;
   if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) - 2) return;
   return world.doors.get(chunkKey(tx, ty)) ?? world.doors.get(chunkKey(tx, ty + 1));
 }
@@ -230,7 +231,13 @@ export function setDoor(world, tx, ty, exists) {
 }
 
 export function solidAt(world, tx, ty, viewer) {
-  if (tileAt(world, tx, ty) || isTempleGateSolidAt(world, tx, ty)) return true;
+  return !!tileAt(world, tx, ty) || barrierAt(world, tx, ty, viewer);
+}
+
+// Water collision already established that the terrain cell is empty.
+export function barrierAt(world, tx, ty, viewer) {
+  if (isTempleGateSolidAt(world, tx, ty)) return true;
+  if (!world.doors?.size) return false;
   const door = doorAt(world, tx, ty);
   return Boolean(door && (!viewer || !isDoorOpen(door, viewer.x, viewer.y, viewer.height)));
 }
@@ -380,6 +387,7 @@ export function editTile(world, tx, ty, material) {
   const key = chunkKey(cx, cy);
   const edits = world.edits.get(key) ?? new Map();
   edits.set(index, material);
+  world.terrainRevision = (world.terrainRevision ?? 0) + 1;
   world.edits.set(key, edits);
   const cached = world.chunks.get(key);
   if (cached) cached.tiles[index] = material;

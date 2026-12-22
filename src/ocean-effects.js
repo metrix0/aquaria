@@ -52,8 +52,10 @@ function createCaustics(canvas) {
       pixels.data[i + 2] = 229;
     }
   }
-  const phase = new Float32Array(PERIOD);
   const bend = new Float32Array(PERIOD);
+  const phaseSin = new Float64Array(PERIOD);
+  const phaseCos = new Float64Array(PERIOD);
+  const falloff = Float64Array.from({length: SUNLIT_DEPTH}, (_, depth) => (1 - depth / SUNLIT_DEPTH) ** 2);
   let lastFrame;
   return function texture(time) {
     if (!pixels) return null;
@@ -64,7 +66,9 @@ function createCaustics(canvas) {
     const data = pixels.data;
     for (let x = 0; x < PERIOD; x++) {
       const u = x * TAU / PERIOD;
-      phase[x] = u * 7 + .8 * Math.sin(u * 3 + t) + .45 * Math.sin(u * 9 - t * .8);
+      const phase = Math.fround(u * 7 + .8 * Math.sin(u * 3 + t) + .45 * Math.sin(u * 9 - t * .8));
+      phaseSin[x] = Math.sin(phase);
+      phaseCos[x] = Math.cos(phase);
       bend[x] = 1.4 * Math.sin(u * 4 - t * .6) + .5 * Math.sin(u * 9 + t);
     }
     const rows = 112;
@@ -72,13 +76,16 @@ function createCaustics(canvas) {
       const v = y * TAU / rows;
       const drift = 1.1 * Math.sin(2 * v + t * .7) + .45 * Math.sin(5 * v - t);
       const cross = 4 * v + .6 * Math.sin(v - t * .8);
+      // sin(column + row) needs only two products per pixel.
+      const row = drift + v + t * .4;
+      const rowSin = Math.sin(row), rowCos = Math.cos(row);
       for (let x = 0; x < PERIOD; x++) {
-        const a = Math.sin(phase[x] + drift + v + t * .4);
+        const a = phaseSin[x] * rowCos + phaseCos[x] * rowSin;
         const b = Math.sin(cross + bend[x] + a * .65 - t * .55);
-        const ridge = Math.max(0, 1 - Math.abs(a + b * .87) * 4);
+        const ridge = 255 * Math.max(0, 1 - Math.abs(a + b * .87) * 4);
         for (let depth = y; depth < SUNLIT_DEPTH; depth += rows) {
           const i = (depth * PERIOD + x) * 4;
-          data[i + 3] = 255 * ridge * (1 - depth / SUNLIT_DEPTH) ** 2;
+          data[i + 3] = ridge * falloff[depth];
         }
       }
     }
