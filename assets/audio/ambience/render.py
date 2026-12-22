@@ -167,19 +167,7 @@ def stem(names, hp, lp, weight, **options):
     return ((names, hp, lp, options), weight)
 
 
-# Surface: wind through foliage, distant beach wash; sailing moves the water
-# closer and emphasizes the gusts, without incidental raft mechanics.
-bed('island', 58, [stem('beach', 100, 6300, .75, width=.9),
-                   stem('wind', 150, 8000, .39, variation=.26),
-                   stem('night', 2600, 5700, .07, variation=.4)])
-bed('sailing', 66, [stem(['pebbles', 'beach'], 65, 9500, .85, variation=.22),
-                    stem('wind', 120, 6700, .67, speed=.86, width=1.2, variation=.34)])
-
-# Ocean supplies the soft granular body; the separate underwater loop is a
-# quieter hydrophone pressure layer, with no additional full-band surf roar.
-bed('ocean', 70, [stem('hydro2', 145, 2800, .82, width=.5, variation=.18),
-                  stem('pebbles', 340, 1450, .32, speed=.78, variation=.3),
-                  stem('hydro3', 380, 3600, .23, speed=.94)], space=.35, decay=.9)
+# Shore, sailing and ocean are rendered separately by render-coast.py.
 bed('underwater', 49, [stem('hydro', 55, 480, .83, speed=.76, variation=.13),
                        stem('hydro2', 70, 600, .26, speed=.61, variation=.25)], space=.46, decay=1.5)
 

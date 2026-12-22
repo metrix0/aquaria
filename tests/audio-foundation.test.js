@@ -54,3 +54,15 @@ test('distant effects do not shake the local player camera', async () => {
   assert.deepEqual(nearbyShake(impulse, player.x, player.y, player), impulse);
   assert.ok(nearbyShake(impulse, player.x + 230, player.y, player).intensity < impulse.intensity);
 });
+test('full category defaults migrate without losing custom levels or mute', () => {
+  let json = JSON.stringify({ master: .43, music: .65, ambience: .65, sfx: .85, ui: .75, muted: true });
+  const storage = { getItem: () => json, setItem: (_, value) => { json = value; } };
+  const settings = () => createAudioEngine({ storage }).getSettings();
+  assert.deepEqual(settings(), { master: .43, music: 1, ambience: 1, sfx: 1, ui: 1, muted: true });
+  json = JSON.stringify({ music: .4, ambience: 0 });
+  assert.equal(settings().music, .4);
+  assert.equal(settings().ambience, 0);
+  createAudioEngine({ storage }).setSettings({ music: .65, ui: .75 });
+  assert.equal(settings().music, .65);
+  assert.equal(settings().ui, .75);
+});

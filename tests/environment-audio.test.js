@@ -178,3 +178,26 @@ test('the root grove music grows louder along the cave approach', () => {
   now += 9000;
   assert.equal(move(106, 178).id, 'music.area.cave');
 });
+test('breathing at the surface keeps ocean music and never retriggers shore splashes', () => {
+  const game = createGame(), cues = [], layers = new Map();
+  const director = createAudioDirector({
+    play: id => cues.push(id), setListener() {},
+    setLoop: (name, id) => layers.set(name, id),
+  });
+  game.player.x = (WEST_EXTENSION + 150) * TILE;
+  const move = (now, y) => {
+    game.player.y = WATER + y;
+    director.update(game, day, { now, encounter: null });
+  };
+  move(0, -50);
+  move(200, 8);
+  move(1600, 8);
+  for (let i = 0; i < 12; i++) {
+    move(3200 + 3200*i, -8);
+    move(4700 + 3200*i, -8);
+    assert.equal(layers.get('score'), 'music.area.ocean');
+    move(4800 + 3200*i, 8);
+  }
+  move(43000, -50);
+  assert.deepEqual(cues, ['sfx.movement.water-enter', 'sfx.movement.water-exit']);
+});

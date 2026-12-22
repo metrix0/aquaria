@@ -499,7 +499,7 @@ function playTravelSounds(world, player, state, { previousX, previousY, wasGroun
   if (bodyInWater && playerInWater(world, player) && !player.waterJump && (horizontal || vertical)) {
     const submerged = playerHeadInWater(world, player);
     const distance = Math.hypot(dx, dy);
-    if (movementStride(state, 'swim', distance, submerged ? 34 : 30)) {
+    if (movementStride(state, 'swim', distance, submerged ? 49 : 48)) {
       playSound(submerged ? 'sfx.movement.swim.stroke' : 'sfx.movement.swim.surface');
       if (submerged && ++state.strokes % 3 === 0) playSound('sfx.movement.bubbles');
     }

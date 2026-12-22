@@ -1,7 +1,10 @@
 import { catalog, resolveCue } from './catalog.js';
 
 const clamp = (n, min = 0, max = 1) => Math.max(min, Math.min(max, n));
-const defaults = { master: .8, music: .65, ambience: .65, sfx: .85, ui: .75, muted: false };
+const defaults = { master: .8, music: 1, ambience: 1, sfx: 1, ui: 1, muted: false };
+const legacyLevels = { music: .65, ambience: .65, sfx: .85, ui: .75 };
+// A full slider plays the authored mix. Leave headroom for simultaneous cues.
+const trim = { music: .65, ambience: .60, sfx: .72, ui: .70 };
 const buses = ['music', 'ambience', 'sfx', 'ui'];
 const asset = (file) => new URL('../../assets/audio/' + file, import.meta.url).href;
 const MAX_VOICES = 32;
@@ -18,7 +21,10 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   try {
     storage ??= globalThis.localStorage;
     const saved = JSON.parse(storage?.getItem('aquaria.audio.v1') ?? '{}');
-    for (const k of ['master', ...buses]) if (Number.isFinite(saved[k])) settings[k] = clamp(saved[k]);
+    for (const k of ['master', ...buses]) {
+      if (saved.mixVersion !== 2 && saved[k] === legacyLevels[k]) continue;
+      if (Number.isFinite(saved[k])) settings[k] = clamp(saved[k]);
+    }
     if (typeof saved.muted === 'boolean') settings.muted = saved.muted;
   } catch {}
   let ctx, master, output, hidden = false, disposed = false;
@@ -35,7 +41,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     if (!ctx) return;
     // Keep the continuous score and ambience audible in background tabs.
     ramp(master.gain, settings.muted ? 0 : settings.master);
-    for (const bus of buses) ramp(mix[bus].gain, settings[bus]);
+    for (const bus of buses) ramp(mix[bus].gain, settings[bus] * trim[bus]);
   }
   async function unlock() {
     if (disposed) return false;
@@ -47,8 +53,16 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
         output = ctx.createDynamicsCompressor();
         output.threshold.value = -3; output.knee.value = 6; output.ratio.value = 12;
         master.gain.value = 0; master.connect(output); output.connect(ctx.destination);
+        // Soften continuous spray and rain without dulling music or warnings.
+        const air = ctx.createBiquadFilter();
+        air.type = 'highshelf';
+        air.frequency.value = 3300;
+        air.gain.value = -6;
+        air.connect(master);
         for (const bus of buses) {
-          mix[bus] = ctx.createGain(); mix[bus].gain.value = settings[bus]; mix[bus].connect(master);
+          mix[bus] = ctx.createGain();
+          mix[bus].gain.value = settings[bus] * trim[bus];
+          mix[bus].connect(bus === 'ambience' ? air : master);
         }
         applyMix();
       }
@@ -252,7 +266,7 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
   function setSettings(next) {
     for (const k of ['master', ...buses]) if (Number.isFinite(next[k])) settings[k] = clamp(next[k]);
     if (typeof next.muted === 'boolean') settings.muted = next.muted;
-    try { storage?.setItem('aquaria.audio.v1', JSON.stringify(settings)); } catch {}
+    try { storage?.setItem('aquaria.audio.v1', JSON.stringify({ ...settings, mixVersion: 2 })); } catch {}
     applyMix(); return { ...settings };
   }
   function setHidden(value) { hidden = !!value; }

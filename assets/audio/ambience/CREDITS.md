@@ -1,6 +1,6 @@
 # Aquaria environmental soundscapes
 
-Sound design, editing and mix for Aquaria by Audio Agent 05. The final beds are original, music-free arrangements of real field and Foley recordings. The source material is either CC0 or public domain. No external audio requests occur in the game.
+Sound design, editing and mix for Aquaria by Audio Agent 05. These music-free arrangements use field recordings, Foley and modeled water. The source material is either CC0 or public domain. No external audio requests occur in the game.
 
 ## Source recordings
 
@@ -8,12 +8,11 @@ The **Freesound** entries below are [CC0 1.0](https://creativecommons.org/public
 
 | Input | Recording and author | Used in |
 |---|---|---|
-| `beach.mp3` | [Ambience: Beach - 1, SamuelGremaud](https://freesound.org/people/SamuelGremaud/sounds/437006/) | Island, sailing |
-| `pebbles.mp3` | [Slow Waves, Stony Beach, Kinoton](https://freesound.org/people/Kinoton/sounds/635917/) | Sailing, ocean, shipwreck |
-| `wind.mp3` | [WIND - 1, SamuelGremaud](https://freesound.org/people/SamuelGremaud/sounds/547472/) | Island, sailing, cave, underground, jungle, root grove |
+| `pebbles.mp3` | [Slow Waves, Stony Beach, Kinoton](https://freesound.org/people/Kinoton/sounds/635917/) | Retired coastal layers |
+| `wind.mp3` | [WIND - 1, SamuelGremaud](https://freesound.org/people/SamuelGremaud/sounds/547472/) | Jungle, root grove |
 | `jungle.mp3` | [Jungle Sounds Background Ambience 1, paulprit](https://freesound.org/people/paulprit/sounds/724054/) | Jungle |
 | `jungle2.mp3` | [More Jungle Sounds Background Ambience, paulprit](https://freesound.org/people/paulprit/sounds/724055/) | Jungle, jungle temple |
-| `night.mp3` | [Amazon jungle night crickets awesome loop, kyles](https://freesound.org/people/kyles/sounds/450537/) | Island, jungle, root grove |
+| `night.mp3` | [Amazon jungle night crickets awesome loop, kyles](https://freesound.org/people/kyles/sounds/450537/) | Jungle, root grove |
 | `cave.mp3` | [Many drops of water in a big cave (Karstic system Ojo Guareña, Burgos, Spain), nomadas](https://freesound.org/people/nomadas/sounds/609161/) | Cave, underground, jungle temple, mermaid, water temple, shipwreck |
 
 **Tree strain Foley** (CC0 1.0)
@@ -35,9 +34,9 @@ The **Freesound** entries below are [CC0 1.0](https://creativecommons.org/public
 
 | Input | Recording and author | Used in |
 |---|---|---|
-| `hydro.mp3` | [Light wind at the sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=2073D665-525D-4616-A67D-DB4FEEA148AC) | Underwater, water temple |
-| `hydro2.mp3` | [Moderate wind on the sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=90FE7E1C-68D6-4F83-A73D-AA713159F926) | Ocean, underwater, shipwreck |
-| `hydro3.mp3` | [Light rain on sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=7BE54CDF-98E7-4366-B064-41C420D7B0AE) | Ocean, mermaid |
+| `hydro.mp3` | [Light wind at the sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=2073D665-525D-4616-A67D-DB4FEEA148AC) | Underwater |
+| `hydro2.mp3` | [Moderate wind on the sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=90FE7E1C-68D6-4F83-A73D-AA713159F926) | Underwater |
+| `hydro3.mp3` | [Light rain on sea surface, hydrophone, NPS / C. Gabriele](https://www.nps.gov/media/video/view.htm?id=7BE54CDF-98E7-4366-B064-41C420D7B0AE) | Retired ocean and mermaid layers |
 | `stream.mp3` | [Stream, Muir Woods, NPS](https://www.nps.gov/subjects/sound/sounds-stream.htm) | Jungle temple, root grove, mermaid, water temple |
 | `stone.mp3` | [Rockfall, NPS](https://www.nps.gov/subjects/sound/rockfall.htm) | Underground, jungle temple, shipwreck |
 | `thunderNPS.mp3` | [Thunder, NPS Natural Sounds and Night Skies Division](https://www.nps.gov/subjects/sound/sounds-thunder.htm) | Near and distant thunder |
@@ -48,7 +47,7 @@ The **Freesound** entries below are [CC0 1.0](https://creativecommons.org/public
 
 `render.py` describes the full offline arrangement, EQ, source-speed modifications, overlapping field-recording edits, positional accents, chamber reflections, loudness normalization and Vorbis encoding. Supply the source files named above in a local directory and run `python render.py <directory>` with FFmpeg, NumPy and SciPy. The random edits use a fixed seed. Source files and PCM intermediates are intentionally excluded from the shipped pack.
 
-Area and weather loops are stereo 48 kHz Ogg Vorbis, with circular edits and room tails. They target -24 LUFS-I and leave dynamic headroom for music and gameplay. The event clips are mono 48 kHz Ogg Vorbis, mastered for the existing positional sound bus. The underwater layer uses a narrow, low hydrophone bed to complement area detail at its reduced catalog gain.
+Area and weather loops are stereo 48 kHz Ogg Vorbis, with circular edits and room tails. The field recordings target -24 LUFS-I. The modeled loops are quieter to leave space for music and gameplay. The event clips are mono 48 kHz Ogg Vorbis, mastered for the existing positional sound bus. The underwater layer uses a narrow, low hydrophone bed to complement area detail at its reduced catalog gain.
 
 ## Voice-free cave replacement
 
@@ -61,3 +60,12 @@ isolated water bubble/swim-stroke Foley documented in
 [the movement source ledger](../movement/CREDITS.md). They contain no
 location or vocal recordings and no music. Reproduce them with
 `python assets/audio/ambience/render-voice-free-caves.py`.
+
+## Coast and water
+
+The old beach recording contained bystander conversations. The island
+(`shore`), sailing (`open-sea`) and ocean (`currents`) loops use only
+band-limited swells and synthesized ripples. The exposed coast has soft
+breaking waves, the sailing loop has shorter intervals, and the submerged
+mix omits spray. Run `python assets/audio/ambience/render-coast.py` to
+rebuild these three stereo loops with NumPy, SciPy and FFmpeg.

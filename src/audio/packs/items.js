@@ -92,7 +92,7 @@ for (const material of ['sand', 'stone', 'wood', 'door', 'tent', 'workbench', 'f
 }
 for (const id of ['heart-gemstone', 'breath-flask', 'lesser-soul', 'greater-soul', 'glowshroom-torch', 'kelp-dressing',
   'raw-fish', 'cooked-fish', 'raw-crab', 'cooked-crab', 'stew']) {
-  register('use', id, { gain: .78, cooldown: .22, priority: 3, count: 3, pitchVariance: .018 });
+  register('use', id, { gain: id === 'breath-flask' ? .34 : .78, cooldown: .22, priority: 3, count: 3, pitchVariance: .018 });
 }
 for (const id of ['raft-log-recipe', 'raft-helm-recipe', 'raft-sail-recipe']) {
   register('learn', id, { count: 2, gain: .8, priority: 4, pitchVariance: .012 });
