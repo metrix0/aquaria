@@ -9,10 +9,17 @@
   <link rel="icon" href="/assets/brand/favicon-64.png?v=2" type="image/png">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
   <link rel="stylesheet" href="/start/start.css">
+  <script type="module" src="/start/scene.js"></script>
   <script type="module" src="/start/start.js"></script>
 </head>
 <body>
-  <div class="start-scene" aria-hidden="true"></div>
+  <div class="start-scene" aria-hidden="true">
+    <div class="ruins">
+      <img src="/start/abyssal-ruins.webp" alt="" fetchpriority="high">
+      <canvas></canvas>
+    </div>
+    <canvas class="ocean"></canvas>
+  </div>
   <main class="start-menu" id="menu">
     <aside class="signed-in-account" id="signed-in-account" aria-label="Signed-in account" hidden>
       <span id="signed-in-email"></span>

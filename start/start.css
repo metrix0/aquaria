@@ -21,8 +21,13 @@ button:disabled { cursor: wait; opacity: .65; }
 .start-scene {
   position: fixed;
   inset: 0;
-  background: #071620 url("/start/abyssal-ruins.webp") center right / cover no-repeat;
+  overflow: hidden;
+  pointer-events: none;
 }
+.ruins { position: absolute; inset: 0; overflow: hidden; }
+.ruins img, .start-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ruins img { object-fit: cover; object-position: right center; }
+.ocean { z-index: 1; }
 .start-scene::after {
   content: "";
   position: absolute;
@@ -212,7 +217,8 @@ input::placeholder { color: #9ab0b2; }
 .page-fade.visible { opacity: 1; pointer-events: auto; }
 
 @media (max-width: 700px) {
-  .start-scene { background-size: auto clamp(360px, 69svh, 760px); background-position: 76% top; }
+  .ruins { height: clamp(360px, 69svh, 760px); mask-image: linear-gradient(black 75%, transparent); }
+  .ruins img { object-position: 76% top; }
   .start-scene::after { background: linear-gradient(0deg, #071620 27%, #071620da 50%, #0716200d 85%); }
   .start-menu { align-items: end; justify-items: center; padding: max(72px, 11svh) 20px max(18px, env(safe-area-inset-bottom)); }
   .brand-logo { width: clamp(138px, 26svh, 205px); }
@@ -238,5 +244,7 @@ input::placeholder { color: #9ab0b2; }
   .character-fields { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .start-scene canvas { display: none; }
+  .ruins img { transform: none !important; }
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
