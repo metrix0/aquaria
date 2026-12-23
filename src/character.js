@@ -511,6 +511,9 @@ export function createCharacterRenderer(ctx) {
     const armor = ARMOR[player.armor];
     const heldItem = ITEMS[held];
     const weapon = attack?.kind ?? heldItem?.weapon?.id;
+    const resting = !reducedMotion && player.grounded && !climb && !swimming && !dancing &&
+      !attack && !miningSwing && speed < 3 && !(player.stun > 0) && !(player.beastDrinkTime > 0);
+    const inhale = resting && Math.sin(time * 1.6) > .45 ? 1 : 0;
 
     const venom = player.skillBonuses?.confusingTouch && !(player.wardenCooldowns?.confusingTouch > 0)
       ? (x, y) => {
@@ -711,27 +714,24 @@ export function createCharacterRenderer(ctx) {
     rect(-(waist - 3) / 2, 15, waist - 2, 1, shirt.wet);
     rect(-2, 10, 4, 1, shirt.light);
     rect(-2, 12, 1, 3, shirt.wet);
-    rect(0, 13, 2, 1, shirt.light);
+    // A small rise in the shirt fold suggests breathing while the neck and limbs stay planted.
+    rect(-1, 13 - inhale, 2, 1, shirt.light);
     rect(-(waist - 3) / 2, 16, waist - 2, 1, '#5e4946');
     rect(-1, 16, 2, 1, '#d9ac75');
     if (!strideWeight) leg([1, 17], climb ? climbFoot(1, secondRung) : nearFoot, pants, false, swimming && !climb, feetGear);
-    const resting = !reducedMotion && player.grounded && !climb && !swimming && !dancing &&
-      !attack && !miningSwing && speed < 3 && !(player.stun > 0);
-    const breath = resting && Math.sin(time*2.4) > .48 ? -1 : 0;
     const blink = resting && time % 4.9 > 4.76;
     const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
-    // The neck stretches with the breathing pose and stays connected to the collar.
-    rect(-2, 8 + breath, 5, 2 - breath, skin.face);
+    rect(-2, 8, 5, 2, skin.face);
     rect(-2, 10, 2, 1, skin.shade);
-    head(hairStyles[appearance.hair], hair, skin, 0, breath, sway, blink);
-    if (gear) divingSnorkel(0, breath, gear);
+    head(hairStyles[appearance.hair], hair, skin, 0, 0, sway, blink);
+    if (gear) divingSnorkel(0, 0, gear);
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
     chestRelic(-2, 11, player.addons?.chest, reducedMotion ? 0 : time);
     if (climb && !attack && !miningSwing && !(player.beastDrinkTime > 0)) drawClimbArm(1, firstRung);
-    else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11 + breath);
+    else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11);
     drawMuscles(11);
-    drawParrot(-shoulderX - 1, 5 + breath);
+    drawParrot(-shoulderX - 1, 5);
 
     if (swimming) {
       for (let i = 0; i < 3; i++) {

@@ -81,6 +81,18 @@ test('local movement events use confirmed movement and registered cues', async t
     assert.equal(count('land.heavy'), 1);
   });
 
+  await t.test('exertion breaths are reserved for sustained running', () => {
+    const world = makeWorld(), player = playerAt({ carrotTime: 20 });
+    clear();
+    simulate(world, player, 5, { right: true });
+    assert.ok(count('run.') > 0);
+    assert.equal(count('breath.exertion'), 0);
+    simulate(world, player, 5.5, { right: true });
+    assert.equal(count('breath.exertion'), 1);
+    simulate(world, player, 2);
+    assert.equal(count('breath.exertion'), 1);
+  });
+
   await t.test('climbing and moving-piston support produce confirmed footsteps', () => {
     for (const kind of ['rope', 'ladder']) {
       clear();

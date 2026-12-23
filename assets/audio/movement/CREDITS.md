@@ -1,6 +1,6 @@
 # Movement sound credits
 
-The movement pack contains original Aquaria sound-design edits and layered mixes of recorded foley, water and human sounds made for this implementation. All underlying recordings are published under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). No third-party audio is loaded at runtime.
+The movement pack contains original Aquaria sound design and layered mixes of recorded foley and water. All underlying recordings are published under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). No third-party audio is loaded at runtime.
 
 ## Recorded sources
 
@@ -28,9 +28,6 @@ BigSoundBank / LaSonotheque, founded by Joseph Sardin, and its credited contribu
 | `swirl.wav` | [water swirls and flow](https://bigsoundbank.com/water-swirls-and-flow-s0245.html) |
 | `hydro.wav` | [water blop 2](https://bigsoundbank.com/water-blop-2-s3428.html) |
 | `bubbles.wav` | [water bubble 2](https://bigsoundbank.com/water-bubble-2-s0183.html) |
-| `breath.wav` | [breathless man](https://bigsoundbank.com/breathless-man-s1103.html) |
-| `breath2.wav` | [breathless woman](https://bigsoundbank.com/breathless-woman-s1345.html) |
-| `pain.wav` | [cry of pain](https://bigsoundbank.com/cry-of-pain-s2361.html) |
 | `body1.wav` | [body fall 1](https://bigsoundbank.com/body-fall-1-s2452.html) |
 | `body2.wav` | [body fall 2](https://bigsoundbank.com/body-fall-2-s2453.html) |
 | `body3.wav` | [body fall 3](https://bigsoundbank.com/body-fall-3-s2454.html) |
@@ -45,12 +42,14 @@ Additional recorded inputs:
 
 ## Production
 
-The pack uses isolated attacks from the material recordings for the active footfalls and grounded impacts. Rope, fabric, wood, metal, water and breath recordings add type-specific movement, grapple mechanics, submerged strokes, bubbles, player reactions and pressure cues. Deepstone uses lower resonances, reef combines coarse mineral and watery details, and crawling emphasizes fabric and abrasion. Oxygen distress is rendered with filtered body impacts, water pressure and breath. The respawn cue uses a short reversed recorded resonance leading into an inhalation.
+The pack uses isolated attacks from the material recordings for the active footfalls and grounded impacts. Rope, fabric, wood, metal and water recordings add type-specific movement, grapple mechanics, submerged strokes, bubbles and player reactions. Deepstone uses lower resonances, reef combines coarse mineral and watery details, and crawling emphasizes fabric and abrasion. Running and recovery breaths use original, softly shaped airflow. Underwater oxygen warnings use original double heartbeat pulses. Hurt and death use recorded impact and fabric layers. Surfacing uses recorded water foley, and revival combines original glass-like tones with droplets.
 
 The deterministic `build-foley.py` script preserves the edit and layering recipe. Place the source recordings in a separate folder with the filenames shown above, then run:
 
 ```sh
 python assets/audio/movement/build-foley.py /path/to/source-recordings
+# Re-render the character reaction, breathing and oxygen cues from shipped foley:
+python assets/audio/movement/build-foley.py --character-only
 ```
 
 The script uses Python with NumPy and SciPy, plus FFmpeg with libvorbis. These are offline production tools only. It writes 48 kHz mono Ogg Vorbis assets next to this file. The large source recordings are intentionally excluded from git and can be obtained from their linked providers. All shipped variants have individually rendered PCM, controlled peak and RMS, and short onset and tail fades. No looping files are used by this pack.

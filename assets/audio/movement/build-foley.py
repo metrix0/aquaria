@@ -1,6 +1,7 @@
 """Render the movement pack from the CC0 recordings listed in CREDITS.md.
 
 Usage: python build-foley.py path/to/source-recordings
+       python build-foley.py --character-only
 Requires NumPy, SciPy and FFmpeg on the production workstation only.
 The original WAV files (and the published high-quality sand MP3) stay outside git.
 """
@@ -149,6 +150,99 @@ def encode(job):
     return name
 
 
+def render_breathing():
+    """Quiet, dry airflow and non-vocal underwater warning pulses."""
+    for i in range(4):
+        rng = np.random.default_rng(6123 + i)
+
+        def airflow(duration, brightness, strength=1):
+            t = np.arange(int(duration * RATE)) / RATE
+            phase = t / duration
+            noise = rng.standard_normal(len(t))
+            soft = filter_audio(filter_audio(noise, 260, 'highpass'), brightness)
+            air = filter_audio(filter_audio(noise, 1100, 'highpass'), 4700)
+            envelope = np.sin(np.pi * phase) ** 1.6 * (1 - .27 * phase)
+            return normalize(soft + .18 * air, .6) * envelope * strength
+
+        emit('breath-exertion', i, airflow(.42 + .025 * i, 1750 + 80 * i), -13, -31)
+        inhale = airflow(.50 + .025 * i, 2400 + 70 * i)
+        exhale = airflow(.31 + .015 * i, 1650, .36)
+        recovery = blend((inhale, 0, 1), (exhale, .57, 1), length=.96)
+        emit('breath-recovery', i, recovery, -10, -28)
+
+        # A subdued double heartbeat communicates dwindling air without a gasping voice.
+        t = np.arange(int(.22 * RATE)) / RATE
+        envelope = (1 - np.exp(-t * 105)) * np.exp(-t * 23)
+        frequency = 73 + i * 2
+        pulse = envelope * (np.sin(2 * np.pi * frequency * t) +
+                            .26 * np.sin(4 * np.pi * frequency * t))
+        pulse = fade(filter_audio(pulse, 360), .010, .060)
+        for critical in (False, True):
+            second = .22 if critical else .33
+            warning = blend((pulse, 0, 1), (pulse, second, .8), length=.72)
+            emit('oxygen-critical' if critical else 'oxygen-low', i, warning,
+                 -7 if critical else -11, -22 if critical else -26)
+
+
+def rendered_foley(cue, index):
+    data = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-i', str(OUT / f'{cue}-{index + 1:02d}.ogg'),
+        '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'
+    ])
+    return np.frombuffer(data, np.float32).astype(np.float64)
+
+
+def render_character_feedback():
+    """Build reactions from the movement pack's recorded foley and a soft revival tone."""
+    for i in range(4):
+        landing = rendered_foley('land-medium', i)
+        splash = rendered_foley('swim-surface', i)
+        droplets = rendered_foley('bubbles', i)
+        rustle = rendered_foley('flutter', i % 3)
+
+        impact = tone(landing, 100, 1600, 1.19 + i * .035, .22)
+        cloth = tone(rustle, 320, 3000, .94, .18)
+        emit('hurt', i, blend((impact, 0, 1), (cloth, .025, .21), length=.27), -8, -25)
+
+        spray = tone(splash, 125, 7600, 1.05 + i * .025, .56)
+        drip = tone(droplets, 340, 4200, 1.18, .21)
+        emit('water-exit', i, blend((spray, 0, 1), (drip, .26, .16), length=.67), -7, -24)
+
+        if i < 3:
+            fall = tone(rendered_foley('land-heavy', i), 72, 1850, .83 + i * .025, .60)
+            settling = tone(rustle, 220, 2400, .80, .28)
+            emit('death', i, room(blend((fall, .035, 1), (settling, .22, .24),
+                 length=.82), .043, .10), -5, -23)
+
+            # A pair of soft glass-like resonances rises and fades as the player revives.
+            t = np.arange(int(.74 * RATE)) / RATE
+            notes = []
+            for frequency in (523.25, 783.99):
+                envelope = (1 - np.exp(-t * 17)) * np.exp(-t * 5)
+                partials = (np.sin(2 * np.pi * frequency * t) +
+                            .24 * np.sin(2 * np.pi * frequency * 2.01 * t) +
+                            .08 * np.sin(2 * np.pi * frequency * 3.02 * t))
+                notes.append(fade(envelope * partials, .045, .14))
+            shimmer = tone(droplets, 650, 4000, 1.18 + i * .04, .38)
+            revival = blend((notes[0], 0, .58), (notes[1], .19, .45),
+                             (shimmer, .13, .12), length=1.02)
+            emit('respawn', i, room(revival, .045, .14), -8, -25)
+
+
+def write_jobs():
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        for name in executor.map(encode, jobs):
+            print(name)
+    print(f'{len(jobs)} rendered, all at {RATE} Hz mono Ogg Vorbis.')
+
+
+if sys.argv[1] == '--character-only':
+    render_breathing()
+    render_character_feedback()
+    write_jobs()
+    sys.exit(0)
+
+
 sand_a = select_events('sand_oga', .39, 20, .37)
 beach_a = select_events('sand', .39, 20, .40)
 stone_a = select_events('stone', .33, 18, .36)
@@ -166,8 +260,6 @@ metal = select_events('metal', .45, 16, .46)
 swirl = select_events('swirl', .57, 8, .40)
 hydro = select_events('hydro', .52, 6, .29)
 bubbles = select_events('bubbles', .45, 20, .35)
-breath = select_events('breath', .66, 12, .60) + select_events('breath2', .66, 12, .60)
-pain = select_events('pain', .48, 2, .25)
 body = sum([select_events(k, .57, 3, .45) for k in ['body1', 'body2', 'body3']], [])
 splashes = sum([select_events('splash' + str(i), .56, 3, .42) for i in range(1, 5)], [])
 big = sum([select_events('big' + str(i), 1.10, 3, .65) for i in range(1, 4)], [])
@@ -234,9 +326,6 @@ for i in range(4):
     emit('water-enter', i, blend((tone(cycle(big, i), 60, 10000, 1.01), 0, 1),
         (tone(cycle(hydro, i), 55, 2700, .93), .12, .65),
         (tone(cycle(bubbles, i+6), 100, 3200, .96), .25, .40), length=1.15), -3, -21)
-    emit('water-exit', i, blend((tone(cycle(splashes, i+2), 90, 10000, .95), 0, .95),
-        (tone(cycle(swirl, i+3), 100, 8700, 1.02), .10, .67),
-        (tone(cycle(breath, i+1), 180, 6000, 1.03, .25), .27, .18), length=.89), -5, -23)
     emit('grapple-launch', i, blend((tone(cycle(rope, i+2), 150, 7400, 1.34, .23), 0, .8),
         (tone(cycle(metal, i+2), 180, 9200, 1.65, .14), .015, .64),
         (tone(cycle(cloth, i+4), 180, 5500, 1.2), .045, .4), length=.40), -5, -24)
@@ -248,42 +337,12 @@ for i in range(4):
     emit('grapple-reel', i, blend((tone(cycle(rope, i+10), 130, 5900, .98, .34), 0, .85),
         (tone(cycle(cloth, i+7), 180, 3800, 1.07, .29), .035, .35),
         (tone(cycle(metal, i+5), 250, 6200, 1.8, .07), .085, .19), length=.38), -8, -26)
-    emit('breath-exertion', i, tone(cycle(breath, i+2), 150, 5300, 1.01 + .018*i), -9, -27)
-    emit('breath-recovery', i, room(blend((tone(cycle(breath, 9+i), 115, 6800, 1.01), 0, 1),
-        (tone(cycle(breath, 3+i), 150, 5500, .92), .49, .63), length=1.13), .031, .07), -5, -23)
     if i < 3:
         emit('flutter', i, blend((tone(cycle(cloth, i+9), 350, 9500, 1.40), 0, 1),
             (tone(cycle(cloth, i+10), 350, 9500, 1.50), .12, .64), length=.42), -8, -27)
 
-    # Oxygen distress uses a muffled recorded pulse and actual breathing instead of an electronic alarm.
-    for critical in (False, True):
-        pulse = tone(cycle(body, i+2), 48, 380, .76, .20)
-        inhale = tone(cycle(breath, i+7), 100, 1800, 1.12 if critical else .95)
-        pressure = tone(cycle(hydro, i), 55, 1600, .85)
-        second = .22 if critical else .34
-        distress = blend((pulse, 0, .85), (pulse, second, .71),
-            (inhale, .10, .55 if critical else .39), (pressure, .19, .21), length=.84)
-        emit('oxygen-critical' if critical else 'oxygen-low', i, distress, -3 if critical else -6, -19 if critical else -23)
-
-    hurt_voice = tone(cycle(pain, i), 125, 5800, (.97, 1.09, .91, 1.04)[i], .42)
-    if i >= 2:
-        hurt_voice = tone(cycle(breath, i+8), 140, 5300, 1.08, .42)
-    emit('hurt', i, blend((tone(cycle(body, i), 55, 4150, 1.21, .33), 0, .72),
-        (hurt_voice, .016, .83), (tone(cycle(cloth, i+3), 160, 4200, 1.05, .22), .036, .21), length=.56), -4, -21)
-    if i < 3:
-        emit('death', i, room(blend((tone(cycle(body, i+2), 50, 4700, .84), .08, 1),
-            (tone(cycle(breath, i+10), 100, 4600, .86), 0, .68),
-            (tone(cycle(cloth, i+6), 120, 4300, .88), .25, .3),
-            (tone(cycle(hydro, i), 50, 1300, .76), .37, .16), length=1.05), .07, .12), -3, -20)
-        # A softened anvil resonance reversed into a fresh inhalation, with water droplets.
-        shimmer = tone(cycle(metal, i+5), 350, 4300, 1.64, .39)
-        swell = fade(shimmer[::-1], .22, .025)
-        emit('respawn', i, room(blend((swell, 0, .32),
-            (tone(cycle(breath, i+1), 130, 5900, 1.03), .21, 1),
-            (tone(cycle(bubbles, i+4), 150, 5800, 1.21), .42, .3),
-            (tone(cycle(metal, i+2), 480, 5000, 1.90, .30), .48, .20), length=1.1), .067, .18), -5, -23)
-
-with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-    for name in executor.map(encode, jobs):
-        print(name)
-print(f'{len(jobs)} rendered, all at {RATE} Hz mono Ogg Vorbis.')
+write_jobs()
+jobs.clear()
+render_breathing()
+render_character_feedback()
+write_jobs()

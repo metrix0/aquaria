@@ -536,8 +536,8 @@ function travelFeedback(world, player, state, { previousX, previousY, wasGrounde
     }
     if (running) {
       state.effortDistance += dx;
-      if (state.effortDistance >= 460) {
-        state.effortDistance %= 460;
+      if (state.effortDistance >= 1100) {
+        state.effortDistance %= 1100;
         playSound('sfx.movement.breath.exertion');
       }
     } else state.effortDistance = 0;
