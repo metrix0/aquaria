@@ -1990,12 +1990,12 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  // Blend the natural beach cap into neighboring rock, soil and reef.
+  // Blend the natural beach and seabed cap wherever its materials meet.
   const beachEdgeMasks = new Map();
   function blendBeachEdge(world, tx, ty, material, target) {
     const depth = ty - groundAt(tx);
-    const isSubstrate = (m) => m === MATERIAL.soil || m === MATERIAL.stone || m === MATERIAL.reef;
-    if (depth < 0 || depth > 3 || (material !== MATERIAL.sand && !isSubstrate(material))) return;
+    const isCoastalMaterial = (m) => m === MATERIAL.sand || m === MATERIAL.soil || m === MATERIAL.stone || m === MATERIAL.reef;
+    if (depth < 0 || depth > 3 || !isCoastalMaterial(material)) return;
     const neighbors = [];
     let hasBlend = false;
     for (let dy = -1; dy <= 1; dy++) {
@@ -2004,8 +2004,7 @@ export function createRenderer(canvas) {
         const other = tileAt(world, nx, ny);
         const otherDepth = ny - groundAt(nx);
         const blend = otherDepth >= 0 && otherDepth <= 3 &&
-          ((material === MATERIAL.sand && isSubstrate(other)) ||
-           (isSubstrate(material) && other === MATERIAL.sand));
+          material !== other && isCoastalMaterial(other);
         neighbors.push(blend ? other : 0);
         hasBlend ||= blend;
       }
