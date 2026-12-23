@@ -26,6 +26,15 @@ function scene() {
   return { p, game, tick, island, cues, changes };
 }
 
+test('the lethal hit plays a single death cue and revival plays once', () => {
+  const { p, tick, cues } = scene();
+  p.health = 0; p.downed = {};
+  tick(200); tick(400);
+  p.health = 100; p.downed = null;
+  tick(600); tick(800);
+  assert.deepEqual(cues, ['sfx.player.death', 'sfx.player.respawn']);
+});
+
 test('damage over time and health corrections keep exploration, direct hits start combat', () => {
   const { p, tick, island, cues } = scene();
   p.poison = 3;

@@ -21,6 +21,8 @@ The six source recordings were obtained from Wikimedia Commons. Their respective
 
 ## Editable production
 
+For the current masters, follow the original session below with the [shared Foley render](../README.md#rebuilding-the-effects) using the groups `creature boss`. It retains the original Kraken entrance, enrage, death, implosion and close tentacle recordings.
+
 From the repository root, run `python assets/audio/creatures/source/render.py` with Python, NumPy, SciPy and FFmpeg (including libvorbis) installed. This is offline tooling and no game runtime dependency. The renderer regenerates the Ogg assets and the creature cue registry. Common actions use three recordings per cue. Unique, infrequent boss moments use single takes. Source recordings are not requested by the browser.
 
 ## Cue inventory

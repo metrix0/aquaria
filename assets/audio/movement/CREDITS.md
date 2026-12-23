@@ -1,5 +1,7 @@
 # Movement sound credits
 
+The current footstep, crawl, jump, light landing and grapple edits use the [shared Foley render](../README.md#rebuilding-the-effects) after the original session below.
+
 The movement pack contains original Aquaria sound design and layered mixes of recorded foley and water. All underlying recordings are published under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). No third-party audio is loaded at runtime.
 
 ## Recorded sources

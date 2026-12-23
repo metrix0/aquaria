@@ -103,9 +103,25 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     })();
     pending.set(file, task); return task;
   }
+  // Deal every take once before reshuffling. Keep consecutive strides or
+  // pickaxe hits distinct even when the next set starts.
+  const variations = new WeakMap();
   function choose(cue) {
     const files = cue.files ?? [];
-    return files[Math.floor(random() * files.length)];
+    if (files.length < 2) return files[0];
+    const state = variations.get(cue) ?? { remaining: [] };
+    if (!state.remaining.length) {
+      const pool = files.filter(file => file !== state.last);
+      const first = pool.splice(Math.floor(random() * pool.length), 1)[0];
+      if (state.last) pool.push(state.last);
+      state.remaining = pool;
+      state.last = first;
+      variations.set(cue, state);
+    } else {
+      const index = Math.floor(random() * state.remaining.length);
+      state.last = state.remaining.splice(index, 1)[0];
+    }
+    return state.last;
   }
   function cleanup(v) {
     if (!v || v.cleaned) return;
@@ -139,13 +155,15 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     const radius = Math.max(1, v.radius);
     const attenuation = p ? Math.pow(clamp(1 - distance / radius), 1.5) : 1;
     if (v.spatialGain && Math.abs((v.attenuation ?? -1) - attenuation) > .01) {
+      if (v.attenuation === undefined) v.spatialGain.gain.value = attenuation;
+      else ramp(v.spatialGain.gain, attenuation, .05);
       v.attenuation = attenuation;
-      ramp(v.spatialGain.gain, attenuation, .05);
     }
     const pan = p ? clamp((p.x - listener.x) / (radius * .55), -1, 1) : 0;
     if (v.pan && Math.abs((v.panTarget ?? -2) - pan) > .015) {
+      if (v.panTarget === undefined) v.pan.pan.value = pan;
+      else ramp(v.pan.pan, pan, .05);
       v.panTarget = pan;
-      ramp(v.pan.pan, pan, .05);
     }
     // Only positional effects need an underwater tint, and the transition
     // should not swallow the player's own foley, instruments, or UI.

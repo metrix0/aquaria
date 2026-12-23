@@ -1,5 +1,7 @@
 # World interaction and UI audio source ledger
 
+The current helm, hull, sail, pirate, interaction and navigation edits use the [shared Foley render](../README.md#rebuilding-the-effects) after the original session below. The answering call layers the humpback recording from [creature sources](../creatures/CREDITS.md) with the gong and filtered surf.
+
 Audio design and mix for Aquaria, Agent 10. All delivered audio is newly edited,
 layered or arranged for this pack. The UI palette uses soft struck-shell modes
 and recorded wood/glass/cloth transients. Mechanical and raft cues combine

@@ -1,5 +1,7 @@
 # Aquaria item audio
 
+The current material, crafting and inventory edits use the [shared Foley render](../README.md#rebuilding-the-effects) after the original session documented below. The shared session adds CC0 field recordings and existing Aquaria effects.
+
 The Ogg Vorbis masters in this directory are newly authored sound designs for Aquaria, made from recorded close-miked Foley and custom resonant, granular and room-response layers. Each variation has independent selection of recording takes, timing, pitch, spectrum and microtextures. No runtime synthesis, audio service or additional game dependency is needed.
 
 ## Recorded source and license

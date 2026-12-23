@@ -23,14 +23,17 @@ export function createWorldAudio(engine = audio, play = playSound) {
       { fade: .45, gain: Math.min(1, .4 + leaks.length * .17) });
 
     const ship = world.pirates?.ship;
+    // One observer owns the fuse, shot and landing, including replicated
+    // blasts. A captain changes the timbre without adding a second cannon.
+    const captain = ship && world.mobs?.find(m => m.kind === 'pirate-captain' && m.pirateShipId === ship.id);
+    const pirate = captain ? 'sfx.boss.pirate-captain.' : 'sfx.world.pirate.';
     const blasts = world.pirates?.blasts ?? [];
     const gates = [world.templeGate, world.coliseumGate, world.coliseumExitGate].filter(Boolean);
-    const mimic = new Map((world.mobs ?? []).filter(m => m.kind === 'mimic').map(m => [m.id, !!m.awakened]));
     const current = {
       world, player, playing, raft: raft?.id, wind: raft && raftWindStatus(raft),
       leaks: new Set(leaks),
       ship: ship && { ...ship }, blasts: new Map(blasts.map(b => [blastKey(b), b.age])),
-      gates: new Map(gates.map(g => [g.id, g.status])), mimic,
+      gates: new Map(gates.map(g => [g.id, g.status])),
     };
     const old = previous;
     previous = current;
@@ -47,25 +50,23 @@ export function createWorldAudio(engine = audio, play = playSound) {
     for (const gate of gates) if (['opening', 'open'].includes(gate.status) && old.gates.get(gate.id) === 'closed') {
       emit('sfx.world.door', { id: gate.id, x: (gate.tx + gate.widthTiles * .5) * TILE, y: gate.floor * TILE });
     }
-    for (const mob of world.mobs ?? []) if (mob.kind === 'mimic' && mob.awakened && old.mimic.get(mob.id) === false) {
-      emit('sfx.world.mimic.open', mob);
-    }
     if (ship) {
       const p = shipPosition(ship);
       const prior = old.ship?.id === ship.id ? old.ship : null;
       if (!prior && !ship.sinking) emit('sfx.world.pirate.approach', p);
       if (prior) {
-        if (ship.fuse > 0 && prior.fuse <= 0) emit('sfx.world.pirate.fuse', p);
-        if (ship.recoil > (prior.recoil ?? 0) + .08) emit('sfx.world.pirate.cannon', p);
+        if (ship.fuse > 0 && prior.fuse <= 0) emit(pirate + 'fuse', p);
+        if (ship.recoil > (prior.recoil ?? 0) + .08) emit(pirate + 'cannon', p);
         if (ship.boarding && !prior.boarding) emit('sfx.world.pirate.board', p);
-        if (ship.sinking && !prior.sinking) emit('sfx.world.pirate.sink', p);
+        if (ship.sinking && !prior.sinking) emit(pirate + 'sink', p);
       }
     }
     for (const blast of blasts) {
       const key = blastKey(blast);
       const age = old.blasts.get(key);
       if ((age == null || blast.age < age) && blast.age <= .4) {
-        emit('sfx.world.pirate.' + (blast.kind === 'fire' ? 'impact' : 'splash'), { ...blast, id: key });
+        const action = blast.kind === 'fire' ? 'impact' : 'splash';
+        emit(pirate + (captain ? 'cannon-' : '') + action, { ...blast, id: key });
       }
     }
   };

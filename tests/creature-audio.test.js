@@ -102,20 +102,6 @@ test('guest confirmed damage is independent from prediction and an ack cannot re
   assert.deepEqual(ids(sounds), ['sfx.creature.lanternfish.hit', 'sfx.creature.lanternfish.death']);
 });
 
-test('pirate fuse, cannon, splash, impact and sink are distinct state edges', () => {
-  const captain = mob('pirate-captain', { pirateShipId: 'ship', atHelm: true });
-  const { game, tick, sounds } = fixture([captain]);
-  const ship = { id: 'ship', x: 50, y: 50, fuse: 0, recoil: 0, sinking: 0 };
-  game.world.pirates = { ship, blasts: [] };
-  tick(); ship.fuse = 1; tick(); tick();
-  ship.fuse = 0; ship.recoil = .35; tick();
-  game.world.pirates.blasts.push({kind:'splash', x:25, y:50, age:.02}); tick(); tick();
-  game.world.pirates.blasts.push({kind:'fire', x:28, y:50, age:.02}); tick(); tick();
-  ship.sinking = .1; tick(); tick();
-  assert.deepEqual(ids(sounds), ['sfx.boss.pirate-captain.fuse', 'sfx.boss.pirate-captain.cannon',
-    'sfx.boss.pirate-captain.cannon-splash', 'sfx.boss.pirate-captain.cannon-impact', 'sfx.boss.pirate-captain.sink']);
-});
-
 test('pause and distance suppress stale attacks', () => {
   const bat = mob('blood-bat', { attackTimer: 0 });
   const { game, tick, sounds } = fixture([bat]);

@@ -41,7 +41,7 @@ try {
           const response = await fetch('/assets/audio/' + file);
           if (!response.ok) throw new Error(file + ': ' + response.status);
           const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
-          const expected = definition.bus === 'ambience' ? 2 : 1;
+          const expected = definition.bus === 'ambience' || id === 'sfx.world.rune.awaken' ? 2 : 1;
           if (buffer.numberOfChannels !== expected) throw new Error(file + ': channel count');
           let peak = 0, energy = 0;
           for (let ch = 0; ch < buffer.numberOfChannels; ch++) {

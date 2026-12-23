@@ -10,9 +10,7 @@ const eventsByWorld = new WeakMap();
 const replicaHealth = new WeakMap();
 let activeWorld;
 let history = new WeakMap();
-let shipHistory;
 let gateGrab = false;
-let blastHistory = new Map();
 let clock = 0;
 let alertAfter = 0;
 let emitterSerial = 0;
@@ -41,7 +39,7 @@ function emitterFor(mob) {
 
 function eventFor(mob, action) {
   const kind = kindFor(mob);
-  const id = cueFor(kind, action);
+  const id = kind === 'mimic' && action === 'wake' ? 'sfx.world.mimic.open' : cueFor(kind, action);
   if (!catalog[id]) return null;
   const atTip = kind === 'kraken' && !mob.devour && (action === 'grab' || action === 'release' || action === 'tackle');
   const { x, y } = atTip && mob.tentacleTarget ? mob.tentacleTarget : mob;
@@ -257,9 +255,7 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
   if (switched || !playing) {
     activeWorld = world;
     history = new WeakMap();
-    shipHistory = undefined;
     gateGrab = false;
-    blastHistory = new Map();
     alertAfter = clock;
   }
   clock += dt;
@@ -307,29 +303,4 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
     if (gate) audible(eventFor({ ...gate, x: grab.x, y: grab.y }, 'grab'), player, play);
   }
   gateGrab = Boolean(grab);
-  const ship = world.pirates?.ship;
-  if (ship) {
-    const current = { id: ship.id, fuse: ship.fuse, recoil: ship.recoil, sinking: ship.sinking };
-    const captain = world.mobs.find(mob => mob.kind === 'pirate-captain' && mob.pirateShipId === ship.id);
-    const emitter = captain ?? { kind: 'pirate-captain', id: ship.id, x: ship.x, y: ship.y };
-    if (shipHistory?.id === current.id && !switched) {
-      const action = rose(shipHistory, current, 'sinking') ? 'sink'
-        : rose(shipHistory, current, 'recoil') ? 'cannon' : rose(shipHistory, current, 'fuse') ? 'fuse' : null;
-      if (action) audible(eventFor(emitter, action), player, play);
-    }
-    shipHistory = current;
-  } else shipHistory = undefined;
-
-  const nextBlasts = new Map();
-  for (const blast of world.pirates?.blasts ?? []) {
-    const key = blast.kind + ':' + Math.round(blast.x) + ':' + Math.round(blast.y);
-    const previousAge = blastHistory.get(key);
-    nextBlasts.set(key, blast.age);
-    // The host advances blast ages and replicates the same state to guests.
-    if (!switched && blast.age < .3 && (previousAge === undefined || blast.age + .1 < previousAge)) {
-      const action = blast.kind === 'splash' ? 'cannon-splash' : 'cannon-impact';
-      audible(eventFor({ kind: 'pirate-captain', id: key, x: blast.x, y: blast.y }, action), player, play);
-    }
-  }
-  blastHistory = nextBlasts;
 }

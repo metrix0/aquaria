@@ -238,9 +238,10 @@ effect('thunder-near-3', 'thunderYellow', 13.47, 14.0, 36, 6500, peak=-4.5, fade
 effect('thunder-distant-1', 'thunderNPS', 19, 13, 36, 1400, speed=.87, peak=-8, fade_in=.28, fade_out=2.5)
 effect('thunder-distant-2', 'thunder', 16, 13.5, 38, 1050, speed=.91, peak=-8, fade_in=.22, fade_out=2.4)
 effect('thunder-distant-3', 'thunderYellow', 101, 12.4, 38, 1650, speed=.82, peak=-8, fade_in=.3, fade_out=2.3)
-effect('gull-1', 'gull', .05, 2.15, 410, 7600, peak=-10, fade_out=.28)
-effect('gull-2', 'gull', 2.02, 2.53, 380, 7100, speed=.97, peak=-10, fade_out=.3)
-effect('gull-3', 'gull', .42, 3.55, 480, 6500, speed=1.04, peak=-11, fade_out=.32)
+# Keep a few calls per flyby, with room for the player's actions underneath.
+effect('gull-1', 'gull', .05, .92, 410, 4800, speed=.95, peak=-14, fade_out=.27)
+effect('gull-2', 'gull', 2.02, 1.27, 380, 4600, speed=.91, peak=-14, fade_out=.33)
+effect('gull-3', 'gull', .42, .71, 480, 5100, peak=-15, fade_out=.24)
 effect('bird-1', 'bird2', 1.8, 3.3, 550, 9300, peak=-12, fade_out=.45)
 effect('bird-2', 'bird2', 11.6, 3.4, 650, 9600, peak=-12, fade_out=.45)
 effect('bird-3', 'bird2', 23.7, 4.0, 500, 8500, peak=-12, fade_out=.55)

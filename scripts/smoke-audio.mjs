@@ -42,7 +42,8 @@ try {
       str(36,'data');v.setUint32(40,samples*2,true);
       for(let i=0;i<samples;i++)v.setInt16(44+2*i,Math.round(Math.sin(i*Math.PI*2*220/22050)*1000),true);
       const cue={bus:'music',files:['fixture/test.wav']};
-      const engine=createAudioEngine({registry:{a:cue,b:cue,hit:{...cue,bus:'sfx',radius:100}},fetcher:async()=>new Response(buffer.slice(0))});
+      // This fixture exists only in the fetcher, not at a streamable URL.
+      const engine=createAudioEngine({mediaFactory:null,registry:{a:cue,b:cue,hit:{...cue,bus:'sfx',radius:100}},fetcher:async()=>new Response(buffer.slice(0))});
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
       const unlocked=await engine.unlock();
       engine.setLoop('score','a',{fade:.05});await wait(200);

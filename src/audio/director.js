@@ -88,8 +88,8 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     engine.setListener({ x: p.x, y: p.y + p.height / 2, underwater: stableUnderwater });
     const contact = playing && combatSerial > previousCombatSerial;
     if (playing) {
-      if (p.health < previousHealth) void engine.play('sfx.player.hurt');
       if (!!p.downed !== previousDowned) void engine.play(p.downed ? 'sfx.player.death' : 'sfx.player.respawn');
+      else if (!p.downed && p.health < previousHealth) void engine.play('sfx.player.hurt');
       // A swimmer taking a breath has not left the water.
       if (inWater !== previousInWater && now >= nextSplash) {
         void engine.play(inWater ? 'sfx.movement.water-enter' : 'sfx.movement.water-exit');

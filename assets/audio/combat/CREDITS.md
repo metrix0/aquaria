@@ -17,6 +17,8 @@ The recordings and source packs below are CC0 1.0 Universal (https://creativecom
 | bmacphail | [Wooden Stick Whacks Medicine Ball.wav](https://freesound.org/people/bmacphail/sounds/569541/) | `body.wav` ([HQ preview](https://cdn.freesound.org/previews/569/569541_12816528-hq.mp3)) |
 | Nox_Sound | [Foley_Leather_Stress_Mono.wav](https://freesound.org/people/Nox_Sound/sounds/559079/) | `leather.wav` ([HQ preview](https://cdn.freesound.org/previews/559/559079_9250976-hq.mp3)) |
 
+The current spell, shield, impact and ability edits use the [shared Foley render](../README.md#rebuilding-the-effects) after this original session. It adds CC0 materials and existing Aquaria effects.
+
 ## Public-domain sample packs
 
 Source mirror: [lavenderdotpet/CC0-Public-Domain-Sounds](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds). Its [CC0 license](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/blob/main/LICENSE) and the two micro-pack license readmes identify these as public-domain material. Original pack credits:
