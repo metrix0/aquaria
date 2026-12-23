@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DROPS, MATERIAL } from '../src/content.js';
+import { awardTileAction, createGame } from '../src/gameplay/simulation.js';
 import { HOTBAR_SIZE, Inventory } from '../src/inventory.js';
+import { TILE } from '../src/world/generation.js';
 
 test('the hotbar has six selectable slots, including migrated four-slot saves', () => {
   assert.equal(HOTBAR_SIZE, 6);
@@ -45,4 +48,50 @@ test('a full backpack does not cause automatic placement into slot six', () => {
   assert.equal(inventory.add('kelp', 1), false);
   assert.equal(inventory.add('kelp', 1, { preferHotbar: true }), false);
   assert.equal(inventory.hotbar[5], null);
+});
+
+test('breaking blocks and fixtures puts their drops in available hotbar slots', () => {
+  const game = createGame();
+  const drops = [...Object.entries(DROPS), [MATERIAL.wood, 'door'], [MATERIAL.wood, 'tent'], [MATERIAL.air, 'kelp']];
+  for (const [before, item] of drops) {
+    game.inventory = new Inventory({ hotbar: [], backpack: [] });
+    awardTileAction(game, { tx: 1, ty: 1, before: Number(before), item, amount: 1 });
+    assert.ok(game.inventory.hotbar.some(stack => stack?.id === item), item);
+    assert.ok(game.inventory.backpack.every(stack => stack === null), item);
+  }
+});
+
+test('breaking supporting blocks also puts recovered objects and resources in the hotbar', () => {
+  const game = createGame();
+  const drops = [
+    [{ supportedDoor: true }, 'door', 1],
+    [{ supportedKelp: { id: 'kelp-test', amount: 3 } }, 'kelp', 3],
+    [{ supportedGem: { gem: 'yellow-gem', amount: 2 } }, 'yellow-gem', 2],
+    [{ supportedTree: { height: 3 * TILE } }, 'wood', 3],
+    [{ seedAmount: 2 }, 'seed', 2],
+    [{ supportedTent: true }, 'tent', 1],
+  ];
+  for (const [support, id, count] of drops) {
+    game.inventory = new Inventory({ hotbar: [], backpack: [] });
+    awardTileAction(game, { tx: 1, ty: 1, before: MATERIAL.stone, item: 'stone', amount: 1, ...support });
+    assert.deepEqual(game.inventory.hotbar.find(stack => stack?.id === id), { id, count });
+    assert.ok(game.inventory.backpack.every(stack => stack === null), id);
+  }
+});
+
+test('breaking blocks stacks fresh drops in the hotbar and uses the backpack when it runs out of room', () => {
+  const game = createGame();
+  const inventory = game.inventory;
+  inventory.backpack[0] = { id: 'copper', count: 2 };
+  const copper = { tx: 1, ty: 1, before: MATERIAL.copper, item: 'copper', amount: 1 };
+  awardTileAction(game, copper);
+  awardTileAction(game, copper);
+  assert.deepEqual(inventory.hotbar.find(stack => stack?.id === 'copper'), { id: 'copper', count: 2 });
+  assert.equal(inventory.backpack[0].count, 2);
+  for (let i = 0; i < HOTBAR_SIZE - 1; i++) {
+    if (!inventory.hotbar[i]) inventory.hotbar[i] = { id: 'stone', count: 1 };
+  }
+  awardTileAction(game, { ...copper, before: MATERIAL.iron, item: 'iron' });
+  assert.deepEqual(inventory.backpack[1], { id: 'iron', count: 1 });
+  assert.equal(inventory.hotbar[HOTBAR_SIZE - 1], null);
 });

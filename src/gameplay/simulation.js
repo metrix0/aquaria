@@ -2249,7 +2249,8 @@ export function commitTileAction(game, action) {
 
 export function awardTileAction(game, action, removedDoor = Boolean(action.supportedDoor)) {
   const { item, amount, slot, supportedKelp, supportedGem, supportedTree, supportedTent, seedAmount } = action;
-  if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount));
+  const pickupOptions = { preferHotbar: true };
+  if (amount > 0) game.inventory.add(item, foodYield(game.player,item,amount), pickupOptions);
   else if (amount < 0) game.inventory.consume(game.inventory.hotbar, slot, -amount);
   if (amount > 0 && ORE_MATERIALS.has(action.before)) {
     const levels = game.progress?.runes;
@@ -2260,19 +2261,19 @@ export function awardTileAction(game, action, removedDoor = Boolean(action.suppo
     const healing = runeValue(levels,'pulse');
     if (healing && game.player.health > 0) game.player.health = Math.min(MAX_HEALTH,game.player.health+healing);
     const luck = runeValue(levels,'scavenger');
-    if (luck && Math.random() < luck && game.inventory.add(item,1)) {
+    if (luck && Math.random() < luck && game.inventory.add(item,1,pickupOptions)) {
       game.effects.push({x:(action.tx+.5)*TILE,y:action.ty*TILE,color:'#f3d06e',count:6,spread:25,message:'Prospector’s Luck · extra ore'});
     }
   }
-  if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1);
+  if (removedDoor) game.inventory.add(WOODEN_DOOR.id, 1, pickupOptions);
   if (supportedKelp) {
-    game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount));
+    game.inventory.add('kelp', foodYield(game.player,'kelp',supportedKelp.amount), pickupOptions);
     scheduleKelpRegrowth(game.world, supportedKelp.id, game.elapsed);
   }
-  if (supportedGem) game.inventory.add(supportedGem.gem, supportedGem.amount);
-  if (supportedTree) game.inventory.add('wood', Math.round(supportedTree.height / TILE));
-  if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount);
-  if (supportedTent) game.inventory.add(TENT.id, 1);
+  if (supportedGem) game.inventory.add(supportedGem.gem, supportedGem.amount, pickupOptions);
+  if (supportedTree) game.inventory.add('wood', Math.round(supportedTree.height / TILE), pickupOptions);
+  if (seedAmount > 0) game.inventory.add(TREE_SEED.id, seedAmount, pickupOptions);
+  if (supportedTent) game.inventory.add(TENT.id, 1, pickupOptions);
   game.dirty = true;
   playSound(terrainItemCue(amount < 0 ? 'place' : 'break', action, MATERIAL_IDS[action.before]), {
     position: { x: (action.tx + .5) * TILE, y: (action.ty + .5) * TILE },

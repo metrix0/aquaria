@@ -208,7 +208,7 @@ async function editTile(action) {
     ['wood', action.supportedTree ? Math.round(action.supportedTree.height / TILE) : 0],
     ['seed', action.seedAmount ?? 0],
     ['tent', action.supportedTent ? 1 : 0],
-  ].find(([item, amount]) => amount > 0 && !rewards.add(item, amount));
+  ].find(([item, amount]) => amount > 0 && !rewards.add(item, amount, { preferHotbar: true }));
   if (missing) {
     input.stopMining();
     ui.notify('No room for more ' + ITEMS[missing[0]].name.toLowerCase() + '.');
