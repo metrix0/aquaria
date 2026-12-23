@@ -13,6 +13,8 @@ export { bossIds } from '../gameplay/boss-encounter.js';
 const AREA_SETTLE_MS = 1200;
 const BOSS_RELEASE_MS = 1200;
 const COMBAT_HOLD_MS = 8000;
+const SCORE_FADE_SECONDS = 3;
+const BOSS_SCORE_FADE_SECONDS = 2;
 const GROVE_MUSIC_REACH = 112;
 const GROVE_MUSIC_HORIZONTAL_REACH = GROVE_MUSIC_REACH + 30;
 const GROVE_MUSIC_FULL_DISTANCE = 9;
@@ -130,7 +132,7 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const combat = now < combatUntil && combatArea === area;
     const score = musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival, grove: groveGain > 0 }, registry);
     const scoreGain = score === 'music.area.root-grove' ? groveGain : 1;
-    engine.setLoop('score', score, { fade: boss ? .85 : 2.4, gain: scoreGain * (playing ? 1 : .65) });
+    engine.setLoop('score', score, { fade: boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS, gain: scoreGain * (playing ? 1 : .65) });
     engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8 });
     // The ocean and underwater areas already have their own pressure beds.
     // Do not stack an unrelated muffled layer over them.

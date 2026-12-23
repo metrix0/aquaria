@@ -11,7 +11,6 @@ const asset = (file) => new URL('../../assets/audio/' + file, import.meta.url).h
 const MAX_VOICES = 32;
 const MAX_CACHE = 24 * 1024 * 1024;
 const MAX_PENDING_SFX = 4;
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createAudioEngine({ registry = catalog, random = Math.random, contextFactory = () => {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -112,22 +111,27 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     if (!v || v.cleaned) return;
     v.cleaned = true;
     voices.delete(v);
+    clearTimeout(v.stopTimer);
     if (v.media) {
       v.media.pause();
       v.media.removeAttribute('src');
       v.media.load();
     }
     for (const n of v.nodes) try { n.disconnect(); } catch {}
+    v.finishStop?.();
   }
   function stop(v, fade = .12) {
-    if (!v || v.stopping || v.cleaned) return;
+    if (!v || v.cleaned) return;
+    if (v.stopping) return v.stopDone;
     v.stopping = true;
+    v.stopDone = new Promise(resolve => { v.finishStop = resolve; });
     ramp(v.gain.gain, 0, fade);
     if (v.media) {
-      setTimeout(() => cleanup(v), Math.max(20, fade * 1000 + 10));
+      v.stopTimer = setTimeout(() => cleanup(v), Math.max(20, fade * 1000 + 10));
     } else {
       try { v.source.stop(ctx.currentTime + Math.max(.02, fade) + .01); } catch { cleanup(v); }
     }
+    return v.stopDone;
   }
   function spatial(v) {
     const p = v.position;
@@ -232,29 +236,32 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     const buffer = streamed ? null : await load(file);
     if (layers.get(name) !== layer || disposed) { cleanup(next); return; }
     if (!next && !buffer) { layer.loading = false; layer.retryAt = Date.now() + 3000; return; }
-    // A score change may briefly go quiet, but two songs must never overlap.
-    // Other ambience layers may crossfade independently.
+    // Fade the outgoing score all the way out before bringing the next in.
+    // Keep the previous score playing while the replacement stream loads.
     if (cue.bus === 'music') {
-      const old = [...voices].filter(v => v.bus === 'music');
-      for (const v of old) stop(v, .18);
-      if (old.length) await wait(210);
-      for (const v of old) {
-        if (!v.media) { try { v.source.stop(); } catch {} }
-        cleanup(v);
+      let old = [...voices].filter(v => v.bus === 'music');
+      const switching = old.length > 0;
+      while (old.length) {
+        await Promise.all(old.map(v => stop(v, layer.fade)));
+        if (layers.get(name) !== layer || disposed) { cleanup(next); return; }
+        old = [...voices].filter(v => v.bus === 'music');
       }
-      if (layers.get(name) !== layer || disposed) { cleanup(next); return; }
+      // The prepared stream ran silently during the fade. Start its music at
+      // the beginning so the first phrase is still heard.
+      if (switching && next?.media) next.media.currentTime = 0;
     }
     if (next) {
       layer.pendingStream = null;
       voices.add(next);
-      ramp(next.gain.gain, clamp((cue.gain ?? 1) * layer.gain, 0, 2), cue.bus === 'music' ? Math.min(.8, layer.fade) : layer.fade);
+      ramp(next.gain.gain, clamp((cue.gain ?? 1) * layer.gain, 0, 2), layer.fade);
     } else {
-      next = start(buffer, cue, { loop: true, fade: cue.bus === 'music' ? Math.min(.8, layer.fade) : layer.fade, gain: layer.gain });
+      next = start(buffer, cue, { loop: true, fade: layer.fade, gain: layer.gain });
     }
     layer.loading = false;
     if (!next) { layer.retryAt = Date.now() + 500; return; }
     stop(layer.voice, layer.fade);
     next.id = layer.id;
+    if (cue.bus === 'music') next.fadeInUntil = ctx.currentTime + layer.fade;
     layer.voice = next;
     layer.ready = true;
   }
@@ -270,15 +277,26 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
         cleanup(previous.voice);
         previous.voice = null;
       }
-      if (previous.gain !== gain && previous.voice?.id === id && previous.voice && !previous.voice.stopping && !previous.voice.cleaned) {
-        const cue = previous.voice.cue ?? registry[resolveCue(id, registry)];
-        ramp(previous.voice.gain.gain, clamp((cue?.gain ?? 1) * gain, 0, 2), .35);
-      }
+      if (previous.gain !== gain && previous.voice && previous.voice.id === id) setLoopGain(previous.voice, gain);
       previous.gain = gain; if (!previous.ready && !previous.loading && (previous.retryAt ?? 0) <= Date.now()) void reconcile(name, previous); return;
     }
     if (previous?.pendingStream) cleanup(previous.pendingStream);
     const layer = { id, voice: previous?.voice, fade, gain, loading: false, ready: false };
-    layers.set(name, layer); void reconcile(name, layer);
+    layers.set(name, layer);
+    // If the target changed back before its replacement finished loading,
+    // keep the original recording running without fading it out and restarting.
+    const voice = layer.voice;
+    if (voice && voice.id === id && !voice.stopping && !voice.cleaned && !voice.media?.paused && !voice.media?.ended && !voice.media?.error) {
+      layer.ready = true;
+      setLoopGain(voice, gain);
+    } else {
+      void reconcile(name, layer);
+    }
+  }
+  function setLoopGain(voice, gain) {
+    if (voice.stopping || voice.cleaned) return;
+    const fade = Math.max(.35, (voice.fadeInUntil ?? 0) - ctx.currentTime);
+    ramp(voice.gain.gain, clamp((voice.cue?.gain ?? 1) * gain, 0, 2), fade);
   }
   function setListener(next) {
     const moved = Math.abs((next.x ?? listener.x) - listener.x) > .5 || Math.abs((next.y ?? listener.y) - listener.y) > .5;

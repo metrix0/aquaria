@@ -24,7 +24,7 @@ test('combat cues cover every playable weapon and spell', () => {
   }
 });
 
-test('only creature contact starts or extends action music, even when attacks are repeated', () => {
+test('only hostile creature contact starts or extends action music, even when attacks are repeated', () => {
   const game = createGame();
   const player = game.player;
   game.world.mobs = [];
@@ -52,19 +52,37 @@ test('only creature contact starts or extends action music, even when attacks ar
     assert.equal(score, exploration);
   }
 
-  const mob = { id: 'test-crab', kind: 'crab', x: player.x + 15, y: player.y + 10, health: 20, maxHealth: 20 };
+  const creature = kind => ({ id: 'test-' + kind, kind, x: player.x + 15, y: player.y + 10, health: 20, maxHealth: 20 });
+  let now = 1500;
+  for (const kind of ['crab', 'fish', 'mermaid', 'ambient-ant', 'ambient-spider', 'ambient-bat']) {
+    const mob = creature(kind);
+    game.world.mobs = [mob];
+    strikeMob(game, mob, 2, 0, 50, false, 'iron-sword');
+    assert.equal(mob.health, 18);
+    update(now);
+    assert.equal(score, exploration, `${kind} hits must keep exploration music`);
+    strikeMob(game, mob, 20, 0, 50, true, 'arrow');
+    assert.equal(mob.health, 0);
+    update(now += 100);
+    assert.equal(score, exploration, `${kind} kills must keep exploration music`);
+    now += 100;
+  }
+
+  const mob = { ...creature('fish'), enemyType: { name: 'Reef snapper' } };
   game.world.mobs = [mob];
   strikeMob(game, mob, 2, 0, 50, false, 'iron-sword');
   assert.equal(mob.health, 18);
-  update(1500);
+  update(now);
   assert.equal(score, 'music.action.default');
 
-  game.world.mobs = [];
+  const crab = creature('crab');
+  game.world.mobs = [crab];
+  strikeMob(game, crab, 20, 0, 50, false, 'iron-sword');
   attack(null);
-  update(9400);
+  update(now + 7900);
   assert.equal(score, 'music.action.default');
-  update(9600);
-  assert.equal(score, exploration, 'misses do not extend an existing combat timer');
+  update(now + 8100);
+  assert.equal(score, exploration, 'misses and passive kills do not extend an existing combat timer');
 });
 
 test('confirmed attacks and received buffs produce local, deduplicated audio', () => {

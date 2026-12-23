@@ -2,6 +2,10 @@ import { catalog } from '../../audio/catalog.js';
 import { playSound } from '../../audio/engine.js';
 
 const peaceful = new Set(['ambient-ant', 'ambient-spider', 'ambient-bat', 'fish', 'crab', 'mermaid']);
+export function isPeacefulCreature(mob) {
+  return peaceful.has(mob.kind) && !mob.enemyType;
+}
+
 const eventsByWorld = new WeakMap();
 const replicaHealth = new WeakMap();
 let activeWorld;

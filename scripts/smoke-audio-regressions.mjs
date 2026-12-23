@@ -27,18 +27,70 @@ for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
    const centered=(game.player.x-camera.x)/camera.width;
    const before=audio.getState();
    // Independently exercise rapid score changes without changing live gameplay.
-   const engine=createAudioEngine(); await engine.unlock();
-   let max=0;const observe=setInterval(()=>max=Math.max(max,engine.getState().musicVoices),10);
+   const ctx=new AudioContext(), streams=[];
+   const createSource=ctx.createMediaElementSource.bind(ctx);
+   ctx.createMediaElementSource=media=>{
+     const source=createSource(media),connect=source.connect.bind(source);
+     source.connect=gain=>{
+       const param=gain.gain,ramps=[],ramp=param.linearRampToValueAtTime.bind(param);
+       param.linearRampToValueAtTime=(value,end)=>{ramps.push({value,duration:end-ctx.currentTime});return ramp(value,end)};
+       streams.push({media,gain:param,ramps});
+       return connect(gain);
+     };
+     return source;
+   };
+   const engine=createAudioEngine({contextFactory:()=>ctx}); await engine.unlock();
+   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+   const waitForScore=async id=>{
+     for(let i=0;i<200;i++){
+       if(engine.getState().layers.some(layer=>layer.id===id&&layer.playing)) return;
+       await sleep(40);
+     }
+     throw Error('Score did not start: '+id);
+   };
+   let max=0,maxAudible=0;
+   const observe=setInterval(()=>{
+     max=Math.max(max,engine.getState().musicVoices);
+     maxAudible=Math.max(maxAudible,streams.filter(stream=>!stream.media.paused&&stream.gain.value>.01).length);
+   },10);
    for(const id of ['music.area.cave','music.action.cave','music.boss.gatekeeper','music.boss.gatekeeper.phase2','music.area.cave']){
      engine.setLoop('score',id,{fade:.1});await new Promise(r=>setTimeout(r,380));
    }
-   await new Promise(r=>setTimeout(r,800));
+   await waitForScore('music.area.cave');
+   await sleep(300);
+   const outgoing=streams.at(-1),initialGain=outgoing.gain.value;
+   engine.setLoop('score','music.action.cave',{fade:3});
+   // The old 180 ms cut would have silenced this recording already.
+   await sleep(1000);
+   const midFadeOut=outgoing.gain.value;
+   const oldStillPlaying=!outgoing.media.paused;
+   await waitForScore('music.action.cave');
+   const incoming=streams.at(-1);
+   await sleep(800);
+   const midFadeIn=incoming.gain.value;
+   const oldStopped=outgoing.media.paused;
+   await sleep(2400);
+   const finalGain=incoming.gain.value;
+   const fadeOutDuration=outgoing.ramps.at(-1).duration;
+   const fadeInDuration=incoming.ramps[0].duration;
+   // Request several score changes while the outgoing track is still fading.
+   engine.setLoop('score','music.area.cave',{fade:1});
+   await sleep(150);
+   engine.setLoop('score','music.boss.gatekeeper',{fade:1});
+   await sleep(150);
+   engine.setLoop('score','music.boss.gatekeeper.phase2',{fade:1});
+   await waitForScore('music.boss.gatekeeper.phase2');
+   await sleep(1200);
    clearInterval(observe);const after=engine.getState();engine.dispose();
-   return {far,close,centered,before,maxScoreVoices:max,after};
+   return {far,close,centered,before,maxScoreVoices:max,maxAudible,initialGain,midFadeOut,oldStillPlaying,midFadeIn,oldStopped,finalGain,fadeOutDuration,fadeInDuration,after};
  });
  console.log(viewport.width,JSON.stringify(check));
  assert.equal(check.far,0);assert.equal(check.close,1);assert(Math.abs(check.centered-.5)<.015,'Character not centered');
  assert.equal(check.maxScoreVoices,1);assert.equal(check.after.musicVoices,1);assert.equal(check.after.cacheBytes,0);
+ assert.equal(check.maxAudible,1,'two scores became audible at once');
+ assert(check.oldStillPlaying&&check.midFadeOut>0.1&&check.midFadeOut<check.initialGain,'outgoing score must fade gradually');
+ assert(check.oldStopped&&check.midFadeIn>0.05&&check.midFadeIn<check.finalGain,'incoming score must fade gradually');
+ assert(check.fadeOutDuration>2.95&&check.fadeInDuration>2.95,'both fades must honor the requested duration');
  assert(check.before.streamingVoices>=1);assert.deepEqual(errors,[]);
  await page.close();
 }

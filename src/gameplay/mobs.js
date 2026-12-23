@@ -1,7 +1,7 @@
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { rollHeartGemstone } from '../lives.js';
-import { queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
+import { isPeacefulCreature, queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
@@ -654,9 +654,9 @@ function formatMobHp(value) {
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
   const result = applyMobDamage(world, mob, damage, angle, knockback, effects, options);
   const attacker = options.attacker;
-  // Count successful local contacts, including blocked hits and replica hit predictions.
+  // Hostile contacts drive battle music; all contacts retain their hit effects.
   if (result && attacker && !attacker.remoteCombat && !options.poisonTick) {
-    attacker.audioCombatSerial = (attacker.audioCombatSerial ?? 0) + 1;
+    if (!isPeacefulCreature(mob)) attacker.audioCombatSerial = (attacker.audioCombatSerial ?? 0) + 1;
     if (effects && Number.isFinite(angle)) {
       // Predicted and deflected strikes have no ordinary damage effect to decorate.
       const effect = result.pending || result.bounced
