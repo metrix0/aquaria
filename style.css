@@ -869,7 +869,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 @media (pointer: coarse) {
   html.clean-play .boss-hud { top: calc(max(8px, env(safe-area-inset-top)) + 50px); }
   html.clean-play #kraken-boss-bar { top: calc(max(8px, env(safe-area-inset-top)) + 46px); }
-  html.clean-play #game:has(#kraken-boss-bar:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 109px); }
+  html.clean-play #game:has(#kraken-boss-bar:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 120px); }
   html.clean-play #game:has(.boss-hud:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 124px); }
 }
 @media (max-height: 500px) {
@@ -1146,16 +1146,17 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   border-color: #f0d8a0;
 }
 
-/* Keep the waterline clear. The portrait and the end jewel share the windup cue. */
+/* The coils overlap the rim, leaving the full meter clear between the clasps. */
 .boss-bar {
   --rim: #ad91e3;
   --gem: #8affef;
+  --grip: 100px;
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  width: min(364px, 100% - 24px);
-  padding: 6px 24px 8px 64px;
+  width: min(484px, 100% - 16px);
+  padding: 18px calc(var(--grip) * .78) 10px;
   z-index: 12;
   pointer-events: none;
   user-select: none;
@@ -1169,35 +1170,57 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 20px 0 26px;
+  inset: 12px calc(var(--grip) * .74) 2px;
   border-block: 3px solid #101429;
   background:
     linear-gradient(90deg, #ffdf94 12%, var(--rim) 30% 75%, #ffdf94 96%) top / 100% 2px no-repeat,
     linear-gradient(90deg, #bd7e51 12%, #685397 30% 75%, #bd7e51 96%) bottom / 100% 2px no-repeat,
     linear-gradient(#323052, #191d38 55%, #101429);
 }
-.kraken-portrait, .kraken-finial {
+.kraken-coils {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  width: min(240px, 56%);
+  height: 68px;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
 }
-.kraken-portrait { width: 68px; left: -4px; }
-.kraken-finial { width: 32px; right: 0; }
+.kraken-portrait {
+  position: absolute;
+  width: 62px;
+  left: 50%;
+  top: -5px;
+  transform: translateX(-50%);
+}
+.kraken-arms {
+  position: absolute;
+  width: var(--grip);
+  height: 68px;
+  left: 0;
+  top: 0;
+}
+.kraken-right { left: auto; right: 0; transform: scaleX(-1); --sway-delay: -1.6s; }
+@media (prefers-reduced-motion: no-preference) {
+  .kraken-tip { transform-origin: 29px 16px; animation: kraken-curl 4s ease-in-out var(--sway-delay, 0s) infinite alternate; }
+}
+@keyframes kraken-curl { to { transform: rotate(9deg); } }
 .kraken-gleam { fill: var(--gem); }
 .boss-bar.winding { --gem: #ffcf5b; }
 .boss-bar.winding .kraken-gleam { filter: drop-shadow(0 0 2px #ffc444); }
-.boss-bar-header { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.boss-bar-header { display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
 .boss-bar-name { letter-spacing: .14em; }
-.boss-bar-header::after {
-  content: "";
-  flex: 1;
-  height: 2px;
-  background: linear-gradient(90deg, var(--rim), transparent);
-  opacity: .55;
-}
-#kraken-hp-label { order: 1; font-size: 13px; font-variant-numeric: tabular-nums; color: #f5eeff; }
+#kraken-hp-label { font-size: 13px; font-variant-numeric: tabular-nums; color: #f5eeff; }
 #kraken-enraged-tag {
-  font-size: 11px;
+  position: absolute;
+  left: 50%;
+  top: 50px;
+  transform: translateX(-50%);
+  padding: 0 7px;
+  border: 2px solid #101429;
+  border-top: none;
+  background: #292440;
+  box-shadow: inset 0 -2px #b87a52;
+  font: bold 11px/15px var(--mono);
   color: #ffda82;
   text-transform: uppercase;
   letter-spacing: .06em;
@@ -1230,15 +1253,13 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   background: linear-gradient(#fff1be 20%, #eb9cff 20% 50%, #c060ec 50% 80%, #933fc2 80%);
 }
 .boss-bar.hurt #kraken-hp-fill { filter: brightness(1.25); }
-#game:has(#kraken-boss-bar:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 56px); }
-@media (max-width: 420px), (max-height: 500px) {
-  .boss-bar { top: max(6px, env(safe-area-inset-top)); padding: 5px 23px 7px 59px; font-size: 13px; }
-  .kraken-portrait { width: 63px; left: -3px; }
-  .boss-bar::before { right: 18px; }
-  .kraken-finial { width: 30px; }
-  .boss-bar-header { gap: 5px; }
-  #kraken-enraged-tag { font-size: 9px; }
-  #kraken-hp-label { font-size: 12px; }
+#game:has(#kraken-boss-bar:not([hidden])) .feedback { top: calc(max(8px, env(safe-area-inset-top)) + 70px); }
+@media (max-width: 619px), (max-height: 500px) {
+  .boss-bar { --grip: 68px; font-size: 13px; }
+  .kraken-portrait { width: 52px; top: -1px; }
+  .kraken-arch { transform: translateY(-2px) scaleY(.68); }
+  #kraken-enraged-tag { font-size: 10px; padding-inline: 4px; }
+  #kraken-hp-label { font-size: 12px; letter-spacing: -.025em; }
 }
 /* Keep the fight clear between the touch menu and the player's meters. */
 @media (max-width: 619px) and (min-height: 580px) and (orientation: portrait) {
@@ -1247,7 +1268,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
     inset: auto;
     transform: none;
     width: min(310px, 100% - 24px);
-    margin-bottom: 14px;
+    margin-bottom: 18px;
   }
   html.clean-play #game:has(#kraken-boss-bar:not([hidden])) .feedback {
     top: calc(max(8px, env(safe-area-inset-top)) + 48px);
