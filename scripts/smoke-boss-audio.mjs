@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 const target=process.argv.slice(2).find(arg=>arg.startsWith('http'));
 const base=target||'http://127.0.0.1:6433';
-const server=!target && spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:'6433'},stdio:'inherit'});
+const server=target ? null : spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT:'6433'},stdio:'inherit'});
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const context=await browser.newContext({hasTouch:process.argv.includes('--mobile'),isMobile:process.argv.includes('--mobile')});
