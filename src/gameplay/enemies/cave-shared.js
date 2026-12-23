@@ -84,9 +84,21 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
   const distance = Math.hypot(deltaX, deltaY);
   const sightRange = hooks.sightRange ?? 170;
   const leashRange = hooks.leashRange ?? 170;
-  const active = !player.flightOrigin && distance < (mob.wardenTaunt > 0 ? Math.max(sightRange, 12 * TILE) : sightRange) &&
-    !isCaveRefuge(Math.floor(player.x / TILE) - WEST_EXTENSION, Math.floor(playerY / TILE)) &&
+  const detectionRange = mob.wardenTaunt > 0 ? Math.max(sightRange, 12 * TILE) : sightRange;
+  const canPursue = !player.flightOrigin &&
+    !isCaveRefuge(Math.floor(player.x / TILE) - WEST_EXTENSION, Math.floor(playerY / TILE));
+  const active = canPursue && distance < detectionRange &&
     clearPath(world, mob.x, mob.y + spec.centerY, player.x, playerY);
+
+  // A ledge can hide the player as the mob approaches it. Keep walking toward
+  // the last visible position instead of immediately reversing toward home.
+  if (active) {
+    mob.lastSeenPlayer = { x: player.x, y: playerY };
+  } else if (mob.lastSeenPlayer && (!canPursue || distance > detectionRange + TILE ||
+      Math.hypot(player.x - mob.lastSeenPlayer.x, playerY - mob.lastSeenPlayer.y) > 2 * TILE)) {
+    mob.lastSeenPlayer = null;
+  }
+  const pursuit = mob.lastSeenPlayer;
 
   mob.attackTimer = Math.max(0, mob.attackTimer - dt);
   mob.jumpCooldown = Math.max(0, (mob.jumpCooldown ?? 0) - dt);
@@ -115,16 +127,22 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
           hurtPlayer(player, spec.damage, mob.facing, 'Struck by a ' + spec.name + '!', '#d88e6d', effects);
         }
       }
-    } else if (active) {
-      mob.facing = deltaX >= 0 ? 1 : -1;
-      if (distance <= spec.reach && mob.attackTimer === 0) {
+    } else if (pursuit) {
+      const targetDx = pursuit.x - mob.x;
+      const targetDistance = Math.hypot(targetDx, pursuit.y - (mob.y + spec.centerY));
+      // A distant vertical target can still be directly above or below us.
+      // Don't overshoot its x position and change direction every frame.
+      if (Math.abs(targetDx) > 1) mob.facing = Math.sign(targetDx);
+      if (active && distance <= spec.reach && mob.attackTimer === 0) {
         if (hooks.startAttack) {
           hooks.startAttack(ctx);
         } else {
           mob.windup = hooks.windupDuration ?? .38;
         }
-      } else if (distance > (mob.grounded ? (hooks.chaseDistance ?? 14) : 4) && (mob.wardenTaunt > 0 || Math.abs(mob.x - mob.homeX) < leashRange)) {
-        speed = mob.facing * spec.speed;
+      } else if (Math.abs(targetDx) > 1 &&
+          targetDistance > (mob.grounded ? (hooks.chaseDistance ?? 14) : 4) &&
+          (mob.wardenTaunt > 0 || Math.abs(mob.x - mob.homeX) < leashRange)) {
+        speed = mob.facing * Math.min(spec.speed, Math.abs(targetDx) / dt);
       }
     } else if (Math.abs(mob.x - mob.homeX) > 3) {
       mob.facing = Math.sign(mob.homeX - mob.x);
@@ -132,7 +150,7 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
     }
   }
 
-  const moveSpeed = !mob.grounded && !active && speed === 0 && mob.flee <= 0 ? (mob.airDx ?? 0) : speed;
+  const moveSpeed = !mob.grounded && !pursuit && speed === 0 && mob.flee <= 0 ? (mob.airDx ?? 0) : speed;
   if (mob.grounded) mob.airDx = speed;
   else if (speed !== 0) mob.airDx = speed;
 
