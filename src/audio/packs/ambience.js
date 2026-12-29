@@ -8,7 +8,7 @@ export default {
   'ambience.area.sailing': bed('open-sea', .34),
   'ambience.area.cave': bed('cave', .93),
   'ambience.area.underground': bed('underground', .94),
-  'ambience.area.jungle': bed('jungle', .68),
+  'ambience.area.jungle': bed('jungle', .57),
   'ambience.area.jungle-temple': bed('jungle-temple', .92),
   'ambience.area.mermaid': bed('mermaid', .83),
   'ambience.area.water-temple': bed('water-temple', .93),

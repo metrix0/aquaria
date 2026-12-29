@@ -28,7 +28,7 @@ The **Freesound** entries below are [CC0 1.0](https://creativecommons.org/public
 | `rain.ogg` | [Rain (1), ezwa / pdsounds.org](https://commons.wikimedia.org/wiki/File:Rain_(1).ogg) | Rain |
 | `rain2.ogg` | [Rain, ジダネ](https://commons.wikimedia.org/wiki/File:Rain.ogg) | Rain |
 | `thunder.ogg` | [Tonitrus, Mysid](https://commons.wikimedia.org/wiki/File:Tonitrus.ogg) | Near and distant thunder |
-| `bird2.ogg` | [Birdsong mild sunny day, stephan / pdsounds.org](https://commons.wikimedia.org/wiki/File:Birdsong_mild_sunny_day.ogg) | Land bird calls |
+| `bird2.ogg` | [Birdsong mild sunny day, stephan / pdsounds.org](https://commons.wikimedia.org/wiki/File:Birdsong_mild_sunny_day.ogg) | Land bird calls and jungle canopy |
 
 **United States National Park Service** / public domain NPS recordings (see [NPS copyright and usage policy](https://www.nps.gov/aboutus/disclaimer.htm))
 

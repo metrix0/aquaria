@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog } from '../src/audio/catalog.js';
 import { createAudioDirector } from '../src/audio/director.js';
+import { audio } from '../src/audio/engine.js';
 import { createGame } from '../src/gameplay/simulation.js';
-import { applyDamage, stepPoison, takeDamage } from '../src/gameplay/player.js';
+import { applyDamage, movePlayer, stepPoison, takeDamage } from '../src/gameplay/player.js';
 import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
 import { ROOT_GROVE } from '../src/world/island-cave.js';
 
@@ -25,6 +26,23 @@ function scene() {
   const island = tick(0);
   return { p, game, tick, island, cues, changes };
 }
+
+test('a short hop from the water splashes once on takeoff and again on re-entry', t => {
+  const { game, p, tick, cues } = scene();
+  t.mock.method(audio, 'play', id => cues.push(id));
+  Object.assign(p, { x: (WEST_EXTENSION + 150) * TILE, y: WATER - 8, grounded: false });
+  tick(100);
+  tick(800);
+  cues.length = 0;
+  for (let frame = 1; frame <= 60; frame++) {
+    movePlayer(game.world, p, { up: frame <= 2, jump: frame === 1 }, 1 / 60);
+    if (frame % 6 === 0) tick(800 + frame / 6 * 100);
+  }
+  assert.deepEqual(cues, ['sfx.movement.jump.water', 'sfx.movement.water-enter']);
+  p.y = WATER - 60;
+  tick(2600);
+  assert.equal(cues.at(-1), 'sfx.movement.water-exit');
+});
 
 test('the lethal hit plays a single death cue and revival plays once', () => {
   const { p, tick, cues } = scene();

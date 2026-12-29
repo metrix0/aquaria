@@ -45,7 +45,8 @@ BANK = {
     'crack': ['wood_cracking_0' + i for i in '123'],
     'snap': ['wood_breaking_01', 'wood_breaking_02'],
     'block': ['wood_hammer_01', 'wood_hammer_02', 'wood_slam_01'],
-    'metal': ['metal_hit_03', 'metal_hit_02', 'metal-clang'],
+    'metal': ['metal_hit_03', 'metal_hit_02', 'metal_hit_01'],
+    'latch': ['wood_hit_01', 'wood_hit_02', 'wood_hit_03'],
     'links': ['keys_01', 'keys_02', 'keys_03'],
     'cloth': ['cloth1', 'cloth2', 'cloth3', 'cloth4'],
     'splash': ['splash_01', 'splash_06', 'splash_12'],
@@ -219,7 +220,7 @@ def creature(file, index, kind, action):
     take = Take(file, index, length)
     play, rush, strike = take.play, take.rush, take.strike
     water = kind in AQUATIC
-    attack = action in {'attack', 'slash', 'cleave', 'strike', 'devour-lash', 'bite', 'dart', 'web', 'venom'}
+    attack = action in {'attack', 'slash', 'cleave', 'strike', 'devour-lash', 'bite', 'dart'}
     heavy = action in {'slam', 'bash', 'eruption', 'fist', 'devour-bite', 'counter', 'grab', 'hand'}
     rate = speed * take.rng.uniform(.95, 1.05)
     # Smaller creatures displace less air. Broad sweeps belong to melee,
@@ -228,7 +229,12 @@ def creature(file, index, kind, action):
     roll = kind in {'gatekeeper', 'temple-guardian', 'false-warden', 'tribal-brute', 'hammer', 'worm'}
     if big:
         # A low arrival and two staggered foreground gestures over a resonant tail.
-        if roll:
+        if kind == 'false-warden':
+            for at, speed in [(.012, .61), (.34, .87)]:
+                play('metal', at, .41, speed, 3500, .37)
+                play('chain', at+.032, .51, speed, 3680)
+                strike(at+.018, .47, 129*speed, .14)
+        elif roll:
             play('heavy', .01, .76, rate, 1900, .86)
             play('rock', .25, .48, rate, 3100, .76)
             strike(.04, .49, pitch, .17)
@@ -246,6 +252,18 @@ def creature(file, index, kind, action):
         for at, level in [(.11, .74), (.49, .42)]:
             play(first, at, level, rate*.8, 3900, .92)
             play(detail, at+.08, .23, rate*.71, 2300, .78)
+        if kind == 'giant-spider':
+            play('rope', .24, .72, .61, 2810, .52, True)
+            for i in range(5):
+                play('crack', .79 + .122*i, .54/(1+i*.27), .71, 3500, .08)
+        if kind == 'false-scholar':
+            play('book-flip', .27, .68, .71, 4100)
+            play('glass-clink', .50, .29, .69, 2900)
+            take.chime(.55, .32, 659.25, .39)
+        if action in {'rage', 'enrage'}:
+            play('heavy', .012, .85, .71, 2100)
+            play('snap', .081, .55, .72, 3900)
+            rush(.25, .69, .63, 87, 980, .23)
     elif action == 'telegraph':
         # Rising intake stops just before the strike.
         play(first, .005, .82, rate, 3900, .4, reverse=True)
@@ -259,6 +277,13 @@ def creature(file, index, kind, action):
         rush(.008, .39, .14, 115, air, .46 if action == 'idle' else .19)
         if action == 'alert':
             play(first, .16, .48, rate*1.24, 4100, .22)
+    elif action == 'death' and (kind.startswith('ambient-') or kind in {'blood-bat', 'spider', 'scorpion', 'crab'}):
+        bat = kind.endswith('bat')
+        play(first, .005, .53, rate, 3800, .19)
+        play(detail, .024, .17, rate, 2800, .20)
+        play('cloth' if bat else 'rock', .107, .43, rate*.93, 3500, .19)
+        play('cloth' if bat else 'crack', .208, .19, rate*.76, 2700, .19)
+        rush(.022, .45, .17, 283, 2200)
     elif action in {'death', 'hit'}:
         fall = action == 'death'
         play('heavy' if pitch < 122 else 'heel', .006, .52 if roll else .28, .86 if fall else 1.15, 1900)
@@ -273,10 +298,23 @@ def creature(file, index, kind, action):
     elif magic:
         if action in {'shock', 'bolt', 'hyper-beam'}:
             arc(take, action)
+        elif action == 'blink':
+            play('fin', .014, .41, 1.04, 3900, .29, True)
+            rush(.004, .33, .32, 530, 3490, .74)
+            take.chime(.265, .22, 660, .146)
+        elif action == 'orb':
+            play('glass-clink', .008, .21, .71, 3300)
+            play('wet', .07, .42, .82, 2390, .46, True)
+            take.chime(.08, .23, 440 if kind == 'temple-priest' else 392, .31)
+            rush(.011, .55, .29, 109, 1210, .38)
+        elif action in {'horizon', 'mark', 'feast'}:
+            play('cloth' if action == 'feast' else 'bow', .01, .69, 1.09, 4100)
+            play('blade' if action == 'horizon' else 'crack', .055, .49, 1.19, 4760)
+            take.chime(.086, .24, {'horizon': 587.33, 'mark': 440, 'feast': 329.63}[action], .19)
         else:
             play('surf' if water or action == 'wave' else first, .01, .63, rate, 4900)
             rush(.008, .71, .46, 110, air, .20)
-            take.chime(.035, .24, 293.66 if action in {'orb', 'mark', 'blink'} else 196)
+            take.chime(.035, .24, 196)
             take.chime(.13, .11, 440, .16)
             if action in {'wave', 'burst'}:
                 play('heavy', .08, .47, .68, 1800)
@@ -289,7 +327,14 @@ def creature(file, index, kind, action):
         if action in {'slam', 'eruption'}:
             for at in [.15, .26, .39]:
                 play('rock', at, .29, take.rng.uniform(.52, 1.2), 3900)
-    elif attack or action in {'arrow', 'overdraw'}:
+    elif action in {'web', 'venom', 'overdraw'}:
+        web = action == 'web'
+        play('rope' if web else 'crack', .005, .65, 1.25, 3600, .23)
+        play('bow' if action == 'overdraw' else 'fin', .033, .47, 1.3, 4300, .23)
+        rush(.025, .32, .48, 780, 3600, .55 if web else .16)
+        if action == 'overdraw':
+            strike(.071, .43, 410, .075)
+    elif attack or action == 'arrow':
         play('swing', .005, .30 if water or kind in CHITIN else .54, rate, 5400)
         rush(.01, .28, .26, 120, air, .27)
         play(first, .038, .82, rate*1.14, 5600, .32)
@@ -297,8 +342,8 @@ def creature(file, index, kind, action):
         if action in {'bite', 'devour-lash'}:
             play('snap', .061, .62, .81, 4100)
             strike(.069, .25, 112)
-        if action in {'arrow', 'overdraw'}:
-            play('bow', .025, .76, 1.14 if action == 'arrow' else .72)
+        if action == 'arrow':
+            play('bow', .025, .76, 1.14)
     else:
         reverse = action in {'inflate', 'devour-pull', 'wake'}
         play(first, .006, .64, rate, 5500, length*.78, reverse)
@@ -419,7 +464,7 @@ def material(file, index, action, name):
     if action in {'pickup', 'drop', 'equip'}:
         pickup = action == 'pickup'
         t.play('cloth', .002, .53, 1.34, 3100, .22, reverse=pickup)
-        t.play(first, .041 if pickup else .013, .67, rate*1.24, 4400, .21)
+        t.play(first, .041 if pickup else .013, .51 if first == 'metal' else .67, rate*1.24, 3900 if first == 'metal' else 4400, .21)
         t.play(second, .064, .31, rate*1.23, 3900, .17)
         if action == 'equip':
             t.play('lock_open_01', .088, .47, 1.28, 4600, .24)
@@ -436,11 +481,13 @@ def material(file, index, action, name):
         return t.finish(-17.7)
     # A short tool contact, then fragments scattering only when the block gives way.
     t.play('heel' if soft else 'block', .005, .51, rate*1.17, 3100, .16)
-    t.play(first, .014, .76, rate, 5300, .27)
-    t.play(second, .021, .41, rate, 4900, .23)
+    t.play(first, .014, .54 if first == 'metal' else .76, rate, 5300, .27)
+    t.play(second, .021, .29 if second == 'metal' else .41, rate, 4900, .23)
     t.strike(.014, .28, pitch, .032)
     if name in METALS:
-        t.strike(.017, .14, pitch*3.8, .061)
+        # Give alternating mallet takes the same short ring for this ore.
+        t.play('metal_hit_03', .019, .25, rate*.85, 3660, .139)
+        t.strike(.017, .19, pitch*3.2, .049)
     if broken:
         t.play('heavy', .024, .56, .92, 1600)
         debris = 'snap' if first == 'block' else 'crack' if soft else 'rock'
@@ -449,6 +496,57 @@ def material(file, index, action, name):
         if name.endswith('gem'):
             t.chime(.098, .27, 659.25 if name == 'yellow-gem' else 523.25, .145)
     return t.finish(-15.9 if broken else -19.2)
+
+
+HARDWARE = {
+    'scrap': ('metal', .82), 'chain': ('chain', .98), 'morningstar': ('chain', .68),
+    'captains-cutlass': ('blade', .94), 'grappling-hook': ('rope', .84),
+    'iron-grappling-hook': ('chain', .81), 'cobalt-grappling-hook': ('chain', 1.27),
+    'explorers-anklet': ('links', 1.09), 'prospectors-brooch': ('glass-clink', .92),
+    'scrappers-gloves': ('cloth', .91), 'diving-fin': ('fin', 1.19), 'parrot-pet': ('cloth', 1.42),
+}
+
+
+def handling(file, index, action, name):
+    pickup, equip = action == 'pickup', action == 'equip'
+    t = Take(file, index, .5 if equip else .38)
+    # Start with the hand on pickup and the object on drop.
+    contact = .06 if pickup else .018
+    if name in HARDWARE:
+        sound, rate = HARDWARE[name]
+        t.play('cloth', .004, .51, 1.41, 2440, .17, pickup)
+        t.play(sound, contact, .57, rate, 3640, .24)
+        if name == 'parrot-pet':
+            t.play('cloth', contact+.074, .32, 1.32, 3890, .16, True)
+        else:
+            t.play('latch' if equip else 'block', contact+.038, .42, .93*rate, 3100, .19)
+            if name not in {'diving-fin', 'scrappers-gloves', 'grappling-hook'}:
+                t.play('links', contact+.034, .26, rate, 3400, .15)
+        if name in {'explorers-anklet', 'prospectors-brooch'}:
+            t.chime(contact, .15, 783.99 if name == 'prospectors-brooch' else 659.25, .098)
+    elif name in {'food', 'fish', 'crab', 'seed', 'bone', 'poison-needle'}:
+        t.play('cloth', .004, .54, 1.35, 2800, .17, pickup)
+        wet = name in {'fish', 'crab'}
+        hard = name in {'bone', 'poison-needle', 'crab'}
+        t.play('latch' if hard else 'crack', contact, .59, 1 if hard else 1.43, 3900, .14)
+        t.play('fin' if wet else 'rock' if name == 'seed' else 'rope', contact+.023, .3, 1.25, 3400, .19)
+        if equip:
+            t.play('cloth', .102, .39, .92, 2100, .19)
+    elif name in {'heart-gemstone', 'lesser-soul', 'greater-soul', 'glowshroom-torch'}:
+        base = {'heart-gemstone': 329.63, 'greater-soul': 392, 'lesser-soul': 293.66, 'glowshroom-torch': 440}[name]
+        t.play('crack' if name == 'glowshroom-torch' else 'glass-clink', contact, .33, .92, 4900)
+        t.play('cloth' if pickup else 'heel', .005, .36, 1.28, 2400, .17, pickup)
+        t.chime(contact, .18, base * (1.5 if pickup else 1), .108)
+    elif name in {'root-ring', 'kraken-heart'}:
+        root = name == 'root-ring'
+        t.play('crack' if root else 'wet', contact, .48, .88, 3600, .33)
+        t.play('links' if root else 'fin', contact+.04, .31, .72, 3600, .23)
+        t.strike(contact, .28, 216 if root else 130, .071)
+        if equip:
+            t.chime(.082, .16, 329.63 if root else 220, .15)
+    else:
+        return
+    return t.finish(-19.6 if equip else -21.2)
 
 
 def inventory(file, index, action, name):
@@ -477,14 +575,36 @@ def inventory(file, index, action, name):
         book = name.endswith(('-tome', '-recipe', '-scroll')) or name in {'paper', 'book', 'explorers-map'}
         if book or name in {'feather', 'cloth', 'thread', 'rope', 'packed-raft', 'padded-leg-wraps', 'leather'}:
             t = Take(file, index, .62)
-            t.play('cloth', .008, .64, 1.13, 3700)
-            t.play('book-flip' if book else 'rope', .024, .34, .81, 4200, .32)
+            pickup = action == 'pickup'
+            rate = 1.23 if pickup else .93 if action == 'drop' else 1.05
+            t.play('cloth', .008, .39 if book else .64, rate, 3200, .24, pickup)
+            t.play('book-flip' if book else 'rope', .024, .63 if book else .34, rate*.88, 4200, .32)
+            if action == 'drop':
+                t.play('block' if book else 'heel', .074, .34, .99, 1820, .15)
             if name.endswith('-tome'):
                 t.play('block', .082, .36, .85, 2100)
             if name.endswith(('-tome', '-scroll', '-recipe')):
                 note = {'firebolt': 329.63, 'frost': 493.88, 'storm': 293.66, 'tidal': 392, 'mend': 440}.get(name.split('-')[0], 523.25)
                 t.chime(.063, .14, note if action == 'pickup' else note*.75, .122)
-            return t.finish(-20)
+            return t.finish(-21.7)
+        return handling(file, index, action, name)
+    if action == 'loot':
+        t = Take(file, index, .86)
+        t.play('links', .006, .22, 1.16, 3270, .16)
+        t.play('latch', .029, .15, .92, 2900)
+        t.chime(.054, .24, 523.25, .146)
+        if name != 'common':
+            t.chime(.125, .14, {'uncommon': 659.25, 'rare': 783.99, 'epic': 1046.5}[name], .19)
+        if name == 'epic':
+            t.play('glass-clink', .165, .19, 1.23, 4600)
+            t.chime(.196, .11, 783.99, .2)
+        return t.finish(-19.3, .14)
+    if action == 'use' and name == 'kelp-dressing':
+        t = Take(file, index, .72)
+        t.play('fin', .007, .33, 1.21, 3100, .19)
+        t.play('cloth', .021, .54, 1.31, 3100)
+        t.play('rope', .189, .4, .98, 2700, .39)
+        return t.finish(-20.5)
     if action == 'learn':
         t = Take(file, index, 1.14)
         t.play('book-flip', .01, .46, .68, 4200)
@@ -498,9 +618,12 @@ def inventory(file, index, action, name):
         metal = name in {'forge', 'salvage', 'perfect'}
         sound = 'metal' if metal else {'joinery': 'block', 'masonry': 'rock', 'weave': 'cloth'}[name]
         for at, rate in [(.01, .86), (.19, .97), (.42, 1.09)]:
+            if name == 'salvage':
+                rate = 1.54-rate*.79
             t.play(sound, at, .64, rate, 4600, .29)
             t.play('cloth' if name == 'weave' else 'block', at+.01, .52, rate*.86, 3000)
             if metal:
+                t.play('metal_hit_03', at+.006, .37, rate*.85, 3550, .16)
                 t.strike(at+.012, .16, 632*rate, .061)
         if name == 'perfect':
             t.chime(.45, .25, 587.33, .16)
@@ -510,16 +633,34 @@ def inventory(file, index, action, name):
 
 def movement(file, index, action):
     mode, _, surface = action.partition('.')
+    if action in {'jump.water', 'water-enter'}:
+        jump = action == 'jump.water'
+        t = Take(file, index, .76 if jump else .92)
+        t.play('surf', .008, .69, 1.14 if jump else .83, 6300)
+        t.play('fin' if jump else 'wet', .058, .55, .95, 4400, .63)
+        t.rush(.004, .29 if jump else .48, .27, 110, 1340, .19)
+        if jump:
+            t.play('swing', .017, .37, 1.03, 2900)
+        else:
+            t.strike(.018, .41, 100, .067)
+            t.play('splash', .12, .38, .87, 4200)
+        return t.finish(-18 if jump else -16.2)
     if mode == 'crawl' or (mode in {'run', 'footstep'} and surface in {'sand', 'soil', 'reef'}):
         t = Take(file, index, .36)
         crawl = mode == 'crawl'
         rate = 1.1 if mode == 'run' else .94
         dry = surface in {'sand', 'soil'}
-        t.play('cloth' if crawl else 'heel', .007, .54, rate, 2100, .22)
         if dry:
-            t.play('grit', .025, .45, 1.51 if surface == 'sand' else .92, 4900, .18)
-            t.rush(.01, .22, .37 if surface == 'sand' else .19, 590, 4800, .29)
+            sand = surface == 'sand'
+            t.play('cloth' if crawl else 'heel', .007, .69, rate*.89, 1510 if sand else 2150, .18)
+            t.play('grit', .027, .24 if sand else .34, 1.24 if sand else .76, 2600, .15)
+            if sand:
+                t.rush(.015, t.rng.uniform(.14, .21), .18, 330, 3300, .34)
+            else:
+                t.play('crack', .029, .22, 1.26, 2710, .12)
+                t.strike(.017, .26, t.rng.uniform(99, 123), .029)
         else:
+            t.play('cloth' if crawl else 'heel', .007, .54, rate, 2100, .22)
             material = {'wood': 'deck', 'stone': 'heel', 'reef': 'rock', 'deepstone': 'grit'}[surface]
             t.play(material, .035, .48, rate, 3800, .22)
             if surface == 'reef':
@@ -532,7 +673,7 @@ def movement(file, index, action):
         if surface == 'attach':
             t.play('rock', .008, .58, .97)
             t.play('block', .018, .87, .81, 3700)
-            t.play('metal', .022, .42, .73, 4900)
+            t.play('metal', .022, .36, .73, 4500)
             t.strike(.022, .18, 690, .059)
         else:
             launch = surface == 'launch'
@@ -545,14 +686,26 @@ def movement(file, index, action):
         if action == 'flutter':
             t.play('cloth', .003, .61, 1.44, 3700, .18)
             t.play('cloth', .098, .31, 1.20, 3200, .19, True)
-            t.rush(.009, .29, .4, 390, 3700, .35)
+            t.play('cloth', .171, .23, 1.67, 3560, .115)
+            t.rush(.009, .29, .17, 390, 1900, .35)
         else:
             t.play('heel', .002, .67, 1.02, 3100)
             t.play('cloth', .012, .33, 1.22, 3900, .26)
             if action == 'jump':
-                t.play('swing', .029, .32, .98, 3100)
-                t.rush(.006, .26, .29, 210, 2600, .35)
+                t.play('swing', .032, .61, .91, 2910)
+                t.rush(.006, .26, .16, 146, 1700, .35)
         return t.finish(-21)
+
+
+def player(file, index, action):
+    if action == 'respawn':
+        t = Take(file, index, 1.53)
+        t.play('fin', .015, .42, .82, 3800, .39, True)
+        t.rush(.003, 1.18, .26, 81, 1110, .29)
+        t.chime(.11, .23, 392, .37)
+        t.chime(.23, .17, 587.33, .35)
+        t.play('glass-clink', .21, .082, .89, 3500)
+        return t.finish(-18.8, .29)
 
 
 def effect(file, index, group, name):
@@ -560,6 +713,8 @@ def effect(file, index, group, name):
         return inventory(file, index, *name.split('.'))
     if group == 'movement':
         return movement(file, index, name)
+    if group == 'player':
+        return player(file, index, name)
     if group == 'combat':
         return combat(file, index, name)
     if group in {'world', 'raft', 'ui'}:
@@ -567,6 +722,42 @@ def effect(file, index, group, name):
 
 
 def combat(file, index, action):
+    if action in {'melee.fist.hit', 'melee.iron-sword.hit', 'melee.captains-cutlass.hit',
+                  'melee.copper-spear.hit', 'melee.cobalt-spear.hit', 'skill.shield-rush.hit'}:
+        rate = {'melee.fist.hit': .81, 'melee.iron-sword.hit': .88, 'melee.captains-cutlass.hit': 1.16,
+                'melee.copper-spear.hit': 1.05, 'melee.cobalt-spear.hit': 1.22, 'skill.shield-rush.hit': .67}[action]
+        t = Take(file, index, .43)
+        t.play('block', .007, .75, rate, 2940, .183)
+        t.play('cloth', .014, .64, .9*rate, 2280, .24)
+        t.strike(.016, .48, 129*rate, .044)
+        if action != 'melee.fist.hit':
+            t.play('metal', .019, .19, rate*.88, 3970, .17)
+            t.play('crack' if 'spear' in action else 'blade', .004, .47, rate*1.25, 4920, .19)
+            t.strike(.022, .14, 645*rate, .043)
+        return t.finish(-18.4)
+    if action in {'bow.draw', 'bow.overdraw'}:
+        draw = action == 'bow.draw'
+        t = Take(file, index, .56 if draw else .39)
+        t.play('rope', .005, .6, .76 if draw else 1.26, 2800, .35, draw)
+        t.play('cloth', .006, .44, .92, 2400, .21)
+        for at, level in [(.048, .32), (.119, .24), (.174, .13)]:
+            t.play('crack', at if draw else at*.5, level, 1+at, 3200, .115)
+        if not draw:
+            t.play('bow', .015, .27, 1.38, 4700, .15)
+            t.strike(.021, .4, 491, .062)
+        return t.finish(-22.3 if draw else -19.8)
+    if action == 'impact.stone':
+        t = Take(file, index, .34)
+        t.play('rock', .004, .78, .95, 4400, .19)
+        t.play('heel', .012, .57, .9, 2580)
+        t.strike(.013, .22, 326, .028)
+        return t.finish(-19.7)
+    if action == 'poison.apply':
+        t = Take(file, index, .61)
+        t.play('fin', .003, .62, .89, 4170)
+        t.play('crack', .009, .34, 1.19, 3580, .15)
+        t.rush(.03, .5, .24, 1150, 5700, .25)
+        return t.finish(-19.4)
     if action.startswith('spell.storm-arc.') or action == 'skill.hyper-beam':
         t = Take(file, index, .56 if action.endswith('chain') else 1.16)
         arc(t, action.split('.')[-1])
@@ -575,10 +766,14 @@ def combat(file, index, action):
         brace = action == 'shield.brace'
         parry = action == 'shield.parry'
         t = Take(file, index, .69 if parry else .47)
-        t.play('block', .006, .83, .81, 3400)
-        t.play('chain' if brace else 'metal', .022, .42, .85, 5200, .29)
+        armor = action == 'impact.armor'
+        metal = action == 'impact.metal'
+        t.play('deck' if armor else 'block', .006, .83, 1.12 if metal else .81, 3400)
+        t.play('chain' if brace or armor else 'metal', .022, .56 if metal else .42, 1.1 if armor else .85, 4600, .29)
         t.play('rope' if brace else 'rock', .04, .46, .87, 3900, .32)
-        t.strike(.022, .31, 160, .054)
+        t.strike(.022, .31, 420 if metal else 160, .054)
+        if armor:
+            t.play('links', .043, .34, .79, 4200, .24)
         if parry:
             t.chime(.027, .24, 783.99, .17)
             t.play('blade', .04, .49, 1.19)
@@ -612,9 +807,9 @@ def combat(file, index, action):
         'skill.hunters-mark.ready': ('bow', 440, 659.25),
         'skill.hunters-mark.hit': ('heavy', 330, 220),
         'skill.horizon-shot': ('bow', 293.66, 587.33),
-        'skill.feast.spinach': ('fin', 392, 493.88),
-        'skill.feast.carrot': ('fin', 293.66, 440),
-        'skill.feast.garlic': ('wet', 329.63, 523.25),
+        'skill.feast.spinach': ('cloth', 392, 493.88),
+        'skill.feast.carrot': ('crack', 293.66, 440),
+        'skill.feast.garlic': ('rock', 329.63, 523.25),
         'skill.aegis-aura': ('chain', 196, 293.66),
         'skill.confusing-touch': ('fin', 493.88, 349.23),
         'skill.lifesteal': ('wet', 329.63, 246.94),
@@ -622,10 +817,12 @@ def combat(file, index, action):
     if action in motifs:
         sound, a, b = motifs[action]
         t = Take(file, index, 1.02)
-        t.play(sound, .006, .61, 1.06, 4300)
-        t.rush(.008, .53, .49, 142, 2100, .26)
-        t.chime(.018, .18, a)
-        t.chime(.116, .135, b, .203)
+        feast = action.startswith('skill.feast.')
+        t.play(sound, .006, .55, 1.33 if feast else 1.06, 3900, .25 if feast else .51,
+               reverse=action == 'skill.confusing-touch')
+        t.rush(.008, .28 if feast else .53, .16 if feast else .31, 142, 1680, .26)
+        t.chime(.018, .21, a, .124 if feast else .24)
+        t.chime(.087 if feast else .145, .16, b, .203)
         if action in {'skill.horizon-shot', 'spell.frost-lance.cast'}:
             t.play('swing', .04, .49, 1.14)
             t.play('links', .08, .18, 1.35, 5300)
@@ -694,6 +891,35 @@ def world(file, index, action):
         return t.finish(-19 if action == 'sign' else -17.8, .19)
     if action in {'creaks', 'leak.loop'}:
         return onboard(file, action == 'leak.loop')
+    if action == 'leak':
+        t = Take(file, index, .81)
+        t.play('crack', .005, .54, .89, 4100)
+        t.play('wet', .085, .81, .94, 4700)
+        t.play('fin', .17, .33, 1.02, 4800)
+        return t.finish(-16.9)
+    if action in {'chest.close', 'puzzle.turn', 'telescope'}:
+        t = Take(file, index, .63)
+        if action == 'chest.close':
+            plank(t, .009, 1.21, .32)
+            t.play('block', .082, .67, .77, 2700)
+            t.play('lock_open_01', .112, .48, 1.22, 3800, .24)
+            t.strike(.091, .47, 144, .039)
+        elif action == 'puzzle.turn':
+            t.play('grit', .007, .48, 1.2, 3050, .24)
+            t.play('latch', .086, .57, .88, 3800)
+            t.strike(.09, .25, 289, .039)
+        else:
+            t.play('latch', .007, .44, .79, 3210)
+            t.play('rope', .038, .38, 1.15, 2700, .26)
+            t.play('links', .118, .18, .86, 3800, .24)
+            t.play('latch', .185, .36, 1.1, 3210)
+        return t.finish(-19.8 if action == 'chest.close' else -21.4)
+    if action == 'wind.tailwind':
+        t = Take(file, index, 1.48)
+        t.rush(.005, 1.39, .54, 118, 1920, .49)
+        t.play('cloth', .235, .39, .74, 2600, .39, True)
+        t.play('rope', .537, .21, .88, 3100)
+        return t.finish(-23)
     if action.startswith('pirate.') and action not in {'pirate.approach', 'pirate.board'}:
         return pirate(file, index, action.split('.')[1], False)
     if action in {'chest.open', 'mimic.open', 'door.wood'}:
@@ -742,6 +968,13 @@ def world(file, index, action):
                 t.play('block', .52, .38, .82)
                 t.play('cloth', .48, .47, .84, 3900)
         return t.finish(-23 if action.startswith(('wheel', 'wind')) else -17.5)
+    if action in {'inventory.open', 'inventory.close'}:
+        opened = action.endswith('open')
+        t = Take(file, index, .39)
+        t.play('cloth', .003, .58, 1.2 if opened else 1.05, 3200, .22, opened)
+        t.play('latch', .016 if opened else .09, .42, 1.14 if opened else .84, 2400, .16)
+        t.play('links', .028 if opened else .077, .22, 1.32, 3900, .13)
+        return t.finish(-21.8, .044)
     if action in {'hotbar', 'navigate'}:
         # Rapid navigation should not play a randomized melody.
         hotbar = action == 'hotbar'

@@ -6,7 +6,7 @@ import { zoneAt } from '../world/zones.js';
 import { groveDistance, inRootGrove, isDryIslandCave, ROOT_GROVE } from '../world/island-cave.js';
 import { shipwreckOrigin, WRECK_WIDTH, WRECK_HEIGHT } from '../world/shipwreck.js';
 import { WATER_TEMPLE_ZONE } from '../world/water-temple-interior.js';
-import { playerHeadInWater, playerInWater } from '../gameplay/player.js';
+import { playerHeadInWater, playerInWater, soundedWaterJump } from '../gameplay/player.js';
 import { bossEncounter, musicEncounter } from '../gameplay/boss-encounter.js';
 
 export { bossIds } from '../gameplay/boss-encounter.js';
@@ -90,8 +90,8 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     if (playing) {
       if (!!p.downed !== previousDowned) void engine.play(p.downed ? 'sfx.player.death' : 'sfx.player.respawn');
       else if (!p.downed && p.health < previousHealth) void engine.play('sfx.player.hurt');
-      // A swimmer taking a breath has not left the water.
-      if (inWater !== previousInWater && now >= nextSplash) {
+      // Takeoff already splashed. Keep the next splash available for re-entry.
+      if (inWater !== previousInWater && now >= nextSplash && (inWater || !soundedWaterJump(p))) {
         void engine.play(inWater ? 'sfx.movement.water-enter' : 'sfx.movement.water-exit');
         nextSplash = now + 600;
       }

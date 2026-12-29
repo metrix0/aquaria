@@ -11,6 +11,7 @@ const asset = (file) => new URL('../../assets/audio/' + file, import.meta.url).h
 const MAX_VOICES = 32;
 const MAX_CACHE = 24 * 1024 * 1024;
 const MAX_PENDING_SFX = 4;
+const PRIORITY_SLOTS = 2;
 
 export function createAudioEngine({ registry = catalog, random = Math.random, contextFactory = () => {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -81,10 +82,12 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
       return true;
     } catch { return false; }
   }
-  async function load(file) {
+  async function load(file, priority = 0) {
     if (cache.has(file)) { const b = cache.get(file); cache.delete(file); cache.set(file, b); return b; }
     if (pending.has(file)) return pending.get(file);
-    if (!fetcher || pending.size >= MAX_PENDING_SFX || (failures.get(file) ?? 0) > Date.now()) return null;
+    // Uncached footsteps and impacts must leave room for oxygen and life-state cues.
+    const limit = MAX_PENDING_SFX + (priority >= 4 ? PRIORITY_SLOTS : 0);
+    if (!fetcher || pending.size >= limit || (failures.get(file) ?? 0) > Date.now()) return null;
     const task = (async () => {
       try {
         const response = await fetcher(asset(file));
@@ -205,12 +208,15 @@ export function createAudioEngine({ registry = catalog, random = Math.random, co
     if (opts.position && Math.hypot(opts.position.x - listener.x, opts.position.y - listener.y) >= (cue.radius ?? 360)) return false;
     const now = ctx.currentTime, cooldownKey = opts.emitter ? key + ':' + opts.emitter : key;
     if (now - (lastPlayed.get(cooldownKey) ?? -Infinity) < (cue.cooldown ?? .07)) return false;
+    const file = choose(cue); if (!file) return false;
     if (lastPlayed.size >= 1024) lastPlayed.clear();
     lastPlayed.set(cooldownKey, now);
-    const file = choose(cue); if (!file) return false;
-    const buffer = await load(file);
-    if (disposed || settings.muted || ctx.currentTime - now > .5) return false;
-    return !!start(buffer, cue, opts);
+    const buffer = await load(file, cue.priority);
+    // A newer event can overtake an uncached take. Don't play the old one late.
+    if (lastPlayed.get(cooldownKey) !== now) return false;
+    if (!disposed && !settings.muted && ctx.currentTime - now <= .5 && start(buffer, cue, opts)) return true;
+    lastPlayed.delete(cooldownKey);
+    return false;
   }
   // Long score/ambience loops are streamed, never inflated into 20-40 MB
   // PCM buffers on the game thread. The same Web Audio mixer still owns gain.

@@ -420,6 +420,11 @@ export function settleDowned(world, player, dt) {
 // Local, transient audio state follows the player and world without entering saves or network snapshots.
 const movementAudio = new WeakMap();
 
+// Grapple releases can set waterJump without playing the takeoff splash.
+export function soundedWaterJump(player) {
+  return player.waterJump && movementAudio.get(player)?.jumpSplash;
+}
+
 function movementAudioState(world, player) {
   let state = movementAudio.get(player);
   if (!state || state.world !== world) {
@@ -686,7 +691,10 @@ export function movePlayer(world, player, input, dt) {
     resetStride(soundState);
     return;
   }
-  if (hookState === 'jumped') player.waterJump = playerInWater(world, player);
+  if (hookState === 'jumped') {
+    player.waterJump = playerInWater(world, player);
+    soundState.jumpSplash = false;
+  }
   const climbJump = hookState !== 'jumped' && jump && Boolean(player.climb);
   // The up key also triggers jumping. Require a fresh climb input after release.
   if (!up || down) player.climbJump = false;
@@ -859,7 +867,10 @@ export function movePlayer(world, player, input, dt) {
     player.walkPhase = (player.walkPhase + Math.abs(player.x - previousX) / WALK_CYCLE_DISTANCE) % 1;
   }
 
-  if (jumpCue && player.y < previousY && !playerImmobilized(player)) playSound(jumpCue);
+  if (jumpCue && player.y < previousY && !playerImmobilized(player)) {
+    playSound(jumpCue);
+    soundState.jumpSplash = jumpCue === 'sfx.movement.jump.water';
+  }
   travelFeedback(world, player, soundState, {
     previousX, previousY, wasGrounded, bodyInWater, crawling, horizontal, onStride: input.onStride,
     vertical: Number(Boolean(down)) - Number(Boolean(up)), impact, dt,

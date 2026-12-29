@@ -182,16 +182,21 @@ bed('underground', 72, [stem('cave', 115, 3800, .59, speed=.73, width=.83),
 
 # Living forest, ancient masonry and the protected root chamber each keep a
 # different density of wildlife, running water and reflected detail.
-bed('jungle', 71, [stem(['jungle', 'jungle2'], 135, 10000, .87, variation=.14),
-                   stem('night', 450, 7800, .20, width=1.05),
-                   stem('wind', 160, 6400, .24, variation=.4)])
+# Both cicada recordings are almost entirely in the presence band. Keep
+# them behind the canopy wind and let individual birds carry the detail.
+bed('jungle', 71, [stem(['jungle', 'jungle2'], 135, 2900, .132, variation=.33),
+                   stem('night', 450, 3180, .052, width=1.05),
+                   stem('wind', 160, 3650, .73, variation=.4)],
+    events=[(('bird2', 9, 4.7, .067), dict(offset=4, speed=.91, hp=520, lp=5100, pan=.53)),
+            (('bird2', 31, 3.7, .072), dict(offset=14, speed=.82, hp=480, lp=4200, pan=-.45)),
+            (('bird2', 56, 5.1, .058), dict(offset=23, speed=.96, hp=590, lp=5200, pan=.19))])
 bed('jungle-temple', 64, [stem('cave', 150, 6100, .61, speed=.9),
                          stem('jungle2', 450, 2400, .31, speed=.9),
                          stem('stream', 150, 2800, .25, speed=.82)], space=1.0, decay=1.6,
     events=[(('stone', 33, 5.6, .13), dict(offset=2, speed=.7, hp=200, lp=4200, pan=.58))])
-bed('root-grove', 62, [stem('night', 400, 7600, .78, width=1.1, variation=.19),
-                       stem('wind', 100, 3300, .42, speed=.89),
-                       stem('stream', 300, 4700, .16)], space=.45, decay=.65,
+bed('root-grove', 62, [stem('night', 400, 3380, .126, width=1.1, variation=.22),
+                       stem('wind', 100, 2900, .56, speed=.89),
+                       stem('stream', 300, 3700, .26)], space=.45, decay=.65,
     events=[(('creak', 15, 3.2, .13), dict(speed=.86, hp=110, lp=2800, pan=-.48)),
             (('creak', 43, 4.8, .12), dict(speed=.72, hp=80, lp=1800, pan=.6))])
 

@@ -4,7 +4,7 @@ import { createAudioEngine } from '../src/audio/engine.js';
 import { stepCreatureAudio } from '../src/gameplay/enemies/creature-audio.js';
 import { createWorldAudio } from '../src/gameplay/world-audio.js';
 
-function fixture() {
+function fixture(cues = {}) {
   const sources = [], gains = [], pans = [];
   function parameter(value) {
     return { value, cancelAndHoldAtTime() {}, linearRampToValueAtTime(to) { this.target = to; } };
@@ -21,7 +21,7 @@ function fixture() {
   };
   const engine = createAudioEngine({
     contextFactory: () => ctx,
-    registry: { step: { bus: 'sfx', radius: 100, files: ['a', 'b', 'c'] } },
+    registry: { step: { bus: 'sfx', radius: 100, files: ['a', 'b', 'c'] }, ...cues },
     fetcher: async file => ({ ok: true, arrayBuffer: async () => file.split('/').at(-1) }),
     random: () => 0,
   });
@@ -48,6 +48,39 @@ test('a run of steps cycles through every take without immediate repeats, even a
   }
   for (let i = 0; i < 9; i += 3) assert.equal(new Set(sources.slice(i, i + 3)).size, 3);
   assert.ok(sources.every((file, i) => file !== sources[i - 1]));
+});
+
+test('cold effect bursts reserve capacity for warnings and do not silence a retry', async () => {
+  const cue = (file, priority) => ({ bus: 'sfx', files: [file], priority, cooldown: 1 });
+  const { engine, sources } = fixture({
+    ...Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, cue('hit' + n, 1)])),
+    oxygen: cue('heartbeat', 4), death: cue('death', 5), extra: cue('extra', 4),
+  });
+  await engine.unlock();
+  const burst = ['1', '2', '3', '4', '5', 'oxygen', 'death', 'extra'];
+  assert.deepEqual(await Promise.all(burst.map(id => engine.play(id))),
+    [true, true, true, true, false, true, true, false]);
+  assert.ok(sources.includes('heartbeat') && sources.includes('death'));
+  assert.equal(await engine.play('5'), true);
+  assert.equal(await engine.play('death'), false);
+});
+
+test('a slow first decode cannot echo after the next stride', async () => {
+  const { engine, ctx, sources } = fixture();
+  await engine.unlock();
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const decode = ctx.decodeAudioData;
+  ctx.decodeAudioData = async file => {
+    if (file === 'a') await wait;
+    return decode(file);
+  };
+  const first = engine.play('step');
+  ctx.currentTime += .2;
+  assert.ok(await engine.play('step'));
+  release();
+  assert.equal(await first, false);
+  assert.deepEqual(sources, ['b']);
 });
 
 test('a waking mimic opens once across simulation and world updates', () => {
