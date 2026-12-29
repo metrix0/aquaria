@@ -135,9 +135,10 @@ function specialAction(a, b) {
       }
       if (a.grabbing && !b.grabbing && b.health > 0) return 'release';
       if (rose(a,b,'grabbing')) return 'grab';
-      if (rose(a,b,'strikeImpact') && b.attackMode === 'tackle') return 'tackle';
+      if (rose(a,b,'strikeImpact') && ['tackle','smash'].includes(b.attackMode)) return 'tackle';
       if (ended(a,b,'windup')) {
-        if (a.attackMode === 'grab' || a.attackMode === 'tackle') return 'attack';
+        if (a.attackMode === 'geysers') return 'breach';
+        if (['grab','tackle','smash'].includes(a.attackMode)) return 'attack';
         if (['summon','ink-burst'].includes(a.attackMode)) return a.attackMode;
       }
       if (changedTo(a,b,'stance','surfaced')) return 'breach';

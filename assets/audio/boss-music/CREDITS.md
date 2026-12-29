@@ -1,8 +1,10 @@
 # Aquaria boss music — credits and score inventory
 
-Original compositions, arrangements, performance sequencing, editing and mixes created for Aquaria by Audio Agent 04. All twenty masters use recorded acoustic instruments. The second phases are separately arranged and performed, with their own tempi, phrasing, additional interlocking rhythms, counterlines and orchestration. Both phases of each fight share the same original leitmotif.
+The Kraken's two instrumental recordings were created for Aquaria with OpenAI Sound. The first cue is a nautical orchestral battle theme. The second pairs orchestra with heavy guitars and double kick drums, with a 1.11-second pickup into the breach. Both were gain-matched and encoded as stereo 44.1 kHz Ogg Vorbis. A short reverb tail wraps around each loop point. The offline renderer skips these masters by default. Selecting `kraken` explicitly renders the earlier score, The Maw Below.
 
-## Recorded instrument provenance
+The other eighteen masters use recorded acoustic instruments, with original composition, arrangement, sequencing, editing and mixing by Audio Agent 04.
+
+## Recorded instrument provenance for the other eighteen masters
 
 - **Versilian Studios, VSCO 2 Community Edition**, recorded orchestral instruments and percussion. Creative Commons Zero 1.0 Universal (CC0), as stated by the creator at https://versilian-studios.com/vsco-community/ and https://github.com/sgossner/VSCO-2-CE. Exact source revision: `440300901dfe9275fd84e0b7763af1f8443ae62e`. License: https://creativecommons.org/publicdomain/zero/1.0/.
 - The complete lists of the recordings used, including the articulations and velocities, are in `source/sample-manifest.json` and `source/wind-manifest.json`. Strings, winds, brass, harp, piano, wooden mallets, hand drums, concert percussion and resonant metal were played from these recordings. No other samples, tracks, generated commercial music or game audio were used.
@@ -15,7 +17,7 @@ Each row has `music.boss.<id>` and `music.boss.<id>.phase2`, using `<id>.ogg` an
 | ID | Title | Primary musical character | I / II tempo |
 | --- | --- | --- | --- |
 | gatekeeper | The Weight of Ages | Stately five-beat, brass and low strings, stone-like drum and gong accents | 114 / 139 |
-| kraken | The Maw Below | D minor with a Phrygian inflection, low strings, menacing horns, heavy drums and an intensified enrage orchestration | 110 / 136 |
+| kraken | The Drowned Fleet / Stormbreaker | Orchestral sea battle escalating to symphonic metal | 144 / 160 |
 | false-warden | Oath of the Hollow Shield | Ceremonial martial minor, trombone, horn, snare and answering strings | 120 / 146 |
 | false-wayfarer | The Unerring Step | Swift triple-meter, agile violin/flute, plucked figures and wooden ticks | 92 / 112 |
 | false-scholar | The Fractured Equation | Uneven five-beat arcane clarinet, ringing bells and harp figures | 115 / 140 |

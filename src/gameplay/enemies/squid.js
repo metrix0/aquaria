@@ -46,11 +46,13 @@ export function stepSquid(world, player, mob, dt, time, effects, ctx) {
       if (mob.windup === 0 && playerInWater) {
         const baseAngle = Math.atan2(toPlayerY, toPlayerX);
         const projectiles = world.projectiles ?? (world.projectiles = []);
-        for (const [idx, offset] of [-0.17, 0, 0.17].entries()) {
+        const spread = mob.krakenMinion ? [0] : [-0.17, 0, 0.17];
+        for (const [idx, offset] of spread.entries()) {
           const angle = baseAngle + offset;
           const speed = offset === 0 ? 128 : 116;
           projectiles.push({
             kind: 'paint-bubble',
+            krakenId: mob.bossId,
             x: mob.x + mob.facing * 9,
             y: mob.y,
             dx: Math.cos(angle) * speed,
@@ -142,7 +144,7 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
       count: 9,
       spread: 54,
     };
-    if ((player.inkCooldown ?? 0) <= 0) {
+    if (!bubble.krakenId && (player.inkCooldown ?? 0) <= 0) {
       player.inkCooldown = 0.35;
       if (!player.inkSplats) player.inkSplats = [];
       // Gera entre 3 e 5 manchas por impacto
@@ -172,9 +174,9 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
       player.hurt = 0.9;
       player.dx = clamp(bubble.dx * 0.65, -95, 95);
       player.dy = clamp(bubble.dy * 0.55 - 10, -80, 80);
-      const loss = takeDamage(player, 15);
+      const loss = takeDamage(player, bubble.krakenId ? 9 : 15);
       player.oxygen = Math.max(0, player.oxygen - 2);
-      effect.message = 'Hit by squid ink bubble! −' + loss + ' health';
+      if (!bubble.krakenId) effect.message = 'Hit by squid ink bubble! −' + loss + ' health';
     }
     effects.push(effect);
     return false;

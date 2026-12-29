@@ -311,5 +311,8 @@ def render(score, phase, seed):
 
 if __name__=='__main__':
     for i,score in enumerate(SCORES):
+        # The current Kraken masters are separate recordings. Preserve them
+        # during batch renders, keeping the earlier score available by ID.
+        if score[0] == 'kraken' and len(sys.argv) <= 2: continue
         if len(sys.argv)>2 and sys.argv[2]!=score[0]: continue
         for phase in (0,1): render(score,phase,seed=1971+91*i)

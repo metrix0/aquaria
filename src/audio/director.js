@@ -132,7 +132,9 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const combat = now < combatUntil && combatArea === area;
     const score = musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival, grove: groveGain > 0 }, registry);
     const scoreGain = score === 'music.area.root-grove' ? groveGain : 1;
-    engine.setLoop('score', score, { fade: boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS, gain: scoreGain * (playing ? 1 : .65) });
+    // The second Kraken cue has a 1.11s pickup before the breach downbeat.
+    const fade = score === 'music.boss.kraken.phase2' ? .32 : boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS;
+    engine.setLoop('score', score, { fade, gain: scoreGain * (playing ? 1 : .65) });
     engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8 });
     // The ocean and underwater areas already have their own pressure beds.
     // Do not stack an unrelated muffled layer over them.

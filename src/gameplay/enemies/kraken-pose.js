@@ -1,6 +1,9 @@
 import { clamp } from '../../world/generation.js';
 
 export const KRAKEN_PIXEL = 4;
+export const SURGE_DURATION = 3.1;
+export const SURGE_IMPACT = 1.48;
+export const NOVA_RADIUS = 142;
 
 // The four rear and five front arms use the original sprite's pixel grid.
 const arms = [
@@ -39,8 +42,9 @@ function approxCubicLength(p0, p1, p2, p3) {
 export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -8, y: -96 });
 export const KRAKEN_RELEASE_TIME = .92;
 export const KRAKEN_STRIKES = Object.freeze({
-  tackle: { windup: 1.12, drive: .82, hold: .24, recover: .94, range: 280 },
-  grab: { windup: 1.26, drive: 1.02, hold: .24, recover: 1.06, range: 480 },
+  smash: { windup: 1.04, drive: .64, liveAt: 1, hold: .22, recover: .8, range: 660 },
+  tackle: { windup: 1.12, drive: .82, liveAt: .65, hold: .24, recover: .94, range: 280 },
+  grab: { windup: 1.26, drive: 1.02, liveAt: .9, hold: .24, recover: 1.06, range: 480 },
 });
 
 const smooth = t => t * t * (3 - 2 * t);
@@ -62,7 +66,7 @@ function stroke(mob) {
     upper: dir < 0 ? 8 : 4,
     lower: mode === 'tackle' ? (dir < 0 ? 7 : 5) : -1,
     x: (target.x - mob.x) / KRAKEN_PIXEL, y: (target.y - mob.y) / KRAKEN_PIXEL,
-    dir, load, reach,
+    dir, load, reach, smash: mode === 'smash',
     returning: !!(mob.armRelease || mob.devour || mob.grabbing || mob.armRecovering),
   };
 }
@@ -75,7 +79,7 @@ function poseStroke(pixels, arm, stroke, lower) {
   const sign = lower ? 1 : -1;
   const tackle = stroke.lower >= 0;
   const segment = (lower ? 74 : tackle ? 85 : 94) / (pixels.length - 1);
-  const bow = Math.min(span * .24, tackle ? 10 : 13);
+  const bow = stroke.smash ? 25 : Math.min(span * .24, tackle ? 10 : 13);
   const aimAngle = Math.atan2(dy * sign, Math.max(0, dx * dir));
   let prevX = 0, prevY = 0;
   let x = origin.x, y = origin.y;
@@ -88,7 +92,8 @@ function poseStroke(pixels, arm, stroke, lower) {
     const arc = Math.sin(Math.PI * u);
     const wave = Math.sin(2 * Math.PI * u) * (tackle ? 0 : 3);
     const endX = dx * dir * u + Math.min(12, Math.abs(dy) * .22) * arc;
-    const endY = dy * sign * u + arc * (bow + wave);
+    const lift = stroke.smash && !returning ? 32 * u * Math.sin(reach * Math.PI) : 0;
+    const endY = dy * sign * u + arc * (bow + wave) + lift;
     point.radius = armRadius(arm.r0, mix(arm.r1, tackle ? 2.25 : 2.7, reach), u);
     if (returning) {
       // Reel in from the base, leaving a trailing hook before the tip settles.
@@ -151,6 +156,8 @@ export function bodyArms(mob, time, still = false, strikesOnly = false) {
   const dragX = -clamp(mob.roamVx ?? 0, -100, 100) * lag;
   const dragY = -clamp(mob.roamVy ?? 0, -150, 150) * lag;
   const breath = Math.sin(t * 1.6 + .6);
+  const surgeAge = SURGE_DURATION - (mob.surgeTime ?? 0);
+  const fan = smooth(clamp((surgeAge - .95) / .62, 0, 1)) * smooth(clamp((mob.surgeTime ?? 0) / 1.1, 0, 1));
   const result = [];
   for (const [index, arm] of restArms.entries()) {
     const active = index === attack?.upper || index === attack?.lower;
@@ -165,7 +172,8 @@ export function bodyArms(mob, time, still = false, strikesOnly = false) {
       const u = (i + 1) / arm.joints.length;
       const tip = clamp((u - .76) / .24, 0, 1);
       const wave = Math.sin(phase - u * 5.8) * flex * (.4 + u);
-      const angle = wave + bend * tip * tip + side * breath * .044 * (1 - u);
+      const flare = arm.back ? -.28 : .88;
+      const angle = wave + bend * tip * tip + side * (breath * .044 * (1 - u) - fan * flare * (1 - u * .6));
       const c = Math.cos(angle), s = Math.sin(angle);
       const [dx, dy] = arm.joints[i];
       x += dx * c - dy * s;

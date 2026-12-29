@@ -8,6 +8,7 @@ import { MONOLITH_SLOW_FACTOR } from './jungle-monolith.js';
 import { ARMOR, FEET_GEAR, MATERIAL, normalizeAppearance, WALK_CYCLE_DISTANCE } from '../content.js';
 import { stepGrapplingHook } from './hook.js';
 import { raftCollides } from './raft-body.js';
+import { krakenDeckAt } from './kraken-rafts.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
 import { activeTent, groveGrassDensityAt, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
@@ -388,6 +389,8 @@ function fly(world, player, { left, right, up, down, flightSpeedMultiplier = 1 }
 function landingDeck(world, player, nextFeet) {
   const feet = player.y + player.height;
   let landing = Infinity;
+  const raft = krakenDeckAt(world, player.x, player.width);
+  if (raft && feet <= raft.top && nextFeet >= raft.top) landing = raft.top;
   for (const structure of world.mineDecks ?? []) {
     const { tx, floor, kind } = structure;
     const distance = Math.abs(player.x - (tx + .5) * TILE);
@@ -778,7 +781,10 @@ export function movePlayer(world, player, input, dt) {
   else if (player.bracing || player.webbed) player.dx = 0;
   else player.dx += (horizontal * speed - player.dx) * Math.min(1, dt * (bodyInWater ? 5 : 13));
   const headInWater = playerHeadInWater(world, player);
-  const shoreJump = (up || jump) && !down && canJumpAshore(world, player, horizontal, verticalSwimSpeed);
+  // Holding swim-up boards a raft from below. Down drops through the same
+  // one-way deck via the ordinary landing check.
+  const boardRaft = bodyInWater && !headInWater && !player.waterJump && krakenDeckAt(world, player.x);
+  const shoreJump = (up || jump) && !down && (boardRaft || canJumpAshore(world, player, horizontal, verticalSwimSpeed));
   const surfaceJump = jump && !down && !crawling && bodyInWater && !headInWater;
   const risingFromWaterJump = Boolean(player.waterJump) && player.dy < 0 && !down;
   if (bodyInWater && !climbJump && !shoreJump && !surfaceJump && !risingFromWaterJump) {

@@ -196,7 +196,8 @@ function emitEffect(effect) {
   const localShake = nearbyShake(shake, x, y, game.player);
   if (localShake) screenShake.trigger(localShake);
   const boss = bosses.encounter?.mob;
-  if (message && !(boss && contact?.hitTarget === (boss.id ?? boss.kind))) ui.notify(message);
+  const shownOnBar = boss && (contact?.hitTarget === (boss.id ?? boss.kind) || effect.bossCueFor === boss.kind);
+  if (message && !shownOnBar) ui.notify(message);
 }
 
 async function editTile(action) {
@@ -991,7 +992,23 @@ function resetCameraFraming() {
 
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
-  const lead = snap || reducedMotion || game.usingTelescope ? 0
+  const kraken = !game.usingTelescope && bosses.encounter?.id === 'kraken' ? bosses.encounter.mob : null;
+  // Keep the player's escape route and the Kraken's eyes in the same shot.
+  const view = kraken ? clamp(425 / canvas.width, 1.23, 2.35) : 1;
+  const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
+  const width = canvas.width * view * 100 / zoomLevels[zoomIndex];
+  const nextWidth = Math.abs(width - camera.width) < .1 ? width : camera.width + (width - camera.width) * factor;
+  if (nextWidth !== camera.width) {
+    const scale = nextWidth / camera.width;
+    input.pointer.x *= scale;
+    input.pointer.y *= scale;
+    camera.x += (camera.width - nextWidth) / 2;
+    camera.y += (camera.height - camera.height * scale) / 2;
+    camera.width = nextWidth;
+    camera.height = nextWidth * canvas.height / canvas.width;
+  }
+  const lead = kraken ? clamp((kraken.x - player.x) * .4, -camera.width * .24, camera.width * .24)
+    : snap || reducedMotion || game.usingTelescope ? 0
     : cameraLead(player, camera.width, bosses.encounter, time - bosses.enteredAt);
   const focusX = game.readingTempleSign && world.zone === WATER_TEMPLE_ZONE
     ? (world.items.find(item => item.kind === 'temple-sign')?.x ?? TEMPLE_ANCIENT_SIGN.x) - camera.width / 2
@@ -1021,11 +1038,13 @@ function updateCamera(dt, snap = false) {
     : Math.max(0, worldRows(world) * TILE - camera.height);
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
-  const baseY = clamp(centeredY + (underwaterY - centeredY) * camera.swimBlend + crawlOffset, worldMinY, maxY);
+  const above = canvas.clientHeight <= 500 ? .035 : .12;
+  const verticalLead = kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
+    : (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
+  const baseY = clamp(centeredY + verticalLead, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
   const targetY = baseY + signOffset;
   const y = clamp(targetY, minY, maxY);
-  const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   camera.x += (x - camera.x) * factor;
   camera.y += (y - camera.y) * factor;
 }

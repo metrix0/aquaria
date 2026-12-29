@@ -45,6 +45,7 @@ import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
+import { drawKrakenRafts, drawKrakenStorm, drawGeysers } from "./kraken-arena-art.js";
 import { drawContacts } from "./combat-feedback.js";
 import { drawBossArrival } from "./boss-hud.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
@@ -455,7 +456,7 @@ export function createRenderer(canvas) {
     const cx = Math.round(x), cy = Math.round(y + height / 2);
     characterLayer.begin(cx, cy);
     paintCharacter(actor, actor.appearance, options);
-    characterLayer.finish(spriteLight(world, cx, cy, conditions, surfaceLight, caveLight), cx, cy);
+    characterLayer.finish(spriteLight(world, cx, cy, conditions, surfaceLight, caveLight), cx, cy, options.outline);
   }
 
   function gradient(x, y, w, h, stops, from = y, to = y + h) {
@@ -5231,6 +5232,19 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         continue;
       if (bubble.y < camera.y - margin || bubble.y > camera.y + camera.height + margin)
         continue;
+      if (bubble.krakenId) {
+        const x = Math.round(bubble.x), y = Math.round(bubble.y);
+        const r = bubble.radius;
+        for (let i = 3; i > 0; i--) {
+          rect(x - Math.round(bubble.dx * .04 * i) - 2, y - Math.round(bubble.dy * .04 * i) - 2,
+            6 - i, 6 - i, "#552345bb");
+        }
+        rect(x - r - 1, y - r + 1, r * 2 + 2, r * 2 - 2, "#ff9963");
+        rect(x - r + 1, y - r - 1, r * 2 - 2, r * 2 + 2, "#ff9963");
+        rect(x - r + 1, y - r + 1, r * 2 - 2, r * 2 - 2, "#230e36");
+        rect(x - 2, y - 2, 3, 2, "#fff2c2");
+        continue;
+      }
       if (bubble.kind === "lionfish-spine") {
         ctx.save();
         ctx.translate(Math.round(bubble.x), Math.round(bubble.y));
@@ -5737,6 +5751,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
     const still = overview || reducedMotion;
+    const kraken = !inTemple && world.mobs.find(m => m.id === 'kraken-east' && m.health > 0);
+    const inKrakenFight = kraken?.engaged && !overview && !player.flightOrigin &&
+      Math.hypot(player.x - kraken.x, player.y - kraken.y) < 720;
+    if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
     const bend = plantMotion(world, camera, player, peers, time, conditions, still);
     terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow);
     if (!still) drawMotes(rect, world, camera, player, time, conditions);
@@ -5760,6 +5778,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow);
+    if (kraken) {
+      drawKrakenRafts(ctx, rect, kraken, camera, still);
+      drawGeysers(ctx, rect, kraken, still);
+    }
     if (!inTemple) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
@@ -5900,6 +5922,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
     litCharacter(world, player, {
+      outline: inKrakenFight,
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
       time,
@@ -6027,6 +6050,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     tintWater(camera, surface, water);
+    if (inKrakenFight && !player.downed && !(player.emoji?.timer > 0)) {
+      // Draw after the ocean tint so the locator survives the deepest dive.
+      const x = Math.round(player.x) - Math.round(camera.x);
+      const y = Math.round(player.y) - Math.round(camera.y) - 14;
+      for (let i = 0; i < 4; i++) rect(x - 8 + i * 2, y + i * 2, 16 - i * 4, 5, '#101f39');
+      for (let i = 0; i < 3; i++) rect(x - 6 + i * 2, y + i * 2 + 2, 12 - i * 4, 2, i ? '#43ffda' : '#eafffc');
+    }
     if (bossIntro && !still) drawBossArrival(ctx, camera, bossIntro);
     inkOverlay(camera, player);
     blindnessOverlay(camera, player);
