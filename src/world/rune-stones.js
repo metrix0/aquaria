@@ -45,7 +45,15 @@ export const MIN_RUNE_SPACING = 64*TILE;
 const FLOODED_RUNE_SPACING = 48*TILE;
 const activePowers = ['skyfin','fault','shoal','comet','pact','seaquake','riposte'];
 
-function siteAt(world, area, column, approximateFloor, offset) {
+function spacedApart(stones, area, x, y) {
+  for (const stone of stones) {
+    const flooded = area === 'flooded' && stone.area === 'flooded';
+    if (Math.hypot(stone.x - x, stone.y - y) < (flooded ? FLOODED_RUNE_SPACING : MIN_RUNE_SPACING)) return false;
+  }
+  return true;
+}
+
+function siteAt(world, area, column, approximateFloor, offset, stones) {
   const tx = WEST_EXTENSION + column + offset;
   const floor = area === 'sea' ? groundAt(tx) : approximateFloor;
   if (area === 'sea' && floor < WATER_ROW + 8) return;
@@ -55,23 +63,45 @@ function siteAt(world, area, column, approximateFloor, offset) {
   const x = (tx + .5)*TILE, y = row*TILE;
   if (protectedRuneSite(world,x,y)) return;
   if (![-1,0,1].every(dx => [1,2,3,4].every(dy => !tileAt(world,tx+dx,row-dy)))) return;
-  if (world.items.some(item => item.kind === 'rune'
-    ? Math.hypot(item.x-x,item.y-y) < (area === 'flooded' && item.area === 'flooded' ? FLOODED_RUNE_SPACING : MIN_RUNE_SPACING)
-    : Math.abs(item.x-x) < 26 && Math.abs(item.y-y) < 64)) return;
+  if (!spacedApart(stones, area, x, y)) return;
+  if (world.items.some(item => Math.abs(item.x-x) < 26 && Math.abs(item.y-y) < 64)) return;
   return {x,y};
 }
 
-function placeStone(world, area, index, anchors, random) {
+function supported(world, site) {
+  const tx = Math.floor(site.x / TILE);
+  const row = site.y / TILE;
+  return [-1, 0, 1].every(dx => tileAt(world, tx + dx, row));
+}
+
+// Resolve narrow ledges after the seeded draws so an old world's other
+// discoveries, power choices and claim tokens stay in sync.
+function supportedSite(world, rune, anchors) {
+  if (supported(world, rune) && spacedApart(world.runes.values(), rune.area, rune.x, rune.y)) return rune;
+  const origin = Math.floor(rune.x / TILE) - WEST_EXTENSION;
+  const row = rune.y / TILE;
+  const distanceToOrigin = ([column, floor]) => Math.hypot(column - origin, floor - row);
+  const nearby = anchors.slice().sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b));
+  const radius = rune.area === 'flooded' ? 22 : 12;
+  for (const [column, floor] of [[origin, row], ...nearby]) {
+    for (let distance = 0; distance <= radius; distance++) {
+      for (const offset of distance ? [-distance, distance] : [0]) {
+        const site = siteAt(world, rune.area, column, floor, offset, world.runes.values());
+        if (site && supported(world, site)) return site;
+      }
+    }
+  }
+}
+
+function reserveStone(world, area, index, anchors, random, sites) {
   for (const [column, floor] of shuffled(anchors,random)) {
     for (const offset of shuffled([-9,-6,-3,0,3,6,9],random)) {
-      const site = siteAt(world,area,column,floor,offset);
+      const site = siteAt(world, area, column, floor, offset, sites.keys());
       if (!site) continue;
       const rune = { kind:'rune', id:'rune-'+area+'-'+index, area, ...site,
         height:(3.5+Math.floor(random()*2)*.5)*TILE, mark:Math.floor(random()*8),
         name:'Tide stone', prompt:'Read tide stone' };
-      world.items.push(rune);
-      world.fixtureIds.add(rune.id);
-      world.runes.set(rune.id,rune);
+      sites.set(rune, anchors);
       return;
     }
   }
@@ -122,7 +152,6 @@ function dealOffers(stones, random) {
     for (const id of offers) counts.set(id,counts.get(id)+1);
     last = offers;
     rune.offers = shuffled(offers,random);
-    if (rune.receipt && !rune.offers.includes(rune.receipt.power)) rune.offers[2] = rune.receipt.power;
   }
 }
 
@@ -130,6 +159,7 @@ export function placeRunes(world, seed, receipts = {}) {
   let state = seed >>> 0;
   const random = () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
   world.runes = new Map();
+  const sites = new Map();
 
   // One quota for the entire island cave. Two are in widely separated
   // upper galleries. A third can be discovered on the deep descent.
@@ -138,7 +168,7 @@ export function placeRunes(world, seed, receipts = {}) {
     island.filter(([,y])=>y>=220 && y<320),
     island.filter(([,y])=>y>360)];
   const mainCount = 2+Math.floor(random()*2);
-  for (let i=0;i<mainCount;i++) placeStone(world,'mines',i,mainBands[i],random);
+  for (let i=0;i<mainCount;i++) reserveStone(world, 'mines', i, mainBands[i], random, sites);
 
   const jungle = jungleCaveStructures.map(([,x,y])=>[x,y]);
   const areas = [
@@ -152,8 +182,20 @@ export function placeRunes(world, seed, receipts = {}) {
   }
   for (const [area,anchors] of areas) {
     const count = area === 'sea' ? 1 : 2+Math.floor(random()*2);
-    for (let i=0;i<count;i++) placeStone(world,area,i,anchors,random);
+    for (let i=0;i<count;i++) reserveStone(world, area, i, anchors, random, sites);
+  }
+  dealOffers(sites.keys(), random);
+  for (const [rune, anchors] of sites) {
+    const site = supportedSite(world, rune, anchors);
+    if (!site) continue;
+    rune.x = site.x;
+    rune.y = site.y;
+    world.items.push(rune);
+    world.fixtureIds.add(rune.id);
+    world.runes.set(rune.id, rune);
   }
   restoreReceipts(world,receipts);
-  dealOffers(world.runes.values(),random);
+  for (const rune of world.runes.values()) {
+    if (rune.receipt && !rune.offers.includes(rune.receipt.power)) rune.offers[2] = rune.receipt.power;
+  }
 }

@@ -3699,7 +3699,8 @@ export function createRenderer(canvas) {
         continue;
       const { x, y } = item;
       if (item.kind === "rune") {
-        if (y >= camera.y && y - item.height <= camera.y + camera.height) drawRune(ctx,item);
+        if (y >= camera.y && y - item.height <= camera.y + camera.height)
+          drawRune(ctx, item, overview || reducedMotion ? 0 : time);
       } else if (item.kind === "gem-growth") {
         if (item.floor < top || item.floor > bottom + 3 || !activeGemGrowth(world, item)) continue;
         drawGemGrowth(polygon, rect, item, TILE);

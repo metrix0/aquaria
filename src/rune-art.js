@@ -11,10 +11,10 @@ export const RUNE_BREAK_SECONDS = .37;
 const transferStart = 1.11;
 const transferImpact = 1.28;
 const awakeningEnd = 1.94;
-const sealColor = '#b2ded8';
+const sealColor = '#33f5ea';
 const hotCore = '#f3ffec';
 const unit = t => Math.max(0, Math.min(1, t));
-const sealY = rune => -Math.round(rune.height * .62);
+const crystalY = rune => 21 - rune.height;
 const awakeningAge = rune => rune.flash ? Math.max(0, (performance.now() - rune.flash.at) / 1000) : Infinity;
 
 function path(ctx, points) {
@@ -37,50 +37,121 @@ function line(ctx, color, width, points) {
   ctx.stroke();
 }
 
-// The engraved seal shares the stone's transform and terrain lighting.
-function seal(ctx, y, mark, color) {
-  const leftNotch = mark & 1 ? y - 8 : y + 1;
-  const rightNotch = mark & 2 ? y + 2 : y - 7;
-  const main = [[-8, y - 4], [-3, y - 10], [5, y - 10], [8, y - 4],
-    [4, y + 2], [1, y + 8], [-2, y + 2], [-8, y - 4]];
-  line(ctx, '#091822', 4, main);
-  line(ctx, color, 1.5, main);
-  line(ctx, color, 1, [[-11, leftNotch - 3], [-11, leftNotch], [-8, leftNotch + 2]]);
-  line(ctx, color, 1, [[11, rightNotch - 3], [11, rightNotch], [8, rightNotch + 2]]);
-  line(ctx, color, 2, [[mark & 4 ? -2 : 3, y - 5], [1, y], [1, y + 3]]);
+// A broken brass tide dial behind the crystal. The gaps between the arcs
+// leave the crown open, and the stone's mark sets the engraved graduations.
+function drawDial(ctx, mark, active) {
+  ctx.save();
+  for (let i = 0; i < 32; i++) {
+    ctx.rotate(Math.PI / 16);
+    if (i === 31 || (i > 10 && i < 20)) continue;
+    const long = (i + 1) % 4 === 0;
+    ctx.fillStyle = long ? '#ffcd76' : '#b77941';
+    ctx.fillRect(-.6, -19, 1.2, long ? 4 : 2);
+    if (active && (i + mark) % 3 === 0) {
+      ctx.fillStyle = '#8cffff';
+      ctx.fillRect(-.6, -15, 1.2, 1.5);
+    }
+  }
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, -Math.PI / 2 + side * .2, -Math.PI / 2 + side * 1.82, side < 0);
+    ctx.strokeStyle = '#d19251';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
-export function drawRune(ctx, rune) {
-  const { x, y, height: h, mark, receipt } = rune;
-  const plinth = RUNE_HALF_WIDTH;
-  const crown = -h;
-  const center = sealY(rune);
-  const age = awakeningAge(rune);
-  const inscription = !receipt ? sealColor :
-    age < RUNE_BREAK_SECONDS ? POWERS[receipt.power].color : '#687977';
-  ctx.save();
-  ctx.translate(x, y);
+// Each half is a carved basalt fin with a bronze collar and a lit inner edge.
+function drawFin(ctx, center, active) {
+  const rim = active ? '#54e4f2' : '#507181';
+  const tip = center - 9;
+  facet(ctx, '#091423', [[6,-13],[8,-23],[15,center+3],[19,tip],[22,center+1],
+    [20,-23],[17,-17],[20,-10],[12,-5]]);
+  facet(ctx, '#30506a', [[9,-15],[10,-22],[16,center+3],[19,tip+4],[19,center+8],[14,-17]]);
+  facet(ctx, '#142940', [[16,center+7],[20,tip+6],[21,center+2],[18,-22],[14,-16]]);
+  facet(ctx, '#548aa0', [[8,-16],[10,-22],[16,center+3],[13,center+12]]);
+  line(ctx, rim, 1, [[8,-17],[10,-23],[15,center+4],[19,tip+1]]);
+  facet(ctx, '#a56734', [[11,-21],[18,-26],[20,-25],[18,-21],[12,-17]]);
+  line(ctx, '#ffd487', 1.3, [[11,-21],[18,-26],[20,-25]]);
+  line(ctx, '#112339', 1, [[14,-21],[18,-23]]);
+  facet(ctx, '#588099', [[15,-15],[18,-19],[19,-12],[15,-10]]);
+  ctx.fillStyle = rim;
+  ctx.fillRect(17, center + 5, 1, 4);
+}
 
-  facet(ctx, '#13212d', [[-plinth, 0], [-20, -6], [-15, -10], [-14, crown + 14],
-    [-7, crown + 2], [5, crown], [13, crown + 7], [17, crown + 17], [17, -11], [20, -7], [plinth, 0]]);
-  facet(ctx, '#354e57', [[-15, -8], [-13, crown + 15], [-6, crown + 4], [5, crown + 2],
-    [11, crown + 9], [12, -10], [6, -6], [-9, -6]]);
-  facet(ctx, '#212f40', [[5, crown + 2], [13, crown + 7], [16, crown + 17], [16, -10],
-    [12, -7], [9, crown + 16]]);
-  facet(ctx, '#728886', [[-13, crown + 15], [-7, crown + 2], [5, crown], [9, crown + 4],
-    [-5, crown + 5], [-11, crown + 16], [-13, -11], [-15, -8]]);
-  facet(ctx, '#4b6265', [[-20, -5], [-15, -10], [-9, -8], [12, -8], [17, -11],
-    [20, -7], [16, -4], [-16, -3]]);
-  facet(ctx, '#263846', [[-plinth, 0], [-20, -5], [-16, -3], [16, -4], [20, -7], [plinth, 0]]);
-  line(ctx, '#84928a', 1, [[-18, -5], [-12, -6], [-4, -5], [4, -5]]);
-  line(ctx, '#223843', 1.5, [[-12, crown + 16], [-7, crown + 15], [-5, crown + 10], [0, crown + 9]]);
-  line(ctx, '#1a2d39', 1.5, [[12, center + 5], [7, center + 10], [9, center + 15], [5, -11]]);
-  line(ctx, '#526e73', 1, [[-11, center + 12], [-7, center + 15], [-8, -12], [-4, -10]]);
-  ctx.fillStyle = '#82918a';
-  ctx.fillRect(-9, crown + 12, 2, 3);
-  ctx.fillRect(4, -13, 2, 2);
-  ctx.fillRect(-11, -8, 3, 1);
-  seal(ctx, center, mark, inscription);
+function drawCrystal(ctx, active, tint) {
+  facet(ctx, '#081729', [[0,-20],[9,-4],[7,5],[0,17],[-7,5],[-9,-4]]);
+  facet(ctx, active ? '#0862ac' : '#274258', [[0,-18],[8,-3],[6,5],[0,15],[-7,3],[-8,-4]]);
+  facet(ctx, active ? '#1698c6' : '#436073', [[0,-18],[0,-6],[-5,2],[-8,-4]]);
+  facet(ctx, active ? '#103783' : '#162939', [[0,-6],[8,-3],[6,5],[0,15],[3,3]]);
+  facet(ctx, active ? '#60fff2' : '#557481', [[0,-18],[8,-3],[3,-7],[0,-4]]);
+  facet(ctx, active ? '#9ffff4' : '#466174', [[-8,-4],[-5,0],[0,15],[-7,3]]);
+  if (!active) {
+    line(ctx, '#0b1b2b', 1.6, [[-6,-6],[1,-2],[-2,2],[4,7]]);
+    return;
+  }
+  facet(ctx, tint, [[0,-13],[4,-2],[0,10],[-4,0]]);
+  facet(ctx, hotCore, [[0,-10],[2,-2],[-1,7],[-2,-1]]);
+  line(ctx, '#ecffff', 1, [[-7,-5],[0,-18],[2,-14]]);
+  line(ctx, tint, 1, [[7,0],[5,5],[0,14]]);
+}
+
+export function drawRune(ctx, rune, time = 0) {
+  const center = crystalY(rune);
+  const age = awakeningAge(rune);
+  const active = !rune.receipt || age < RUNE_BREAK_SECONDS;
+  const tint = rune.receipt ? POWERS[rune.receipt.power].color : sealColor;
+  const phase = time * 1.85 + rune.mark;
+  ctx.save();
+  ctx.translate(rune.x, rune.y);
+  const edge = RUNE_HALF_WIDTH;
+  facet(ctx, '#101c31', [[-edge,0],[-edge,-5],[-17,-10],[-14,-16],[-9,-20],
+    [0,-17],[9,-20],[14,-16],[17,-10],[edge,-5],[edge,0]]);
+  ctx.save();
+  ctx.translate(0, center);
+  drawDial(ctx, rune.mark, active);
+  if (active) {
+    halo(ctx, 0, 0, 24, '#00d6ff', .35);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = tint;
+    ctx.fillRect(-.5, 7, 1, -center - 22);
+  }
+  ctx.translate(0, active ? Math.sin(phase) : 2);
+  drawCrystal(ctx, active, tint);
+  ctx.restore();
+
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    drawFin(ctx, center, active);
+    ctx.restore();
+  }
+
+  // The three inlays correspond to the actual choices on this stone.
+  facet(ctx, '#455772', [[-20,-5],[-15,-14],[-9,-16],[9,-16],[15,-14],[20,-5]]);
+  facet(ctx, '#0a1729', [[-17,-5],[-13,-14],[13,-14],[17,-5]]);
+  line(ctx, '#d3934d', 1, [[-18,-6],[-14,-14],[0,-16],[14,-14],[18,-6]]);
+  ctx.fillStyle = '#6b8293';
+  ctx.fillRect(-edge, -4, edge * 2, 1);
+  ctx.fillStyle = '#a77241';
+  ctx.fillRect(-16, -5, 32, 1);
+  for (const [i, power] of rune.offers.entries()) {
+    const color = active ? POWERS[power].color : rune.receipt.power === power ? '#dca859' : '#455465';
+    drawGlyph(ctx, power, -12 + i * 9, -13, 1, color);
+  }
+
+  if (active && time) {
+    for (let i = 0; i < 8; i++) {
+      const rise = (time * .32 + i * .375) % 1;
+      const side = i % 2 ? 1 : -1;
+      const x = side * Math.round(22 - 12 * rise + Math.sin(phase + i) * 3);
+      const y = Math.round(-12 - rise * (rune.height - 11));
+      ctx.globalAlpha = Math.sin(Math.PI * rise);
+      ctx.fillStyle = i % 3 ? tint : '#ffda86';
+      ctx.fillRect(x, y, 1, i % 2 ? 3 : 2);
+    }
+  }
   ctx.restore();
 }
 
@@ -125,8 +196,19 @@ function drawFracture(ctx, rune, center, color, age) {
     ctx.globalAlpha = (1 - shock) ** 2;
     facet(ctx, hotCore, [[-3, center + 13], [-1, center - 10], [6, center - 38], [3, center + 3]]);
   }
-  const fall = impactAge / .74;
+  const fall = impactAge / (transferStart - RUNE_BREAK_SECONDS);
   if (fall >= 1) return;
+  // The chosen power hangs in the broken crystal until the second strike.
+  const reach = 6 + 19 * Math.sin(Math.PI * fall);
+  const flick = 3 * Math.sin(impactAge * 41);
+  ctx.globalAlpha = .8;
+  for (const side of [-1, 1]) {
+    line(ctx, color, 1, [[0, center], [side * reach * .48, center + flick],
+      [side * reach * .36, center - 5], [side * reach, center - 8 + flick]]);
+  }
+  halo(ctx, 0, center, 17, color, .5);
+  ctx.globalAlpha = 1;
+  facet(ctx, hotCore, [[-2, center], [0, center - 8], [2, center], [0, center + 6]]);
   ctx.globalAlpha = (1 - fall) ** 1.3;
   for (let i = 0; i < 16; i++) {
     const side = i % 2 ? -1 : 1;
@@ -152,6 +234,8 @@ function drawTransfer(ctx, rune, center, color, age, recipient) {
     const point = t => [x * t + Math.sin(Math.PI * t) * bend,
       center + (y - center) * t - Math.sin(Math.PI * t) * 18];
     const strike = [point(unit(progress - .62)), point(unit(progress - .28)), point(progress)];
+    const [tipX, tipY] = strike[2];
+    halo(ctx, tipX, tipY, 15, color, .55);
     ctx.globalAlpha = .72;
     line(ctx, color, 5 - 2 * progress, strike);
     ctx.globalAlpha = 1;
@@ -172,11 +256,13 @@ export function drawRuneLight(ctx, rune, quiet, recipient) {
   const age = awakeningAge(rune);
   const power = POWERS[rune.receipt?.power];
   if (rune.receipt && age >= awakeningEnd) return;
-  const center = sealY(rune);
+  const center = crystalY(rune);
   ctx.save();
   ctx.translate(rune.x, rune.y);
   if (!power) {
-    halo(ctx, 0, center, 24, sealColor, .22);
+    ctx.globalCompositeOperation = 'lighter';
+    halo(ctx, 0, center, 35, '#168dff', .12);
+    halo(ctx, 0, center, 11, sealColor, .31);
   } else if (quiet) {
     halo(ctx, 0, center, 24, power.color, .3 * (1 - age / awakeningEnd));
   } else {

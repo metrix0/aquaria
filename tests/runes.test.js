@@ -26,7 +26,7 @@ test('each cave biome has two or three stones with headroom and the sea has one'
     assert.equal(protectedRuneSite(g.world,r.x,r.y),false,id);
     combinations.add([...r.offers].sort().join(','));
     const tx=Math.floor(r.x/TILE), row=r.y/TILE;
-    assert.ok(tileAt(g.world,tx,row));
+    for (let dx = -sideCells; dx <= sideCells; dx++) assert.ok(tileAt(g.world, tx + dx, row), id);
     for (let dy = 1; dy <= Math.ceil(r.height / TILE); dy++) {
       for (let dx = -sideCells; dx <= sideCells; dx++) assert.equal(tileAt(g.world, tx + dx, row - dy), 0, id);
     }
@@ -36,6 +36,20 @@ test('each cave biome has two or three stones with headroom and the sea has one'
   assert.equal(combinations.size,g.world.runes.size);
   assert.equal(counts.get('sea'),1);
   for (const id of ['mines','jungle','crypt','flooded']) assert.ok([2,3].includes(counts.get(id)));
+});
+
+test('moving a flooded stone off a ledge preserves its choices and the nearby sea stone', () => {
+  const game = createGame({ weatherSeed: 561989691, world: {} });
+  const { runes } = game.world;
+  const moved = runes.get('rune-flooded-1');
+  assert.deepEqual(moved.offers, ['scavenger', 'shoal', 'spring']);
+  assert.equal([...runes.values()].filter(r => r.area === 'flooded').length, 3);
+  const sea = runes.get('rune-sea-0');
+  assert.deepEqual(sea.offers, ['fault', 'gill', 'feather']);
+  assert.ok(Math.hypot(moved.x - sea.x, moved.y - sea.y) >= MIN_RUNE_SPACING);
+  for (const dx of [-1, 0, 1]) {
+    assert.ok(tileAt(game.world, Math.floor(moved.x / TILE) + dx, moved.y / TILE));
+  }
 });
 
 test('thirty distinct powers scale with rank and appear across seeds', () => {
@@ -54,6 +68,8 @@ test('thirty distinct powers scale with rank and appear across seeds', () => {
     for (let i=0;i<main.length;i++) for (const r of main.slice(i+1)) assert.ok(Math.hypot(main[i].x-r.x,main[i].y-r.y)>=MIN_RUNE_SPACING);
     for (const r of world.runes.values()) {
       assert.ok(!protectedRuneSite(world,r.x,r.y));
+      const tx = Math.floor(r.x / TILE);
+      for (const dx of [-1, 0, 1]) assert.ok(tileAt(world, tx + dx, r.y / TILE), `${r.id} overhangs at seed ${seed}`);
       r.offers.forEach(id=>discovered.add(id));
     }
   }
