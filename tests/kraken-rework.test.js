@@ -192,8 +192,9 @@ test('Kraken draws back existing arms, sweeps through the target once and takes 
         Math.hypot(mob.x + p.x - player.x, mob.y + p.y - player.y - player.height/2) <= p.radius + 14)));
     }
   }
-  assert.ok(launch >= 1 && contact - launch >= .5);
-  assert.ok(recovery > contact && end - recovery >= .9);
+  assert.ok(launch >= .9 && launch < 1);
+  assert.ok(contact - launch >= .4 && contact - launch < .65);
+  assert.ok(recovery > contact && end - recovery >= .7 && end - recovery < .8);
   assert.equal(player.health, 76);
   assert.equal(effects.filter(e => e.color === '#d9faff').length, 1);
 });

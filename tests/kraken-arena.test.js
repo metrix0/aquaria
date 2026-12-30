@@ -127,3 +127,26 @@ test('the ink nova stays centered on the warning ring as the swimmer escapes', (
   assert.equal(player.health, 100);
   assert.ok(world.projectiles.some(p => p.krakenId === boss.id));
 });
+
+
+test('summoned squids fire through the surface at raft riders while reef squid ink stays underwater', () => {
+  const { world, player, boss, tick } = arena();
+  Object.assign(boss, { attackMode: 'idle', windup: 0, attackTimer: 0, attackIndex: 2, breakTarget: null });
+  tick();
+  assert.equal(boss.attackMode, 'summon');
+  tick(60);
+  const squid = world.mobs.find(m => m.krakenMinion);
+  assert.ok(squid);
+  world.mobs = [boss, squid];
+  boss.attackTimer = 10;
+  Object.assign(squid, { x: player.x, y: player.y + 135, dx: 0, dy: 0, attackTimer: 0 });
+  tick(22);
+  assert.ok(world.projectiles.some(p => p.krakenId === boss.id && p.dy < 0));
+  tick(55);
+  assert.equal(player.health, 91);
+  assert.equal(player.grounded, true);
+  Object.assign(squid, { krakenMinion: false, bossId: undefined, attackTimer: 0 });
+  tick(60);
+  assert.equal(world.projectiles.length, 0);
+  assert.equal(squid.windup, 0);
+});

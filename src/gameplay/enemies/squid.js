@@ -43,17 +43,19 @@ export function stepSquid(world, player, mob, dt, time, effects, ctx) {
       if (Math.abs(toPlayerX) > 2) mob.facing = toPlayerX < 0 ? -1 : 1;
       targetDx = -mob.facing * 12;
       targetDy = clamp(toPlayerY * 0.25, -14, 14);
-      if (mob.windup === 0 && playerInWater) {
-        const baseAngle = Math.atan2(toPlayerY, toPlayerX);
+      if (mob.windup === 0 && (playerInWater || bossEngaged)) {
+        const muzzle = mob.facing * 9;
+        const baseAngle = Math.atan2(toPlayerY, mob.krakenMinion ? toPlayerX - muzzle : toPlayerX);
         const projectiles = world.projectiles ?? (world.projectiles = []);
         const spread = mob.krakenMinion ? [0] : [-0.17, 0, 0.17];
         for (const [idx, offset] of spread.entries()) {
           const angle = baseAngle + offset;
-          const speed = offset === 0 ? 128 : 116;
+          const speed = mob.krakenMinion ? 174 : offset === 0 ? 128 : 116;
           projectiles.push({
             kind: 'paint-bubble',
             krakenId: mob.bossId,
-            x: mob.x + mob.facing * 9,
+            piercesSurface: !!mob.krakenMinion,
+            x: mob.x + muzzle,
             y: mob.y,
             dx: Math.cos(angle) * speed,
             dy: Math.sin(angle) * speed,
@@ -83,7 +85,7 @@ export function stepSquid(world, player, mob, dt, time, effects, ctx) {
       } else {
         targetDy = Math.sin(time * 2.1 + mob.phase) * 16;
       }
-      if (playerInWater && mob.cooldown === 0 && (bossEngaged || dist < 175)) {
+      if (mob.cooldown === 0 && (bossEngaged || (playerInWater && dist < 175))) {
         mob.attackTimer -= dt;
         if (mob.attackTimer <= 0 && dist > 26) mob.windup = 0.42 / attackRate;
       }
@@ -114,8 +116,8 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
 
   if (
     bubble.life <= 0 ||
-    ny - bubble.radius < WATER + 4 ||
-    !waterTileAt(world, tx, ty) ||
+    (!bubble.piercesSurface && ny - bubble.radius < WATER + 4) ||
+    (ny >= WATER && !waterTileAt(world, tx, ty)) ||
     waterwayAt(tx, ty) ||
     solidAt(world, tx, ty, player)
   ) {
@@ -134,7 +136,7 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
 
   if (
     !player.flightOrigin &&
-    playerInWater &&
+    (playerInWater || bubble.piercesSurface) &&
     Math.hypot(bubble.x - px, bubble.y - py) <= bubble.radius + 7
   ) {
     const effect = {
@@ -175,7 +177,7 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
       player.dx = clamp(bubble.dx * 0.65, -95, 95);
       player.dy = clamp(bubble.dy * 0.55 - 10, -80, 80);
       const loss = takeDamage(player, bubble.krakenId ? 9 : 15);
-      player.oxygen = Math.max(0, player.oxygen - 2);
+      if (playerInWater) player.oxygen = Math.max(0, player.oxygen - 2);
       if (!bubble.krakenId) effect.message = 'Hit by squid ink bubble! −' + loss + ' health';
     }
     effects.push(effect);

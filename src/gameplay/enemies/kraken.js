@@ -39,7 +39,7 @@ export const KRAKEN_TERRITORY = Object.freeze({
 export const KRAKEN_DEVOUR = Object.freeze({ lash: .84, wrap: .28, pull: 1.28 });
 export const KRAKEN_DEVOUR_DURATION = KRAKEN_DEVOUR.lash + KRAKEN_DEVOUR.wrap + KRAKEN_DEVOUR.pull;
 // How far (in blocks) the Kraken may drift from its lair: forward toward intruders, back, and up/down.
-export const KRAKEN_ROAM = Object.freeze({ forward: 5, back: 3, vertical: 4, speed: 78 });
+export const KRAKEN_ROAM = Object.freeze({ forward: 5, back: 3, vertical: 4, speed: 94 });
 // Central aiming reference, vertical reach and time to dodge the grab.
 export { KRAKEN_TENTACLE_ROOT };
 export const KRAKEN_VERTICAL_REACH = 560;
@@ -60,7 +60,7 @@ export function releaseKrakenGrab(mob, effects) {
 
 // Below this share of health the Kraken attacks faster.
 export const KRAKEN_ENRAGE_AT = 0.5;
-const ENRAGED_TEMPO = .86;
+const ENRAGED_TEMPO = .79;
 
 export function krakenTerritoryX(mob) {
   return krakenBarrierX(mob) + KRAKEN_TERRITORY.radius * TILE;
@@ -481,7 +481,7 @@ function unleashInkBurst(world, mob, player, px, py, effects) {
   const colors = ['#07080d', '#141821', '#261435'];
   for (let i = 0; i < boltCount; i++) {
     const angle = baseAngle + (i / boltCount) * Math.PI * 2;
-    const speed = i % 2 === 0 ? 155 : 132;
+    const speed = i % 2 === 0 ? 190 : 162;
     projectiles.push({
       kind: 'paint-bubble',
       krakenId: mob.id,
@@ -621,7 +621,7 @@ function stepStrike(world, mob, player, px, py, inWater, dt, effects) {
     mob.tentacleReach = 0;
     mob.gripOffset = null;
     mob.breakTarget = null;
-    mob.attackTimer = mob.enraged ? .82 : 1.45;
+    mob.attackTimer = mob.enraged ? .58 : 1.05;
     mob.retreat = .9;
   }
 }
@@ -721,17 +721,17 @@ export function stepKraken(world, player, mob, dt, time, effects) {
       if (mob.attackMode === 'geysers') {
         eruptGeysers(world, mob, player, effects);
         mob.attackMode = 'idle';
-        mob.attackTimer = 1.05;
+        mob.attackTimer = .8;
       } else if (mob.attackMode === 'summon') {
         spawnKrakenSquids(world, mob, px, py, effects);
         mob.attackMode = 'idle';
         mob.tentacleReach = 0;
-        mob.attackTimer = 2.4 * tempo;
+        mob.attackTimer = 1.9 * tempo;
       } else if (mob.attackMode === 'ink-burst') {
         unleashInkBurst(world, mob, player, px, py, effects);
         mob.attackMode = 'idle';
         mob.tentacleReach = 0;
-        mob.attackTimer = 1.9 * tempo;
+        mob.attackTimer = 1.5 * tempo;
       } else if (KRAKEN_STRIKES[mob.attackMode]) {
         launchStrike(mob, aim, originX, originY);
       }
@@ -760,6 +760,9 @@ export function stepKraken(world, player, mob, dt, time, effects) {
       ? krakenDeckAt(world, px, player.width) : null;
     if (mob.enraged && Math.abs(py - WATER) <= 64 && mob.attackIndex % 2 === 1) {
       mode = 'geysers';
+      mob.attackIndex++;
+    } else if (deck && !activeSquids && mob.attackIndex % 3 === 2) {
+      mode = 'summon';
       mob.attackIndex++;
     } else if (deck) {
       mode = 'smash';
@@ -795,7 +798,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
     mob.strikeSide = px < originX ? -1 : 1;
     mob.aim = mode === 'smash' ? { x: deck.x, y: deck.top } : { x: px, y: py };
     mob.strikeImpact = false;
-    mob.windup = mode === 'geysers' ? 1.26 : mode === 'ink-burst' ? 1.04 : (KRAKEN_STRIKES[mode]?.windup ?? .95) * tempo;
+    mob.windup = mode === 'geysers' ? .98 : (KRAKEN_STRIKES[mode]?.windup ?? .9) * tempo;
     mob.windupTotal = mob.windup;
     if (mode === 'summon') mob.sonarTime = 1.2;
   }

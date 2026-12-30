@@ -42,9 +42,9 @@ function approxCubicLength(p0, p1, p2, p3) {
 export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -8, y: -96 });
 export const KRAKEN_RELEASE_TIME = .92;
 export const KRAKEN_STRIKES = Object.freeze({
-  smash: { windup: 1.04, drive: .64, liveAt: 1, hold: .22, recover: .8, range: 660 },
-  tackle: { windup: 1.12, drive: .82, liveAt: .65, hold: .24, recover: .94, range: 280 },
-  grab: { windup: 1.26, drive: 1.02, liveAt: .9, hold: .24, recover: 1.06, range: 480 },
+  smash: { windup: .87, drive: .48, liveAt: 1, hold: .18, recover: .63, range: 660 },
+  tackle: { windup: .94, drive: .62, liveAt: .65, hold: .2, recover: .72, range: 280 },
+  grab: { windup: 1.04, drive: .76, liveAt: .9, hold: .2, recover: .82, range: 480 },
 });
 
 const smooth = t => t * t * (3 - 2 * t);
