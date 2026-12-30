@@ -1,5 +1,5 @@
 import { WATER, clamp } from './world/generation.js';
-import { KRAKEN_PIXEL as PX, KRAKEN_STRIKES, KRAKEN_TENTACLE_ROOT, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, armRadius, bodyArms } from './gameplay/enemies/kraken-pose.js';
+import { KRAKEN_PIXEL as PX, KRAKEN_TENTACLE_ROOT, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, armRadius, bodyArms } from './gameplay/enemies/kraken-pose.js';
 
 export const KRAKEN_BAR_Y = -368;
 
@@ -231,7 +231,7 @@ function createPixelBuffer(width, height, originX, originY) {
 // together. Each stroke narrows with the local radius of the muscle.
 function paintArm(mainBuf, pts, {
   r0 = 6.5, r1 = 1.1, underSide = 1, suckerSpacing = 6.5,
-  showSuckers = true, back = false, phase = 0, charge = 0,
+  showSuckers = true, back = false, phase = 0,
 } = {}) {
   const layer = mainBuf.layer ??= createPixelBuffer(mainBuf.w, mainBuf.h, mainBuf.originX, mainBuf.originY);
   const n = pts.length;
@@ -265,12 +265,7 @@ function paintArm(mainBuf, pts, {
     layer.disc(p.x + p.nx * offset * p.r, p.y + p.ny * offset * p.r, width * p.r, color);
   }
 
-  // The gold edge advances from the shoulder to the tip as the strike becomes live.
-  for (const p of joints) {
-    const lit = charge > 0 && p.distance <= distance * charge;
-    const rim = charge > 0 ? (lit ? C_FLARE : C_CHARGED) : (back ? C_DEEP : C_INDIGO);
-    stroke(p, 0, lit ? 1.19 : charge > 0 ? 1.12 : 1, rim);
-  }
+  for (const p of joints) stroke(p, 0, 1, back ? C_DEEP : C_INDIGO);
   if (showSuckers) {
     for (const p of joints) stroke(p, .46, .55, back ? C_PAD_INNER : C_PAD_DARK);
     for (const p of joints) stroke(p, .61, .26, back ? C_PAD_DARK : C_PAD);
@@ -307,7 +302,7 @@ function paintArm(mainBuf, pts, {
       const x = p.x + p.nx * p.r * .72, y = p.y + p.ny * p.r * .72;
       const angle = Math.atan2(-p.nx, p.ny);
       layer.blotch(x, y, r * 1.16, r * .93, angle, back ? C_DEEP : C_PAD_INNER);
-      layer.blotch(x, y - .25, r, r * .74, angle, p.distance <= distance * charge ? C_FLARE : back ? C_PAD : C_PAD_LIT);
+      layer.blotch(x, y - .25, r, r * .74, angle, back ? C_PAD : C_PAD_LIT);
       if (r > .9) {
         layer.blotch(x, y, r * .61, r * .42, angle, back ? C_PAD_INNER : C_PAD_DARK);
         if (!back) layer.disc(x - r * .42, y - r * .54, .38, C_PAD_EDGE);
@@ -490,35 +485,8 @@ const EYE_ROWS = [
   '.........dddddd.....',
 ];
 
-export function krakenStrikeWarning(mob) {
+function krakenStrikeWarning(mob) {
   return mob.windup > 0 || (mob.actionTime > 0 && !mob.strikeImpact && !mob.armRecovering);
-}
-
-const warnings = {
-  geysers: 'Geysers · Find a gap',
-  smash: 'Raft smash · Jump away',
-  grab: 'Grab · Swim aside',
-  tackle: 'Sweep · Swim clear',
-  'ink-burst': 'Ink nova · Leave ring',
-  summon: 'Squids · Dodge ink',
-};
-
-export function krakenCue(mob) {
-  if (mob.devour) return 'Boundary · Pulled back';
-  if (mob.surgeTime > 0) return 'Phase II · Wrath of the deep';
-  if (mob.grabbing) return 'Grabbed · Hit the arm';
-  if (krakenStrikeWarning(mob)) return warnings[mob.attackMode];
-  if (mob.territoryWarning > 0) return 'Turn back ←';
-  if (mob.stance === 'diving') return 'Follow the dive ↓';
-  return mob.enraged ? 'Phase II' : '';
-}
-
-export function krakenCountdown(mob) {
-  const spec = KRAKEN_STRIKES[mob.attackMode];
-  if (!mob.windup && !spec) return 0;
-  const travel = spec ? spec.drive * spec.liveAt : 0;
-  const elapsed = mob.windup > 0 ? -mob.windup : spec.drive + spec.hold + spec.recover - mob.actionTime;
-  return clamp((travel - elapsed) / ((mob.windupTotal || spec?.windup || mob.windup) + travel), 0, 1);
 }
 
 function drawKrakenEyes(rect, mob, player) {
@@ -665,7 +633,6 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   const extended = [];
   for (const arm of arms) {
     if (arm.back) continue;
-    if (arm.active && (krakenStrikeWarning(mob) || mob.grabbing)) arm.charge = Math.max(.01, 1 - krakenCountdown(mob));
     if (arm.active && arm.pixels.some(p =>
       p.x - p.radius < -BUF_OX + 2 || p.x + p.radius > BUF_W - BUF_OX - 2 ||
       p.y - p.radius < -BUF_OY + 2 || p.y + p.radius > BUF_H - BUF_OY - 2)) {
@@ -793,20 +760,12 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   ctx.restore();
 
   if (mob.windup > 0 && mob.attackMode === 'ink-burst') {
-    // Fixed perimeter and advancing fill share the exact damage centre and radius.
-    const y = KRAKEN_TENTACLE_ROOT.y;
-    const charge = 1 - krakenCountdown(mob);
+    const radius = NOVA_RADIUS * (1 - mob.windup / mob.windupTotal);
     ctx.save();
-    ctx.fillStyle = '#ff753338';
+    ctx.fillStyle = '#32174a55';
     ctx.beginPath();
-    ctx.arc(0, y, NOVA_RADIUS * charge, 0, Math.PI * 2);
+    ctx.arc(0, KRAKEN_TENTACLE_ROOT.y, radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.setLineDash([10, 5]);
-    ctx.strokeStyle = '#ffcb6e';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, y, NOVA_RADIUS, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
   } else if ((mob.sonarTime ?? 0) > 0) {
     const elapsed = 1.2 - mob.sonarTime;

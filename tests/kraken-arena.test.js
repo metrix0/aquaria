@@ -6,7 +6,7 @@ import { movePlayer } from '../src/gameplay/player.js';
 import { stepKraken } from '../src/gameplay/enemies/kraken.js';
 import { NOVA_RADIUS, KRAKEN_TENTACLE_ROOT } from '../src/gameplay/enemies/kraken-pose.js';
 import { KRAKEN_RAFTS, RISE_TIME, krakenDeckAt, raftHeight, raftReturnTime } from '../src/gameplay/kraken-rafts.js';
-import { getActiveKrakenBoss, krakenCountdown, krakenCue } from '../src/kraken-art.js';
+import { getActiveKrakenBoss } from '../src/kraken-art.js';
 
 function arena() {
   const game = createGame();
@@ -26,10 +26,9 @@ function arena() {
 test('jumping onto the next pallet dodges the swing but the marked raft still breaks', () => {
   const { world, player, boss, tick } = arena();
   assert.equal(boss.breakTarget, 1);
-  assert.match(krakenCue(boss), /Jump/);
-  assert.equal(krakenCountdown(boss), 1);
+  assert.equal(boss.attackMode, 'smash');
   tick(63);
-  assert.ok(boss.actionTime > 0 && krakenCountdown(boss) < .4);
+  assert.ok(boss.actionTime > 0 && !boss.strikeImpact);
   tick(1, { right: true, up: true, jump: true });
   tick(38, { right: true, up: true });
   tick(30);
@@ -70,7 +69,7 @@ test('melee from the inner raft hits the Kraken and the phase change protects th
   tick(30);
   assert.equal(boss.health, boss.maxHealth / 2);
   assert.ok(boss.surgeTime > 0);
-  assert.match(krakenCue(boss), /Phase II/);
+  assert.ok(boss.enraged);
   assert.equal(boss.breakTarget, null);
   tick(87);
   assert.equal(krakenDeckAt(world, raft.x), raft);
@@ -92,7 +91,7 @@ test('the breach clears only boss ink, then geysers hit marked lanes and spare t
   assert.deepEqual(world.projectiles, [other]);
   for (let i = 0; i < 230 && !boss.windup; i++) step();
   assert.equal(boss.attackMode, 'geysers');
-  assert.match(krakenCue(boss), /gap/);
+  assert.ok(boss.windup > 0);
   const marked = { ...player };
   world.combatTargets = [player, marked];
   player.x += 44;

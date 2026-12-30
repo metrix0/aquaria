@@ -456,7 +456,7 @@ export function createRenderer(canvas) {
     const cx = Math.round(x), cy = Math.round(y + height / 2);
     characterLayer.begin(cx, cy);
     paintCharacter(actor, actor.appearance, options);
-    characterLayer.finish(spriteLight(world, cx, cy, conditions, surfaceLight, caveLight), cx, cy, options.outline);
+    characterLayer.finish(spriteLight(world, cx, cy, conditions, surfaceLight, caveLight), cx, cy);
   }
 
   function gradient(x, y, w, h, stops, from = y, to = y + h) {
@@ -5922,7 +5922,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
     litCharacter(world, player, {
-      outline: inKrakenFight,
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
       time,
@@ -6050,13 +6049,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     tintWater(camera, surface, water);
-    if (inKrakenFight && !player.downed && !(player.emoji?.timer > 0)) {
-      // Draw after the ocean tint so the locator survives the deepest dive.
-      const x = Math.round(player.x) - Math.round(camera.x);
-      const y = Math.round(player.y) - Math.round(camera.y) - 14;
-      for (let i = 0; i < 4; i++) rect(x - 8 + i * 2, y + i * 2, 16 - i * 4, 5, '#101f39');
-      for (let i = 0; i < 3; i++) rect(x - 6 + i * 2, y + i * 2 + 2, 12 - i * 4, 2, i ? '#43ffda' : '#eafffc');
-    }
     if (bossIntro && !still) drawBossArrival(ctx, camera, bossIntro);
     inkOverlay(camera, player);
     blindnessOverlay(camera, player);

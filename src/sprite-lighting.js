@@ -64,18 +64,11 @@ export function createSpriteLayer(canvas, ctx, radius) {
     brush.save();
     brush.translate(radius - x, radius - y);
   }
-  function finish(light, x = 0, y = 0, outline = false) {
+  function finish(light, x = 0, y = 0) {
     brush.restore();
     edge.clearRect(0, 0, size, size);
     edge.drawImage(art, 0, 0);
     edge.globalCompositeOperation = 'source-in';
-    if (outline) {
-      edge.fillStyle = '#0a1327';
-      edge.fillRect(0, 0, size, size);
-      for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
-        ctx.drawImage(mask, x - radius + dx, y - radius + dy);
-      }
-    }
     edge.fillStyle = light.color;
     edge.fillRect(0, 0, size, size);
     edge.globalCompositeOperation = 'destination-out';

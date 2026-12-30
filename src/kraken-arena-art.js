@@ -1,10 +1,9 @@
 import { WATER, clamp } from './world/generation.js';
 import { KRAKEN_RAFTS, REBUILD_TIME, raftHeight, raftReturnTime } from './gameplay/kraken-rafts.js';
 import { SURGE_DURATION, SURGE_IMPACT } from './gameplay/enemies/kraken-pose.js';
-import { GEYSER_OFFSETS, GEYSER_RADIUS, GEYSER_TIME } from './gameplay/enemies/kraken.js';
-import { krakenCountdown } from './kraken-art.js';
+import { GEYSER_OFFSETS, GEYSER_TIME } from './gameplay/enemies/kraken.js';
 
-function drawDeck(rect, raft, y, warning, time) {
+function drawDeck(rect, raft, y, time) {
   const { x, width, pallet } = raft;
   const left = x - width / 2;
   const dark = '#301e28';
@@ -49,22 +48,6 @@ function drawDeck(rect, raft, y, warning, time) {
       rect(x + side * (width / 2 + 7) - 6 - crest, WATER + 3, 12, 1, '#92e9e4');
     }
   }
-  if (warning > 0) {
-    // Light the whole dangerous span. The two embers meet on impact.
-    rect(left, y - 2, width, 4, '#872738');
-    rect(left, y - 2, width, 2, '#ff703d');
-    const fill = Math.round(width * warning / 2);
-    for (const side of [-1, 1]) {
-      const tip = x + side * (width / 2 - fill);
-      rect(side < 0 ? left : tip, y - 2, fill, 3, '#ffcf54');
-      rect(tip - 2, y - 4, 4, 6, '#fffaab');
-      const edge = x + side * (width / 2 - 4);
-      for (let i = 0; i < 3; i++) {
-        rect(edge - 5 + i, y - 13 + i * 2, 10 - i * 2, 3, '#612438');
-        rect(edge - 4 + i, y - 13 + i * 2, 8 - i * 2, 2, '#ffcc59');
-      }
-    }
-  }
 }
 
 export function drawKrakenRafts(ctx, rect, mob, camera, still) {
@@ -99,9 +82,7 @@ export function drawKrakenRafts(ctx, rect, mob, camera, still) {
         if (by > WATER) rect(x, by, i % 3 + 1, 2, '#c9fcffbb');
       }
     }
-    const target = mob.breakTarget === raft.index && !mob.strikeImpact;
-    const warning = target ? Math.max(.01, 1 - krakenCountdown(mob)) : 0;
-    drawDeck(rect, raft, y, warning, time);
+    drawDeck(rect, raft, y, time);
     if (left > 0) rect(raft.x - raft.width / 2, y, raft.width, 11, '#007ea480');
   }
 }
@@ -116,30 +97,11 @@ export function drawGeysers(ctx, rect, mob, still) {
   for (const offset of GEYSER_OFFSETS) {
     const x = Math.round(center + offset);
     if (charging) {
-      const charge = 1 - krakenCountdown(mob);
-      rect(x - GEYSER_RADIUS, WATER - 95, GEYSER_RADIUS * 2, 163, '#ff582b35');
-      // A pair of upward chevrons stays visible over both sky and tentacles.
-      for (const side of [-1, 1]) {
-        const edge = x + side * GEYSER_RADIUS;
-        for (let j = 0; j < 10; j++) {
-          const y = WATER - 94 + j * 16;
-          rect(edge - 1, y, 3, 9, '#5f143c99');
-          rect(edge, y, 1, 7, '#ffd469');
-        }
-        for (let j = 0; j < 2; j++) {
-          const y = WATER - 76 + j * 10 - Math.round(charge * 11);
-          for (let i = 0; i < 4; i++) {
-            const sx = x + side * i * 3;
-            rect(sx - 3, y + i * 2, 6, 6, '#68213c');
-            rect(sx - 2, y + i * 2 + 1, 4, 3, j === 0 ? '#fff8b5' : '#ffb936');
-          }
-        }
-      }
-      rect(x - GEYSER_RADIUS, WATER - 2, GEYSER_RADIUS * 2, 5, '#9e2532');
-      rect(x - GEYSER_RADIUS, WATER - 2, GEYSER_RADIUS * 2, 2, '#ffdf77');
-      for (let i = 0; i < 16; i++) {
-        const y = WATER + 40 - (t * 88 + i * 17) % (52 + 64 * charge);
-        rect(x + (i * 19 % 32) - 16, Math.round(y), 3, 4, i % 2 ? '#ffae4c' : '#fff6af');
+      // Churning water precedes the eruption.
+      const swell = 1 - mob.windup / mob.windupTotal;
+      for (let i = 0; i < 18; i++) {
+        const y = WATER + 32 - (t * 88 + i * 17) % (34 + 17 * swell);
+        rect(x + (i * 19 % 32) - 16, Math.round(y), 3, 3, i % 2 ? '#9cebf5' : '#edfff4');
       }
     } else {
       const crest = (1 - age * age) * (still ? 1 : Math.min(1, .4 + age * 4));

@@ -353,7 +353,7 @@ test('Kraken native HUD boss health bar markup and helpers handle proximity, enr
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="kraken-boss-bar"/);
   assert.match(html, /class="boss-bar-name">KRAKEN<\/strong>/);
-  assert.match(html, /id="kraken-enraged-tag"/);
+  assert.doesNotMatch(html, /kraken-enraged-tag|kraken-coils|kraken-portrait|kraken-arms/);
   assert.match(html, /id="kraken-hp-fill"/);
   assert.match(html, /id="kraken-hp-ghost"/);
 
