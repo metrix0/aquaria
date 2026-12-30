@@ -102,7 +102,7 @@ import {
   waterTempleLightSources,
   undergroundAmbientAt,
 } from "./world/underground-lighting.js";
-import { atmosphereTint, auroraWorldX, auroraBloomWorldX, hasBackgroundWall, nightShadeAlpha } from "./world/atmosphere.js";
+import { atmosphereTint, auroraWorldX, auroraBloomWorldX, nightShadeAlpha } from "./world/atmosphere.js";
 import { createSceneAtmosphere } from "./world/scene-atmosphere.js";
 import { drawBiomeEvents, drawSkyBanks, rainDensity } from "./world/immersion.js";
 import { drawMovingLights, groundShadow, movingLights } from "./world/scene-lighting.js";
@@ -2723,24 +2723,41 @@ export function createRenderer(canvas) {
         data[i + 2] = 22;
       }
     }
+    const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    // Interpolate the lightmap within the scene, then trim its darkness at
+    // the silhouette. Open sky and water cannot receive cave shadows.
+    const shadowClip = inTemple ? null : new Path2D();
+    const nightTerrainLight = 1 - clamp(darkness, 0, 1) * .68;
     for (let x = left; x < right; x++) {
       let pixel = (x - left) * 4;
+      let shadowTop = null;
       for (let y = top; y < bottom; y++, pixel += width * 4) {
-        const naturalLight = (world?.zone === WATER_TEMPLE_ZONE ? 0 : surfaceLight.at(x, y)) * (hasBackgroundWall(x, y) ? .22 : 1) * (tileAt(world, x, y) ? 1 - clamp(darkness, 0, 1) * .68 : 1);
+        const material = tileAt(world, x, y);
+        const wall = !inTemple && y >= firstCaveRows[x];
+        if (shadowClip) {
+          if (material || wall) {
+            shadowTop ??= y;
+          } else if (shadowTop !== null) {
+            shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (y - shadowTop) * TILE);
+            shadowTop = null;
+          }
+        }
+        const naturalLight = inTemple ? 0 : surfaceLight.at(x, y) *
+          (wall ? .22 : 1) * (material ? nightTerrainLight : 1);
         const light = Math.max(naturalLight, caveLight.at(x, y));
         let ambient = 0;
         if (light < 1)
           ambient = overview
-            ? tileAt(world, x, y)
+            ? material
               ? 0
               : 0.34
             : undergroundAmbientAt(world, player, x, y);
         // Exposed temple foundations are carved underwater architecture, not unlit cave rock.
-        if (world?.zone !== WATER_TEMPLE_ZONE && waterTempleStoneAt(x - WEST_EXTENSION, y)) {
+        if (!inTemple && waterTempleStoneAt(x - WEST_EXTENSION, y)) {
           const depth = y - waterTempleFoundationTop(x - WEST_EXTENSION);
           if (depth < 12) ambient = Math.max(ambient, .63 - depth * .025);
         }
-        if (world?.zone === WATER_TEMPLE_ZONE) {
+        if (inTemple) {
           const inDomeCols = x >= WATER_TEMPLE_INTERIOR.pistonRoomStartCol &&
             x < WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols;
           if ((!inDomeCols && y < WATER_TEMPLE_INTERIOR.lowerRowOffset) || (inDomeCols && y <= WATER_TEMPLE_INTERIOR.upperFloorRow + 1)) {
@@ -2750,7 +2767,7 @@ export function createRenderer(canvas) {
             const radial = clamp(1 - Math.max(0, Math.abs(x + 0.5 - center) - 3) / 9, 0, 1);
             const depthFrac = (y - WATER_TEMPLE_INTERIOR.upperFloorRow) / (WATER_TEMPLE_INTERIOR.lowerFloorRow - WATER_TEMPLE_INTERIOR.upperFloorRow);
             ambient = Math.max(ambient, (0.72 - depthFrac * 0.34) * radial);
-          } else if (!tileAt(world, x, y)) {
+          } else if (!material) {
             ambient = .08 + .82 * templeVictoryLightLevel(world);
           }
         }
@@ -2763,11 +2780,16 @@ export function createRenderer(canvas) {
         colorLightPixels.data[pixel + 3] = Math.round(color.strength * 135);
         if (!overview) atmosphere.grade(colorLightPixels.data, pixel);
       }
+      if (shadowTop !== null) {
+        shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (bottom - shadowTop) * TILE);
+      }
     }
     lightCtx.putImageData(lightPixels, 0, 0);
     colorLightCtx.putImageData(colorLightPixels, 0, 0);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
+    ctx.save();
+    if (shadowClip) ctx.clip(shadowClip);
     ctx.drawImage(
       lightCanvas,
       left * TILE,
@@ -2775,6 +2797,7 @@ export function createRenderer(canvas) {
       width * TILE,
       height * TILE,
     );
+    ctx.restore();
     ctx.globalCompositeOperation = "overlay";
     ctx.drawImage(
       colorLightCanvas,
