@@ -1,6 +1,7 @@
 const pendingKey = 'aquaria.deployPending';
 const idlePollMs = 30_000;
 const deployPollMs = 5_000;
+const deployRequestTimeoutMs = 50_000;
 const confirmationWindowMs = 10 * 60_000;
 
 function isTimestamp(value) {
@@ -39,6 +40,10 @@ export function createDeployUi(button, age, status, notify) {
     } catch {
       // Tracking carries on for this page.
     }
+  }
+
+  function showPending() {
+    show(pending.confirmed === false ? 'Checking deploy…' : 'Deploying…', { busy: true });
   }
 
   function buildAge(now) {
@@ -89,7 +94,7 @@ export function createDeployUi(button, age, status, notify) {
     }
   }
 
-  if (pending) show('Deploying…', { busy: true });
+  if (pending) showPending();
   void refreshBuild();
   window.setInterval(() => {
     const now = performance.now();
@@ -102,30 +107,29 @@ export function createDeployUi(button, age, status, notify) {
     const requestedAt = Date.now();
     const previousBuildTime = buildTime;
     show('Queuing…', { busy: true });
+    let response;
     try {
-      const response = await fetch('/api/deploy', { method: 'POST', signal: AbortSignal.timeout(12000) });
-      if (response.status === 504) {
-        show('Could not confirm deploy');
-        notify('Could not confirm the request. Check Vercel before retrying.');
-        return;
-      }
-      if (response.status === 202) {
-        const { queuedAt } = await response.json().catch(() => ({})) ?? {};
-        rememberDeploy({
-          queuedAt: Math.max(previousBuildTime + 1, isTimestamp(queuedAt) ? queuedAt : requestedAt),
-          expiresAt: Date.now() + confirmationWindowMs,
-        });
-        show('Deploying…', { busy: true });
-        void refreshBuild();
-        return;
-      }
+      response = await fetch('/api/deploy', { method: 'POST', signal: AbortSignal.timeout(deployRequestTimeoutMs) });
+    } catch {
+      // Vercel can queue the build even when the browser never receives a reply.
+    }
+
+    if (response && response.status !== 202 && response.status !== 504) {
       show('Deploy failed');
       if (response.status === 503) notify('Vercel Deploy Hook is missing.');
       else if ([404, 405].includes(response.status)) notify('Deploy is unavailable here.');
       else notify('Vercel could not queue the deployment.');
-    } catch {
-      show('Could not confirm deploy');
-      notify('Could not confirm the request. Check Vercel before retrying.');
+      return;
     }
+
+    const confirmed = response?.status === 202;
+    const { queuedAt } = confirmed ? await response.json().catch(() => null) ?? {} : {};
+    rememberDeploy({
+      confirmed,
+      queuedAt: Math.max(previousBuildTime + 1, isTimestamp(queuedAt) ? queuedAt : requestedAt),
+      expiresAt: Date.now() + confirmationWindowMs,
+    });
+    showPending();
+    void refreshBuild();
   });
 }
