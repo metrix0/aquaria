@@ -7,7 +7,7 @@ import { createWorld, tileAt } from '../src/world.js';
 import { strikeMob } from '../src/gameplay/class-effects.js';
 import { stepPoison, takeDamage, updateOxygen } from '../src/gameplay/player.js';
 import { BOW, MATERIAL } from '../src/content.js';
-import { PACT_HEALTH_COST, POWERS, runeValue } from '../src/gameplay/runes.js';
+import { PACT_HEALTH_COST, POWERS, RUNE_HALF_WIDTH, runeDistance, runeValue } from '../src/gameplay/runes.js';
 import { MIN_RUNE_SPACING, placeRunes, protectedRuneSite } from '../src/world/rune-stones.js';
 import { TILE } from '../src/world/generation.js';
 
@@ -15,6 +15,7 @@ const fresh = () => createGame({weatherSeed:42,world:{}});
 test('each cave biome has two or three stones with headroom and the sea has one', () => {
   const g=fresh(), copy=createGame(decodeSave(encodeSave(g)));
   const counts = new Map(), combinations = new Set();
+  const sideCells = Math.ceil((RUNE_HALF_WIDTH - TILE / 2) / TILE);
   const island = [...g.world.runes.values()].filter(r=>r.area==='mines');
   for (const [index,r] of island.entries()) for (const other of island.slice(index+1)) {
     assert.ok(Math.hypot(r.x-other.x,r.y-other.y)>=MIN_RUNE_SPACING);
@@ -26,7 +27,10 @@ test('each cave biome has two or three stones with headroom and the sea has one'
     combinations.add([...r.offers].sort().join(','));
     const tx=Math.floor(r.x/TILE), row=r.y/TILE;
     assert.ok(tileAt(g.world,tx,row));
-    for (let i=1;i<=r.height/TILE;i++) assert.equal(tileAt(g.world,tx,row-i),0);
+    for (let dy = 1; dy <= Math.ceil(r.height / TILE); dy++) {
+      for (let dx = -sideCells; dx <= sideCells; dx++) assert.equal(tileAt(g.world, tx + dx, row - dy), 0, id);
+    }
+    assert.equal(runeDistance({ x: r.x + RUNE_HALF_WIDTH, y: r.y - 32, height: 24 }, r), 0, id);
     counts.set(r.area,(counts.get(r.area)||0)+1);
   }
   assert.equal(combinations.size,g.world.runes.size);

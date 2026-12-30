@@ -1,5 +1,7 @@
 import { INTERACTION_RANGE } from '../content.js';
 
+export const RUNE_HALF_WIDTH = 22;
+
 // Percentage bonuses approach a ceiling while every additional rank contributes.
 const linear = step => level => step*level;
 const bounded = (first,max) => level => max*level/(level+max/first-1);
@@ -53,7 +55,7 @@ export function runeValue(levels, id) {
 
 export function runeDistance(player, rune) {
   const cy = player.y + player.height / 2;
-  return Math.hypot(Math.max(0, Math.abs(player.x - rune.x) - 10),
+  return Math.hypot(Math.max(0, Math.abs(player.x - rune.x) - RUNE_HALF_WIDTH),
     Math.max(0, rune.y - rune.height - cy, cy - rune.y));
 }
 

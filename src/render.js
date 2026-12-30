@@ -6045,10 +6045,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       drawCoralLungGlow(ctx, lung, elapsed, reducedMotion);
     }
     if (!overview) for (const rune of world.runes?.values() ?? []) {
-      if (rune.x < camera.x-90 || rune.x > camera.x+camera.width+90 ||
-          rune.y < camera.y-75 || rune.y-rune.height > camera.y+camera.height+75) continue;
+      if (rune.x < camera.x-112 || rune.x > camera.x+camera.width+112 ||
+          rune.y < camera.y-112 || rune.y-rune.height > camera.y+camera.height+112) continue;
       const target = rune.flash?.local ? player : rune.flash && peers.find(p => p.id === rune.flash.recipient);
-      drawRuneLight(ctx, rune, time, reducedMotion, target);
+      drawRuneLight(ctx, rune, reducedMotion, target);
     }
     if (!overview && !inTemple) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
     if (!overview) drawPlayerWebOverlay(ctx, player, time, reducedMotion);

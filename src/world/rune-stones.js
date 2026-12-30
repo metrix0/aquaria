@@ -67,7 +67,7 @@ function placeStone(world, area, index, anchors, random) {
       const site = siteAt(world,area,column,floor,offset);
       if (!site) continue;
       const rune = { kind:'rune', id:'rune-'+area+'-'+index, area, ...site,
-        height:(3+Math.floor(random()*2))*TILE, mark:Math.floor(random()*8),
+        height:(3.5+Math.floor(random()*2)*.5)*TILE, mark:Math.floor(random()*8),
         name:'Tide stone', prompt:'Read tide stone' };
       world.items.push(rune);
       world.fixtureIds.add(rune.id);

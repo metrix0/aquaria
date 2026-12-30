@@ -1,6 +1,7 @@
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { renderRuneOffers } from './rune-ui.js';
-import { canReachRune } from './gameplay/runes.js';
+import { canReachRune, RUNE_HALF_WIDTH } from './gameplay/runes.js';
+import { RUNE_BREAK_SECONDS } from './rune-art.js';
 import { createAudioDirector } from './audio/director.js';
 import { bossArrival, cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
 import { emitBreath, emitBurst, emitStride, updateParticles } from './particles.js';
@@ -352,10 +353,15 @@ function bindRunes() {
       playSound('sfx.world.puzzle.turn');
     },
     awaken: rune => {
-      if (game.world !== game.worlds.overworld) return;
+      const world = game.world;
+      if (world !== game.worlds.overworld) return;
       playSound('sfx.world.rune.awaken', { position: {x:rune.x, y:rune.y-rune.height/2}, emitter:rune.id });
-      const kick = nearbyShake({intensity:3.2, duration:.3, frequency:26}, rune.x, rune.y, game.player);
-      if (kick && !reducedMotion) screenShake.trigger(kick);
+      if (!reducedMotion) setTimeout(() => {
+        if (game.world !== world || performance.now() - rune.flash.at > (RUNE_BREAK_SECONDS + .2) * 1000) return;
+        const kick = nearbyShake({ intensity: 5.5, duration: .24, frequency: 38, angle: -.2 },
+          rune.x, rune.y - rune.height / 2, game.player);
+        if (kick) screenShake.trigger(kick);
+      }, RUNE_BREAK_SECONDS * 1000);
     },
     dismiss: () => ui.close('rune-panel'),
     notice: text => ui.notify(text), save: storeProgress,
@@ -709,7 +715,9 @@ const input = bindInput(canvas, camera, {
         return true;
       }
     }
-    const rune = !editPending && [...(game.world.runes?.values() ?? [])].find(r => !r.receipt && Math.abs(r.x-worldX) <= 13 && worldY >= r.y-r.height && worldY <= r.y && canReachRune(game.player,r));
+    const rune = !editPending && [...(game.world.runes?.values() ?? [])].find(r =>
+      !r.receipt && Math.abs(r.x - worldX) <= RUNE_HALF_WIDTH &&
+      worldY >= r.y - r.height && worldY <= r.y && canReachRune(game.player, r));
     if (rune) { runeSync.open(rune); input.stopMining(); return true; }
     const sign = templeSignAt(game, worldX, worldY);
     if (sign && !editPending) {
