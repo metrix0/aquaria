@@ -30,7 +30,7 @@ const colorRockFalloff = 12;
 const reach = Math.ceil(source / openFalloff);
 const size = reach * 2 + 1;
 const NO_COLOR = Object.freeze({ r: 0, g: 0, b: 0, strength: 0 });
-const TIDE_STONE_LIGHT = { level: 52, r: 35, g: 194, b: 238 };
+const TIDE_STONE_LIGHT = { level: 44, r: 98, g: 184, b: 165 };
 
 const MUSHROOM_LIGHT = Object.freeze({
   level: mushroomLight,
@@ -556,7 +556,7 @@ export function createUndergroundLight() {
     for (const rune of world.runes?.values() ?? []) {
       if (rune.receipt) continue;
       const x = Math.floor(rune.x / TILE) - left;
-      const y = Math.floor((rune.y - rune.height + 20) / TILE) - top;
+      const y = Math.floor((rune.y - rune.height + 25) / TILE) - top;
       if (x < 0 || x >= width || y < 0 || y >= height) continue;
       const index = y * width + x;
       if (isSolid(world, player, index)) continue;
