@@ -1,3 +1,4 @@
+import { createWorldMap } from './world-map.js';
 import { hasMaps, renderCharts, renderMarket } from './chart-ui.js';
 import { renderRuneInventory } from './rune-ui.js';
 import { playSound } from './audio/engine.js';
@@ -43,6 +44,8 @@ export function createUI(actions, version) {
     'room-leave', 'room-join-form', 'multiplayer',
   ].map((id) => [id, byId(id)]));
   const panels = [...document.querySelectorAll('dialog')];
+  const mapPanel = byId('world-map-panel');
+  const worldMap = createWorldMap(mapPanel, actions.getGame);
   const backpack = byId('backpack-panel');
   const craftingUI = createCraftingUi(backpack, actions);
   const playerView = document.documentElement.classList.contains('clean-play');
@@ -353,6 +356,7 @@ export function createUI(actions, version) {
       panel.style.setProperty('--sky-opacity', String(skyInterfaceOpacity(skyProgress)));
     } else skyProgress = 0;
     panel.showModal();
+    if (panel === mapPanel) worldMap.show();
     if (id === 'backpack-panel') {
       if (!source) playSound('sfx.ui.inventory.open');
     } else if (!source) playSound('sfx.ui.navigate');
@@ -360,7 +364,8 @@ export function createUI(actions, version) {
 
   bindSupport(open);
   byId('version').textContent = 'v' + version.replace(/\+(\d+)\.([a-f0-9]+)$/i, ' · Build $1 · $2');
-  byId('open-maps').addEventListener('click',()=>open('folio-panel'));
+  byId('open-maps').addEventListener('click', () => open('world-map-panel'));
+  byId('open-charts').addEventListener('click', () => open('folio-panel'));
   byId('backpack').addEventListener('click', () => openInventory('inventory'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => openInventory('craft'));
@@ -517,7 +522,7 @@ export function createUI(actions, version) {
           walkPhase: 0, armor, feet }, appearance, { snorkel, ring: Boolean(actions.getRing()), reducedMotion: true });
       }
       renderRuneInventory(game.progress.runes,playerStatusEffects(game.player));
-      byId('open-maps').hidden = !hasMaps(game);
+      byId('open-charts').hidden = !hasMaps(game);
       const classButton = byId('backpack-class');
       const activeClass = CLASS_DEFS[game.classes.active];
       classButton.hidden = !activeClass;
@@ -571,6 +576,7 @@ export function createUI(actions, version) {
       setText('multiplayer', inRoom ? 'Multiplayer · ' + state.count : 'Multiplayer');
     },
     update(game, conditions, encounter, drowning = 0) {
+      if (mapPanel.open) worldMap.update();
       if (!playerView) updateCraftHint(game);
       updateRing(game);
       updateSpellTimers(game);

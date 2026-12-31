@@ -54,8 +54,9 @@ export function bindInput(canvas, camera, actions) {
       return;
     }
     if (panel === 'items-panel' || panel === 'bug-report-panel' || panel === 'developer-contact-panel') return;
-    if (code === 'KeyM' && !event.repeat && (!panel || panel==='backpack-panel' || panel==='folio-panel')) {
-      actions.maps?.();
+    if (code === 'KeyM' && (!panel || panel === 'backpack-panel' || panel === 'world-map-panel' || panel === 'folio-panel')) {
+      event.preventDefault();
+      if (!event.repeat) actions.worldMap();
       return;
     }
     if (code === 'Tab' && !event.shiftKey && (!panel || (panel === 'backpack-panel' && !actions.chestOpen()))) {

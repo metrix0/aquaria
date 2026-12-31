@@ -1,4 +1,3 @@
-import { hasMaps } from './chart-ui.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
 import { ensureCrew } from './multiplayer/crew.js';
@@ -687,7 +686,9 @@ function throwItem(source = selected, point, fromPanel = false) {
 const input = bindInput(canvas, camera, {
   throwItem,
   blocked: ui.activePanel,
-  maps: () => { if (!game.player.downed && hasMaps(game)) ui.open('folio-panel'); },
+  worldMap() {
+    if (!finished && save && !game.usingTelescope && !game.readingTempleSign) ui.open('world-map-panel');
+  },
   chestOpen: ui.openChestId,
   interact() {
     if (editPending || game.player.downed || game.world.statueAwakening || nearestDowned(game.player, game.wayfarerPeers)) return;
