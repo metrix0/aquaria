@@ -10,7 +10,7 @@ export function combatSound(name, point = null, options = {}) {
   playSound('sfx.combat.' + name, { position, emitter: point?.id, ...options });
 }
 
-const meleeWeapons = new Set(['spear', 'copper-spear', 'cobalt-spear', 'iron-sword', 'captains-cutlass', 'morningstar']);
+const meleeWeapons = new Set(['spear', 'copper-spear', 'cobalt-spear', 'iron-sword', 'sunforged-scimitar', 'captains-cutlass', 'morningstar']);
 export function meleeCue(weapon, action) {
   return 'melee.' + (meleeWeapons.has(weapon) ? weapon : 'fist') + '.' + action;
 }

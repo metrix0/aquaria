@@ -65,7 +65,9 @@ export function renderConstellation(tree, actions, previous) {
     rerender();
   };
   tree.innerHTML = `<div class="celestial-tree" style="--soul-accent:${def.accent}">
-    <header class="celestial-header"><div><small>${esc(def.title)}</small><h3>${esc(def.name)}</h3></div></header>
+    <header class="celestial-header"><div><small>${esc(def.title)}</small><h3>${esc(def.name)}</h3></div>
+      ${def.passive ? '<p class="celestial-passive"><strong>' + esc(def.passive.name) + '</strong> ' + esc(def.passive.detail) + '</p>' : ''}
+    </header>
     <div class="celestial-layout">
       <div class="celestial-main">
         <div class="celestial-chart">

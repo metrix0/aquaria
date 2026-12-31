@@ -8,7 +8,10 @@ import { coralWallBounds } from '../src/world/ocean-layout.js';
 
 const at = (column, row) => zoneAt({ x: (column + WEST_EXTENSION) * TILE + 8, y: row * TILE - 11, height: 23 });
 test('only major regions have titles', () => {
-  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', 'The Jungle Temple', "Mermaids' Lair"]);
+  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', 'The Jungle Temple', "The Great Desert", "The Abyss", "Open Ocean", "Mermaids' Lair"]);
+  assert.equal(at(-4250,7),'desert');
+  assert.equal(at(-2200,15),'abyss');
+  assert.equal(at(-1230,16),'ocean');
   assert.equal(zoneAt({ ...SPAWN, height: 23 }), null);
   assert.equal(at(100, 20), null);
   assert.equal(at(55, 29), null);

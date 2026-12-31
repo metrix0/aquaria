@@ -577,7 +577,7 @@ export function placeOnRaft(game, slot, wx, wy) {
   const id = inventory.hotbar[slot]?.id;
   if (id === RAFT_LOG.id) return placeRaftLog(game, slot, wx, wy);
   if (id === PACKED_RAFT.id) return launchPackedRaft(game, slot, wx, wy);
-  const installingPart = id === RAFT_ANCHOR.id || id === RAFT_RECLAIMER.id;
+  const installingPart = id === RAFT_ANCHOR.id || id === RAFT_RECLAIMER.id || id === RAFT_HELM.id || id === RAFT_SAIL.id;
   const spot = zoneRaft(world, wx, wy, installingPart);
   if (!spot) return installingPart ? { message: 'Right-click an open raft log to install this part.' } : null;
   const { raft, c, r } = spot;

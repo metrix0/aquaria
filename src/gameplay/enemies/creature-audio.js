@@ -17,6 +17,8 @@ let emitterSerial = 0;
 const emitters = new WeakMap();
 
 function kindFor(mob) {
+  if (mob.kind === 'sawfish') return 'shark';
+  if (mob.kind === 'volt-angler') return 'jellyfish';
   if (mob.kind === 'ghost' && mob.resident) return 'captain-ghost';
   if (mob.kind === 'fish' && mob.enemyType) {
     const name = mob.enemyType.name;

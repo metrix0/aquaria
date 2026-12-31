@@ -1,3 +1,4 @@
+import { TRAPS, DESERT_CLIMBS } from './world/western-reaches.js';
 import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
 import { shipwreckSkeletons } from './world/shipwreck.js';
@@ -31,7 +32,7 @@ export function worldWaterRow(world) {
 }
 // The finite world contains at most ceil(COLS / 32) * ceil(ROWS / 32) chunks.
 // Keep generated chunks: distant enemy simulation otherwise continuously evicts
-// terrain needed by the next update. Tiles and flood masks together use ~0.75 MiB.
+// terrain needed by the next update. Each chunk uses 2 KiB for tiles and flood masks.
 let vents;
 let additionalKelp;
 export const KELP_REGROW_SECONDS = 300;
@@ -99,10 +100,10 @@ export function createWorld() {
     krakenDefeated: false,
     gatekeeperDefeated: false,
     jungleCultAggro: false,
-    caveTraps: [...islandTraps, ...jungleCaveTraps].map(([kind, column, ty, extra], index) => ({
+    caveTraps: [...islandTraps, ...jungleCaveTraps, ...TRAPS.map(([x,y])=>['jaws',x,y-1])].map(([kind, column, ty, extra], index) => ({
       kind, tx: column + WEST_EXTENSION, ty, phase: index * .76, timer: 0, state: 'armed', ...(extra ?? {}),
     })),
-    caveClimbs: [...caveClimbs, ...jungleCaveClimbs].map(([column, top, bottom, kind]) => ({ tx: column + WEST_EXTENSION, top, bottom, kind })),
+    caveClimbs: [...caveClimbs, ...jungleCaveClimbs, ...DESERT_CLIMBS].map(([column, top, bottom, kind]) => ({ tx: column + WEST_EXTENSION, top, bottom, kind })),
     caveStructures: structures,
     mineDecks: structures.filter(({ kind }) => Object.hasOwn(mineDecks, kind)),
     projectiles: [],

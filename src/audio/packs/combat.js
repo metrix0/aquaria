@@ -19,6 +19,8 @@ export default {
   'sfx.combat.melee.cobalt-spear.hit': cue('melee.cobalt-spear.hit', 3, 0.84, 330, 0.065, 2),
   'sfx.combat.melee.iron-sword.swing': cue('melee.iron-sword.swing', 4, 0.77, 290, 0.06, 1),
   'sfx.combat.melee.iron-sword.hit': cue('melee.iron-sword.hit', 4, 0.83, 330, 0.06, 2),
+  'sfx.combat.melee.sunforged-scimitar.swing': cue('melee.captains-cutlass.swing', 4, 0.77, 290, 0.06, 1),
+  'sfx.combat.melee.sunforged-scimitar.hit': cue('melee.iron-sword.hit', 4, 0.83, 330, 0.06, 2),
   'sfx.combat.melee.captains-cutlass.swing': cue('melee.captains-cutlass.swing', 4, 0.77, 290, 0.06, 1),
   'sfx.combat.melee.captains-cutlass.hit': cue('melee.captains-cutlass.hit', 3, 0.83, 330, 0.06, 2),
   'sfx.combat.melee.morningstar.windup': cue('melee.morningstar.windup', 3, 0.73, 280, 0.1, 1),

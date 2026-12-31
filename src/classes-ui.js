@@ -76,7 +76,7 @@ export function createClassesUI(classPanel, treePanel, actions) {
       <article class="calling-card calling-${def.id} ${current === def.id ? 'is-active' : ''}" style="--soul-accent:${def.accent}">
         <div class="calling-emblem" aria-hidden="true"><span>${def.symbol}</span></div>
         <p class="calling-eyebrow">${def.title}</p>
-        <h3>${def.name}</h3><p class="calling-description">${def.description}</p>
+        <h3>${def.name}</h3><p class="calling-description">${def.passive ? '<strong>' + def.passive.name + '</strong> · ' + def.passive.detail : def.description}</p>
         <div class="calling-paths">${def.paths.map((path) => `<span>${path.icon} ${path.name}</span>`).join('')}</div>
         <button type="button" class="calling-choose" data-class="${def.id}" ${current === def.id ? 'disabled' : ''}>${current === def.id ? '✦ Currently attuned' : 'Awaken ' + def.name}</button>
       </article>`;

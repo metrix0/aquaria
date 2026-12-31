@@ -1,4 +1,5 @@
 import { MATERIAL } from './content.js';
+import { drawSunSeal } from './lost-empire-art.js';
 import { tileAt } from './world.js';
 import { TILE, WEST_EXTENSION, noise } from './world/generation.js';
 import {
@@ -309,7 +310,8 @@ export function createWaterTempleArt(ctx) {
     // Carved keystone lintel
     rect(midX - 10, y - 22, 20, 14, PALETTE.carvedHi);
     rect(midX - 10, y - 22, 20, 2, PALETTE.carvedPale);
-    rect(midX - 4, y - 18, 8, 6, PALETTE.aquaGlow);
+    rect(midX - 9, y - 25, 19, 19, PALETTE.deepSlate);
+    drawSunSeal(ctx, midX, y - 16, 1, PALETTE.goldLight, PALETTE.wallMid);
 
     // Recessed threshold shadow inside portal frame
     rect(x - 3, y - 3, width + 6, height + 3, PALETTE.deepSlate);

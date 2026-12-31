@@ -1,4 +1,11 @@
+import { drawOpenSeaPredator, drawMigration } from "./open-sea-art.js";
+import { GREEN_WATER_START } from './world/western-reaches.js';
+import { desertHorizon, desertLandmarks, desertInterior, drawBlueWater, drawDust, drawSwell, drawCacheSign } from './western-art.js';
+import { ADDONS } from './content.js';
+import { drawRelics } from './desert-gear-art.js';
+import { drawStarterPassive } from './starter-passive-art.js';
 import { drawParticles } from './particles.js';
+import { drawTosses } from './toss-art.js';
 import { drawRune, drawRuneLight } from './rune-art.js';
 import { drawGemGrowth } from './gem-growth-art.js';
 import { createTerrainCache, staticTerrain } from './world/terrain-cache.js';
@@ -13,6 +20,7 @@ import { coralLungIntact } from './world/coral-lungs.js';
 import { GHOST_HAND_DURATION, GHOST_HAND_CHARGE, ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
 import { drawCoralRuin, drawCoralDial } from "./coral-puzzle-art.js";
 import { drawOceanLandmark, landmarkPixelPainter } from "./ocean-landmark-art.js";
+import { drawFarIsland, drawPassingGiant } from "./lost-empire-art.js";
 import { CORAL_OPEN_ID, coralWallColumn, coralWallBounds, coralMarksFor, CORAL_RUIN_RADIUS } from "./world/ocean-layout.js";
 import { drawRootGrove } from './root-grove-art.js';
 import { drawRootBind, drawRootTrail, rootBindPose } from './root-ring-art.js';
@@ -254,7 +262,7 @@ const crabColors = [
 ];
 
 // World tile column (matching HUD x) where the eastern ocean begins fading to jungle green.
-export const OCEAN_GREEN_FADE_START_COLUMN = 1970;
+export const OCEAN_GREEN_FADE_START_COLUMN = WEST_EXTENSION + GREEN_WATER_START;
 export const OCEAN_GREEN_FADE_END_COLUMN = OCEAN_GREEN_FADE_START_COLUMN + 48;
 const JUNGLE_FADE_START_X = OCEAN_GREEN_FADE_START_COLUMN * TILE;
 const JUNGLE_FADE_END_X = OCEAN_GREEN_FADE_END_COLUMN * TILE;
@@ -1116,7 +1124,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function ocean(camera, surface, time, conditions, water) {
+  function ocean(camera, surface, time, conditions, water, sightingTime = 0) {
     const { width, height } = camera;
     if (!water) return;
     ctx.save();
@@ -1622,6 +1630,8 @@ export function createRenderer(canvas) {
       }
     }
 
+    if (sightingTime) drawPassingGiant(ctx, polygon, rect, width, height, surface,
+      (camera.x + width / 2) / TILE - WEST_EXTENSION, sightingTime);
     // Subtle drifting twilight haze veils to soften depth transitions between 15m and 55m
     if (surface + 240 < height) {
       ctx.save();
@@ -3270,6 +3280,10 @@ export function createRenderer(canvas) {
   function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    if (!inTemple && !overview) {
+      drawSwell(ctx,camera,reducedMotion?0:time,conditions.rain??0);
+      desertLandmarks(ctx,camera,reducedMotion?0:time,conditions.night);
+    }
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
     if (!inTemple) helmetWreckArt(bounds);
@@ -3319,7 +3333,7 @@ export function createRenderer(canvas) {
             drawTile(world, x, y, material, oreOpacity, overview, time);
           if (ore && !overview && (player.addons?.chest === 'prospectors-brooch' || (player.skillBonuses?.ore ?? 0) > 0) &&
               Math.hypot(x + .5 - player.x / TILE,
-                y + .5 - (player.y + player.height / 2) / TILE) <= Math.max(player.addons?.chest === 'prospectors-brooch' ? 12 : 0, player.skillBonuses?.ore ?? 0)) {
+                y + .5 - (player.y + player.height / 2) / TILE) <= Math.max(ADDONS[player.addons?.chest]?.oreSense ?? 0, player.skillBonuses?.ore ?? 0)) {
             const pulse = 0.4 + Math.sin(time * 2 + x * .7 + y * .6) * .15;
             ctx.save();
             ctx.globalAlpha = pulse;
@@ -3483,6 +3497,7 @@ export function createRenderer(canvas) {
       }
     }
 
+    if (!inTemple && !overview) desertInterior(ctx,camera,reducedMotion?0:time);
     if (!inTemple) shipwreckArt.fittings(world, bounds);
     // Scan beyond the viewport edge so tall colonies and their halos never pop in.
     for (let x = Math.max(0, left - 2); !inTemple && x < Math.min(COLS, right + 2); x++) {
@@ -3502,6 +3517,7 @@ export function createRenderer(canvas) {
         Math.abs(column - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth - 10 &&
         y >= WATER_ROW + 1 &&
         y <= 21;
+      if (column < -970 && y <= 22) continue;
       if (fromChest === -2 || fromChest === 3) {
         drawGlowCoral((x + 0.5) * TILE, y * TILE, fromChest < 0);
       } else if (inJungleLake) {
@@ -3742,6 +3758,11 @@ export function createRenderer(canvas) {
         drawCoralDial(rect, item, coralMarksFor(world)[item.slot], world.harvested.has(CORAL_OPEN_ID));
       } else if (item.kind === "chest") {
         const empty = Boolean(chests?.get(item.id)?.every((slot) => !slot));
+        if (item.treasure) {
+          const buried=Boolean(tileAt(world,item.tx,item.ty));
+          drawCacheSign(ctx,item,reducedMotion?0:time,!empty && item.treasure.index < world.charts,buried);
+          if (buried) continue;
+        }
         drawChest(x, y, item.id === openChestId || empty);
       }
     }
@@ -4946,6 +4967,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           rect(11, -2, 4, 4, mid);
           rect(12, -1, 2, 2, "#f8dca5");
         }
+      } else if (mob.kind === "sawfish" || mob.kind === "volt-angler") {
+        drawOpenSeaPredator(ctx, rect, polygon, mob, reducedMotion ? 0 : time);
       } else if (mob.kind === "shark") {
         ctx.scale(mob.facing * 1.3, 1.3);
         const dashing = (mob.dash ?? 0) > 0;
@@ -5098,8 +5121,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
-      const marginY = mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginX = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginY = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -5181,9 +5204,15 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         ctx.restore();
       }
+      if (mob.sunBurn > 0 && spec) {
+        for (let i = 0; i < 5; i++) {
+          const phase = reducedMotion ? .2 : (time * 2 + i * .2) % 1;
+          rect((i - 2) * 2, spec.centerY - phase * 9, 2, 3, i % 2 ? '#ffb34e' : '#eb662b');
+        }
+      }
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,spec,mob,true);
-      const barY = mob.kind === "hammer" || mob.kind === "armored-skeleton" || mob.kind === "greatsword"
+      const barY = mob.kind === "volt-angler" ? -36 : mob.kind === "sawfish" ? -26 : mob.kind === "hammer" || mob.kind === "armored-skeleton" || mob.kind === "greatsword"
         ? -55
         : mob.kind === "tribal-brute" ? -52
         : mob.kind === "scorpion" ? -26
@@ -5232,6 +5261,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           mob.kind === "bone-parasite" ||
           mob.kind === "squid" ||
           mob.kind === "shark" ||
+          mob.kind === "sawfish" ||
+          mob.kind === "volt-angler" ||
           mob.kind === "pink-dolphin" ||
           mob.kind === "lionfish" ||
           mob.kind === "pufferfish" ||
@@ -5750,8 +5781,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.clip();
       }
       sky(camera, skySurface, time, conditions, reducedMotion);
+      if (!inTemple && !overview) drawFarIsland(ctx, rect, camera.width, surface,
+        (camera.x + camera.width / 2) / TILE - WEST_EXTENSION, reducedMotion ? 0 : worldTime ?? time, conditions);
       // Keep star halos behind every world layer so they cannot shine through blocks.
       starlight(camera, skySurface, time, conditions, reducedMotion);
+      if (!inTemple) desertHorizon(ctx,camera,conditions.night);
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
         if (lightning) {
@@ -5795,9 +5829,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         ctx.restore();
       } else {
-        ocean(camera, surface, time, conditions, backdrop);
+        ocean(camera, surface, time, conditions, backdrop, reducedMotion || overview ? 0 : worldTime ?? time);
       }
     }
+    if (!inTemple && water && !overview) drawBlueWater(ctx,camera,surface,water,reducedMotion?0:time);
     tintWater(camera, surface, inTemple ? water : shore);
     if (surface > -5 && surface < camera.height + 5)
       surfaceLine(world, camera, surface, time);
@@ -5805,6 +5840,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
+    if (!inTemple && !overview && !reducedMotion) drawMigration(ctx, rect, polygon, camera, worldTime ?? time);
     const still = overview || reducedMotion;
     const kraken = !inTemple && world.mobs.find(m => m.id === 'kraken-east' && m.health > 0);
     const inKrakenFight = kraken?.engaged && !overview && !player.flightOrigin &&
@@ -5842,8 +5878,17 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
     drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
     arrows(playerArrows, camera, !reducedMotion && !overview);
+    if (!overview) drawTosses(ctx,world,still);
     drawParticles(ctx, rect, particles, palettes, woodPalette, reducedMotion || overview);
-    for (const remote of peers) {
+    // Render against the interpolated carrier instead of the passenger's
+    // older network pose. The simulation owns their safe release location.
+    function onShoulder(actor) {
+      if (!actor.downed?.carrier) return actor;
+      const who = player.carryTarget === actor.downed.id ? player : peers.find(p=>p.id === actor.downed.carrier);
+      return who ? {...actor,x:who.x,y:who.y+who.height-actor.height,facing:who.facing} : actor;
+    }
+    for (const visitor of peers) {
+      const remote = onShoulder(visitor);
       if (
         remote.x < camera.x - 16 ||
         remote.x > camera.x + camera.width + 16 ||
@@ -5851,6 +5896,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         remote.y > camera.y + camera.height + 25
       )
         continue;
+      if (!overview) drawRelics(ctx, rect, drawCharacter, remote, time, reducedMotion);
       litCharacter(world, remote, {
         snorkel: playerHeadInWater(world, remote) ? remote.snorkel : null,
         held: remote.heldTome,
@@ -5858,6 +5904,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         reducedMotion,
         swimming: playerInWater(world, remote),
       }, conditions, overview, castShadow);
+      if (!overview) drawStarterPassive(ctx, rect, remote, time, reducedMotion);
       polygon(
         [
           [remote.x, remote.y - 9],
@@ -5976,7 +6023,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const y=mob.y+spec.centerY-spec.height/2-6;
       rect(mob.x-3,y,7,1,'#c5ed99');rect(mob.x,y-3,1,7,'#c5ed99');
     }
-    litCharacter(world, player, {
+    if (!overview) drawRelics(ctx, rect, drawCharacter, player, time, reducedMotion, held);
+    litCharacter(world, onShoulder(player), {
       snorkel: playerHeadInWater(world, player) ? snorkel : null,
       ring,
       time,
@@ -5987,6 +6035,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       reducedMotion,
       swimming: playerInWater(world, player),
     }, conditions, overview, castShadow);
+    if (!overview) drawStarterPassive(ctx, rect, player, time, reducedMotion);
     if (!inTemple) renderKrakenCapture(world, player);
     if (!overview) drawContacts(ctx, contacts, contactTime, reducedMotion);
     drawInkCloud(inkCloud);
@@ -6110,6 +6159,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     tintWater(camera, surface, water);
+    if (!inTemple && !overview) drawDust(ctx,camera,still?0:time,worldTime??0,weatherSeed??0,conditions.rain??0);
     if (bossIntro && !still) drawBossArrival(ctx, camera, bossIntro);
     inkOverlay(camera, player);
     blindnessOverlay(camera, player);

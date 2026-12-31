@@ -1,21 +1,23 @@
 import { playSound } from '../audio/engine.js';
 import { itemCue } from '../audio/packs/items.js';
-import { damageMob, mobSpec } from '../gameplay/mobs.js';
+import { damageMob, mobSpec, raiseShade } from '../gameplay/mobs.js';
 import { receiveCreatureHealth, receiveCreatureDefeat, pruneCreatureHealth } from '../gameplay/enemies/creature-audio.js';
 import { foodYield } from '../gameplay/scholar.js';
+import { guardReady } from '../gameplay/starter-passives.js';
 import { takeDamage } from '../gameplay/player.js';
 import { wakeMimic } from '../gameplay/enemies/mimic.js';
 import { spawnEnemyNear } from '../gameplay/enemy-spawner.js';
 import { ringBelfry } from '../gameplay/leviathan-belfry.js';
 import { spawnPirateShip } from '../gameplay/pirates.js';
-import { KRAKEN_CHEST_ID } from '../content.js';
+import { INTERACTION_RANGE, KRAKEN_CHEST_ID } from '../content.js';
 import { COLS, ROWS, TILE } from '../world/generation.js';
+import { CORAL_OPEN_ID, coralMarksFor, cycleCoralMark, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { OVERWORLD_ZONE } from '../world/water-temple-interior.js';
 import { statePacket, stateMobs } from './mob-packets.js';
 
 const validId = v => typeof v === 'string' && v.length > 0 && v.length <= 150;
 const validNumber = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
-const statusFields = ['poison','poisonTick','rooted','rootLift','frostRoot','markedTime','blind','scholarConfused','scholarAttack','wardenTaunt','skillVenom'];
+const statusFields = ['sunBurn','poison','poisonTick','rooted','rootLift','frostRoot','markedTime','blind','scholarConfused','scholarAttack','wardenTaunt','skillVenom'];
 const playerTimers = ['hurt','stun','bleed','bleedTick','poison','blindness','neurotoxin','inkCooldown'];
 const MAX_RANGE = 1200;
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -86,6 +88,7 @@ export function createCombatSync(room, hosting, game) {
   }
   function bind() {
     world.combatReplica = !hosting;
+    world.sharedCoral = !hosting;
     world.shareSoulReward = hosting ? shareSoul : null;
     if (temple) temple.shareSoulReward = reward => {
       if (!templeSouls.has(reward.id) || reward.type !== 'lesser') return false;
@@ -224,6 +227,7 @@ export function createCombatSync(room, hosting, game) {
     // Projectiles, pirate ship and boss progression are room state too.
     const pirates=world.pirates;
     send({type:'meta',seq, ...(manifest?{ids:mobs.map(m=>m.id),full}:{}),
+      coral:{ marks:[...coralMarksFor(world)], open:world.harvested.has(CORAL_OPEN_ID) },
       gatekeeper:!!world.gatekeeperDefeated, kraken:!!world.krakenDefeated,
       bell:world.harvested.has('leviathan-bell'), chest:chest?copy(chest):null,
       cult:!!world.jungleCultAggro, grab:world.gatekeeperGrab?copy(world.gatekeeperGrab):null,
@@ -237,6 +241,8 @@ export function createCombatSync(room, hosting, game) {
       const v=fields[k];
       if(k==='skillVenom') {
         if(v && validNumber(v.remaining,0,30)&&validNumber(v.damage,0,100)) mob.skillVenom={remaining:v.remaining,accumulated:0,damage:v.damage};
+      } else if (k === 'sunBurn') {
+        if (validNumber(v, 0, 6)) mob.sunBurn = Math.max(mob.sunBurn || 0, v);
       } else if(k==='frostRoot') {
         if(typeof v==='boolean') mob[k]=v;
       } else if(validNumber(v,0,60)) {
@@ -244,6 +250,12 @@ export function createCombatSync(room, hosting, game) {
       }
     }
   }
+  function announceCoralOpening() {
+    if (game.world !== world) return;
+    playSound('sfx.world.puzzle.solved');
+    game.effects.push({ message: 'The ancient marks align. The coral wall opens!' });
+  }
+
   function command(sender,msg) {
     if(!hosting || !validId(msg.key)) return;
     const key=sender+':'+msg.key;
@@ -273,7 +285,7 @@ export function createCombatSync(room, hosting, game) {
       }
     } else if(msg.type==='status' && mob && Math.hypot(peer.x-mob.x,peer.y-mob.y)<MAX_RANGE) {
       status(mob,msg.fields);
-      if(msg.fields?.poison>0||msg.fields?.skillVenom)mob.combatLastHitter=sender;
+      if(msg.fields?.sunBurn>0||msg.fields?.poison>0||msg.fields?.skillVenom)mob.combatLastHitter=sender;
       if(msg.fields?.wardenTaunt>0)mob.wardenTauntBy=sender;
     } else if(msg.type==='action') {
       if(msg.action==='mimic') {
@@ -282,6 +294,14 @@ export function createCombatSync(room, hosting, game) {
       } else if(msg.action==='bell') {
         const bell=world.items.find(i=>i.id===msg.value&&i.kind==='leviathan-bell');
         if(bell&&Math.hypot(peer.x-bell.x,peer.y-bell.y)<150) ringBelfry({...game,world,player:peer},bell,e=>game.effects.push(e));
+      } else if (msg.action === 'coral-dial' && !world.harvested.has(CORAL_OPEN_ID)) {
+        const dial = world.items.find(i => i.kind === 'coral-dial' && i.slot === msg.value);
+        // Allow one tile of movement between the interaction and the latest pose.
+        if (dial && (roomPeers.get(sender)?.zone ?? OVERWORLD_ZONE) === OVERWORLD_ZONE &&
+            Math.hypot(peer.x - dial.x, peer.y + 12 - dial.y) < INTERACTION_RANGE + TILE) {
+          if (cycleCoralMark(world, dial.slot)) announceCoralOpening();
+          game.dirty = true;
+        }
       } else if(msg.action==='spawn' && typeof msg.value==='string') {
         if(msg.value==='pirate-ship') spawnPirateShip({...game,world,player:peer},Math.random,14);
         else {
@@ -323,6 +343,9 @@ export function createCombatSync(room, hosting, game) {
         receivedRewards.add(msg.key);
       }
       for(const effect of msg.effects??[]) {
+        if (effect.fallen && game.world === world && Number.isFinite(effect.fallen.x) && Number.isFinite(effect.fallen.y)) {
+          raiseShade(game.player, world.zone, effect.fallen);
+        }
         if(effect.drop){
           const {id,count}=effect.drop;
           const added=game.inventory.add(id,foodYield(game.player,id,count));
@@ -342,12 +365,13 @@ export function createCombatSync(room, hosting, game) {
       if(playerEvents.size>1024) playerEvents.delete(playerEvents.keys().next().value);
       const p=game.player;
       if(!p.godMode&&!p.flightOrigin) {
+        const guarded = guardReady(p);
         for(const [damage,fractional] of Array.isArray(msg.damage)?msg.damage.slice(0,40):[]) if(validNumber(damage,0,1000)) takeDamage(p,damage,fractional===true);
         if(validNumber(msg.air,0,100)) p.oxygen=Math.max(0,p.oxygen-msg.air);
         const f=msg.fields??{};
         for(const k of playerTimers) if(validNumber(f[k],0,60)) p[k]=Math.max(p[k]||0,f[k]);
         if(validNumber(f.x,0,COLS*TILE)&&validNumber(f.y,0,ROWS*TILE)) {p.x=f.x;p.y=f.y;}
-        if(validNumber(f.dx,-1000,1000)&&validNumber(f.dy,-1000,1000)){p.dx=f.dx;p.dy=f.dy;}
+        if(!(guarded && p.guardFlash > 0) && validNumber(f.dx,-1000,1000)&&validNumber(f.dy,-1000,1000)){p.dx=f.dx;p.dy=f.dy;}
         if(f.clearHook)p.hook=null;
         if(f.clearClimb)p.climb=null;
         if(Array.isArray(f.inkSplats)) (p.inkSplats??=[]).push(...f.inkSplats.slice(0,10));
@@ -379,6 +403,20 @@ export function createCombatSync(room, hosting, game) {
     }
     if(msg.seq<=lastMeta)return;
     lastMeta=msg.seq;
+    // Legacy hosts have no shared puzzle. Keep their local interaction path.
+    world.sharedCoral = Array.isArray(msg.coral?.marks);
+    if (world.sharedCoral && !world.harvested.has(CORAL_OPEN_ID)) {
+      const marks = normalizeCoralMarks(msg.coral.marks);
+      if (marks.some((v,i) => v !== world.coralMarks?.[i])) {
+        world.coralMarks = marks;
+        game.dirty = true;
+      }
+      if (msg.coral.open === true) {
+        world.harvested.add(CORAL_OPEN_ID);
+        game.dirty = true;
+        if (initialized) announceCoralOpening();
+      }
+    }
     if(Array.isArray(msg.ids)) {
       lastManifestSeq=msg.seq;
       const ids=manifestIds=new Set(msg.ids);
@@ -410,5 +448,5 @@ export function createCombatSync(room, hosting, game) {
     }
   }
   return {prepare,tick,receive,authority:()=>authority,action:(action,value)=>world.remoteMobAction?.(action,value),
-    close(){world.combatReplica=false;world.remoteMobDamage=null;world.remoteMobStatus=null;world.remoteMobAction=null;world.combatPoisonReward=null;world.shareSoulReward=null;if(temple)temple.shareSoulReward=null;world.combatTargets=null;delete game.player.netPeerId;}};
+    close(){world.combatReplica=false;world.sharedCoral=false;world.remoteMobDamage=null;world.remoteMobStatus=null;world.remoteMobAction=null;world.combatPoisonReward=null;world.shareSoulReward=null;if(temple)temple.shareSoulReward=null;world.combatTargets=null;delete game.player.netPeerId;}};
 }

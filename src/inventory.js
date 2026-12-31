@@ -1,6 +1,6 @@
 import { HEART_GEMSTONE } from './lives.js';
 import { BREATH_FLASK, EMPTY_BREATH_FLASK } from './breath-flask.js';
-import { ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
+import { SUNFORGED_SCIMITAR, ADDONS, ARMOR, ARROW, BOW, BROKEN_PICKAXE, CAPTAINS_CUTLASS, CLOTH, COBALT_SPEAR, COOKED_CRAB, COOKED_FISH, COPPER_PICKAXE, COPPER_SPEAR, FEET_GEAR, FIREPLACE, CAULDRON, STEW, FOODS, stewRecipe, IRON_PICKAXE, IRON_SWORD, KELP_DRESSING, MATERIAL, MORNINGSTAR, POISON_ARROW, POISON_NEEDLE, RAW_CRAB, RAW_FISH, SNORKELS, SPEAR, STRING, TENT, RAFT_LOG, RAFT_HELM, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, TREE_SEED, WORKBENCH, normalizeSnorkel } from './content.js';
 import { decodeRaft, encodeRaft } from './gameplay/raft.js';
 import { TILE } from './world/generation.js';
 
@@ -73,6 +73,14 @@ export const ITEMS = {
   [EMPTY_BREATH_FLASK.id]: { ...EMPTY_BREATH_FLASK, description: 'A spent breath flask. Refill in Crafting using 1 kelp.' },
   'explorers-map': { name: 'Weathered explorer’s map', description: 'The ink survived the sea. The warnings in the margins nearly didn’t.' },
   [KELP_DRESSING.id]: { name: 'Kelp dressing', description: 'A tidewitch’s remedy. Cold, slimy, and annoyingly effective.' },
+  'hourglass-of-regret': {
+    name: 'Hourglass of Regret',
+    description: 'Use to return to your position and health 4 seconds ago. 90 second cooldown.',
+  },
+  [SUNFORGED_SCIMITAR.id]: {
+    name: SUNFORGED_SCIMITAR.name, weapon: SUNFORGED_SCIMITAR,
+    description: 'Stores up to six charges in daylight. At night, each charged hit sets a foe ablaze.',
+  },
   [CAPTAINS_CUTLASS.id]: {
     name: CAPTAINS_CUTLASS.name, description: 'The captain went down with the ship. His grudges came back up.', weapon: CAPTAINS_CUTLASS,
   },
@@ -117,7 +125,8 @@ export const ITEMS = {
   'torn-cloth': { name: 'Torn cloth', description: 'Old expedition fabric. Three pieces braid into a rope bundle.' },
   'broken-gears': { name: 'Broken gears', description: 'Worn-down machine parts; salvage three at a workbench for iron.' },
   'leviathan-fossil': { name:'Leviathan fossil', description:'A mineralized tooth pried from the creature that dwells in the ancient ribcage.' },
-  'ancient-coins': { name: 'Ancient coins', description: 'Weathered currency from a forgotten settlement. Valuable to collectors, eventually.' },
+  'treasure-map': { name:'Treasure map', description:'A sealed chart. Open Maps in your inventory to unroll it.' },
+  'ancient-coins': { name: 'Ancient coins', description: 'Weathered currency from a forgotten settlement. Accepted by traders in the western desert.' },
   'glowshroom-torch': { name: 'Glowshroom torch', description: 'Use from your hotbar for 90 seconds of brighter cave light.' },
   'rope-bundle': { name: 'Rope bundle', description: 'Place six blocks of climbing rope. Use on existing rope to extend it downward.' },
   kelp: { name: 'Kelp', description: 'Sailors call it mermaid’s ribbon. Mermaids have lodged complaints.' },
@@ -166,7 +175,7 @@ export function isStackable(id) {
     Object.hasOwn(HOOKS,id) || Object.hasOwn(SNORKELS,id) ||
     Object.hasOwn(FEET_GEAR,id) || Object.hasOwn(ADDONS,id) ||
     Object.hasOwn(ARMOR,id) || id === ROOT_RING.id || id === WOODEN_SHIELD.id ||
-    id === PACKED_RAFT.id || id === 'explorers-map' || id === BREATH_FLASK.id || id === EMPTY_BREATH_FLASK.id);
+    id === PACKED_RAFT.id || id === 'hourglass-of-regret' || id === 'explorers-map' || id === BREATH_FLASK.id || id === EMPTY_BREATH_FLASK.id);
 }
 
 // Split old saves without discarding items. If every slot is occupied, the

@@ -1,3 +1,4 @@
+import { onDesert } from '../../world/western-reaches.js';
 import { JUNGLE_FADE_START_COLUMN, MOB_HEALTH, TILE, WATER, WEST_EXTENSION } from '../../world/generation.js';
 
 const species = [
@@ -60,7 +61,7 @@ export function updateEnemySpawns(state, mobs, player, night, dt, fishCollides, 
     const distance = Math.max(SPAWN_DISTANCE, edgeDistance + SPAWN_MARGIN + 24);
     const x = player.x - facing * (distance + Math.random() * 125);
     const y = Math.max(WATER + 15, player.y + 12 - 60) + Math.random() * 85;
-    if (!hiddenFromAll(x,y) || fishCollides(x, y) || mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 56)) continue;
+    if (onDesert(Math.floor(x / TILE) - WEST_EXTENSION) || !hiddenFromAll(x,y) || fishCollides(x, y) || mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 56)) continue;
     const inLionfishBand = x >= (JUNGLE_FADE_START_COLUMN + WEST_EXTENSION) * TILE && y >= WATER + 20 * TILE && y <= WATER + 80 * TILE;
     if (inLionfishBand && Math.random() < 0.45) {
       mobs.push({

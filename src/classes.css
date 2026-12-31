@@ -283,3 +283,17 @@
 @media(max-height:540px) and (min-width:721px) {
   .celestial-chart .celestial-map { height: calc(100% - 24px); }
 }
+.celestial-passive {
+  flex: 0 1 380px;
+  max-width: 56%;
+  margin: 0 0 0 8px;
+  color: #c1cce0;
+  text-align: right;
+  font: 400 clamp(11px,1.8vh,14px)/1.4 system-ui, sans-serif;
+  text-wrap: balance;
+}
+.celestial-passive strong { color: var(--soul-accent); }
+@media (max-width: 420px) {
+  .celestial-header small { font-size: 9px; letter-spacing: .1em; }
+  .celestial-header h3 { font-size: 23px; }
+}

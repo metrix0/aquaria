@@ -1,3 +1,5 @@
+import { RELICS } from '../src/relics.js';
+import { desertCavity } from '../src/world/western-reaches.js';
 import { ringCooldown, stepRootWave, useRootRing } from '../src/gameplay/root-ring.js';
 import { equippedHook, hasHook, useGrapplingHook } from '../src/gameplay/hook.js';
 import { wakeMimic } from '../src/gameplay/enemies/mimic.js';
@@ -280,7 +282,7 @@ test('auto-generated cave system is deterministic, multi-tiered, and reachable f
         assert.ok(y >= 80 && y < ROWS - 2);
         deepstone++;
       }
-      if (groundAt(x) < WATER_ROW && y === groundAt(x)) {
+      if (groundAt(x) < WATER_ROW && y === groundAt(x) && !desertCavity(x-WEST_EXTENSION,y)) {
         assert.notEqual(material, MATERIAL.air);
       }
     }
@@ -332,7 +334,7 @@ test('auto-generated cave system is deterministic, multi-tiered, and reachable f
     assert.equal(visited[ty * COLS + tx], 1);
   }
 
-  for (const id of ['fish-cave', 'squid-deep']) {
+  for (const id of ['fish-cave', 'volt-angler--1152']) {
     const mob = world.mobs.find((entry) => entry.id === id);
     assert.ok(mob, `expected ${id} mob`);
     assert.equal(inWater(world, mob.x, mob.y), true);
@@ -996,7 +998,7 @@ test('legacy progress and edits on both sides of a chunk boundary migrate', () =
   assert.equal(saved.format, 3);
   assert.deepEqual(saved.world.edits, [[19, 32, 'wood'], [20, 32, 'air']]);
   assert.deepEqual(saved.world.harvested, ['wreck-cache']);
-  assert.deepEqual(saved.progress, { snorkel: null, classes: game.classes });
+  assert.deepEqual(saved.progress, { snorkel: null, classes: game.classes, learnedRecipes: [], recipeRewards: [] });
   assert.equal(saved.player.oxygen, 28);
   assert.equal(new Inventory(saved.inventory).count('wood'), 11);
   assert.deepEqual(encodeSave(createGame(decodeSave(saved))), saved);
@@ -1192,7 +1194,12 @@ test('mob generation and dynamic enemy spawns stay sparse across friendly and ho
   const friendly = game.world.mobs.filter((mob) => mob.kind === 'crab' || (mob.kind === 'fish' && !mob.enemyType && !mob.schoolId));
   const hostile = game.world.mobs.filter((mob) => mob.kind === 'jellyfish' || mob.kind === 'squid' || mob.kind === 'shark');
   assert.equal(friendly.length, 13);
-  assert.equal(hostile.length, 7);
+  // Each of the two original sea approaches has its own independent population.
+  for (const side of ['east','west']) {
+    for (const [kind,count] of [['jellyfish',28],['squid',22],['shark',16]]) {
+      assert.equal(hostile.filter(m=>m.id.startsWith(kind+'-'+side+'-')).length,count);
+    }
+  }
   assert.equal(game.enemies.spawnIn, 14);
 
   const player = { x: (100 + WEST_EXTENSION) * TILE, y: WATER + 4 * TILE };
@@ -1440,10 +1447,12 @@ test('the western wreck has flooded holds, mineable timber, skeletons and persis
   const reloaded = createGame(decodeSave(encodeSave(game)));
   assert.ok(waterTileAt(reloaded.world, tx, ty));
   assert.equal(reloaded.inventory.count('wood'), startingWood + 77);
-  assert.deepEqual(caches.map(({ id }) => reloaded.chests.get(id).filter(stack => stack && stack.id !== CAPTAINS_CUTLASS.id)), [
-    [],
+  const bonusIds = new Set([CAPTAINS_CUTLASS.id, 'heart-gemstone', 'treasure-map', ...RELICS.map(([id])=>id)]);
+  for (const {id} of caches) assert.deepEqual(reloaded.chests.get(id),game.chests.get(id));
+  assert.deepEqual(caches.map(({ id }) => reloaded.chests.get(id).filter(stack => stack && !bonusIds.has(stack.id))), [
+    [{ id: 'breath-flask', count: 1 }],
     [{ id: BOW.id, count: 1 }, { id: ARROW.id, count: 8 }],
-    [{ id: 'copper', count: 4 }, { id: KELP_DRESSING.id, count: 2 }],
+    [{ id: 'ancient-coins', count: 3 }, { id: 'copper', count: 4 }, { id: KELP_DRESSING.id, count: 2 }],
   ]);
 });
 
@@ -1649,7 +1658,7 @@ test('old helmet and snorkel IDs migrate to the new tiers without re-equipping r
     old.player.oxygen = 200;
     const migrated = createGame(decodeSave(old));
     assert.equal(migrated.player.oxygen, capacity);
-    assert.deepEqual(encodeSave(migrated).progress, { snorkel: snorkel.id, classes: migrated.classes });
+    assert.deepEqual(encodeSave(migrated).progress, { snorkel: snorkel.id, classes: migrated.classes, learnedRecipes: [], recipeRewards: [] });
   }
   old.world.harvested.push(SNORKEL_CHEST_ID);
   old.progress = { snorkel: null };

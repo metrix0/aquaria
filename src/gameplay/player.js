@@ -1,4 +1,5 @@
 import { runeValue, SKYFIN_JUMP_FACTOR } from './runes.js';
+import { guardReady, stepMomentum } from './starter-passives.js';
 import { combatSound } from './combat-audio.js';
 import { MAX_LIVES } from '../lives.js';
 import { playSound } from '../audio/engine.js';
@@ -12,7 +13,8 @@ import { krakenDeckAt } from './kraken-rafts.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
 import { activeTent, groveGrassDensityAt, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
-import { COLS, ROWS, SPAWN, TILE, clamp } from '../world/generation.js';
+import { seaWeight } from '../world/western-reaches.js';
+import { COLS, ROWS, SPAWN, TILE, WATER, WEST_EXTENSION, clamp } from '../world/generation.js';
 
 const jumpSpeed = 217;
 const shortHopSpeed = 115;
@@ -228,7 +230,8 @@ export function applyDamage(player, damage, fractional = false) {
   const standingGuard = player.grounded && Math.abs(player.dx || 0) < 10 ? bonuses.guard || 0 : 0;
   const desperate = player.health < MAX_HEALTH * .5 ? bonuses.desperateResist || 0 : 0;
   const brace = player.bracing && player.braceTime >= 1.5 ? .5 : 0;
-  const rawLoss = damage * (1 - runeValue(player.runes,'shell')) * (1 - protection) * (1 - Math.min(.9, (bonuses.resist || 0) + standingGuard + desperate)) * (1 - brace) * (player.allyAegis ? .7 : 1) * (player.beastTime > 0 ? 1-beneficial(player,.4) : 1) * ((player.markedTime ?? 0) > 0 ? 1.1 : 1);
+  const guard = !fractional && damage > 0 && guardReady(player);
+  const rawLoss = damage * (guard ? .5 : 1) * (1 - runeValue(player.runes,'shell')) * (1 - protection) * (1 - Math.min(.9, (bonuses.resist || 0) + standingGuard + desperate)) * (1 - brace) * (player.allyAegis ? .7 : 1) * (player.beastTime > 0 ? 1-beneficial(player,.4) : 1) * ((player.markedTime ?? 0) > 0 ? 1.1 : 1);
   let loss = Math.max(0, fractional ? rawLoss : Math.round(rawLoss));
   if (loss > 0) {
     const shield = Math.min(loss, player.wardShield || 0);
@@ -238,10 +241,12 @@ export function applyDamage(player, damage, fractional = false) {
     if (shield > 0 && damage >= 1 && !fractional && !player.remoteCombat && !player.godMode) combatSound('ward');
   }
   if (!fractional && damage >= 1 && rawLoss <= damage - .5 && !player.remoteCombat && !player.godMode) {
-    if (brace || player.allyAegis) combatSound('shield.block');
+    if (guard || brace || player.allyAegis) combatSound('shield.block');
     else if (protection) combatSound('impact.armor');
     else combatSound('resist');
   }
+  if (guard) player.guardFlash = .3;
+  if (guard || (loss > 0 && bonuses.passive === 'unbreakable')) player.guardTime = 0;
   if (loss > 0) player.damageSequence = (player.damageSequence ?? 0) + 1;
   player.health = Math.max(0, player.health - loss);
   return loss;
@@ -603,8 +608,35 @@ function playOxygenSounds(world, player, dt, maxOxygen, headInWater, previousOxy
   state.oxygenBand = band;
 }
 
+function stepMirage(player, input, dt) {
+  player.mirageCooldown = Math.max(0, (player.mirageCooldown ?? 0) - dt);
+  player.mirageTap = Math.max(0, (player.mirageTap ?? 0) - dt);
+  if (player.mirage && (player.mirage.life -= dt) <= 0) player.mirage = null;
+  const axis = Number(Boolean(input.right)) - Number(Boolean(input.left));
+  const pressed = axis && !player.mirageAxis;
+  player.mirageAxis = axis;
+  if (player.addons?.legs !== 'mirage-cloak' || player.isSailingOnRaft || player.flightOrigin ||
+      playerImmobilized(player) || player.hook || player.climb || player.bracing || player.rushTime > 0) {
+    player.mirageTap = 0;
+    player.dodgeTime = 0;
+    return;
+  }
+  if (!pressed || player.mirageCooldown) return;
+  if (player.mirageTap && axis === player.mirageDirection) {
+    player.mirage = { x: player.x, y: player.y, life: 3, facing: player.facing };
+    player.mirageCooldown = 8;
+    player.dodgeTime = .14;
+    player.hurt = Math.max(player.hurt || 0, .22);
+  }
+  player.mirageDirection = axis;
+  player.mirageTap = .28;
+}
+
 export function movePlayer(world, player, input, dt) {
+  player.sandStride = false;
+  stepMirage(player, input, dt);
   if (player.flightOrigin) {
+    player.momentum = 0;
     movementAudio.delete(player);
     fly(world, player, input, dt);
     return;
@@ -688,6 +720,7 @@ export function movePlayer(world, player, input, dt) {
     player.parrotFlutterUsed = false;
   }
   if (hookState === 'latched') {
+    player.momentum = 0;
     resetStride(soundState);
     return;
   }
@@ -722,6 +755,7 @@ export function movePlayer(world, player, input, dt) {
   });
   player.climb = caveRoute || shaft || null;
   if (player.climb) {
+    player.momentum = 0;
     player.parrotFlutterReady = false;
     player.parrotFlutterTime = 0;
     player.parrotFlutterUsed = false;
@@ -783,9 +817,13 @@ export function movePlayer(world, player, input, dt) {
   if (player.grounded || bodyInWater) player.skyfinSpent = 0;
   const verticalSwimSpeed = swimSpeed * swimMultiplier * (1+feastMove+beastMove);
   const catalyst = (player.catalystSeconds || 0) > 0 ? player.skillBonuses?.catalystMove || 0 : 0;
-  const groundMultiplier = bodyInWater ? 1 : groveWalkMultiplier(world, player);
+  stepMomentum(player, horizontal, !bodyInWater && !crawling && !player.isSailingOnRaft, dt);
+  const groundMultiplier = bodyInWater ? 1 : groveWalkMultiplier(world, player) * (1 + .2 * (player.momentum || 0));
   const speed = (bodyInWater ? 102 * swimMultiplier : crawling ? 56 : 112) * (!bodyInWater ? monolithFactor * (1 + (player.addons?.feet === 'explorers-anklet' ? 0.05 : 0) + (player.skillBonuses?.move ?? 0) + catalyst) : 1) * (1+feastMove+beastMove) * groundMultiplier * (bodyInWater ? 1 : 1+runeValue(player.runes,'fleet'));
-  if (player.rushTime > 0) player.dx = horizontal * 260;
+  if (player.dodgeTime > 0) {
+    player.dx = player.mirageDirection * 260;
+    player.dodgeTime = Math.max(0, player.dodgeTime - dt);
+  } else if (player.rushTime > 0) player.dx = horizontal * 260;
   else if (player.bracing || player.webbed) player.dx = 0;
   else player.dx += (horizontal * speed - player.dx) * Math.min(1, dt * (bodyInWater ? 5 : 13));
   const headInWater = playerHeadInWater(world, player);
@@ -851,12 +889,23 @@ export function movePlayer(world, player, input, dt) {
   }
 
   const previousX = player.x;
-  if (moveAxis(world, player, 'x', player.dx * dt)) player.dx = 0;
+  if (moveAxis(world, player, 'x', player.dx * dt)) {
+    player.dx = 0;
+    player.momentum = 0;
+  }
   const previousY = player.y;
   const falling = player.dy >= 0;
   const impact = player.dy;
   const dy = player.dy * dt;
-  const deck = falling && !down && !bodyInWater ? landingDeck(world, player, player.y + player.height + dy) : Infinity;
+  const feet = player.y + player.height;
+  let deck = falling && !down && !bodyInWater ? landingDeck(world, player, feet + dy) : Infinity;
+  if (player.addons?.feet === 'sandwalkers-boots' && !world.grid && !down && horizontal * player.dx >= 90 &&
+      feet <= WATER && feet + dy >= WATER && WATER < deck && inWater(world, player.x, WATER) &&
+      !(input.conditions?.rain > .6) && seaWeight(player.x / TILE - WEST_EXTENSION) < .55) {
+    deck = WATER;
+    player.sandStride = true;
+    player.fallDistance = 0;
+  }
   const yCollision = moveAxis(world, player, 'y', Math.min(dy, deck - player.y - player.height)) || Number.isFinite(deck);
   player.grounded = yCollision && falling;
   if (player.grounded) player.waterJump = false;
@@ -901,7 +950,7 @@ function stepOverTimeDebuff(player, dt, effects, key, tickKey, color) {
   while (player[tickKey] <= 0 && player[key] > 0 && player.health > 0) {
     player[tickKey] += 1;
     if (player.rushTime > 0) continue;
-    if (player.skillBonuses?.wardenResistance || player.skillBonuses?.desperateResist || player.bracing || player.allyAegis || player.perfectArmor) lost += applyDamage(player, 1, true);
+    if (player.skillBonuses?.passive === 'unbreakable' || player.skillBonuses?.wardenResistance || player.skillBonuses?.desperateResist || player.bracing || player.allyAegis || player.perfectArmor) lost += applyDamage(player, 1, true);
     else { player.health = Math.max(0, player.health - 1); player.damageSequence = (player.damageSequence ?? 0) + 1; lost += 1; }
     effects?.push({
       x: player.x + (Math.random() - 0.5) * 8,

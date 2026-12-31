@@ -8,6 +8,7 @@ export const STARTER_CLASSES = Object.freeze({
   warden: {
     id: 'warden', name: 'Warden', title: 'Oath of the Vigil', symbol: '⬡', accent: '#e8ae88',
     description: 'A watchful defender, relentless brawler, and steadfast protector of fragile lives.',
+    passive: { id: 'unbreakable', name: 'Unbreakable', detail: 'After 10s without damage, the next hit deals half damage and cannot knock you back.' },
     domain: 'Guard · Resolve · Protection',
     paths: [
       branch('defender', 'Defender', '⬡', 'Hold the line when danger closes in.', [
@@ -30,6 +31,7 @@ export const STARTER_CLASSES = Object.freeze({
   wayfarer: {
     id: 'wayfarer', name: 'Wayfarer', title: 'The Far Horizon', symbol: '➶', accent: '#b4dda1',
     description: 'A wanderer who reads the terrain, commands distance, and turns every trail into an advantage.',
+    passive: { id: 'momentum', name: 'Momentum', detail: 'Run for 2s to gain 20% speed and 10% attack damage. Jumps carry your speed.' },
     domain: 'Precision · Martial arts · Exploration',
     paths: [
       branch('marksman', 'Marksman', '➶', 'Turn every arrow into a deliberate strike.', [
@@ -52,7 +54,8 @@ export const STARTER_CLASSES = Object.freeze({
   scholar: {
     id: 'scholar', name: 'Scholar', title: 'Keeper of Hidden Lore', symbol: '\u2725', accent: '#ceaff2',
     description: 'Master magic, experimental alchemy and the art of cooking.',
-    domain: 'Tomes ? Alchemy ? Cuisine',
+    passive: { id: 'channel', name: 'Channeling', detail: 'Hold a spell for 1.2s for up to 50% more power. Release to cast.' },
+    domain: 'Tomes · Alchemy · Cuisine',
     paths: [
       branch('catalyst', 'Catalyst', '?', 'Channel arcane energy.', [
         star('luminous-formula', 'Tome Mastery', 'Tomes are 7% more effective.', { tomePower: .07 }),

@@ -1,4 +1,8 @@
+import { hasMaps } from './chart-ui.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
+import { createTossSync } from './multiplayer/toss.js';
+import { ensureCrew } from './multiplayer/crew.js';
+import { toggleCarry, checkCarry } from './gameplay/carry.js';
 import { renderRuneOffers } from './rune-ui.js';
 import { canReachRune, RUNE_HALF_WIDTH } from './gameplay/runes.js';
 import { RUNE_BREAK_SECONDS } from './rune-art.js';
@@ -35,7 +39,7 @@ import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { START_WORLD_TIME, WEATHER_MODES, worldConditions } from './environment.js';
-import { beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -67,6 +71,7 @@ const { dev, worldId, soloSave, invite, newAppearance } = session;
 let hosting = false;
 let combatSync;
 let runeSync;
+let throws;
 const reducedMotion = reducedEffects();
 document.documentElement.classList.toggle('reduce-effects', reducedMotion);
 if (!dev && !newAppearance && !reducedMotion) document.getElementById('game').classList.add('resuming');
@@ -140,6 +145,8 @@ function storeProgress() {
 }
 
 function disconnectRoom() {
+  game.player.carryTarget = null;
+  game.wayfarerPeers = game.wayfarerPeersAll = [];
   combatSync?.close();
   combatSync = undefined;
   room.close();
@@ -178,6 +185,7 @@ function select(slot) {
   if (selected !== slot) {
     if (game.attack) game.attack.followUp = null;
     game.bowDraw = null; game.morningstarDraw = null;
+    game.player.spellDraw = null;
     playSound('sfx.ui.hotbar');
   }
   selected = slot;
@@ -323,6 +331,7 @@ async function enterRoom(value) {
       ended: () => { if (room) void leaveRoom(); },
       tile: (...args) => room ? applyTerrain(game, ...args) : pendingTiles.push(args),
       rune: (sender,message) => runeSync?.receive(sender,message),
+      toss: (sender,message) => throws?.receive(sender,message),
       combat: (sender, message) => combatSync?.receive(sender,message),
       raft: (sender, message) => { if (room) applyRemoteRafts(game, sender, message, game.elapsed); },
       status: (status) => {
@@ -403,13 +412,27 @@ async function leaveRoom() {
   ui.close('room-panel');
 }
 
-function bindRunes() {
+function bindCrew() {
+  throws = createTossSync({game,send:msg=>room?.sendToss(msg),changed:inventoryChanged,notice:ui.notify});
   runeSync?.cancel();
+  const button = document.getElementById('pending-rune');
+  button.hidden = true;
+  button.onclick = () => runeSync.resume();
+  if (room) {
+    ensureCrew(game);
+    storeProgress();
+  }
   runeSync = createRuneSync({
     game, host: !room || hosting, self: room?.peerId ?? 'solo',
     peer: id => game.wayfarerPeersAll?.find(p => p.id === id),
     send: message => room?.sendRune(message), authority: () => combatSync?.authority(),
+    canShow: () => !finished && !ui.activePanel() && !game.usingTelescope &&
+      !game.readingTempleSign && !game.world.statueAwakening && !arrival?.active,
+    setPending: visible => { button.hidden = !visible; },
     show: rune => {
+      document.getElementById('rune-hint').textContent = rune.receipt?.party
+        ? 'Everyone in the room can choose one permanent power.'
+        : 'Choose one permanent power. The stone will fall silent.';
       renderRuneOffers(rune,game.progress.runes,id => runeSync.choose(id));
       ui.open('rune-panel',rune);
       playSound('sfx.world.puzzle.turn');
@@ -432,7 +455,7 @@ function bindRunes() {
 
 function switchView() {
   ui.close('rune-panel');
-  bindRunes();
+  bindCrew();
   ui.close('backpack-panel');
   ui.close('items-panel');
   ui.close('spawn-panel');
@@ -560,6 +583,7 @@ const ui = createUI({
     ui.setWeather(mode.label);
     ui.notify('Weather: ' + mode.label + (mode.id === 'auto' ? ' (natural cycle)' : ''));
   },
+  getGame: () => game,
   getInventory: () => game.inventory,
   getChest: (id) => game.chests.get(id),
   canMoveInventory: () => !editPending,
@@ -634,8 +658,23 @@ window.addEventListener('resize', () => {
   telescopeOverlay.resize();
 });
 
+function carry() {
+  if (room && !ui.activePanel() && !game.usingTelescope && !game.readingTempleSign) toggleCarry(game);
+}
+document.getElementById('carry').addEventListener('click',carry);
 const input = bindInput(canvas, camera, {
+  carry,
+  throwItem(slot = selected,point) {
+    if (finished || !save || busy || editPending || ui.activePanel() || game.usingTelescope || game.readingTempleSign ||
+        game.world.statueAwakening || game.attack || game.player.spellDraw || game.bowDraw || game.morningstarDraw) return;
+    const aim = point ? {x:point.x+camera.x,y:point.y+camera.y} : null;
+    if (throws.toss(slot,aim,performance.now())) {
+      input.stopMining();
+      playSound('sfx.ui.hotbar');
+    }
+  },
   blocked: ui.activePanel,
+  maps: () => { if (!game.player.downed && hasMaps(game)) ui.open('folio-panel'); },
   chestOpen: ui.openChestId,
   interact() {
     if (editPending || game.player.downed || game.world.statueAwakening || nearestDowned(game.player, game.wayfarerPeers)) return;
@@ -650,6 +689,7 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
+    if (item?.kind === 'merchant') { ui.open('market-panel'); return; }
     if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
       const outcome = maintainRaft(game, item);
@@ -853,6 +893,7 @@ const input = bindInput(canvas, camera, {
   },
   beginBow() {
     if (game.usingTelescope || game.readingTempleSign) return true;
+    if (!editPending && beginSpellDraw(game, selected)) return true;
     const weaponId = ITEMS[game.inventory.hotbar[selected]?.id]?.weapon?.id;
     if (weaponId !== BOW.id && weaponId !== MORNINGSTAR.id) return false;
     if (editPending || playerImmobilized(game.player)) return true;
@@ -864,8 +905,15 @@ const input = bindInput(canvas, camera, {
     return true;
   },
   releaseBow() {
-    if (ui.activePanel() || document.hidden) { game.bowDraw = null; game.morningstarDraw = null; return; }
+    if (ui.activePanel() || document.hidden) { game.bowDraw = null; game.morningstarDraw = null; game.player.spellDraw = null; return; }
     const {pointer} = input;
+    if (game.player.spellDraw) {
+      if (editPending || !pointer.active) { game.player.spellDraw = null; return; }
+      const result = releaseSpellDraw(game, selected, pointer.x + camera.x, pointer.y + camera.y);
+      if (result?.inventoryChanged) inventoryChanged();
+      if (result?.message) ui.notify(result.message);
+      return;
+    }
     if (game.morningstarDraw) {
       aimMorningstar(game, pointer.x + camera.x, pointer.y + camera.y);
       const result = releaseMorningstar(game);
@@ -877,7 +925,7 @@ const input = bindInput(canvas, camera, {
     if (result?.inventoryChanged) inventoryChanged();
     if (result?.message) ui.notify(result.message);
   },
-  cancelBow: () => { game.bowDraw = null; game.morningstarDraw = null; },
+  cancelBow: () => { game.bowDraw = null; game.morningstarDraw = null; game.player.spellDraw = null; },
   fend() {
     if (game.usingTelescope || game.readingTempleSign) return true;
     if (wardenAttackBlocked(game.player) || game.player.counterTime > 0) return true;
@@ -885,6 +933,7 @@ const input = bindInput(canvas, camera, {
     const { pointer } = input;
     const wx = pointer.x + camera.x;
     const wy = pointer.y + camera.y;
+    if (game.inventory.hotbar[selected]?.id === 'treasure-map') { ui.open('folio-panel'); return true; }
     if (game.inventory.hotbar[selected]?.id === 'explorers-map') return true;
     if (ITEMS[game.inventory.hotbar[selected]?.id]?.spell) {
       const result = useWeapon(game, selected, wx, wy);
@@ -1182,7 +1231,7 @@ resize();
 select(0);
 updateRoomUI();
 
-bindRunes();
+bindCrew();
 if (invite) void enterRoom(invite);
 else if (!dev && sessionStorage.getItem('aquaria.openRoom')) {
   sessionStorage.removeItem('aquaria.openRoom');
@@ -1285,6 +1334,7 @@ function frame(now) {
     if (game.attack) game.attack.followUp = null;
     game.bowDraw = null;
     game.morningstarDraw = null;
+    game.player.spellDraw = null;
     camera.crawlSeconds = 0;
   }
   combatSync?.prepare(game.wayfarerPeersAll??[],dt);
@@ -1413,8 +1463,10 @@ function frame(now) {
   const reviveTarget = room && playing && input.holdingInteract()
     ? nearestDowned(game.player, (game.wayfarerPeersAll ?? []).filter(peer => (peer.zone ?? OVERWORLD_ZONE) === activeZone))?.downed.id
     : null;
-  const allPeers = room ? Array.from(room.tick(now, dt, game.player, snorkel, reviveTarget, held, activeZone)) : [];
+  if (reviveTarget) game.player.carryTarget = null;
+  const allPeers = room ? Array.from(room.tick(now, dt, game.player, snorkel, reviveTarget, held, activeZone, game.progress.crew?.id)) : [];
   const peers = room ? allPeers.filter((peer) => (peer.zone ?? OVERWORLD_ZONE) === activeZone) : allPeers;
+  if (room) checkCarry(game,peers,now);
   ui.update(game, conditions, bosses.encounter, drowning);
   const visibleBoss = playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null;
   showBoss(visibleBoss);
@@ -1422,6 +1474,7 @@ function frame(now) {
   game.wayfarerPeersAll = allPeers;
   combatSync?.tick(now,dt,allPeers);
   runeSync.tick(now);
+  if (!finished && save && !editPending) throws.tick(now,playing || room ? dt : 0);
   game.localPeerId = room?.peerId ?? null;
   if (room) {
     // Share rafts this player steers, owns or just changed, and drop rafts whose owners left.

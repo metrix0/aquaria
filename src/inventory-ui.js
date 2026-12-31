@@ -4,6 +4,7 @@ import { BACKPACK_SIZE, EQUIPMENT_ITEMS, GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, H
 import { TILE } from './world/generation.js';
 import { pickaxeIcon } from './pickaxe-art.js';
 import { ITEM_ICON_IDS } from './art/items/manifest.js';
+import { canToss } from './multiplayer/crew.js';
 
 function createSlots(container, group, size) {
   return Array.from({ length: size }, (_, index) => {
@@ -200,6 +201,10 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (tooltip.parentElement !== host) host.append(tooltip);
     tooltipName.textContent = item.name + (stack.count > 1 ? ' × ' + stack.count : '');
     tooltipStats.textContent = itemStats(stack.id, item, stack);
+    if (!bounds && canToss(stack.id)) {
+      const tip = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'Drag into the world to throw' : 'X · Throw toward cursor';
+      tooltipStats.textContent += (tooltipStats.textContent ? ' · ' : '') + tip;
+    }
     tooltipStats.hidden = !tooltipStats.textContent;
     tooltipDescription.textContent = stack.id === STEW.id ? "Ingredients: " + (stack.ingredients ?? []).map(id=>FOODS[id].name).join(", ") : item.description;
     tooltip.hidden = false;

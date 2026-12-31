@@ -1,5 +1,6 @@
 import { playSound } from './audio/engine.js';
 import { itemCue } from './audio/packs/items.js';
+import { resetPassives } from './gameplay/starter-passives.js';
 import { STARTER_CLASSES } from './starter-classes.js';
 
 // Class progression is independent of the inventory, but the souls that fund it are items.
@@ -178,6 +179,7 @@ export function skillBonuses(progress) {
     poison: 0, poisonDuration: 0, tomePower: 0, manaCapacity: 0, hyperBeam: 0, effectPower: 0, confusingTouch: 0, beastFlask: 0, foodDouble: 0, cauldron: 0, feast: 0 };
   const def = CLASS_DEFS[progress?.active];
   if (!def) return buffs;
+  if (def.passive) buffs.passive = def.passive.id;
   const unlocked = new Set(progress.builds[def.id] || []);
   for (const branch of def.paths) for (const skill of branch.nodes) if (unlocked.has(skill.id)) {
     for (const [key, value] of Object.entries(skill.effect)) {
@@ -195,6 +197,7 @@ export function skillBonuses(progress) {
 }
 export function activateClass(game, id) {
   if (!Object.hasOwn(CLASS_DEFS, id)) return 'Unknown class.';
+  if (game.classes.active !== id) resetPassives(game.player);
   game.classes.active = id;
   game.player.skillBonuses = skillBonuses(game.classes);
   game.player.catalystSeconds = 0;

@@ -1,0 +1,16 @@
+#folio-panel, #market-panel { width: min(92vw,760px); max-height: 92dvh; padding: 12px; background: #102936; color: #ffebc0; border: 2px solid #b99a61; border-radius: 6px; overflow: auto; }
+#market-panel {width:min(92vw,410px)}
+#folio-panel .dialog-head, #market-panel .dialog-head, #folio-actions {display:flex; align-items:center; justify-content:space-between; gap:10px; font: 17px Georgia,serif; padding:0 0 9px}
+#folio-actions {justify-content:center; padding:9px 0 0; flex-wrap:wrap}
+#folio-panel button, #market-panel button, #backpack-panel #open-maps {display:flex; align-items:center; gap:8px; color:#ffe5ab; padding:6px 12px; border:1px solid #947951; background:#193847; font:inherit; border-radius:3px; cursor:pointer}
+#backpack-panel #open-maps {font-size:13px; padding:3px 9px; flex:none}
+#backpack-panel #open-maps[hidden] {display:none}
+#folio-panel button:hover, #market-panel button:enabled:hover, #backpack-panel #open-maps:hover {background:#285263}
+#folio-body :is(canvas,img) {display:block; max-width:100%; max-height:64dvh; margin:auto; object-fit:contain}
+#folio-body .roll {width:86px; image-rendering:pixelated; margin:28px auto}
+#market-list {display:grid; gap:4px}
+#market-list img {width:24px; image-rendering:pixelated}
+#market-list b {margin-left:auto;color:#ffbf55}
+#market-list button:disabled {opacity:.55; cursor:default}
+#purse,#trade-status {font-size:13px; color:#aedfd1}
+#trade-status {display:block; min-height:20px; padding-top:5px}

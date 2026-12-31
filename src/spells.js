@@ -1,3 +1,5 @@
+import { CHARGE_BONUS } from './gameplay/starter-passives.js';
+
 // Shared spell definitions; legacy firebolt IDs remain valid in saves.
 export const SPELLS = {
   firebolt: { name: 'Fireball', damage: 8, splash: 4, radius: 44, speed: 220, cooldown: 8, color: '#ff9857', cover: '#b64e43', detail: 'Explodes on contact for 8 direct and up to 4 splash damage.' },
@@ -6,6 +8,8 @@ export const SPELLS = {
   'storm-arc': { name: 'Storm Arc', damage: 7, range: 240, chain: 3, radius: 68, cooldown: 12, color: '#e9d38a', cover: '#9270b6', detail: 'Instant lightning deals 7 damage within 15 blocks, then jumps to up to two nearby enemies for 5 and 4 damage.' },
   'tidal-pulse': { name: 'Tidal Pulse', damage: 5, radius: 56, cooldown: 9, color: '#76e2dc', cover: '#347e8c', detail: 'A close-range shockwave deals up to 5 damage and pushes enemies away in every direction.' },
 };
+// Validate co-op healing before the recipient applies their own potency.
+export const MAX_MEND_PULSE = SPELLS.mend.heal * 1.07 * (1 + CHARGE_BONUS);
 export const SPELL_ITEMS = Object.fromEntries(Object.entries(SPELLS).flatMap(([id, spell]) =>
   ['tome', 'scroll'].map(form => [id + '-' + form, {
     name: spell.name + ' ' + form, spell: id, form,

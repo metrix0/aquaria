@@ -1,3 +1,5 @@
+import { MAP_CHANCE, MAP_ID } from './charts.js';
+import { RELICS, RELIC_CHANCE } from './relics.js';
 import { HEART_GEMSTONE, HEART_DROP_CHANCE } from './lives.js';
 import { DROPS, MATERIAL_IDS } from './content.js';
 import { SOUL_ITEMS } from './classes.js';
@@ -32,6 +34,14 @@ export function createLootCatalog() {
       [chest.loot, ...(chest.bonusLoot ?? [])].map(fixedDrop).concat(wreckIds.has(chest.id) ? [WRECK_RARE_DROP] : [])));
   }
   result.push(source('Boss chest', 'Kraken chest', 'Kraken', [fixedDrop(KRAKEN_CHEST_LOOT)]));
+  result.push(source('Chest','Treasure maps','Uncharted caches',[
+    {id:MAP_ID,category:'utilities',rarity:'Uncommon',min:1,max:1,chance:MAP_CHANCE},
+  ],'Bonus in ordinary chests with space. Also sold at the desert market.'));
+  for (const [type, total] of Object.entries(RELIC_CHANCE)) {
+    result.push(source('Chest', 'Desert relics', type === 'treasure' ? 'Mapped treasure' : 'Ordinary chests',
+      RELICS.map(([id, category]) => ({ id, category, rarity: 'Epic', min: 1, max: 1, chance: total / RELICS.length })),
+      'One independent bonus roll per chest with space.'));
+  }
   const mobs = new Map();
   for (const [kind, rule] of Object.entries(MOB_LOOT)) {
     mobs.set(kind, source('Mob', rule.name, rule.area, [rule.entry]));

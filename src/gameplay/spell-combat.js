@@ -5,7 +5,7 @@ import { solidAt, worldCols, worldRows, worldTopRow } from '../world.js';
 import { damageMob, mobSpec } from './mobs.js';
 import { MAX_HEALTH } from './player.js';
 import { beneficial } from './effect-potency.js';
-import { SPELLS } from '../spells.js';
+import { SPELLS, MAX_MEND_PULSE } from '../spells.js';
 
 export function spellLineClear(world,x,y,tx,ty) {
   const d=Math.hypot(tx-x,ty-y);
@@ -155,7 +155,7 @@ export function receiveMends(game) {
     if(game.receivedMends.size>256) game.receivedMends.delete(game.receivedMends.values().next().value);
     const y=p.y+p.height/2;
     if(Math.hypot(p.x-pulse.x,y-pulse.y)>SPELLS.mend.range+16||!spellLineClear(game.world,pulse.x,pulse.y,p.x,y)||!Number.isFinite(pulse.amount)||pulse.amount<=0) continue;
-    p.health=Math.min(MAX_HEALTH,p.health+beneficial(p,Math.min(SPELLS.mend.heal*1.2,pulse.amount)));
+    p.health=Math.min(MAX_HEALTH,p.health+beneficial(p,Math.min(MAX_MEND_PULSE,pulse.amount)));
     combatSound('spell.mend.receive');
     spellVisual(game,'healing-stream',pulse.x,pulse.y,0,SPELLS.mend.color,p.x,y);
     spellVisual(game,'mend',p.x,y,19,SPELLS.mend.color);

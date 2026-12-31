@@ -33,7 +33,8 @@ export function huntingFish(mobs) {
   const predators = [];
   for (const m of mobs) {
     if (m.health <= 0 || m.respawn > 0 || m.dying) continue;
-    const radius = m.kind === 'shark' ? 118 : m.kind === 'squid' ? 66 :
+    const radius = m.kind === 'sawfish' || m.kind === 'volt-angler' ? 152 :
+      m.kind === 'shark' ? 118 : m.kind === 'squid' ? 66 :
       m.kind === 'fish' && m.enemyType ? 56 : 0;
     if (radius) predators.push({ x: m.x, y: m.y, radius });
   }

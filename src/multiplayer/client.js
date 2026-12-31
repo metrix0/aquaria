@@ -1,8 +1,10 @@
 import { ARMOR, FEET_GEAR, MATERIAL, MATERIAL_IDS, normalizeAppearance, normalizeSnorkel, WALK_CYCLE_DISTANCE } from '../content.js';
-import { SPELL_ITEMS, SPELLS } from '../spells.js';
+import { guardReady, spellCharge } from '../gameplay/starter-passives.js';
+import { SPELL_ITEMS, SPELLS, MAX_MEND_PULSE } from '../spells.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE } from '../gameplay/player.js';
 import { isEditableTile, SKY_TOP_ROW } from '../world.js';
 import { COLS, ORIGINAL_WEST_EXTENSION, ROWS, TILE, WEST_EXTENSION, WORLD_VERSION, clamp } from '../world/generation.js';
+import { DESERT_CLIMBS } from '../world/western-reaches.js';
 import { caveClimbs, caveStructures } from '../world/island-cave.js';
 
 const roomCodePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +13,7 @@ const peerExpiry = 5000;
 const maxPeers = 64;
 const maxPeerVelocity = 300;
 const climbsByColumn = new Map([
-  ...caveClimbs.map(([column, , , kind]) => [column, { tx: column + WEST_EXTENSION, kind }]),
+  ...[...caveClimbs, ...DESERT_CLIMBS].map(([column, , , kind]) => [column, { tx: column + WEST_EXTENSION, kind }]),
   ...caveStructures.filter(([kind]) => kind === 'shaft' || kind === 'headframe')
     .map(([kind, column, floor]) => [column, { tx: column + WEST_EXTENSION, kind, floor }]),
 ]);
@@ -138,6 +140,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       grounded: typeof payload.grounded === 'boolean' ? payload.grounded : payload.dy === 0,
       climb: climbsByColumn.get(payload.climbColumn) ?? null,
       id: payload.id, dx: payload.dx, dy: payload.dy, facing: payload.facing,
+      member: roomCodePattern.test(payload.member ?? '') ? payload.member : null,
       combatRows: payload.combatRows === 1,
       x: old?.x ?? x, y: old ? old.y + old.height - height : payload.y,
       targetX: x, targetY: payload.y, seenAt: performance.now(),
@@ -145,6 +148,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         (payload.helmet === true ? (payload.reinforcedHelmet === true ? 'reinforced-helmet' : 'swimming-helmet') : null)),
       armor: Object.hasOwn(ARMOR, payload.armor) ? payload.armor : null,
       addons: { head: payload.parrotPet === true ? 'parrot-pet' : null },
+      mirage: payload.mirage && Number.isFinite(payload.mirage.life) && Number.isFinite(payload.mirage.x) &&
+        Number.isFinite(payload.mirage.y) && Math.hypot(payload.mirage.x - payload.x, payload.mirage.y - payload.y) < 650
+        ? { x: payload.mirage.x + poseOffset, y: payload.mirage.y, life: clamp(payload.mirage.life, 0, 3), facing: payload.facing } : null,
       parrotFlutterTime: payload.parrotPet === true && Number.isFinite(payload.parrotFlutterTime) ? clamp(payload.parrotFlutterTime,0,.34) : 0,
       feet: Object.hasOwn(FEET_GEAR, payload.feet) ? payload.feet : null,
       appearance: normalizeAppearance(payload.appearance),
@@ -155,7 +161,11 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       onRaft:payload.onRaft===true, raftId:typeof payload.raftId==='string'?payload.raftId:null,
       health: Number.isFinite(payload.health) ? clamp(payload.health,0,100) : undefined,
       zone: payload.zone === 'water-temple' ? 'water-temple' : 'overworld',
-      mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,SPELLS.mend.heal*1.2),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
+      mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,MAX_MEND_PULSE),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
+      guardReady: payload.guardReady === true,
+      momentum: Number.isFinite(payload.momentum) ? clamp(payload.momentum, 0, 1) : 0,
+      chargingSpell: Object.hasOwn(SPELLS, payload.chargingSpell) ? payload.chargingSpell : null,
+      charge: Number.isFinite(payload.charge) ? clamp(payload.charge, 0, 1) : 0,
       damageSequence: Number.isSafeInteger(payload.damageSequence) && payload.damageSequence >= 0 ? payload.damageSequence : 0,
       aegisTime: Number.isFinite(payload.aegisTime) ? clamp(payload.aegisTime, 0, 8) : 0,
       aegisFacing: payload.aegisFacing === -1 ? -1 : 1,
@@ -169,8 +179,11 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       downed: roomCodePattern.test(payload.downed?.id ?? '') && Number.isFinite(payload.downed?.remaining)
         ? { id: payload.downed.id, gameOver: payload.downed.gameOver === true, remaining: clamp(payload.downed.remaining, 0, 20),
             progress: Number.isFinite(payload.downed.progress) ? clamp(payload.downed.progress, 0, 3) : 0,
+            carrier: roomCodePattern.test(payload.downed.carrier ?? '') ? payload.downed.carrier : null,
+            refused: roomCodePattern.test(payload.downed.refused ?? '') ? payload.downed.refused : null,
             reviver: roomCodePattern.test(payload.downed.reviver ?? '') ? payload.downed.reviver : null } : null,
       reviveTarget: roomCodePattern.test(payload.reviveTarget ?? '') ? payload.reviveTarget : null,
+      carryTarget: roomCodePattern.test(payload.carryTarget ?? '') ? payload.carryTarget : null,
     });
     if (!old) handlers.count(peers.size + 1);
   });
@@ -185,6 +198,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
   });
   channel.on('broadcast', { event: 'rune' }, ({ payload }) => {
     if (!closed && roomCodePattern.test(payload?.id) && payload.id !== peerId) handlers.rune?.(payload.id,payload.message);
+  });
+  channel.on('broadcast', { event: 'toss' }, ({ payload }) => {
+    if (!closed && roomCodePattern.test(payload?.id) && payload.id !== peerId) handlers.toss?.(payload.id,payload.message);
   });
   channel.on('broadcast', { event: 'terrain' }, () => { void sync(); });
   channel.subscribe((status) => {
@@ -208,6 +224,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     worldAge: (now) => roomAge + Math.max(0, now - joinedAt) / 1000,
     // Raft positions and builds go to everyone in the room; see multiplayer/raft-sync.js.
     sendRune(message) { broadcast('rune',{id:peerId,message}); },
+    sendToss(message) { broadcast('toss',{id:peerId,message}); },
     sendCombat(message) { broadcast('combat', {id:peerId,message}); },
     sendRafts(message) { broadcast('raft', { id: peerId, ...message }); },
     livePeerIds: () => new Set(peers.keys()),
@@ -232,10 +249,10 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       if (response.accepted) broadcast('terrain', {});
       return response;
     },
-    tick(now, dt, player, snorkel, reviveTarget = null, held = null, zone = 'overworld') {
+    tick(now, dt, player, snorkel, reviveTarget = null, held = null, zone = 'overworld', member = null) {
       if (connected && now - lastBroadcast >= 125) {
         const pose = {
-          id: peerId, combatRows: 1,
+          id: peerId, combatRows: 1, member,
           x: Math.round(player.x - poseOffset), y: Math.round(player.y),
           // Keep poses compatible with clients that cap animation velocity at 300.
           dx: clamp(Math.round(player.dx), -maxPeerVelocity, maxPeerVelocity),
@@ -243,12 +260,17 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
           facing: player.facing, grounded: player.grounded, snorkel, appearance: player.appearance,
           armor: player.armor,
           parrotPet: player.addons?.head === 'parrot-pet',
+          mirage: player.mirage ? { ...player.mirage, x: player.mirage.x - poseOffset } : null,
           parrotFlutterTime: player.parrotFlutterTime || 0,
           heldTome: SPELL_ITEMS[held]?.form === 'tome' ? held : null,
           health: Math.round(player.health), zone, oxygen: Math.round(player.oxygen*10)/10,
           hurt:Math.ceil((player.hurt||0)*4)/4, godMode:!!player.godMode, flying:!!player.flightOrigin,
           onRaft:!!player.onRaft, raftId:player.raftId??null,
           mendPulses: (player.mendPulses??[]).map(p=>({...p,x:p.x-poseOffset})),
+          guardReady: guardReady(player) || undefined,
+          momentum: Math.round((player.momentum || 0) * 100) / 100 || undefined,
+          chargingSpell: player.spellDraw?.spell,
+          charge: player.spellDraw ? Math.floor(spellCharge(player) * 100) / 100 : undefined,
           damageSequence: player.damageSequence ?? 0,
           aegisTime: Math.ceil((player.aegisTime || 0) * 4) / 4,
           aegisFacing: player.aegisFacing ?? 1,
@@ -259,12 +281,13 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
           feastPulse: player.feastPulse ? {...player.feastPulse,x:player.feastPulse.x-poseOffset} : null,
           downed: player.downed ?? null,
           reviveTarget: player.downed ? null : reviveTarget,
+          carryTarget: player.downed || reviveTarget ? null : player.carryTarget ?? null,
           feet: player.feet,
           crawling: player.height === CRAWL_HEIGHT,
           climbColumn: player.climb ? player.climb.tx - WEST_EXTENSION : null,
         };
         const fingerprint = JSON.stringify(pose);
-        if (fingerprint !== lastPose || now - lastBroadcast >= 1000 || pose.reviveTarget) {
+        if (fingerprint !== lastPose || now - lastBroadcast >= 1000 || pose.reviveTarget || pose.carryTarget) {
           lastBroadcast = now;
           lastPose = fingerprint;
           broadcast('pose', pose);
@@ -277,6 +300,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         }
         if(peer.mendPulses?.length) peer.mendPulses=peer.mendPulses.filter(p=>(p.remaining-=dt)>0);
         if(peer.feastPulse) { peer.feastPulse.remaining -= dt; if(peer.feastPulse.remaining <= 0) peer.feastPulse = null; }
+        if (peer.mirage && (peer.mirage.life -= dt) <= 0) peer.mirage = null;
         peer.parrotFlutterTime = Math.max(0,(peer.parrotFlutterTime||0)-dt);
         peer.spinachTime = Math.max(0,(peer.spinachTime||0)-dt);
         peer.beastDrinkTime = Math.max(0,(peer.beastDrinkTime||0)-dt);

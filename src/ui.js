@@ -1,3 +1,4 @@
+import { hasMaps, renderCharts, renderMarket } from './chart-ui.js';
 import { renderRuneInventory } from './rune-ui.js';
 import { playSound } from './audio/engine.js';
 import { bindSupport } from './support-ui.js';
@@ -342,6 +343,8 @@ export function createUI(actions, version) {
     const fromSky = [...skyPanels].some(other => other.open);
     for (const other of panels) if (other.open) closePanel(other, true);
     inventoryUI.clearTooltip();
+    if (id === 'folio-panel') renderCharts(actions.getGame(),actions.inventoryChanged);
+    if (id === 'market-panel') renderMarket(actions.getGame(),actions.inventoryChanged);
     if (id === 'items-panel') itemsMenu.selectTab('all');
     actions.beforePanel(id, source);
     if (id === 'classes-panel') classesUI.renderClasses();
@@ -359,6 +362,7 @@ export function createUI(actions, version) {
 
   bindSupport(open);
   byId('version').textContent = 'v' + version.replace(/\+(\d+)\.([a-f0-9]+)$/i, ' · Build $1 · $2');
+  byId('open-maps').addEventListener('click',()=>open('folio-panel'));
   byId('backpack').addEventListener('click', () => openInventory('inventory'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => openInventory('craft'));
@@ -516,6 +520,7 @@ export function createUI(actions, version) {
           walkPhase: 0, armor, feet }, appearance, { snorkel: actions.getSnorkel()?.id, ring: Boolean(actions.getRing()), reducedMotion: true });
       }
       renderRuneInventory(game.progress.runes,playerStatusEffects(game.player));
+      byId('open-maps').hidden = !hasMaps(game);
       const classButton = byId('backpack-class');
       const activeClass = CLASS_DEFS[game.classes.active];
       classButton.hidden = !activeClass;
@@ -686,12 +691,20 @@ export function createUI(actions, version) {
       }
       const prompt = fields.interact;
       const down = game.player.downed;
-      const ally = nearestDowned(game.player, game.wayfarerPeers);
+      const riding = game.wayfarerPeers?.find(peer => peer.downed && peer.downed.id === game.player.carryTarget);
+      const ally = riding ?? nearestDowned(game.player, game.wayfarerPeers);
+      const carry = byId('carry');
+      const canCarry = Boolean(ally && !ally.downed.reviver && !ally.downed.carrier && ally.downed.refused !== game.localPeerId);
+      carry.hidden = !down?.carrier && !riding && !canCarry;
+      if (!carry.hidden) {
+        const text = (touch ? '' : 'H · ') + (down?.carrier ? 'Get down' : riding ? 'Put down' : 'Carry');
+        if (carry.textContent !== text) carry.textContent = text;
+      }
       if (down || ally) {
         const state = down ?? ally.downed;
         const seconds = Math.ceil(state.remaining);
         const percent = Math.min(100, Math.floor(state.progress / REVIVE_SECONDS * 100));
-        const action = down?.gameOver ? "No lives remaining" : down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
+        const action = down?.gameOver ? "No lives remaining" : down?.carrier ? 'Being carried · ' + seconds + 's' : down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
           : (state.reviver ? 'Reviving · ' + percent + '% · timer paused' : (touch ? 'Hold interact' : 'Hold E') + ' to revive · ' + seconds + 's');
         prompt.hidden = false;
         prompt.querySelector('kbd').hidden = true;

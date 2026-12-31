@@ -1,3 +1,4 @@
+import { stepGuard } from './starter-passives.js';
 import { combatSound } from './combat-audio.js';
 import { WOODEN_SHIELD } from '../inventory.js';
 import { playerInWater, playerImmobilized, PLAYER_SIZE } from './player.js';
@@ -77,6 +78,7 @@ export function updateWardenAllies(game, peers) {
 
 export function stepWardenBefore(game, input, dt) {
   const p = game.player;
+  stepGuard(p, dt);
   if (p.wardenCooldowns) for (const key of Object.keys(p.wardenCooldowns))
     p.wardenCooldowns[key] = Math.max(0, p.wardenCooldowns[key] - dt);
   for (const timer of ['rageTime', 'aegisTime', 'cryTime'])

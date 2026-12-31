@@ -179,7 +179,27 @@ export const ARROW = { id: 'arrow', cost: { wood: 1, stone: 1 }, amount: 4, dama
 export const POISON_NEEDLE = { id: 'poison-needle' };
 export const POISON_ARROW = { id: 'poison-arrow', cost: { [ARROW.id]: 4, [POISON_NEEDLE.id]: 1 }, amount: 4, damage: 2, speed: 240, knockback: 115, poisonDuration: 5 };
 
+export const SUNFORGED_SCIMITAR = {
+  id: 'sunforged-scimitar', name: 'Sunforged Scimitar', damage: 5, cooldown: .45, knockback: 180,
+  blade: [8, -3, 12, 5],
+};
 export const ADDONS = Object.freeze({
+  'sandwalkers-boots': {
+    id: 'sandwalkers-boots', name: "Sandwalker's Boots", addonSlot: 'feet',
+    description: 'Run across calm water. Slowing down, rough seas and storms break your stride.',
+  },
+  'pharaohs-mask': {
+    id: 'pharaohs-mask', name: "Pharaoh's Mask", addonSlot: 'head',
+    description: 'Nearby slain foes have a 20% chance to fight at your side for 12 seconds. One spirit at a time.',
+  },
+  'scarab-brooch': {
+    id: 'scarab-brooch', name: 'Scarab Brooch', addonSlot: 'chest',
+    description: 'Shatters to save you from death once, restoring 15 health.',
+  },
+  'mirage-cloak': {
+    id: 'mirage-cloak', name: 'Mirage Cloak', addonSlot: 'legs',
+    description: 'Double-tap left or right to dodge. Your mirage distracts nearby enemies for 3 seconds. 8 second cooldown.',
+  },
   'parrot-pet': {
     id: 'parrot-pet', name: 'Parrot Pet', addonSlot: 'head',
     description: 'The captain’s colorful companion. Press jump again in midair for a tiny wing-assisted flutter. Recharges on landing.',
@@ -193,11 +213,11 @@ export const ADDONS = Object.freeze({
     description: 'A tiny silver charm. Ground movement is 5% faster.',
   },
   'padded-leg-wraps': {
-    id: 'padded-leg-wraps', name: 'Padded Leg Wraps', addonSlot: 'legs', fallProtection: 0.15,
-    description: 'Cushions hard landings, reducing fall damage by 15%.',
+    id: 'padded-leg-wraps', name: 'Padded Leg Wraps', addonSlot: 'legs', fallProtection: 0.25,
+    description: 'Cushions hard landings, reducing fall damage by 25%.',
   },
   'prospectors-brooch': {
-    id: 'prospectors-brooch', name: "Prospector's Brooch", addonSlot: 'chest', oreSense: 12,
+    id: 'prospectors-brooch', name: "Prospector's Brooch", addonSlot: 'chest', oreSense: 14,
     description: 'Nearby ore veins glimmer faintly through cave walls.',
   },
   // Balance knobs for the ink burst live here: health threshold (fraction of max),

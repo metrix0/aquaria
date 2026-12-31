@@ -1,3 +1,6 @@
+import { openSeaPredators } from './open-sea.js';
+import { mapFixtures } from '../charts.js';
+import { DESERT, OASES, WEST_EXPANSION, desertCaches, desertCavity, onDesert, westernFloor, seaWeight } from './western-reaches.js';
 import { EAST_SHIFT, WEST_GROWTH, MERMAIDS, CORAL_RUINS, CORAL_DIALS, WEST_EXTRA } from "./ocean-layout.js";
 import { COPPER_SNORKEL, MATERIAL, SNORKEL_CHEST_ID } from '../content.js';
 import { ISLAND_BOTTOM, ISLAND_CAVE, ISLAND_DEEPSTONE_ROW, carveIslandCave, caveStructures, islandCaches, islandMobs, islandMushrooms, firstCaveWildChestSpots, inRootGrove, isDryIslandCave, isDungeonMasonry, isIslandWaterway, mineDecks, protectsIslandCave } from './island-cave.js';
@@ -14,7 +17,7 @@ export const TILE = 16;
 export const WORLD_VERSION = 2;
 export const ORIGINAL_COLS = 224;
 export const ORIGINAL_WEST_EXTENSION = 44;
-export const WEST_EXTENSION = ORIGINAL_WEST_EXTENSION + 64 + WEST_GROWTH;
+export const WEST_EXTENSION = ORIGINAL_WEST_EXTENSION + 64 + WEST_GROWTH + WEST_EXPANSION;
 export const EAST_EXTENSION = 448 + EAST_SHIFT;
 export const COLS = ORIGINAL_COLS + WEST_EXTENSION + EAST_EXTENSION;
 export const KRAKEN_COLUMN = (150 + ORIGINAL_COLS + EAST_SHIFT) / 2;
@@ -36,6 +39,8 @@ export const MOB_HEALTH = Object.freeze({
   jellyfish: 2,
   squid: 4,
   shark: 7,
+  sawfish: 16,
+  'volt-angler': 21,
   'pink-dolphin': 9,
   lionfish: 5,
   pufferfish: 4,
@@ -77,6 +82,7 @@ function islandSurface(x) {
 }
 
 function oceanFloor(x) {
+  if (x < -970) return westernFloor(x);
   if (x < -108) {
     const distance = -108 - x;
     const natural = Math.round(63 + 52 * Math.min(1, distance / (WEST_GROWTH * 110 / 128)) + Math.sin(distance * .12) * 3 * Math.min(1, distance / 12));
@@ -84,7 +90,7 @@ function oceanFloor(x) {
   }
   if (x >= 150 && x < ORIGINAL_COLS + EAST_SHIFT) {
     const t = (x - 150) / (ORIGINAL_COLS + EAST_SHIFT - 150);
-    const depth = 46 + 56 * Math.sin(Math.PI * t) + 3 * Math.sin(x * .15) * Math.sin(Math.PI * t);
+    const depth = 46 + 68 * seaWeight(x) + 56 * Math.sin(Math.PI * t) + 3 * Math.sin(x * .15) * Math.sin(Math.PI * t);
     const blend = Math.min(1, (x - 150) / 16);
     const old = 46 + 6 * Math.sin(x * .098) + 3 * Math.sin(x * .27);
     return Math.round(old * (1 - blend) + depth * blend);
@@ -203,6 +209,7 @@ export function generateTile(tx, y, ground = groundAt(tx)) {
   const depth = y - ground;
   if (y >= ROWS - 2) return MATERIAL.bedrock;
   const onJunglePlateau = Math.abs(x - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth - 8 && ground < WATER_ROW - 1;
+  if (onDesert(x)) return depth < 7 ? MATERIAL.sand : MATERIAL.stone;
   if (depth < 2) return onJunglePlateau ? MATERIAL.soil : (ground < WATER_ROW || noise(x, 2) > 0.3 ? MATERIAL.sand : MATERIAL.reef);
   if (ground < WATER_ROW) {
     const soilBottom = 16 + Math.round(1.9 * Math.sin(x * .51) + 1.1 * Math.sin(x * .94));
@@ -528,7 +535,7 @@ export function generateVents(get) {
       vents.push({ x: column * TILE + TILE / 2, y: floor * TILE });
     }
   }
-  for (const x of [...new Set([-151, 229, -210, -275, -315, -330 - WEST_EXTRA, -452 - WEST_EXTRA, -468 - WEST_EXTRA, 300, 365, 420, 490, 560, 625, 690, ...oceanVentColumns])]) {
+  for (const x of [...new Set([-117, -154, 229, -210, -275, -315, -330 - WEST_EXTRA, -452 - WEST_EXTRA, -468 - WEST_EXTRA, 300, 365, 420, 490, 560, 625, 690, ...oceanVentColumns])]) {
     const tx = x + WEST_EXTENSION;
     vents.push({ x: (tx + .5) * TILE, y: groundAt(tx) * TILE });
   }
@@ -791,6 +798,14 @@ export function generateChunk(left, top, size) {
     }
   }
   placeWaterTemple(set, bounds, WEST_EXTENSION);
+  if (bounds.left <= WEST_EXTENSION + DESERT.east && top <= 66) {
+    for (let x=bounds.left; x<=bounds.right; x++) for(let y=top; y<=bounds.bottom; y++) {
+      const cavity=desertCavity(x-WEST_EXTENSION,y);
+      if (!cavity) continue;
+      set(x,y,MATERIAL.air);
+      flooded[index(x,y)] = Number(cavity===2);
+    }
+  }
 
   const chunk = new Uint8Array(size * size);
   const water = new Uint8Array(chunk.length);
@@ -809,6 +824,7 @@ export function generateCaveMushrooms() {
 export function generateFixtures() {
   const wreckChestColumn = HELMET_WRECK_COLUMN + WEST_EXTENSION;
   const items = [
+    ...desertCaches.map(([id,name,column,floor,resource,amount])=>({id,name,column,floor,resource,amount,lootArea:'Western reaches'})),
     ...shipwreckCaches.map(cache => ({ ...cache, lootArea: 'Western shipwreck' })),
     { id: 'wreck-cache', name: 'Reef cache', lootArea: 'Reef', column: 154, floor: groundAt(154 + WEST_EXTENSION), resource: 'wood', amount: 8 },
     ...islandCaches.map(([id, name, column, floor, resource, amount, bonusLoot]) => ({ id, name, column, floor, resource, amount, bonusLoot, lootArea: 'Island cave' })),
@@ -821,6 +837,9 @@ export function generateFixtures() {
     id, name, kind: 'chest', lootArea, loot: { id: resource, count: amount }, bonusLoot,
     x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
   }));
+  items.push(...mapFixtures(WEST_EXTENSION,TILE,groundAt),{
+    id:'marble-market',kind:'merchant',name:'Silk merchant',prompt:'Trade',x:(DESERT.market+WEST_EXTENSION+.5)*TILE,y:8*TILE-12
+  });
   items.push(...firstCaveWildChestSpots.map(([id, column, floor]) => createWildChest({
     id, x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
     lootTable: 'first-cave',
@@ -883,7 +902,11 @@ export function generateTrees() {
     const tx = column + WEST_EXTENSION;
     return buildTree('jungle-' + column, 'jungle', tx, groundAt(tx), height, direction);
   });
-  return [...palms, ...jungle];
+  const datePalms = OASES.flatMap(x=>[-21,-17,18,23].map((dx,i)=>{
+    const tx = x+dx+WEST_EXTENSION;
+    return buildTree('date-'+(x+dx),'palm',tx,groundAt(tx),[66,50,62,78][i],dx>0?-1:1);
+  }));
+  return [...palms, ...jungle, ...datePalms];
 }
 
 function chamberMobSpot(chamber) {
@@ -982,14 +1005,14 @@ export function generateMobs() {
     { id: 'fish-wreck', kind: 'fish', x: 115 * TILE, y: 26 * TILE, span: 60, speed: 38, variant: 1, phase: 2.9 },
     { id: 'fish-deep-slope', kind: 'fish', x: 134 * TILE, y: 31 * TILE, span: 70, speed: 37, variant: 2, phase: 5.5 },
     { id: 'fish-cave', kind: 'fish', x: caveFish.x, y: caveFish.y, span: 48, speed: 32, variant: 3, phase: 1.9 },
-    ...randomOceanMobs('jellyfish', 28, -WEST_EXTENSION + 10, 44, 22, 34, 13, 15, 'west'),
+    ...randomOceanMobs('jellyfish', 28, -WEST_EXTENSION + WEST_EXPANSION + 10, 44, 22, 34, 13, 15, 'west'),
     ...randomOceanMobs('jellyfish', 28, 70, KRAKEN_COLUMN - 6, 22, 34, 13, 15, 'east'),
     { id: 'puffer-west', kind: 'pufferfish', x: 28 * TILE, y: 21 * TILE, span: 28, speed: 18, phase: 0.9, respawnDelay: 40 },
     { id: 'puffer-reef', kind: 'pufferfish', x: 89 * TILE, y: 22 * TILE, span: 30, speed: 18, phase: 2.6, respawnDelay: 40 },
     { id: 'puffer-east', kind: 'pufferfish', x: 126 * TILE, y: 27 * TILE, span: 32, speed: 18, phase: 4.1, respawnDelay: 40 },
-    ...randomOceanMobs('squid', 22, -WEST_EXTENSION + 10, 44, 54, 72, 48, 56, 'west'),
+    ...randomOceanMobs('squid', 22, -WEST_EXTENSION + WEST_EXPANSION + 10, 44, 54, 72, 48, 56, 'west'),
     ...randomOceanMobs('squid', 22, 70, KRAKEN_COLUMN - 6, 54, 72, 48, 56, 'east'),
-    ...randomOceanMobs('shark', 16, -WEST_EXTENSION + 10, 44, 80, 110, 58, 68, 'west', 9 * TILE),
+    ...randomOceanMobs('shark', 16, -WEST_EXTENSION + WEST_EXPANSION + 10, 44, 80, 110, 58, 68, 'west', 9 * TILE),
     ...randomOceanMobs('shark', 16, 70, KRAKEN_COLUMN - 6, 80, 110, 58, 68, 'east', 9 * TILE),
     ...[18, 42, 68, 92].map((offset, idx) => {
       const col = JUNGLE_FADE_START_COLUMN + offset;
@@ -1038,6 +1061,7 @@ export function generateMobs() {
     ...schools,
     { id: 'gatekeeper-ancient', kind: 'gatekeeper', x: 67.5 * TILE, y: 345 * TILE, span: 0, speed: 0, phase: 0 },
     { id: 'kraken-east', kind: 'kraken', x: KRAKEN_COLUMN * TILE, y: (WATER_ROW + 7) * TILE, span: 0, speed: 0, phase: 0, respawnDelay: 120 },
+    ...openSeaPredators(TILE, WATER_ROW, col => groundAt(col + WEST_EXTENSION)),
   ].map((mob, index) => {
     const x = mob.x + WEST_EXTENSION * TILE;
     const y = mob.kind === 'crab' ? groundAt(Math.floor(x / TILE)) * TILE : mob.y;

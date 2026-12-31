@@ -2,6 +2,7 @@
 export const SPAWN_CATEGORIES = Object.freeze([
   { name: 'Ocean', entries: [
     ['jellyfish', 'Jellyfish'], ['squid', 'Squid'], ['shark', 'Shark'],
+    ['sawfish', 'Sail sawfish'], ['volt-angler', 'Volt angler'],
     ['pink-dolphin', 'Pink dolphin'], ['lionfish', 'Lionfish'], ['pufferfish', 'Pufferfish'], ['reef-snapper', 'Reef snapper'],
     ['lanternfish', 'Lanternfish'], ['bone-parasite', 'Bone parasite'], ['kraken', 'Kraken'],
   ] },

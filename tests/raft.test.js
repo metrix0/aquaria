@@ -60,6 +60,19 @@ function addHelm(game, raft, c = 1) {
   return placeOnRaft(game, 1, raft.x + (c + 0.5) * TILE, raft.y - 8);
 }
 
+test('a wheel and a sail can be installed by aiming directly at their logs', () => {
+  const game = calmGame();
+  const raft = layRaft(game, 4);
+  for (const [c,part] of [[1,RAFT_HELM],[2,RAFT_SAIL]]) {
+    game.inventory.hotbar[1] = { id:part.id,count:1 };
+    const result = placeOnRaft(game,1,raft.x + (c+.5)*TILE,raft.y+8);
+    assert.ok(result?.ok,result?.message);
+    assert.equal(game.inventory.hotbar[1],null);
+  }
+  assert.equal(raft.helm.c,1);
+  assert.equal(raft.sail.c,2);
+});
+
 test('raft logs and the ship wheel are craftable', () => {
   const game = calmGame();
   game.inventory.hotbar.fill(null);

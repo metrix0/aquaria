@@ -1,3 +1,4 @@
+import { DESERT, GREEN_WATER_START, abyssWeight } from './western-reaches.js';
 import { TILE, WEST_EXTENSION, WATER_ROW, JUNGLE_ISLAND } from './generation.js';
 import { GATEKEEPER_ARENA, isDryIslandCave } from './island-cave.js';
 import { JUNGLE_CAVE, isDryJungleCave } from './jungle-cave.js';
@@ -7,6 +8,9 @@ export const ZONES = Object.freeze({
   underground: { name: 'The Undergrounds', color: '#c6bce8' },
   jungle: { name: 'The Jungle', color: '#b2df91' },
   'jungle-temple': { name: 'The Jungle Temple', color: '#6ee6a8' },
+  desert: { name: 'The Great Desert', color: '#ffdda0' },
+  abyss: { name: 'The Abyss', color: '#aba8f5' },
+  ocean: { name: 'Open Ocean', color: '#95daff' },
   mermaid: { name: "Mermaids' Lair", color: '#83e5d8' },
 });
 
@@ -15,6 +19,9 @@ export const ZONES = Object.freeze({
 export function zoneAt(player) {
   const column = Math.floor(player.x / TILE) - WEST_EXTENSION;
   const row = Math.floor((player.y + player.height / 2) / TILE);
+  if (column <= DESERT.east + 8) return 'desert';
+  if (abyssWeight(column) > .5) return 'abyss';
+  if (column < -995 || (column > 905 && column < GREEN_WATER_START)) return 'ocean';
   // Announce only after the player clears the western edge of the reef.
   if (column < coralWallBounds(row)[0]) return 'mermaid';
   // The Gatekeeper chamber and its entrance galleries are still the approach.

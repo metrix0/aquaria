@@ -6,7 +6,9 @@ import { krakenTerritoryX } from '../src/gameplay/enemies/kraken.js';
 import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
-import { generateMobs } from '../src/world/generation.js';
+import { generateMobs, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
+import { CORAL_OPEN_ID, CORAL_COLUMN, CORAL_SOLUTION, cycleCoralMark } from '../src/world/ocean-layout.js';
+import { waterTileAt } from '../src/world.js';
 
 function harness() {
   const host=createGame(), guest=createGame(), ids=['host','guest'];
@@ -33,10 +35,17 @@ function harness() {
 
 test('compact combat packets are independent, lossless and bounded', () => {
   const mobs = JSON.parse(JSON.stringify(generateMobs()));
-  const packet = statePacket(5, mobs, true);
-  assert.ok(packet.rows);
-  assert.ok(JSON.stringify(packet).length < JSON.stringify(mobs).length * .75);
-  assert.deepEqual(stateMobs(structuredClone(packet)), mobs);
+  // The open ocean brings the full roster past the transport's per-packet limit.
+  const decoded = [];
+  let bytes = 0;
+  for (let i = 0; i < mobs.length; i += 400) {
+    const packet = statePacket(5, mobs.slice(i, i + 400), true);
+    assert.ok(packet.rows);
+    bytes += JSON.stringify(packet).length;
+    decoded.push(...stateMobs(structuredClone(packet)));
+  }
+  assert.ok(bytes < JSON.stringify(mobs).length * .75);
+  assert.deepEqual(decoded, mobs);
   assert.deepEqual(stateMobs({layouts:[['__proto__']], rows:[[0,{}]]}), []);
   assert.deepEqual(stateMobs({layouts:[['id']], rows:[[4,'bad'],[0],[0,'ok']]}), [{id:'ok'}]);
   assert.deepEqual(stateMobs({layouts:[['id']], rows:Array(401).fill([0,'bad'])}), []);
@@ -174,4 +183,80 @@ test('host death shares souls with every connected peer, including another zone'
   assert.ok(messages.some(([sender,msg])=>sender==='host'&&msg.type==='reward'&&msg.target==='far'&&msg.rewards[0].id===mob.id));
   deliver();
   assert.equal(guest.world.soulRewards.length,1);
+});
+
+test('host chunks the expanded ocean roster and late packet retries cannot revive removed predators', () => {
+  const host = createGame(), guest = createGame(), packets = [];
+  const a = createCombatSync({ peerId:'host', sendCombat:m => packets.push(structuredClone(m)) }, true, host);
+  const b = createCombatSync({ peerId:'guest', sendCombat() {} }, false, guest);
+  const peers = [{ ...guest.player, id:'guest', seenAt:1, combatRows:true }];
+  a.prepare(peers, .016);
+  a.tick(1000, .016, peers);
+  const first = packets.splice(0).reverse();
+  const chunks = first.filter(m => m.type === 'state');
+  assert.ok(chunks.length > 1 && chunks.some(m => m.rows));
+  assert.ok(chunks.every(m => (m.rows ?? m.mobs).length <= 400));
+  assert.equal(chunks.flatMap(stateMobs).length, host.world.mobs.length);
+  for (const packet of first) b.receive('host', packet);
+  const roster = game => game.world.mobs.map(m => m.id).sort();
+  assert.deepEqual(roster(guest), roster(host));
+
+  const removed = host.world.mobs.find(m => m.kind === 'sawfish');
+  host.world.mobs.splice(host.world.mobs.indexOf(removed), 1);
+  a.tick(2100, .016, peers);
+  for (const packet of [...packets, ...first]) b.receive('host', packet);
+  assert.deepEqual(roster(guest), roster(host));
+});
+
+test('crew turns share the host coral gate, survive retries, and reach late passengers', () => {
+  const { host, guest, a, b, messages, deliver } = harness();
+  const dial = host.world.items.find(i => i.kind === 'coral-dial' && i.slot === 0);
+  const open = game => waterTileAt(game.world, CORAL_COLUMN + WEST_EXTENSION, WATER_ROW);
+  assert.equal(open(guest), false);
+
+  // Distant turns are rejected and acknowledged.
+  cycleCoralMark(guest.world, 0);
+  b.tick(1500, .016, []);
+  deliver();
+  assert.equal(host.world.coralMarks[0], 0);
+  const diver = { ...guest.player, id:'guest', x:dial.x, y:dial.y-12, seenAt:2, zone:OVERWORLD_ZONE };
+  a.prepare([diver], .016);
+  host.world.coralMarks = [...CORAL_SOLUTION];
+  host.world.coralMarks[0] -= 2;
+  a.tick(1750, .016, [diver]);
+  const stale = messages.find(([,m]) => m.type === 'meta')[1];
+  deliver();
+  assert.deepEqual(guest.world.coralMarks, host.world.coralMarks);
+
+  // A repeated action packet is one turn, even when the ack is lost.
+  cycleCoralMark(guest.world, 0);
+  b.tick(2000, .016, []);
+  const [[sender, action]] = messages.splice(0);
+  a.receive(sender, action);
+  messages.length = 0;
+  b.tick(2550, .016, []);
+  deliver();
+  assert.equal(host.world.coralMarks[0], CORAL_SOLUTION[0]-1);
+  a.tick(2600, .016, [diver]);
+  deliver();
+
+  cycleCoralMark(guest.world, 0);
+  b.tick(2750, .016, []);
+  deliver();
+  a.tick(3000, .016, [diver]);
+  deliver();
+  b.receive('host', stale);
+  for (const game of [host, guest]) {
+    assert.equal(open(game), true);
+    assert.equal(game.world.harvested.has(CORAL_OPEN_ID), true);
+    assert.deepEqual(game.world.coralMarks, CORAL_SOLUTION);
+    assert.equal(game.effects.filter(e => e.message?.includes('coral wall opens')).length, 1);
+  }
+  const late = createGame();
+  const passenger = createCombatSync({ peerId:'late', sendCombat() {} }, false, late);
+  a.receive('late', { type:'request' });
+  a.tick(3250, .016, [diver]);
+  for (const [id,msg] of messages) passenger.receive(id, msg);
+  assert.equal(open(late), true);
+  assert.equal(late.effects.length, 0);
 });

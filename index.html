@@ -54,13 +54,15 @@
       location.replace('/start/' + location.search + location.hash);
     }
   </script>
+  <link rel="stylesheet" href="./src/charts.css">
 </head>
 <body>
   <main id="game">
     <canvas id="scene" aria-label="Aquaria side-scrolling game world"></canvas>
 
     <div class="feedback" aria-live="polite" id="feedback" hidden></div>
-    <div class="interact" id="interact" hidden><kbd>E</kbd><span></span></div>
+    <div class="interact" id="interact" hidden><kbd>E</kbd><span></span><button type="button" id="carry" aria-keyshortcuts="H" hidden>Carry</button></div>
+    <button id="pending-rune" type="button" aria-haspopup="dialog" aria-controls="rune-panel" hidden>✧ Tide stone</button>
 
     <figure id="explorers-map" hidden>
       <img src="src/art/explorers-map.webp" alt="Build a raft. I gotta leave this space. Three recipe arrows lead to the objective: sail at Beautiful Mermaids, log at Do Not Go, and wheel at Deeper Dungeons.">
@@ -248,6 +250,14 @@
       </form>
     </dialog>
 
+    <dialog id="folio-panel" aria-label="Maps">
+      <div class="dialog-head">Maps<button type="button" data-close aria-label="Close maps">×</button></div>
+      <div id="folio-body"></div><div id="folio-actions"></div>
+    </dialog>
+    <dialog id="market-panel" aria-label="Marble market">
+      <div class="dialog-head">Marble market <span id="purse"></span><button type="button" data-close aria-label="Leave market">×</button></div>
+      <div id="market-list"></div><output id="trade-status"></output>
+    </dialog>
     <dialog id="rune-panel" aria-labelledby="rune-title" aria-describedby="rune-hint">
       <div class="dialog-head"><h2 id="rune-title">Tide stone</h2><button type="button" data-close aria-label="Leave tide stone">×</button></div>
       <p id="rune-hint">Choose one permanent power. The stone will fall silent.</p>
@@ -308,6 +318,7 @@
           </div>
         </div>
         <div class="backpack-extras">
+          <button id="open-maps" title="Maps (M)" aria-keyshortcuts="M" type="button" hidden>Maps</button>
           <button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button>
           <aside id="rune-inventory" aria-label="Active runes and effects" hidden></aside>
         </div>

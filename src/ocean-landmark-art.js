@@ -1,3 +1,5 @@
+import { drawSunBarque, paintSunSeal } from './lost-empire-art.js';
+
 // Submerged architecture and fossil silhouettes. All dimensions below are
 // local pixel-art units; the world provides a full seabed profile per site.
 const stone = ['#182f37','#304c51','#4a6868','#76918a','#a0b0a0'];
@@ -541,6 +543,7 @@ function leviathanBelfry(rect,floor,time) {
   shape([[-35,-99],[-58,-140],[-38,-125],[-24,-106]],fossilIvory[3]);
   shape([[0,-111],[3,-144],[15,-130],[24,-109]],fossilIvory[2]);
   shape([[37,-85],[58,-77],[76,-68],[70,-60],[45,-64]],fossilIvory[1]);
+  paintSunSeal(rect, sx + 30, sy - 67, 1, '#654a36', '#bba879');
   shape([[-33,-56],[-20,-36],[4,-12],[40,-5],[77,-12],[92,-26],[98,-18],[83,0],[43,8],[1,1],[-27,-19],[-46,-43]],fossilIvory[0]);
   shape([[-30,-49],[-17,-31],[4,-8],[42,0],[76,-7],[88,-20],[91,-16],[78,-3],[44,5],[0,-3],[-25,-21]],fossilIvory[2]);
   for(let i=0;i<8;i++){
@@ -569,6 +572,7 @@ export function drawOceanLandmark(rect,item,time) {
   const floor=px=>(landmarkFloorAt(item,x+px*scale)-y)/scale;
   if(style==='ruin') ruin(local,floor,variant,time);
   else if(style==='belfry') leviathanBelfry(local,floor,time);
+  else if(style==='sun-barque') drawSunBarque(local,floor,time,poly);
   else if(style==='fossil-fragment') fossilFragment(local,floor,variant,item.seed ?? 0,time);
   else if(style==='bones') skeleton(local,floor,variant);
   else if(style==='wreck-debris') debris(local,floor,variant,item.seed ?? 0,time);

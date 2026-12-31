@@ -1,11 +1,14 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHUNK_SIZE, createWorld, editTile, tileAt } from '../src/world.js';
+import { CORAL_OPEN_ID } from '../src/world/ocean-layout.js';
 import { MATERIAL } from '../src/content.js';
 import { COLS, ROWS } from '../src/world/generation.js';
 
 test('terrain chunks survive distant enemy and camera lookups without regeneration', () => {
   const world = createWorld();
+  // A closed wall short-circuits tileAt without accessing the underlying chunk.
+  world.harvested.add(CORAL_OPEN_ID);
   tileAt(world, 0, 0);
   const first = world.chunks.get('0,0');
   editTile(world, 0, 0, MATERIAL.wood);

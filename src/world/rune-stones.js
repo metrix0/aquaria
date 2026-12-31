@@ -1,3 +1,4 @@
+import { WEST_EXPANSION } from './western-reaches.js';
 import { CAVE_SYSTEM, COLS, TILE, WATER_ROW, WEST_EXTENSION, groundAt } from './generation.js';
 import { caveStructures, GATEKEEPER_ARENA, ISLAND_CAVE, ROOT_GROVE } from './island-cave.js';
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE, jungleCaveStructures } from './jungle-cave.js';
@@ -177,7 +178,7 @@ export function placeRunes(world, seed, receipts = {}) {
     ['flooded',CAVE_SYSTEM.chambers.map(c=>[c.x,Math.round(c.y+c.ry)])],
     ['sea',[]],
   ];
-  for (let tx=22;tx<COLS-20;tx+=11) {
+  for (let tx=22+WEST_EXPANSION;tx<COLS-20;tx+=11) {
     if (groundAt(tx)>WATER_ROW+8) areas[3][1].push([tx-WEST_EXTENSION,groundAt(tx)]);
   }
   for (const [area,anchors] of areas) {

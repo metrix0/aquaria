@@ -1,4 +1,7 @@
+import { SITES } from './charts.js';
+import { WEST_EXPANSION } from './world/western-reaches.js';
 import { runeLevels } from './gameplay/runes.js';
+import { decodeCrew } from './multiplayer/crew.js';
 import { normalizeLives } from './lives.js';
 import { breathFlaskCooldown, normalizeBreathFlaskCooldown } from './breath-flask.js';
 import { normalizeCoralMarks } from './world/ocean-layout.js';
@@ -38,6 +41,16 @@ export function decodeSave(data) {
   const legacy = data?.format === 1 || (data?.format === 2 && !data.world);
   if (!legacy && (data?.format !== SAVE_FORMAT || data.world?.generator !== WORLD_VERSION)) return null;
   const world = legacy ? data : data.world;
+  // Pre-expansion ropes and planted trees stored array indices instead of
+  // chart longitudes. Rebase only those fixtures, once per legacy save.
+  const offset = world.fixtureOrigin === undefined ? WEST_EXPANSION : WEST_EXTENSION-world.fixtureOrigin;
+  const fixtures = entries => Array.isArray(entries) ? entries.filter(e=>Number.isInteger(e?.tx)).map(e=>{
+    if (!offset) return e;
+    const copy={ ...e, tx:e.tx+offset };
+    if (Number.isFinite(e.x)) copy.x+=offset*TILE;
+    if (Array.isArray(e.trunk)) copy.trunk=e.trunk.map(pt=>({...pt,x:pt.x+offset*TILE}));
+    return copy;
+  }) : [];
   const edits = Array.isArray(world.edits) ? world.edits.map((entry) => decodedEdit(entry, data.format)).filter(Boolean) : [];
   const doors = Array.isArray(world.doors) ? world.doors.filter((entry) => Array.isArray(entry) &&
     Number.isInteger(entry[0]) && isEditableTile(entry[0] + WEST_EXTENSION, entry[1]))
@@ -63,6 +76,7 @@ export function decodeSave(data) {
     ? { x: world.krakenChest.x + WEST_EXTENSION * TILE, y: world.krakenChest.y }
     : null;
   const krakenDefeated = world.krakenDefeated === true || Boolean(krakenChest);
+  const crew = decodeCrew(gear.crew);
   return {
     inventory: data.inventory,
     appearance: data.appearance,
@@ -76,8 +90,10 @@ export function decodeSave(data) {
       health: player?.health, lives: normalizeLives(player?.lives), oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
+      charts: Number.isInteger(gear.charts) ? Math.max(0,Math.min(gear.charts,SITES.length)) : 0,
       craftHintDismissed: gear.craftHintDismissed === true,
       ...(gear.runes ? {runes:runeLevels(gear.runes)} : {}),
+      ...(crew ? {crew} : {}),
       ...(typeof gear.runeChoice?.token === 'string' && typeof gear.runeChoice?.id === 'string' ? {runeChoice:gear.runeChoice} : {}),
       learnedRecipes: normalizeLearnedRecipes(gear.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(gear.recipeRewards),
@@ -89,6 +105,8 @@ export function decodeSave(data) {
           return [slot, ADDONS[id]?.addonSlot === slot ? id : null];
         })),
       } : {}),
+      ...(Number.isFinite(gear.rewindCooldown) && gear.rewindCooldown > 0 ? { rewindCooldown: Math.min(90, gear.rewindCooldown) } : {}),
+      ...(Number.isFinite(gear.sunCharge) && gear.sunCharge > 0 ? { sunCharge: Math.min(6, gear.sunCharge) } : {}),
       ...(Number.isFinite(gear.glowSeconds) && gear.glowSeconds > 0
         ? { glowSeconds: Math.min(104, gear.glowSeconds) } : {}),
       ring: gear.ring === ROOT_RING.id ? gear.ring : null,
@@ -99,11 +117,12 @@ export function decodeSave(data) {
       ringCooldown: Number.isFinite(gear.ringCooldown) ? Math.max(0, Math.min(ROOT_RING.cooldown, gear.ringCooldown)) : 0 },
     world: { ...(world.runes ? {runes:world.runes} : {}), edits, doors, tent, rafts: decodeRafts(world.rafts, WEST_EXTENSION * TILE), harvested, chests, pendingWreckLoot: world.pendingWreckLoot,
       breathFlaskLootAdded: world.breathFlaskLootAdded === true,
+      ...(world.fixtureOrigin === undefined ? { legacyChestRolls: true } : {}),
       kelpRegrowth: world.kelpRegrowth && typeof world.kelpRegrowth === 'object' ? world.kelpRegrowth : {},
       coralMarks: normalizeCoralMarks(world.coralMarks),
-      placedRopes: Array.isArray(world.placedRopes) ? world.placedRopes : [],
-      saplings: Array.isArray(world.saplings) ? world.saplings : [],
-      plantedTrees: Array.isArray(world.plantedTrees) ? world.plantedTrees : [],
+      placedRopes: fixtures(world.placedRopes),
+      saplings: fixtures(world.saplings),
+      plantedTrees: fixtures(world.plantedTrees),
       soulRewards: Array.isArray(world.soulRewards) ? world.soulRewards.filter((reward) =>
         typeof reward?.id === 'string' && reward.id.length <= 120 &&
         (reward.type === 'lesser' || reward.type === 'greater')).slice(0, 100) : [],
@@ -143,14 +162,18 @@ export function encodeSave(game, saveTerrain = true) {
     player: position,
     inventory: Object.fromEntries(['hotbar', 'backpack'].map((group) => [group, inventory[group].map((stack) => stack && { ...stack })])),
     progress: { snorkel: progress.snorkel,
+      ...(world.charts ? {charts:world.charts} : {}),
       ...(progress.craftHintDismissed ? { craftHintDismissed: true } : {}),
       ...(Object.keys(progress.runes ?? {}).length ? {runes:runeLevels(progress.runes)} : {}),
+      ...(progress.crew ? {crew:progress.crew} : {}),
       ...(progress.runeChoice ? {runeChoice:progress.runeChoice} : {}),
       learnedRecipes: normalizeLearnedRecipes(progress.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(progress.recipeRewards),
       classes: game.classes,
       ...(game.openedChests?.size ? { openedChests: [...game.openedChests] } : {}),
       ...(Object.values(progress.addons ?? {}).some(Boolean) ? { addons: progress.addons } : {}),
+      ...(game.rewindReadyAt > game.elapsed ? { rewindCooldown: game.rewindReadyAt - game.elapsed } : {}),
+      ...(game.sunCharge > 0 ? { sunCharge: game.sunCharge } : {}),
       ...(player.glowSeconds > 0 ? { glowSeconds: player.glowSeconds } : {}),
       ...(progress.ring ? { ring: progress.ring } : {}),
       ...(progress.offhand ? { offhand: progress.offhand } : {}),
@@ -159,7 +182,7 @@ export function encodeSave(game, saveTerrain = true) {
       ...(ringCooldown ? { ringCooldown } : {}),
       ...(breathFlaskCooldown(game) > 0 ? { breathFlaskCooldown: breathFlaskCooldown(game) } : {}) },
     world: {
-      generator: WORLD_VERSION, edits, doors,
+      generator: WORLD_VERSION, fixtureOrigin: WEST_EXTENSION, edits, doors,
       runes: Object.fromEntries(Array.from(world.runes ?? []).filter(([,rune]) => rune.receipt).map(([id,rune]) => [id,rune.receipt])), ...(tent ? { tent } : {}),
       ...(rafts.length ? { rafts } : {}),
       ...(pirateCooldown > 0 ? { pirateCooldown } : {}),

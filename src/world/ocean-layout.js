@@ -31,7 +31,7 @@ export const MERMAIDS = [
 // Read the marked ruins in the order encountered swimming west from the island.
 export const CORAL_RUIN_RADIUS = 96;
 export const CORAL_RUINS = Object.freeze([
-  { column: -224, mark: 3 },
+  { column: -192, mark: 3 },
   { column: -305 },
   { column: -366, mark: 1 },
   { column: -520 },
@@ -57,6 +57,11 @@ export function coralMarksFor(world) {
 
 export function cycleCoralMark(world, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= CORAL_SOLUTION.length || world.harvested.has(CORAL_OPEN_ID)) return false;
+  // In a room the host serializes turns, even when two divers turn the same dial.
+  if (world.sharedCoral && world.remoteMobAction) {
+    world.remoteMobAction('coral-dial', slot);
+    return false;
+  }
   const marks = world.coralMarks = normalizeCoralMarks(world.coralMarks);
   marks[slot] = (marks[slot] + 1) % (CORAL_MARK_COUNT + 1);
   if (!marks.every((mark, index) => mark === CORAL_SOLUTION[index])) return false;

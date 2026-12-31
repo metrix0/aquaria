@@ -1,4 +1,8 @@
+import { stepRelics, rewind, spendScarab } from './relic-effects.js';
+import { relicDrop } from '../relics.js';
+import { mapDrop } from '../charts.js';
 import { placeRunes } from '../world/rune-stones.js';
+import { followCarrier } from './carry.js';
 import { PACT_HEALTH_COST, runeDistance, runeLevels, runeValue, settleRune } from './runes.js';
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound, combatSurfaceSound, meleeCue } from './combat-audio.js';
@@ -12,6 +16,7 @@ import { itemCue, terrainItemCue } from '../audio/packs/items.js';
 import { MATERIAL_IDS } from '../content.js';
 import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
+import { CHARGE_BONUS, CHARGE_SECONDS, guardReady, resetPassives, spellCharge } from './starter-passives.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
 import { strikeStormvein, spellVisual, spellLineClear, burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
 import { SOLO_DEATH_SECONDS, MULTIPLAYER_DEATH_SECONDS, advanceRevival } from './revival.js';
@@ -97,6 +102,8 @@ export function createGame(snapshot) {
     },
     dirty: false,
     elapsed: 0,
+    rewindReadyAt: snapshot?.progress?.rewindCooldown ?? 0,
+    sunCharge: snapshot?.progress?.sunCharge ?? 0,
     rootWave: null,
     rootReadyAt: snapshot?.progress?.ringCooldown ?? 0,
     inkReadyAt: 0,
@@ -124,7 +131,9 @@ export function createGame(snapshot) {
   };
   const { world } = game;
   game.progress.runes = runeLevels(snapshot?.progress?.runes);
+  if (snapshot?.progress?.crew) game.progress.crew = snapshot.progress.crew;
   if (snapshot?.progress?.runeChoice) game.progress.runeChoice = snapshot.progress.runeChoice;
+  world.charts = snapshot?.progress?.charts ?? 0;
   placeRunes(world, game.weatherSeed, snapshot?.world?.runes);
   const pendingRune = game.progress.runeChoice;
   if (pendingRune) {
@@ -178,7 +187,10 @@ export function createGame(snapshot) {
     world.krakenDefeated = true;
     world.mobs = world.mobs.filter((mob) => mob.kind !== 'kraken' || mob.testSpawn);
   }
-  game.chests = restoreChests(world, snapshot?.world.chests, snapshot?.world.pendingWreckLoot, game.weatherSeed);
+  // A save includes every chest, even ones nobody has visited. Apply the
+  // expansion roll to unopened supplies once, never to cleared or used boxes.
+  const legacyOpened = snapshot?.world?.legacyChestRolls ? game.openedChests : null;
+  game.chests = restoreChests(world, snapshot?.world.chests, snapshot?.world.pendingWreckLoot, game.weatherSeed, legacyOpened);
   // Existing saves with a previously opened captain's chest receive the new reward once.
   if (!snapshot?.world?.breathFlaskLootAdded && Array.isArray(snapshot?.world?.chests?.[BREATH_FLASK_CHEST])) {
     const slots = game.chests.get(BREATH_FLASK_CHEST);
@@ -190,7 +202,7 @@ export function createGame(snapshot) {
       game.dirty = true;
     }
   }
-  for (const [id, chest] of restoreChests(waterTemple, snapshot?.world?.templeChests, null, game.weatherSeed)) {
+  for (const [id, chest] of restoreChests(waterTemple, snapshot?.world?.chests, null, game.weatherSeed, legacyOpened)) {
     game.chests.set(id, chest);
   }
   for (const [x, y] of snapshot?.world.doors ?? []) placeDoor(world, x, y);
@@ -234,6 +246,7 @@ export function createGame(snapshot) {
 
 export function resetRoomProgress(previous, preserveCombat = false) {
   const world = preserveCombat ? previous.worlds[OVERWORLD_ZONE] : previous.world;
+  world.charts = 0;
   if (!preserveCombat) {
   world.harvested.clear();
   world.kelpRegrowth?.clear();
@@ -265,6 +278,8 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     player,
     dirty: true,
     elapsed: 0,
+    rewindReadyAt: 0,
+    sunCharge: 0,
     rootWave: null,
     rootReadyAt: 0,
     inkReadyAt: 0,
@@ -501,7 +516,32 @@ export function toggleCheat(game, key, enabled) {
   return next;
 }
 
-export function useSpell(game, slot, wx, wy) {
+function canChannel(game, slot, id) {
+  const p = game.player;
+  return p.skillBonuses?.passive === 'channel' && !playerImmobilized(p) &&
+    !game.usingTelescope && !game.readingTempleSign && !game.world.statueAwakening &&
+    !(p.beastDrinkTime > 0) && (!game.attack || game.autoResetWeaponCooldown) &&
+    game.inventory.hotbar[slot]?.id === id;
+}
+
+// Reuse the bow's pointer capture. Nothing is spent until a valid release,
+// including when the ally targeted by Mend moves out of range.
+export function beginSpellDraw(game, slot) {
+  const p = game.player, id = game.inventory.hotbar[slot]?.id;
+  const spell = ITEMS[id]?.spell;
+  if (!spell || p.skillBonuses?.passive !== 'channel') return false;
+  if (!p.spellDraw && canChannel(game, slot, id)) p.spellDraw = { id, slot, spell, elapsed: 0 };
+  return true;
+}
+
+export function releaseSpellDraw(game, slot, wx, wy) {
+  const draw = game.player.spellDraw, charge = spellCharge(game.player);
+  game.player.spellDraw = null;
+  if (!draw || draw.slot !== slot || !canChannel(game, slot, draw.id)) return null;
+  return useSpell(game, slot, wx, wy, charge);
+}
+
+export function useSpell(game, slot, wx, wy, charge = 0) {
   const item = ITEMS[game.inventory.hotbar[slot]?.id];
   const spell = SPELLS[item?.spell];
   if (!spell) return null;
@@ -516,13 +556,15 @@ export function useSpell(game, slot, wx, wy) {
   const tome = item.form === 'tome';
   const payment = tome ? spendTomeCooldown(player, spell.cooldown, remaining) : { allowed: true };
   if (!payment.allowed) return { handled: true, message: spell.name + ' recharging (' + Math.ceil(remaining) + 's).' };
-  const power = amount => tome ? tomeEffect(player, amount) : amount;
+  const boost = player.skillBonuses?.passive === 'channel' ? CHARGE_BONUS * clamp(charge, 0, 1) : 0;
+  const power = amount => (tome ? tomeEffect(player, amount) : amount) * (1 + boost);
+  if (boost > 0) game.effects.push({ x: player.x, y: player.y + 8, color: spell.color, count: Math.ceil(20 * boost), spread: 58 });
   if (spell.heal) {
     castMend(game,healing.target,healing.local,power(spell.heal));
   } else if (item.spell === 'storm-arc') {
     castStormArc(game,wx,wy,skillAttackDamage(player,power(spell.damage),false,false));
   } else if (item.spell === 'tidal-pulse') {
-    burstSpell(game,item.spell,player.x,player.y+player.height/2,skillAttackDamage(player,power(spell.damage),false,false),spell.radius);
+    burstSpell(game,item.spell,player.x,player.y+player.height/2,skillAttackDamage(player,power(spell.damage),false,false),spell.radius * (1 + boost * .4));
   } else {
     const x = player.x, y = player.y + player.height / 2;
     const angle = Math.atan2(wy - y, wx - x);
@@ -847,9 +889,11 @@ export function stepGame(game, input, dt) {
   }
   const { player, world } = game;
   stepMendPulses(player,dt);
+  stepRelics(game, input, dt);
   if (stepKelpRegrowth(game.worlds?.[OVERWORLD_ZONE] ?? world, game.elapsed)) game.dirty = true;
   if (breathFlaskCooldown(game) > 0) game.dirty = true;
   if (player.downed) {
+    resetPassives(player);
     game.stormStrike = null;
     if (world.combatTargets?.some(p=>p.remoteCombat&&!p.downed)) stepMobs(world,player,dt,game.elapsed,null,input.night,game.enemies,game.effects,input.camera);
     player.mendPulses = [];
@@ -857,7 +901,9 @@ export function stepGame(game, input, dt) {
     player.feastPulse = null;
     game.elapsed += dt;
     if (player.downed.gameOver) return;
-    settleDowned(world, player, dt);
+    if (!followCarrier(world,player,input.multiplayer ? game.wayfarerPeers ?? [] : [],input.now ?? 0)) {
+      settleDowned(world, player, dt);
+    }
     const state = advanceRevival(player, input.multiplayer ? (game.wayfarerPeers ?? []) : [], dt, input.now ?? 0);
     if (state === 'revive') {
       player.downed = null;
@@ -877,6 +923,12 @@ export function stepGame(game, input, dt) {
   stepWardenBefore(game, input, dt);
   stepWayfarer(game, input, dt);
   stepScholar(game,dt);
+  if (player.spellDraw) {
+    const draw = player.spellDraw;
+    if (!canChannel(game, input.selectedSlot ?? draw.slot, draw.id) ||
+        (input.selectedSlot != null && input.selectedSlot !== draw.slot)) player.spellDraw = null;
+    else draw.elapsed = Math.min(CHARGE_SECONDS, draw.elapsed + dt);
+  }
   // The raft moves first and carries its riders; at the wheel, steering input goes to the raft.
   const moveInput = stepRaft(game, input, dt);
   stepJungleMonoliths(world, player, dt);
@@ -904,7 +956,7 @@ export function stepGame(game, input, dt) {
   if (fallDamage) {
     const comet = runeValue(game.progress.runes,'comet');
     if (comet) burstSpell(game,'tidal-pulse',player.x,player.y+player.height-3,comet,76);
-    fallLoss = applyDamage(player, Math.max(0, Math.round(fallDamage * (1 - runeValue(game.progress.runes,'feather')) * (player.addons?.legs === 'padded-leg-wraps' ? 0.85 : 1) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
+    fallLoss = applyDamage(player, Math.max(0, Math.round(fallDamage * (1 - runeValue(game.progress.runes,'feather')) * (1 - (equippedAddon(game, 'legs')?.fallProtection ?? 0)) * (1 - (player.skillBonuses?.fall ?? 0)) * catchFallMultiplier(game))));
     player.hurt = Math.max(player.hurt, 0.85);
   }
   const fatalFall = fallLoss > 0 && player.health === 0;
@@ -916,6 +968,9 @@ export function stepGame(game, input, dt) {
   if (player.infinityHealth) player.health = MAX_HEALTH;
   if (player.infinityBreath) player.oxygen = capacity;
   if (player.infinityMana && player.skillBonuses?.manaCapacity) player.mana = player.skillBonuses.manaCapacity;
+  // Hit sources apply impulses both before and after damage. Keep the
+  // player's own jump or swim velocity when Unbreakable catches a hit.
+  const guarded = guardReady(player), guardX = player.dx, guardY = player.dy;
   if (game.morningstarDraw) {
     const d = game.morningstarDraw;
     if (playerImmobilized(player) || wardenAttackBlocked(player) || player.flightOrigin || game.inventory.hotbar[d.slot]?.id !== d.id || game.inventory.hotbar[d.slot]?.quality !== d.quality) {
@@ -998,6 +1053,10 @@ export function stepGame(game, input, dt) {
   const fatalPoison = (player.poison ?? 0) > 0 && player.health === 0;
   stepKrakenHeart(game, dt, game.effects);
   const { fatalLightning } = stepStormLightning(game, input);
+  if (guarded && player.guardFlash > 0) {
+    player.dx = guardX;
+    player.dy = guardY;
+  }
   if (player.noDebuff) clearPlayerDebuffs(player);
   finishWayfarer(game,dt);
   const exhausted = updateOxygen(world, player, dt, capacity, game.enemies.hitCooldown === 0, game.elapsed);
@@ -1008,11 +1067,14 @@ export function stepGame(game, input, dt) {
     spellVisual(game,'mend',player.x,player.y+player.height/2,18,'#b5a0ff');
     playSound('sfx.world.chest.rare');
     game.dirty = true;
+  } else if (exhausted && spendScarab(game)) {
+    return 'The Scarab Brooch shattered and saved your life.';
   } else if (exhausted) {
     player.health = 0;
     player.downed = { id: globalThis.crypto.randomUUID(), remaining: input.multiplayer ? MULTIPLAYER_DEATH_SECONDS : SOLO_DEATH_SECONDS, progress: 0, reviver: null };
     Object.assign(player, { dx: 0, climb: null, hook: null, hurt: 0, stun: 0, confused: 0, confusedGrace: 0, bleed: 0, bleedTick: 0, poison: 0, poisonTick: 0, blindness: 0, neurotoxin: 0, monolithSlow: 0, monolithTether: null, webbed: false, webStruggle: 0, webIdleTimer: 0, webGrace: 0, webShake: 0, rushTime: 0, rageTime: 0, aegisTime: 0, cryTime: 0, counterTime: 0, markedTime: 0, catching: false, bracing: false });
     game.attack = null;
+    resetPassives(game.player);
     game.bowDraw = null;
     game.morningstarDraw = null;
     game.projectiles.length = 0;
@@ -1054,6 +1116,7 @@ function respawnAfterDeath(game) {
     activateWard(game.player, true);
     game.player.glowSeconds = player.glowSeconds;
     game.attack = null;
+    resetPassives(game.player);
     game.bowDraw = null;
     game.morningstarDraw = null;
     game.projectiles.length = 0;
@@ -1076,7 +1139,7 @@ function stockWreckLoot(world, item, slots, remaining) {
   else world.pendingWreckLoot.delete(item.id);
 }
 
-function restoreChests(world, saved, pendingWreckLoot, worldSeed) {
+function restoreChests(world, saved, pendingWreckLoot, worldSeed, legacyOpened = null) {
   const chests = new Map();
   const wildContents = rollWildChestGroupLoot(world.items.filter((item) => item.chestType === 'wild'), worldSeed);
   world.pendingWreckLoot.clear();
@@ -1093,6 +1156,13 @@ function restoreChests(world, saved, pendingWreckLoot, worldSeed) {
       const remaining = !pendingWreckLoot || !hasSavedSlots ? item.bonusLoot.length
         : Number.isInteger(savedCount) ? clamp(savedCount, 0, item.bonusLoot.length) : 0;
       if (remaining) stockWreckLoot(world, item, slots, remaining);
+    }
+    const unopenedLegacy = legacyOpened && !legacyOpened.has(item.id) && slots.some(Boolean);
+    if ((!hasSavedSlots || unopenedLegacy) && !world.harvested.has(item.id) && item.id !== KRAKEN_CHEST_ID) {
+      for (const bonus of [mapDrop(item,worldSeed),relicDrop(item,worldSeed)]) {
+        const free=slots.indexOf(null);
+        if (bonus && free !== -1 && !slots.some(stack=>stack?.id===bonus.id)) slots[free]=bonus;
+      }
     }
     chests.set(item.id, slots);
   }
@@ -1115,7 +1185,8 @@ function itemDistance(player, item) {
 export function chestAt(game, x, y) {
   const realChest = game.world.items.find((item) => item.kind === 'chest' &&
     Math.abs(x - item.x) < 12 && y >= item.y - 11 && y < item.y + 8 &&
-    itemDistance(game.player, item) < INTERACTION_RANGE);
+    itemDistance(game.player, item) < INTERACTION_RANGE &&
+    (!item.treasure || !tileAt(game.world,item.tx,item.ty)));
   if (realChest) return realChest;
   const mimic = game.world.mobs?.find((mob) => mob.kind === 'mimic' && !mob.awakened &&
     mob.health > 0 && !(mob.respawn > 0) &&
@@ -1745,6 +1816,8 @@ export function activateTelescope(game, item) {
   player.dx = 0;
   player.dy = 0;
   player.facing = 1;
+  player.spellDraw = null;
+  player.momentum = 0;
   game.attack = null;
   game.bowDraw = null;
   game.morningstarDraw = null;
@@ -1797,6 +1870,8 @@ export function transitionZone(game, targetZone) {
   if (game.world) game.world.usingTelescope = false;
   game.usingTelescope = false;
   game.readingTempleSign = false;
+  game.world.maskWearer = null;
+  player.shade = player.mirage = player.rewindHistory = null;
   game.zone = targetZone;
   game.world = nextWorld;
   if (targetZone === WATER_TEMPLE_ZONE) {
@@ -1822,6 +1897,8 @@ export function transitionZone(game, targetZone) {
   player.parrotFlutterReady = false;
   player.parrotFlutterTime = 0;
   player.parrotFlutterUsed = false;
+  player.spellDraw = null;
+  player.momentum = 0;
   game.attack = null;
   game.bowDraw = null;
   game.projectiles.length = 0;
@@ -1862,8 +1939,9 @@ export function nearestItem(game) {
     }
   }
   for (const item of world.items) {
+    if (item.treasure && (Math.abs(item.x-player.x) >= distance || tileAt(world,item.tx,item.ty))) continue;
     if (item.kind === 'rune' && item.receipt) continue;
-    if (item.kind !== 'rune' && item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'telescope') continue;
+    if (item.kind !== 'merchant' && item.kind !== 'rune' && item.kind !== 'chest' && item.kind !== 'coral-dial' && item.kind !== 'class-statue' && item.kind !== 'leviathan-bell' && item.kind !== 'temple-sign' && item.kind !== 'coliseum-pedestal' && item.kind !== 'piston-helm' && item.kind !== 'telescope') continue;
     if (item.kind === 'coral-dial' && world.harvested.has(CORAL_OPEN_ID)) continue;
     if (item.kind === 'coliseum-pedestal' && world.coliseumTrial && world.coliseumTrial.status !== 'idle') continue;
     if (item.kind === 'piston-helm' && world.coliseumPiston?.status !== 'idle' && world.coliseumPiston?.status !== 'raised') continue;
@@ -2017,6 +2095,7 @@ export function useUtilityItem(game, slot, target) {
   if (learned) return learned;
   const inventory = game.inventory;
   const held = inventory.hotbar[slot]?.id;
+  if (held === 'hourglass-of-regret') return rewind(game);
   if (held === HEART_GEMSTONE) {
     if (!restoreLife(game.player)) return { message: "You cannot restore a heart right now." };
     inventory.consume(inventory.hotbar, slot, 1);

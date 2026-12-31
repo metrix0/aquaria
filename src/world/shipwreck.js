@@ -103,7 +103,8 @@ export const shipwreckCaches = [
   { id: 'western-wreck-deck', name: 'Foredeck chest', column: wreckColumn(35), floor: mappedFloor(49), resource: 'wood', amount: 20,
     bonusLoot: [{ id: BOW.id, count: 1 }, { id: ARROW.id, count: 8 }] },
   { id: 'western-wreck-hold', name: 'Cargo hold chest', column: wreckColumn(24), floor: mappedFloor(57), resource: 'wood', amount: 32,
-    bonusLoot: [{ id: 'copper', count: 4 }, { id: KELP_DRESSING.id, count: 2 }] },
+    // Prepend to preserve old saves that still have the last N items pending.
+    bonusLoot: [{ id: 'ancient-coins', count: 3 }, { id: 'copper', count: 4 }, { id: KELP_DRESSING.id, count: 2 }] },
 ];
 
 export const shipwreckSkeletons = [['skeleton', wreckColumn(12), mappedFloor(53)], ['skeleton', wreckColumn(20), mappedFloor(57)]];

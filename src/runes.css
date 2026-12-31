@@ -52,3 +52,13 @@ button.rune-card:is(:hover,:focus-visible) { border-color: var(--ink); backgroun
   #rune-offers small { grid-area: 1/3; }
   #rune-offers span { grid-area: 2/2/3/4; }
 }
+
+/* Contextual actions occupy no space outside a rescue or a deferred choice. */
+#pending-rune, #carry {
+  pointer-events: auto; min-height: 36px; padding: 6px 10px; font-weight: 600;
+  border: 1px solid #89c5b6; border-radius: 5px; background: #0d3041; color: #c2fff0;
+}
+#pending-rune { position: absolute; left: 12px; top: 32%; z-index: 2; }
+#carry { margin-inline-start: 10px; }
+#pending-rune:hover, #carry:hover { border-color: #ffdb9e; color: #ffdb9e; }
+#hotbar-slots .slot { touch-action: none; }

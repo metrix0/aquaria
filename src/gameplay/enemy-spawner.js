@@ -16,7 +16,7 @@ const groundedKinds = new Set([
   'ambient-ant', 'ambient-spider',
 ]);
 const waterKinds = new Set([
-  'fish', 'jellyfish', 'squid', 'shark', 'pink-dolphin', 'lionfish', 'pufferfish', 'kraken', 'reef-snapper', 'lanternfish', 'bone-parasite',
+  'fish', 'jellyfish', 'squid', 'shark', 'sawfish', 'volt-angler', 'pink-dolphin', 'lionfish', 'pufferfish', 'kraken', 'reef-snapper', 'lanternfish', 'bone-parasite',
 ]);
 
 function clearSpace(world, x, y, spec, ground = false) {

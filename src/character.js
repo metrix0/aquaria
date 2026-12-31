@@ -247,6 +247,10 @@ export function createCharacterRenderer(ctx) {
       rect(x, y + 3, 1, 1, '#793499');
       rect(x - 1, y, 1, 1, '#fbb7fd');
       rect(x, y + 1, 1, 1, beat ? '#fff6ff' : '#ffb4fd');
+    } else if (item === 'scarab-brooch') {
+      rect(x - 2, y, 5, 2, '#ecc15b');
+      rect(x - 1, y, 3, 4, '#217f8b');
+      rect(x, y + 1, 1, 2, '#82ede1');
     } else if (item === 'prospectors-brooch') {
       rect(x - 2, y + 1, 5, 2, '#8e512f');
       rect(x - 1, y, 3, 4, '#f6bd56');
@@ -330,7 +334,7 @@ export function createCharacterRenderer(ctx) {
         ctx.globalAlpha *= .89;
         rect(Math.round(dx * radius), Math.round(dy * radius), 2, 1, '#fff5cb');
         rect(Math.round(dx * (radius - 2)), Math.round(dy * (radius - 2)), 2, 2,
-          attack.tier ? '#ffb669' : weapon === CAPTAINS_CUTLASS.id ? '#65ecda' : '#aadaff');
+          attack.tier ? '#ffb669' : weapon === CAPTAINS_CUTLASS.id ? '#65ecda' : weapon === 'sunforged-scimitar' ? '#ff9f3e' : '#aadaff');
       }
       ctx.restore();
     }
@@ -391,6 +395,14 @@ export function createCharacterRenderer(ctx) {
         rect(11, -1, 3, 2, '#8f9cab');
         drawBall(16, 0);
       }
+    } else if (weapon === 'sunforged-scimitar') {
+      rect(5, -1, 4, 2, '#723e37');
+      rect(7, -3, 2, 6, '#e4a751');
+      rect(7, -1, 2, 2, '#ff702f');
+      rect(9, -1, 9, 3, '#f39c38');
+      rect(10, -2, 9, 2, '#ffdc79');
+      rect(15, -3, 5, 1, '#fff9be');
+      rect(10, -1, 5, 1, '#fff9be');
     } else if (weapon === CAPTAINS_CUTLASS.id) {
       const [left, top, width, height] = blade;
       rect(5, -1, 4, 2, '#65483f');
@@ -457,8 +469,10 @@ export function createCharacterRenderer(ctx) {
     if (player.downed) {
       // Reuse the complete customized sprite, laid sideways with its back on the ground.
       ctx.save();
-      ctx.translate(Math.round(player.x), Math.round(player.y + player.height - 7));
-      ctx.rotate(-Math.PI / 2 * player.facing);
+      const carried = Boolean(player.downed.carrier);
+      ctx.translate(Math.round(player.x - (carried ? player.facing * 4 : 0)),
+        Math.round(carried ? player.y + 3 : player.y + player.height - 7));
+      ctx.rotate((carried ? -1.31 : -Math.PI / 2) * player.facing);
       drawCharacter({ ...player, downed: null, skillBonuses: null, x: 0, y: -11, height: 23, grounded: true, dx: 0, dy: 0, climb: null, hurt: 0 }, appearance, { snorkel, reducedMotion: true });
       ctx.restore();
       return;
@@ -702,6 +716,13 @@ export function createCharacterRenderer(ctx) {
       return;
     }
     if (swimming && (!climb || attack || miningSwing)) ctx.rotate(tilt);
+    if (player.addons?.legs === 'mirage-cloak') {
+      const lift = Math.round(strideWeight * 3);
+      rect(-6, 10, 5, 9, '#473f7c');
+      rect(-7 - lift, 15, 5 + lift, 5, '#7765b8');
+      rect(-7 - lift, 20, 5, 1, '#f3c276');
+      rect(-5, 10, 2, 7, '#ac96df');
+    }
     leg([-2, 17], climb ? climbFoot(-1, firstRung) : farFoot, pants, true, swimming && !climb, feetGear);
     if (strideWeight) leg([1, 17], nearFoot, pants, false, swimming, feetGear);
     if (climb) drawClimbArm(-1, secondRung);
@@ -719,11 +740,26 @@ export function createCharacterRenderer(ctx) {
     rect(-(waist - 3) / 2, 16, waist - 2, 1, '#5e4946');
     rect(-1, 16, 2, 1, '#d9ac75');
     if (!strideWeight) leg([1, 17], climb ? climbFoot(1, secondRung) : nearFoot, pants, false, swimming && !climb, feetGear);
+    if (player.addons?.feet === 'sandwalkers-boots' && !feetGear && !climb) {
+      for (const [x, y] of [farFoot, nearFoot]) {
+        rect(x - 1, y - 2, 3, 2, '#eab764');
+        rect(x - 2, y, 5, 1, '#91e8de');
+      }
+    }
     const blink = resting && time % 4.9 > 4.76;
     const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
     rect(-2, 8, 5, 2, skin.face);
     rect(-2, 10, 2, 1, skin.shade);
     head(hairStyles[appearance.hair], hair, skin, 0, 0, sway, blink);
+    if (player.addons?.head === 'pharaohs-mask') {
+      rect(-5, 1, 11, 2, '#eac36f');
+      rect(-5, 3, 3, 6, '#327c94');
+      rect(-5, 5, 3, 1, '#eac36f');
+      rect(-5, 8, 3, 1, '#eac36f');
+      rect(0, 3, 5, 5, '#e2ac54');
+      rect(1, 4, 3, 1, '#2a3457');
+      rect(2, 0, 2, 3, '#71e6d4');
+    }
     if (gear) divingSnorkel(0, 0, gear);
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);

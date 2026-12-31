@@ -23,6 +23,8 @@ export const CREW_CUTLASS_CHANCE = .05;
 export const WRECK_CUTLASS_CHANCE = .05;
 export const WRECK_RARE_DROP = chanceDrop('captains-cutlass', 'weapons', WRECK_CUTLASS_CHANCE);
 export const MOB_LOOT = Object.freeze({
+  sawfish: { name: 'Sail sawfish', area: 'Open ocean', entry: chanceDrop('raw-fish', 'food', .70, 2) },
+  'volt-angler': { name: 'Volt angler', area: 'Open ocean', entry: chanceDrop('glowshroom-torch', 'utilities', .20) },
   captain: { name: "Captain's ghost", area: 'Western shipwreck', entry: chanceDrop('parrot-pet', 'pets', 1, 1, 'Rare') },
   'bone-parasite': { name:'Bone parasite', area:'Leviathan Belfry', entry:chanceDrop('leviathan-fossil','resources',1,1,'Rare') },
   ghost: { name: 'Crew ghost', area: 'Western shipwreck', entry: chanceDrop('captains-cutlass', 'weapons', CREW_CUTLASS_CHANCE) },

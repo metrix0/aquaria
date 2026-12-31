@@ -173,42 +173,116 @@ test('Abyssal Bargain uses health even with no mana and never prevents a non-dro
   stepGame(unharmed,{},1/60); assert.ok(unharmed.player.downed);
 });
 
-test('host serializes reservations, releases on cancel, and awards a repeated choice once across retries and reload', () => {
+test('shared activations give independent choices to everyone present exactly once, even after reconnect', () => {
   const games = {host:fresh(),a:fresh(),b:fresh()};
   const clients = {}, panels = {}, notices = {}, awakenings = {};
   const id = [...games.host.world.runes.values()].find(r=>r.offers.includes('breath')).id;
   const stone = who => games[who].world.runes.get(id);
   const messages=[];
-  for (const [self,game] of Object.entries(games)) {
-    Object.assign(game.player,{x:stone(self).x,y:stone(self).y-game.player.height});
-    assert.equal(nearestItem(game).id,id);
+  function bind(self) {
+    const game=games[self];
+    game.progress.crew ??= {id:crypto.randomUUID()};
+    game.player.member=game.progress.crew.id;
     clients[self]=createRuneSync({game,self,host:self==='host',authority:()=> 'host',
-      peer:name=>games[name].player,show:r=>panels[self]=r.id,dismiss:()=>panels[self]=null,
+      peer:name=>games[name]?.player,show:r=>panels[self]=r.id,dismiss:()=>panels[self]=null,
       save:()=>{},awaken:()=>awakenings[self]=(awakenings[self]??0)+1,notice:n=>notices[self]=n,send:msg=>{
         messages.push(msg);
         for(const [other,client] of Object.entries(clients)) if(other!==self) client.receive(self,msg);
       }});
   }
-  clients.a.open(stone('a')); clients.b.open(stone('b'));
-  assert.equal(panels.a,id);assert.ok(!panels.b);assert.match(notices.b,/in use/);
-  clients.a.cancel();clients.b.open(stone('b'));assert.equal(panels.b,id);
+  for (const self of Object.keys(games)) bind(self);
+  games.host.wayfarerPeersAll=[games.a.player,games.b.player];
+  // The initiator must be close. Companions can be on the other side of
+  // the world, including inside the separate temple zone.
+  games.b.world=games.b.worlds['water-temple'];
+  games.b.zone='water-temple';
+  clients.a.open(stone('a'));
+  assert.deepEqual(panels,{});
+  Object.assign(games.a.player,{x:stone('a').x,y:stone('a').y-games.a.player.height});
+  assert.equal(nearestItem(games.a).id,id);
+  clients.a.open(stone('a'));
+  assert.deepEqual(panels,{host:id,a:id,b:id});
+  const broadcast=messages.find(m=>m.type==='spent');
+  clients.host.receive('a',messages.find(m=>m.type==='request'));
   games.b.progress.runes.breath=1;
   const before=oxygenCapacity(games.b);
+  const other=stone('a').offers.find(power=>power!=='breath');
+  clients.a.choose(other);
+  assert.equal(games.a.progress.runes[other],1);
+  assert.equal(panels.b,id);
   clients.b.choose('breath');
   assert.equal(oxygenCapacity(games.b),before+4);
-  clients.host.receive('b',messages.find(m=>m.action==='claim'));
-  clients.host.tick(2000);
-  assert.deepEqual(awakenings,{host:1,a:1,b:1});
   assert.equal(games.b.progress.runes.breath,2);
   assert.equal(games.a.progress.runes.breath,undefined);
   assert.equal(games.host.progress.runes.breath,undefined);
-  for(const who of Object.keys(games)) assert.equal(stone(who).receipt.power,'breath');
-  const loaded=createGame(decodeSave(encodeSave(games.b)));
+  assert.deepEqual(awakenings,{a:1});
+  assert.equal(games.b.worlds.overworld.runes.get(id).receipt.power,'breath');
+  clients.host.cancel();
+  games.host=createGame(decodeSave(encodeSave(games.host)));
+  panels.host=null;
+  bind('host');
+  clients.host.tick(2000);
+  assert.equal(panels.host,id,'a deferred pick survives reload');
+  clients.host.choose(other);
+  assert.equal(games.host.progress.runes[other],1);
+  games.b=createGame(decodeSave(encodeSave(games.b)));
+  bind('b');
+  clients.b.receive('host',broadcast);
+  clients.host.tick(4000);
+  clients.b.choose('breath');
+  assert.equal(panels.b,null);
+  const loaded=games.b;
   assert.equal(loaded.progress.runes.breath,2);
   assert.equal(loaded.world.runes.get(id).receipt.power,'breath');
+  games.late=fresh();
+  bind('late');
+  clients.host.tick(6000);
+  assert.equal(panels.late,undefined);
+  assert.ok(stone('late').receipt,'late joiners see a spent stone');
   const oldPlayer=loaded.player;
   oldPlayer.downed={id:'test',remaining:.01,progress:0};oldPlayer.lives=3;
   stepGame(loaded,{},.05);
   assert.notEqual(loaded.player,oldPlayer);
   assert.equal(loaded.progress.runes.breath,2);
+});
+
+test('a downed crewmate can finish a shared choice after revival, even if the panel was interrupted',()=>{
+  const game=fresh(), rune=game.world.runes.values().next().value;
+  const id=crypto.randomUUID();
+  game.progress.crew={id};
+  let opened=0, dismissed=0;
+  const client=createRuneSync({game,self:'guest',host:false,authority:()=> 'host',peer:()=>null,
+    show:()=>opened++,dismiss:()=>dismissed++,save:()=>{},notice:()=>{},send:()=>{}});
+  const receipt={token:crypto.randomUUID(),party:[id],power:rune.offers[0]};
+  const message={type:'spent',id:rune.id,receipt};
+  game.player.downed={id:'rescue'};
+  client.receive('host',message);
+  assert.equal(opened,0);
+  game.player.downed=null;
+  client.tick(100);
+  assert.equal(opened,1);
+  game.player.downed={id:'rescue-again'};
+  client.tick(200);
+  assert.equal(dismissed,1);
+  game.player.downed=null;
+  client.tick(300);
+  assert.equal(opened,2);
+  client.choose(rune.offers[2]);
+  client.receive('host',message);
+  assert.equal(opened,2);
+  assert.equal(game.progress.runes[rune.offers[2]],1);
+});
+
+test('solo cancellation does not spend the stone and confirming twice only consumes one choice',()=>{
+  const game=fresh(), rune=game.world.runes.values().next().value;
+  Object.assign(game.player,{x:rune.x,y:rune.y-game.player.height});
+  const noop=()=>{};
+  const client=createRuneSync({game,self:'solo',host:true,show:noop,dismiss:noop,save:noop,notice:noop});
+  client.open(rune);
+  client.cancel();
+  assert.ok(!rune.receipt);
+  client.open(rune);
+  client.choose(rune.offers[2]);
+  client.choose(rune.offers[2]);
+  assert.equal(game.progress.runes[rune.offers[2]],1);
 });

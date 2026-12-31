@@ -20,6 +20,7 @@ import { mermaidCollides, mermaidSpec, stepMermaid } from './friends/mermaid.js'
 import { naturalSpawnHidden, updateEnemySpawns } from './enemies/enemy-fish.js';
 import { jellyfishShockRadius, jellyfishSpec, stepJellyfish } from './enemies/jellyfish.js';
 import { KRAKEN_DEATH_DURATION, krakenTerritoryX, krakenSpec, releaseKrakenGrab, stepKraken, stepKrakenDeath } from './enemies/kraken.js';
+import { openSeaEnemies } from './enemies/open-sea.js';
 import { sharkSpec, stepShark } from './enemies/shark.js';
 import { pinkDolphinSpec, stepPinkDolphin } from './enemies/pink-dolphin.js';
 import { lionfishSpec, stepLionfish, stepLionfishSpine, stepNeurotoxinCloud } from './enemies/lionfish.js';
@@ -62,6 +63,7 @@ function atPeace(x, y) {
 }
 
 const seaEnemySteps = {
+  ...openSeaEnemies,
   'bone-parasite': { spec: boneParasiteSpec, step: stepBoneParasite },
   jellyfish: { spec: jellyfishSpec, step: stepJellyfish },
   squid: { spec: squidSpec, step: stepSquid },
@@ -430,6 +432,12 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
         player=targets.find(p=>!p.downed&&!p.godMode&&!p.flightOrigin&&p.health>0&&p.x>krakenTerritoryX(mob))??player;
       mob.netTarget=player.netPeerId;
     }
+    // Only redirect ordinary foes. Attacks on the apparition must never affect the wearer.
+    if (player.mirage?.life > 0 && !mob.grabbing && !mob.wardenTaunt && isOrdinaryEnemy(mob) &&
+        Math.hypot(mob.x - player.mirage.x, mob.y - player.mirage.y) < 125) {
+      player = { ...player.mirage, width: 12, height: 23, dx: 0, dy: 0, health: 1, oxygen: 1, hurt: 1,
+        infinityHealth: true, remoteCombat: true, inkSplats: [] };
+    }
     const px=player.x, py=player.y+11;
     const playerInWater=waterborne.get(player)??playerWaterborne(world,player);
     const playerMoving=Math.hypot(player.dx||0,player.dy||0)>14 || (player===localPlayer&&mining);
@@ -514,12 +522,23 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
           dashDx: 0,
           dashDy: 0,
           shock: 0,
+          sunBurn: 0,
           shockHit: false,
           burstCount: 0,
         });
         if (mob.kind === 'kraken') clearKrakenState(mob);
       }
       continue;
+    }
+    if (mob.sunBurn > 0 && mob.health > 0) {
+      const remaining = Math.max(0, mob.sunBurn - dt);
+      const ticks = Math.ceil(mob.sunBurn) - Math.ceil(remaining);
+      mob.sunBurn = remaining;
+      if (ticks > 0) {
+        const spark = damageMob(world, mob, ticks, 0, 0, effects, { poisonTick: true });
+        if (spark && mob.health > 0) spark.color = '#ff9c55';
+        if (mob.health <= 0) continue;
+      }
     }
     if ((mob.poison ?? 0) > 0 && mob.health > 0) {
       mob.poison = Math.max(0, mob.poison - dt);
@@ -672,8 +691,14 @@ function formatMobHp(value) {
 const recoilSeconds = {
   spider: .36, scorpion: .36, miner: .38, archer: .42,
   hammer: .22, 'tribal-brute': .22, 'cannibal-bow': .42, 'cannibal-spear': .45,
-  'bone-parasite': .38, shark: .6, 'pink-dolphin': .6, frog: .32, mimic: .22,
+  'bone-parasite': .38, shark: .6, sawfish: .45, 'volt-angler': .65, 'pink-dolphin': .6, frog: .32, mimic: .22,
 };
+
+export function raiseShade(wearer, zone, fallen, random = Math.random) {
+  if (!wearer || wearer.downed || wearer.shade || wearer.addons?.head !== 'pharaohs-mask' ||
+      Math.hypot(wearer.x - fallen.x, wearer.y + 10 - fallen.y) > 120 || random() >= .20) return;
+  wearer.shade = { zone, kind: fallen.kind, x: fallen.x, y: fallen.y, cooldown: .4, life: 12 };
+}
 
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
   const result = applyMobDamage(world, mob, damage, angle, knockback, effects, options);
@@ -917,6 +942,11 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       message: 'Defeated ' + label + '!',
       ...(drop ? { drop } : {}),
     };
+    if (isOrdinaryEnemy(mob)) {
+      const fallen = { kind: mob.kind, x: mob.x, y: cy };
+      raiseShade(world.maskWearer ?? options.attacker, world.zone, fallen, options.random);
+      if (world.combatTargets) effect.fallen = fallen;
+    }
     if(options.poisonTick && mob.combatLastHitter && world.combatPoisonReward?.(mob.combatLastHitter,effect,soulReward)){
       delete effect.drop;
       if(soulReward)world.soulRewards.splice(world.soulRewards.indexOf(soulReward),1);

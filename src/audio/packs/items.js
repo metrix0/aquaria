@@ -17,6 +17,8 @@ export const itemFamilies = Object.freeze({
   copper: 'copper', iron: 'iron', cobalt: 'cobalt', 'yellow-gem': 'gem', 'orange-gem': 'gem',
   'broken-pickaxe': 'tool', 'copper-pickaxe': 'tool', 'iron-pickaxe': 'tool',
   spear: 'wood', 'copper-spear': 'metal', 'iron-sword': 'metal', 'cobalt-spear': 'metal',
+  'hourglass-of-regret': 'glass', 'sunforged-scimitar': 'metal', 'scarab-brooch': 'gem',
+  'mirage-cloak': 'cloth', 'pharaohs-mask': 'metal', 'sandwalkers-boots': 'leather',
   'captains-cutlass': 'metal', morningstar: 'chain', bow: 'wood', 'wooden-shield': 'wood',
   arrow: 'arrow', 'poison-arrow': 'arrow', 'poison-needle': 'bone',
   string: 'thread', cloth: 'cloth', 'torn-cloth': 'cloth', 'rope-bundle': 'rope', tent: 'cloth',

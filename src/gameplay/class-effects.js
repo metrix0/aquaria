@@ -1,5 +1,6 @@
 // Mechanics shared by the three starter classes. The class definitions own the
 // numbers; these hooks keep combat and consumable behavior in the simulation.
+import { sunStrike } from './relic-effects.js';
 import { combatSound, meleeCue } from './combat-audio.js';
 import { beneficial } from './effect-potency.js';
 import { MAX_HEALTH, playerInWater } from './player.js';
@@ -8,6 +9,7 @@ import { runeValue } from './runes.js';
 
 export function skillAttackDamage(player, base, bow = false, meleeWeapon = !bow) {
   const bonus = player.skillBonuses || {};
+  if (bonus.passive === 'momentum' && player.momentum >= 1) base *= 1.1;
   if (meleeWeapon && !bow) base *= (1 + (bonus.meleePower || 0)) * (1 + (player.heatBonus || 0));
   base *= ((player.beastTime || 0) > 0 ? 3 : 1) * ((player.spinachTime || 0) > 0 ? 1 + beneficial(player,.2) : 1);
   return base + Math.round(base * (bonus.missingHealthAttack || 0) * (1 - Math.max(0, player.health) / MAX_HEALTH)) + (bonus.attack || 0) + (bow ? bonus.bowDamage || 0 : 0)
@@ -81,6 +83,7 @@ export function strikeMob(game, mob, damage, angle, knockback, bow = false, weap
       combatSound('impact.armor', mob, { gain: .65 });
     }
   }
+  if (weapon === 'sunforged-scimitar' && mob.health < before) sunStrike(game, mob);
   classHit(game, mob, Math.max(0, before - mob.health), bow);
 }
 

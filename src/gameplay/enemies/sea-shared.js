@@ -56,6 +56,7 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
     mob.dash = 0;
   }
 
+  if (spec.noContact) return;
   let hitX = toPlayerX, hitY = toPlayerY, hitDist = dist;
   if (mob.kind === 'shark') {
     if (mob.windup > 0) return;
