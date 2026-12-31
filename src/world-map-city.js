@@ -1,5 +1,6 @@
 import { TILE } from './world/generation.js';
-import { CITY_COLS, CITY_EXITS, CITY_LIFTS, CITY_ROADS, CITY_SHOPS, liftPoint } from './world/marble-city.js';
+import { CITY_COLS, CITY_EXITS, CITY_ROADS, CITY_SHOPS, SILK_EXCHANGE } from './world/marble-city.js';
+import { CITY_LIFTS } from './world/city-tram.js';
 
 // An inset while following a visitor. The world map still shows both gates
 // and the locations of friends outside. Pan or fit to see the chart alone.
@@ -7,7 +8,7 @@ export function cityInset(c, party, follow, {width, height}) {
   if (height < 228 || width < 294) return 0;
   const w = Math.min(740, width - 24), h = Math.round(Math.min(144, height * .36));
   const X = tx => 14 + tx / CITY_COLS * (w - 28);
-  const Y = row => 12 + row / CITY_EXITS[0].floor * (h - 37);
+  const Y = row => 23 + (row - 75) / (CITY_EXITS[0].floor - 75) * (h - 48);
   c.save();
   c.translate(Math.round((width - w) / 2), height - 12 - h);
   c.fillStyle = '#071929f5';
@@ -27,9 +28,9 @@ export function cityInset(c, party, follow, {width, height}) {
   c.beginPath(); c.moveTo(w - 79,13); c.lineTo(w - 59,13); c.stroke();
   for (const ride of CITY_LIFTS) {
     c.beginPath();
-    for (let i = 0; i <= 28; ++i) {
-      const {x, y} = liftPoint(ride, i/28);
-      c.lineTo(X(x/TILE), Y(y/TILE));
+    for (const {a,b,controlY} of ride.spans) {
+      c.moveTo(X(a.x/TILE), Y(a.y/TILE));
+      c.quadraticCurveTo(X((a.x+b.x)/(2*TILE)), Y(controlY/TILE), X(b.x/TILE), Y(b.y/TILE));
     }
     c.stroke();
   }
@@ -45,16 +46,17 @@ export function cityInset(c, party, follow, {width, height}) {
   c.lineTo(X(CITY_COLS), h-24); c.lineTo(X(0),h-24);
   c.fillStyle = '#524c47';
   c.fill();
-  for (const {lower,upper} of CITY_LIFTS) {
-    for (const {tx,floor} of [lower,upper]) {
+  for (const {stops} of CITY_LIFTS) {
+    for (const {tx,floor} of stops) {
       c.fillStyle = '#90dbd8';
       c.fillRect(X(tx)-3,Y(floor)-3,6,6);
     }
   }
   c.fillStyle = '#ebcc97';
-  c.textAlign = 'left';
-  c.fillText('Theatre', X(99), Y(CITY_ROADS[1][2])+16);
-  c.fillText('Garden', X(163), Y(CITY_ROADS[2][2])+16);
+  c.textAlign = 'center';
+  c.fillText('Silk', X(SILK_EXCHANGE.tx), Y(SILK_EXCHANGE.floor)+16);
+  if (w >= 360) c.fillText('Theatre', X(99), Y(CITY_ROADS[1][2])+16);
+  if (w >= 380) c.fillText('Garden', X(163), Y(CITY_ROADS[2][2])+16);
   for (const gate of CITY_EXITS) {
     const x = X(gate.tx), y = Y(gate.floor);
     c.strokeStyle = '#e8bd76';
@@ -67,9 +69,9 @@ export function cityInset(c, party, follow, {width, height}) {
     const x = X(tx), y = Y(floor);
     c.fillStyle = '#edbb73';
     c.fillRect(x-2,y,4,5);
-    c.textAlign = 'right';
+    c.textAlign = 'center';
     c.fillStyle = '#fff1c5';
-    c.fillText(({tailor:'Tailor',trader:'Trader',tavern:'Tavern'})[shop],x+2,y+16);
+    if (w >= 390 || shop !== 'tavern') c.fillText(({tailor:'Tailor',trader:'Trader',tavern:'Tavern'})[shop],x+2,y+16);
   }
   for (const player of party) {
     if (!player.street) continue;

@@ -1,8 +1,11 @@
+import { cityStageItem } from './city-stage.js';
 import { palaceItem } from './palace.js';
 import { PYRAMID_ALTARS, pyramidAltarItem } from './enemies/pyramid-guardians.js';
 import { deferGuardianLoot, flushGuardianLoot } from './guardian-loot.js';
-import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityLiftItem, cityStreetY } from '../world/marble-city.js';
-import { CITY_GATES, cityGateItem, cityGateMovement, cityThreshold, resumeCityGate } from './city-gates.js';
+import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityStreetY } from '../world/marble-city.js';
+import { cityWalkY } from '../world/city-walks.js';
+import { cityLiftItem, boardCityLift } from '../world/city-tram.js';
+import { CITY_GATES, cityGateItem, cityThreshold } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
 import { relicDrop } from '../relics.js';
 import { mapDrop } from '../charts.js';
@@ -46,7 +49,7 @@ import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PIST
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
-import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, applyDamage, takeDamage, updateOxygen, settleDowned } from './player.js';
+import { CRAWL_HEIGHT, PLAYER_SIZE, MAX_HEALTH, cityLanding, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, applyDamage, takeDamage, updateOxygen, settleDowned } from './player.js';
 import { flailPose, FLAIL_HANDLE, meleeContact, meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, isOrdinaryEnemy, mobSpec, resetHostiles, stepMobs, syncMobs, targetMobAt } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
@@ -223,13 +226,20 @@ export function createGame(snapshot) {
     Object.hasOwn(FEET_GEAR, snapshot?.feet) ? snapshot.feet : null);
 
   const position = snapshot?.player;
+  // Earlier saves could be anywhere along the former outdoor market.
+  const halfWidth = game.player.width / 2;
+  const oldStreet = Number.isFinite(position?.x) && position.x + halfWidth - .01 >= CITY_GATES[0].tx*TILE &&
+    position.x - halfWidth < (CITY_GATES[1].tx + 1)*TILE;
   game.player.lives = normalizeLives(position?.lives);
   if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
     const { player } = game;
-    const x = clamp(position.x, player.width, COLS * TILE - player.width);
+    let x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
     let y = clamp(position.y, worldTopRow(world) * TILE, ROWS * TILE - height);
-    resumeCityGate(world, x, y, player.width, height);
+    if (oldStreet || (snapshot?.city && collides(world, x, y, height))) {
+      const gate = CITY_GATES[Number(x > (CITY_GATES[0].x + CITY_GATES[1].x) / 2)];
+      ({ x, y } = cityLanding(world, gate, height));
+    }
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
@@ -251,13 +261,19 @@ export function createGame(snapshot) {
     game.player.downed = { id: crypto.randomUUID(), remaining: 0, progress: 0, gameOver: true };
   }
   syncMobs(world, game.player);
-  const city = snapshot?.city;
+  const city = snapshot?.city ?? (oldStreet ? {
+    x: CITY_EXITS[0].x + (CITY_EXITS[1].x - CITY_EXITS[0].x) *
+      clamp((position.x - CITY_GATES[0].x) / (CITY_GATES[1].x - CITY_GATES[0].x), 0, 1),
+    y: 0,
+  } : null);
   if (Number.isFinite(city?.x) && Number.isFinite(city?.y) && !game.player.downed) {
     transitionZone(game, MARBLE_CITY_ZONE);
     const { player } = game;
     player.x = clamp(city.x, player.width / 2, game.world.cols * TILE - player.width / 2);
     // A save taken on a moving gondola resumes safely on the street below.
-    player.y = cityStreetY(player.x) - player.height;
+    const feet = city.y + player.height;
+    const walk = cityWalkY(player.x, feet - .5, feet + .5, player.width / 2);
+    player.y = Math.min(walk, cityStreetY(player.x)) - player.height;
     player.facing = city.facing === -1 ? -1 : 1;
   }
   return game;
@@ -950,7 +966,7 @@ export function stepGame(game, input, dt) {
   player.skyfinLevel = runeValue(player.runes,'skyfin');
   const diveDamage = runeValue(player.runes,'seaquake');
   const plunging = diveDamage && player.dy > 160 && !playerInWater(world,player) && !player.flightOrigin;
-  let fallDamage = movePlayer(world, player, cityGateMovement(world, player, moveInput, dt), dt);
+  let fallDamage = movePlayer(world, player, moveInput, dt);
   if (plunging && playerInWater(world,player)) burstSpell(game,'tidal-pulse',player.x,player.y+player.height/2,diveDamage,60);
   if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
@@ -1120,7 +1136,6 @@ function respawnAfterDeath(game) {
       game.world = game.worlds[OVERWORLD_ZONE];
     }
     const { world, player } = game;
-    world.cityPassage = null;
     const atTent = Boolean(world.tent && activeTent(world)?.placed);
     game.player = spawn(world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
     game.player.lives = lives;
@@ -1880,15 +1895,7 @@ export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
 export function useCityLift(game) {
   const { player, world } = game;
   if (world.zone !== MARBLE_CITY_ZONE) return false;
-  const station = cityLiftItem(player);
-  if (!station) return false;
-  const { route, downhill } = station;
-  player.cityLift = { route, downhill, elapsed: 0 };
-  player.x = station.x;
-  player.y = station.floor * TILE - player.height;
-  player.hook = player.climb = null;
-  player.dx = player.dy = player.fallDistance = player.momentum = 0;
-  player.grounded = false;
+  if (!boardCityLift(player)) return false;
   game.dirty = true;
   return true;
 }
@@ -1899,9 +1906,9 @@ export function transitionZone(game, targetZone) {
   const { player } = game;
   const fromCity = game.zone === MARBLE_CITY_ZONE;
   delete player.festivalAge;
-  if (game.zone === OVERWORLD_ZONE) game.world.cityPassage = null;
   if (game.zone === OVERWORLD_ZONE) {
-    game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
+    const y = targetZone === MARBLE_CITY_ZONE ? player.y + player.height - PLAYER_SIZE.height : player.y;
+    game.overworldReturn = { x: player.x, y, facing: player.facing };
   }
   if (game.world.statueAwakening) game.world.statueAwakening = null;
   if (game.world) game.world.usingTelescope = false;
@@ -1954,17 +1961,7 @@ export function transitionZone(game, targetZone) {
     player.grounded = true;
   } else if (targetZone === OVERWORLD_ZONE && fromCity) {
     const gate = CITY_GATES[Number(player.x > (CITY_EXITS[0].x + CITY_EXITS[1].x) / 2)];
-    // A legacy building may overlap the landing. Prefer a clear spot under
-    // the arch before looking above it. Keep all existing player builds.
-    for (let lift = 0; lift <= gate.y - worldTopRow(nextWorld) * TILE; lift += TILE) {
-      player.y = gate.y - player.height - lift;
-      const open = [2, 1, 0, 3, -1, -2, -3].find(offset =>
-        !collides(nextWorld, gate.x + offset * gate.side * TILE, player.y, player.height));
-      if (open !== undefined) {
-        player.x = gate.x + open * gate.side * TILE;
-        break;
-      }
-    }
+    Object.assign(player, cityLanding(nextWorld, gate, player.height));
     player.facing = gate.side;
   } else if (targetZone === OVERWORLD_ZONE) {
     const fallbackDoor = nextWorld.templeDoors?.[0];
@@ -1975,7 +1972,7 @@ export function transitionZone(game, targetZone) {
     player.y = restore.y;
     if (restore.facing) player.facing = restore.facing;
   }
-  if (wasFlying) player.flightOrigin = { x: player.x, y: player.y };
+  if (wasFlying) player.flightOrigin = { x: player.x, y: player.y, height: player.height };
   syncMobs(nextWorld, player);
   game.dirty = true;
   return true;
@@ -1996,9 +1993,10 @@ export function nearestItem(game) {
   const palace = palaceItem(game);
   if (palace) return palace;
   if (world.zone === MARBLE_CITY_ZONE) {
-    if (player.cityLift) return;
     const station = cityLiftItem(player);
-    if (station) return station;
+    if (station || player.cityLift) return station;
+    const stage = cityStageItem(world, player);
+    if (stage) return stage;
   }
   let result;
   let distance = INTERACTION_RANGE;

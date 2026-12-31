@@ -92,7 +92,7 @@ export function desertCavity(x,y) {
 export const desertCaches = [
   ['sun-quay','Harbor jar',-3964,desertFloor(-3964),'ancient-coins',4],
   ['lost-keel','Admiral’s strongbox',DESERT.wreck,39,'ancient-coins',12],
-  ['sun-market','Caravan chest',-4326,8,'ancient-coins',5],
+  ['sun-market','Caravan chest',DESERT.city-62,8,'ancient-coins',5],
   ...PYRAMIDS.flatMap((x,i)=>[
     ['gold-tomb-'+i,'Royal reliquary',x-34,36,'ancient-coins',14],
     ['underwell-'+i,'Cistern cache',x+30,65+Math.round(2*Math.cos(6)),'cobalt',2],

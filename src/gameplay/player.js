@@ -1,4 +1,7 @@
-import { MARBLE_CITY_ZONE, cityStreetY, liftPoint } from '../world/marble-city.js';
+import { CITY_GATES, cityGateSolidAt } from './city-gates.js';
+import { MARBLE_CITY_ZONE, cityStreetY } from '../world/marble-city.js';
+import { stepCityLift } from '../world/city-tram.js';
+import { cityWalkY } from '../world/city-walks.js';
 import { runeValue, SKYFIN_JUMP_FACTOR } from './runes.js';
 import { guardReady, stepMomentum } from './starter-passives.js';
 import { combatSound } from './combat-audio.js';
@@ -13,9 +16,9 @@ import { raftCollides } from './raft-body.js';
 import { krakenDeckAt } from './kraken-rafts.js';
 import { shipCollides } from './pirate-body.js';
 import { mineDecks } from '../world/island-cave.js';
-import { activeTent, groveGrassDensityAt, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldTopRow } from '../world.js';
+import { activeTent, groveGrassDensityAt, hasExposedCaveFloor, doorAt, inWater, solidAt, tileAt, worldCols, worldRows, worldTopRow } from '../world.js';
 import { seaWeight } from '../world/western-reaches.js';
-import { COLS, ROWS, SPAWN, TILE, WATER, WEST_EXTENSION, clamp } from '../world/generation.js';
+import { SPAWN, TILE, WATER, WEST_EXTENSION, clamp } from '../world/generation.js';
 
 const jumpSpeed = 217;
 const shortHopSpeed = 115;
@@ -193,9 +196,25 @@ export function playerStatusEffects(player) {
   return effects;
 }
 
+// Older worlds may have walls or tents on what is now a sealed threshold.
+// Keep every player-built tile, looking first beside the door, then above it.
+export function cityLanding(world, gate, height = PLAYER_SIZE.height) {
+  for (let y = gate.y - height; y >= worldTopRow(world)*TILE; y -= TILE) {
+    for (const offset of [2, 1, 3, 4, 5]) {
+      const x = gate.x + offset * gate.side * TILE;
+      if (collides(world, x, y + 1, height) && !collides(world, x, y, height)) return { x, y };
+    }
+  }
+  return { x: SPAWN.x, y: SPAWN.y };
+}
+
 export function respawnPoint(world) {
   const tent = activeTent(world);
   if (tent?.placed) {
+    if (cityGateSolidAt(world, tent.tx)) {
+      const gate = CITY_GATES[Number(tent.tx > (CITY_GATES[0].tx + CITY_GATES[1].tx) / 2)];
+      return { ...cityLanding(world, gate), atTent: true };
+    }
     return { x: (tent.tx + 0.5) * TILE, y: (tent.ty + 1) * TILE - PLAYER_SIZE.height, atTent: true };
   }
   return { x: SPAWN.x, y: SPAWN.y, atTent: false };
@@ -278,12 +297,22 @@ export function collidesTerrain(world, x, y, height = PLAYER_SIZE.height) {
 }
 
 function moveAxis(world, player, axis, amount) {
-  if (world.zone === MARBLE_CITY_ZONE && axis === 'x' && player.grounded && player.dy >= 0 &&
-      Math.abs(player.y + player.height - cityStreetY(player.x)) < 1) {
-    const wanted = player.x + amount;
-    player.x = clamp(wanted, player.width / 2, world.cols * TILE - player.width / 2);
-    player.y = cityStreetY(player.x) - player.height;
-    return wanted !== player.x;
+  if (world.zone === MARBLE_CITY_ZONE) {
+    const floor = cityStreetY(player.x) - player.height;
+    if (axis === 'x' && player.grounded && Math.abs(player.y - floor) < 1) {
+      // Horizontal motion precedes the jump. Follow the rising tread on
+      // takeoff so it doesn't act as a wall and cancel the player's run.
+      const wanted = player.x + amount;
+      player.x = clamp(wanted, player.width / 2, world.cols * TILE - player.width / 2);
+      const nextFloor = cityStreetY(player.x) - player.height;
+      player.y = player.dy < 0 ? Math.min(player.y, nextFloor) : nextFloor;
+      return wanted !== player.x;
+    }
+    // At high frame rates gravity can move less than the terrain epsilon.
+    if (axis === 'y' && amount >= 0 && player.y + amount >= floor) {
+      player.y = floor;
+      return true;
+    }
   }
   let remaining = amount;
   while (Math.abs(remaining) > 0.001) {
@@ -399,12 +428,21 @@ function fly(world, player, { left, right, up, down, flightSpeedMultiplier = 1 }
   player.dx = horizontal * speed;
   player.dy = vertical * speed;
   if (horizontal) player.facing = horizontal;
-  player.x = clamp(player.x + player.dx * dt, player.width, COLS * TILE - player.width);
-  player.y = clamp(player.y + player.dy * dt, worldTopRow(world) * TILE, ROWS * TILE - player.height);
+  let x = clamp(player.x + player.dx * dt, player.width, worldCols(world) * TILE - player.width);
+  if (!world.grid) {
+    // Free flight still respects the boundary between the two scenes.
+    const pad = (TILE + player.width) / 2;
+    x = player.x < CITY_GATES[0].x
+      ? Math.min(x, CITY_GATES[0].x - pad)
+      : Math.max(x, CITY_GATES[1].x + pad);
+  }
+  player.x = x;
+  player.y = clamp(player.y + player.dy * dt, worldTopRow(world) * TILE, worldRows(world) * TILE - player.height);
 }
 
 function landingDeck(world, player, nextFeet) {
   const feet = player.y + player.height;
+  if (world.zone === MARBLE_CITY_ZONE) return cityWalkY(player.x, feet, nextFeet, player.width / 2);
   let landing = Infinity;
   const raft = krakenDeckAt(world, player.x, player.width);
   if (raft && feet <= raft.top && nextFeet >= raft.top) landing = raft.top;
@@ -647,17 +685,7 @@ function stepMirage(player, input, dt) {
 export function movePlayer(world, player, input, dt) {
   player.sandStride = false;
   if (player.cityLift && world.zone === MARBLE_CITY_ZONE) {
-    const ride = player.cityLift;
-    ride.elapsed += dt;
-    const t = Math.min(1, ride.elapsed / 8);
-    const progress = t * t * (3 - 2 * t);
-    const point = liftPoint(ride.route, ride.downhill ? 1 - progress : progress);
-    player.x = point.x;
-    player.y = point.y - player.height;
-    player.dx = player.dy = player.fallDistance = 0;
-    player.facing = Math.sign(ride.route.upper.x - ride.route.lower.x) * (ride.downhill ? -1 : 1);
-    player.grounded = t === 1;
-    if (player.grounded) player.cityLift = null;
+    stepCityLift(player, dt);
     return;
   }
   stepMirage(player, input, dt);
@@ -924,7 +952,10 @@ export function movePlayer(world, player, input, dt) {
   const impact = player.dy;
   const dy = player.dy * dt;
   const feet = player.y + player.height;
-  let deck = falling && !down && !bodyInWater ? landingDeck(world, player, feet + dy) : Infinity;
+  // A Warden's grounded brace consumes Down before the deck check. Let
+  // them descend from a balcony with the same control as everyone else.
+  const drop = down || (world.zone === MARBLE_CITY_ZONE && player.bracing && input.down);
+  let deck = falling && !drop && !bodyInWater ? landingDeck(world, player, feet + dy) : Infinity;
   if (player.addons?.feet === 'sandwalkers-boots' && !world.grid && !down && horizontal * player.dx >= 90 &&
       feet <= WATER && feet + dy >= WATER && WATER < deck && inWater(world, player.x, WATER) &&
       !(input.conditions?.rain > .6) && seaWeight(player.x / TILE - WEST_EXTENSION) < .55) {

@@ -1,7 +1,7 @@
 import { awakenGuardian, PYRAMID_ALTARS, pyramidAltarItem } from './gameplay/enemies/pyramid-guardians.js';
 import { ringPalaceChime } from './gameplay/palace.js';
 import { CITY_COLS, MARBLE_CITY_ZONE } from './world/marble-city.js';
-import { cityExposure, cityGateItem, inMarbleCity, openCityGate } from './gameplay/city-gates.js';
+import { cityExposure, cityGateItem } from './gameplay/city-gates.js';
 import { createRenderBudget } from './render-budget.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
@@ -718,15 +718,7 @@ function throwItem(source = selected, point, fromPanel = false) {
 }
 function useCityGate() {
   const gate = cityGateItem(game.world, game.player);
-  if (!gate || playerImmobilized(game.player)) return;
-  if (!gate.targetZone) {
-    if (openCityGate(game.world, game.player)) {
-      input.stopMining();
-      playSound('sfx.world.door');
-    }
-    return;
-  }
-  if (!transitionZone(game, gate.targetZone)) return;
+  if (!gate || playerImmobilized(game.player) || !transitionZone(game, gate.targetZone)) return;
   input.clear();
   input.stopMining();
   particles.length = 0;
@@ -747,15 +739,24 @@ function awakenAtAltar(item) {
   flushEffects();
 }
 
+function isCityService(item) {
+  return item?.kind === 'merchant' || item?.kind === 'city-lift' ||
+    item?.kind === 'palace-chime' || item?.kind === 'city-stage';
+}
+
 function useCityService(item) {
   input.stopMining();
-  if (item.kind === 'palace-chime') {
+  if (item.kind === 'city-stage') {
+    toggleDance();
+  } else if (item.kind === 'palace-chime') {
     if (ringPalaceChime(game)) {
       playSound('sfx.world.belfry.bell');
       flushEffects();
     }
   } else if (item.kind === 'city-lift') {
-    if (useCityLift(game)) playSound('sfx.world.door');
+    if (useCityLift(game)) playSound(item.requestStop ? 'sfx.world.belfry.bell' : 'sfx.world.door');
+  } else if (!item.shop) {
+    ui.open('market-panel');
   } else ui.open('city-shop-panel', item);
 }
 
@@ -781,8 +782,7 @@ const input = bindInput(canvas, camera, {
     const item = nearestItem(game);
     if (item?.kind === 'city-gate') return useCityGate();
     if (item?.kind === 'pyramid-altar') return awakenAtAltar(item);
-    if (item?.kind === 'city-lift' || item?.kind === 'palace-chime' || item?.shop) return useCityService(item);
-    if (item?.kind === 'merchant') { ui.open('market-panel'); return; }
+    if (isCityService(item)) return useCityService(item);
     if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
       const outcome = maintainRaft(game, item);
@@ -911,9 +911,9 @@ const input = bindInput(canvas, camera, {
         awakenAtAltar(altar);
         return true;
       }
-      if (game.zone === MARBLE_CITY_ZONE || inMarbleCity(game.player.x)) {
+      if (game.zone === MARBLE_CITY_ZONE) {
         const service = nearestItem(game);
-        if ((service?.shop || service?.kind === 'city-lift' || service?.kind === 'palace-chime') && Math.abs(worldX - service.x) < 3*TILE &&
+        if (isCityService(service) && Math.abs(worldX - service.x) < 3*TILE &&
             worldY >= service.y - 4*TILE && worldY <= service.y + TILE) {
           useCityService(service);
           return true;
@@ -1233,9 +1233,11 @@ function updateCamera(dt, snap = false) {
   // a weapon or ending a fight never moves a player's aim.
   const chamber = game.zone === OVERWORLD_ZONE && player.y > 22*TILE && player.y < 44*TILE &&
     PYRAMID_ALTARS.some(a => Math.abs(player.x - a.x) < TILE * 16);
-  // Ease out over the last staircase so the palace finial stays in frame.
-  const summit = inCity ? clamp((850 - Math.abs(player.x - CITY_COLS*TILE/2)) / 450, 0, 1) : 0;
-  const view = inCity ? (526 + 186 * summit * summit * (3 - 2 * summit)) / canvas.height : kraken ? clamp(425 / canvas.width, 1.23, 2.35)
+  // Streets and the gondola use the player's usual zoom. Only the palace
+  // needs extra headroom, and only on screens too short for its crown.
+  const nearPalace = inCity && !player.cityLift ? clamp((360 - Math.abs(player.x - CITY_COLS*TILE/2)) / 240, 0, 1) : 0;
+  const palace = nearPalace * nearPalace * (3 - 2 * nearPalace);
+  const view = inCity ? 1 + palace * clamp(452 * zoomLevels[zoomIndex] / (100 * canvas.height) - 1, 0, .25) : kraken ? clamp(425 / canvas.width, 1.23, 2.35)
     : chamber ? clamp(300 / canvas.width, 1, 1.6)
     : boss ? clamp(348 / canvas.width, 1, 1.85) : 1;
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
@@ -1286,14 +1288,16 @@ function updateCamera(dt, snap = false) {
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
   const above = shortViewport ? .035 : .12;
-  const verticalLead = inCity ? -camera.height * .17 : chamber ? -camera.height * .128 : kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
+  const verticalLead = inCity ? -camera.height * (.11 + (canvas.height < 380 ? .10 : .065) * palace) : chamber ? -camera.height * .128 : kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
     : (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
   const baseY = clamp(centeredY + verticalLead, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
   const targetY = baseY + signOffset;
   const y = clamp(targetY, minY, maxY);
-  camera.x += (x - camera.x) * factor;
-  camera.y += (y - camera.y) * factor;
+  // A cabin can cross a narrow phone display in less than a quarter second.
+  const follow = player.cityLift ? Math.max(factor, Math.min(1, dt * 18)) : factor;
+  camera.x += (x - camera.x) * follow;
+  camera.y += (y - camera.y) * follow;
 }
 
 function resize() {

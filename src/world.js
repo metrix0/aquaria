@@ -1,4 +1,3 @@
-import { streetVendors } from './world/marble-city.js';
 import { cityGateSolidAt, cityThreshold } from './gameplay/city-gates.js';
 import { TRAPS, DESERT_CLIMBS } from './world/western-reaches.js';
 import { generateCoralLungs } from './world/coral-lungs.js';
@@ -91,7 +90,6 @@ function baseAdditionalKelp(items) {
 
 export function createWorld() {
   const items = generateFixtures();
-  items.push(...streetVendors());
   items.push(...baseAdditionalKelp(items));
   const trees = generateTrees();
   const structures = [...caveStructures, ...jungleCaveStructures, ...shipwreckSkeletons].map(([kind, column, floor]) => ({ kind, tx: column + WEST_EXTENSION, floor }));
@@ -241,7 +239,7 @@ export function solidAt(world, tx, ty, viewer) {
 // Only these worlds have collision determined entirely by terrainRevision
 // and the coral wall. Doors depend on the viewer and temple machinery moves.
 export function canCacheTerrainCollision(world) {
-  return !world.grid && !world.cityPassage && !world.doors?.size && !world.templeGate &&
+  return !world.grid && !world.doors?.size && !world.templeGate &&
     !world.coliseumGate && !world.coliseumExitGate && !world.coliseumPiston;
 }
 

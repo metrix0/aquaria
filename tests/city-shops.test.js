@@ -1,9 +1,9 @@
-import { createGame, nearestItem } from '../src/gameplay/simulation.js';
+import { createGame, nearestItem, transitionZone } from '../src/gameplay/simulation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buyCityOffer } from '../src/city-shops.js';
 import { CITY_OUTFITS } from '../src/city-outfits.js';
-import { createMarbleCityWorld } from '../src/world/marble-city.js';
+import { MARBLE_CITY_ZONE, createMarbleCityWorld } from '../src/world/marble-city.js';
 import { Inventory } from '../src/inventory.js';
 import { normalizeAppearance, stewRecipe } from '../src/content.js';
 
@@ -77,13 +77,15 @@ test('the tailor charges once per outfit, preserves appearance and allows switch
   assert.deepEqual(player.appearance, { ...original, outfit: 0 });
 });
 
-test('the original street still has its silk exchange plus the terrace services at existing stalls', () => {
+test('the silk exchange and each terrace service are inside the gate', () => {
   const game = createGame();
+  assert.ok(!game.world.items.some(item => item.kind === 'merchant'));
+  transitionZone(game, MARBLE_CITY_ZONE);
   game.inventory.add('ancient-coins', 21);
   const {player, world} = game;
   for (const [shop, offer] of [['trader','treasure-map'],['tavern','sun-tea'],['tailor','sun-court']]) {
     const vendor = world.items.find(item=>item.shop === shop);
-    Object.assign(player,{x:vendor.x,y:128-player.height});
+    Object.assign(player,{x:vendor.x,y:vendor.y+12-player.height});
     assert.equal(nearestItem(game),vendor);
     assert.equal(buyCityOffer(game,vendor,offer),null);
   }
@@ -92,7 +94,7 @@ test('the original street still has its silk exchange plus the terrace services 
   assert.equal(player.glowSeconds,90);
   assert.equal(player.appearance.outfit,1);
   const exchange = world.items.find(item=>item.id==='marble-market');
-  player.x=exchange.x;
+  Object.assign(player,{x:exchange.x,y:exchange.y+12-player.height});
   assert.equal(nearestItem(game),exchange);
 });
 

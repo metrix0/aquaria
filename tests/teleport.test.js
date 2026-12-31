@@ -98,10 +98,8 @@ test('desert destinations land on dry floors with the gate and market ready to u
     }
   }
   assert.equal(nearestItem(g)?.kind,'city-gate');
-  assert.equal(nearestItem(g)?.targetZone,undefined);
+  assert.equal(nearestItem(g)?.targetZone,MARBLE_CITY_ZONE);
   assert.ok(teleportPlayer(g,'marble-city'));
-  assert.equal(nearestItem(g)?.id,'marble-market');
-  assert.ok(teleportPlayer(g,'upper-city'));
   assert.equal(g.zone,MARBLE_CITY_ZONE);
   assert.equal(nearestItem(g)?.shop,'trader');
   assert.equal(nearestItem(g)?.kind,'merchant');

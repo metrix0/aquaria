@@ -2,10 +2,12 @@ import { isPyramidGuardian } from './gameplay/enemies/pyramid-guardians.js';
 import { drawPyramidAltars, drawPyramidGuardian, drawGuardianLight } from './pyramid-guardian-art.js';
 import { drawPalaceFestival } from './palace-festival.js';
 import { drawMarbleGardens } from "./marble-gardens.js";
+import { drawStageEncore } from './city-stage-art.js';
+import { drawMarbleWalks } from './marble-walk-art.js';
 import { drawMarbleLife } from './marble-life.js';
 import { drawMarbleStores } from "./marble-stores.js";
 import { MARBLE_CITY_ZONE } from './world/marble-city.js';
-import { drawCityLifts } from './city-lift-art.js';
+import { drawCityTowers, drawCityLifts } from './city-lift-art.js';
 import { drawMarbleCity, drawMarbleLights } from './marble-city-art.js';
 import { drawMarbleSky } from './marble-sky.js';
 import { createSceneryLayer } from './render-budget.js';
@@ -17,7 +19,6 @@ import { drawDesertWilds } from './desert-wilds.js';
 import { desertInterior } from './desert-caves.js';
 import { cityExposure } from './gameplay/city-gates.js';
 import { drawDesertCity, drawMarbleRoad, drawCityLights, drawSkyLanterns } from './desert-city-art.js';
-import { drawCityLife } from './desert-city-life.js';
 import { drawRelics } from './desert-gear-art.js';
 import { drawStarterPassive } from './starter-passive-art.js';
 import { drawParticles } from './particles.js';
@@ -3463,8 +3464,7 @@ export function createRenderer(canvas) {
       const sceneTime = reducedMotion ? 0 : time;
       desertLandmarks(ctx, camera, sceneTime, conditions.darkness);
       drawDesertWilds(ctx, camera, sceneTime, conditions.darkness, world);
-      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, peers);
-      drawCityLife(ctx, camera, sceneTime, conditions.darkness, player);
+      drawDesertCity(ctx, camera, sceneTime);
     }
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
@@ -6155,11 +6155,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
     if (city) {
       const t = still ? 0 : time;
+      drawCityTowers(ctx, camera);
       drawMarbleCity(ctx, camera, t);
       drawMarbleGardens(ctx, camera, t, conditions.darkness);
       drawMarbleStores(ctx, camera, t, conditions.darkness);
-      drawMarbleLife(ctx, camera, t, conditions.darkness);
-      drawCityLifts(ctx, camera, player, peers);
+      drawMarbleWalks(ctx, camera, t, conditions.darkness);
+      drawMarbleLife(ctx, camera, t, conditions.darkness, player);
+      drawStageEncore(ctx, camera, t, player, peers, still);
+      drawCityLifts(ctx, camera, player, peers, t);
     } else {
       const bend = plantMotion(world, camera, player, peers, time, conditions, still);
       terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers, weatherTime);
@@ -6456,12 +6459,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
     if (outside && !overview && conditions.darkness) {
       drawCityLights(ctx, camera, still ? 0 : time, conditions.darkness);
-      if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);
     }
-    if (city || outside) {
+    if (city) {
+      if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);
       const age = player.festivalAge ?? peers.find(p => p.festivalAge != null)?.festivalAge;
-      if (city || age != null) drawPalaceFestival(ctx, camera, age,
-        citySeals?.has('pyramid-sun'), citySeals?.has('pyramid-lotus'), still, outside);
+      drawPalaceFestival(ctx, camera, age,
+        citySeals?.has('pyramid-sun'), citySeals?.has('pyramid-lotus'), still);
     }
     if (!overview) for (const lung of world.coralLungs ?? []) {
       if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||

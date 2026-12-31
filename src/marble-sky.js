@@ -3,7 +3,7 @@ import { noise, TILE } from './world/generation.js';
 import { box, medallion } from './desert-city-art.js';
 
 // Each plane has its own fixed coordinate system. Move the plane as a unit,
-// including its lights. Only the long, high clouds drift independently.
+// so rims, reflections and vegetation remain attached while riding the tram.
 function band(c, width, offset, spacing, draw) {
   const origin = Math.round(offset);
   const first = Math.floor(-origin / spacing) - 1;
@@ -43,7 +43,7 @@ function firmament(c, width, height, east, high, t, dark) {
     c.globalAlpha = 1;
   }
 
-  const x = Math.round(width / 2 - east * .014 + Math.min(104,width * .17)), y = horizon - 148;
+  const x = Math.round(width / 2 - east * .014 + 93), y = horizon - 144;
   const halo = c.createRadialGradient(x,y,19,x,y,112);
   halo.addColorStop(0, tint(0xffeca5,0x9bd7ff,dark));
   halo.addColorStop(1, '#fff2ab00');
@@ -88,73 +88,86 @@ function ridge(c, width, height, origin, base, color, profile) {
   c.fill();
 }
 
-function terraces(c, width, height, east, high, dark) {
+// The mesa crowns are cut in steps, with softer, scree-covered slopes
+// beneath. Heights and widths are fixed in the desert's coordinate space.
+const outcrops = [
+  [-769,36,51], [-614,50,93], [-543,15,66], [-362,28,46], [-302,20,51],
+  [-103,46,78], [-27,17,108], [14,12,86], [136,34,35],
+  [324,16,56], [391,43,93], [452,22,74], [658,57,61], [763,18,42],
+];
+
+function mesas(c, left, base, width, dark) {
+  const rock = tint(0xe7a384,0x514777,dark), cap = tint(0xffd9a2,0x78658f,dark);
+  const shade = tint(0xd59079,0x393960,dark), seam = tint(0xf6b783,0x67537e,dark);
+  // The low shelf is continuous under the broken upper cliffs, so a
+  // passing dune cannot reveal a gap at the foot of an isolated butte.
+  ridge(c,width,base+70,left,base-7,shade, u => 5*Math.sin(u*.027));
+  for (const [u,r,h] of outcrops) {
+    const x = left + u, top = base - h;
+    if (x+r+78<0 || x-r-78>width) continue;
+    for (let i=0;i<h;i+=3) {
+      const spread = Math.floor(i/13)*2 + Math.max(0, i-h*.55)*1.27;
+      const rim = i<6 ? 3 : 0;
+      const a = Math.round(x-r-spread-rim + 2*noise(u,i));
+      const b = Math.round(x+r+spread+rim - 2*noise(u,i,8));
+      const face = Math.round(x+r*.24 + (i%18<6 ? 2 : 0) + spread*.33);
+      box(c,a,top+i,face-a,3,i===0 ? cap : i%27===6 ? seam : rock);
+      box(c,face,top+i,b-face,3,i===0 ? seam : shade);
+    }
+  }
+}
+
+function oasis(c, left, base, width, height, t, dark) {
+  const water = c.createLinearGradient(0,base,0,base+35);
+  water.addColorStop(0,tint(0xbee1c7,0x5e6481,dark));
+  water.addColorStop(1,tint(0x6cb9ba,0x283954,dark));
+  box(c,-24,base,width+48,Math.max(0,height+24-base),water);
+  const light = tint(0xfff0c6,0x9396ba,dark);
+  for (let i=Math.floor((-left-45)/18);i<=(width-left+18)/18;i++) {
+    const x = left+i*18, phase = i*1.8+t*1.5;
+    box(c,x,base+2+noise(i,86)*22,9+6*Math.cos(phase),1,light);
+  }
+  const frond = tint(0x778e79,0x272c4b,dark), trunk = tint(0xab7863,0x30294a,dark);
+  for (const [u,h,lean] of [[-940,34,-1],[-909,42,1],[-563,23,1],[-137,26,-1],[-114,39,1],
+                             [207,18,1],[493,34,-1],[519,22,1],[865,29,1]]) {
+    const x = left+u;
+    if (x < -26 || x > width+26) continue;
+    for(let i=0;i<h;i+=2) box(c,x+lean*i*.2,base-h+i,3,3,trunk);
+    for(let k=-2;k<=2;k++) {
+      for(let j=0;j<8;j++) box(c,x+k*j,base-h-8*Math.sin(j*.35)+j*(Math.abs(k)-1),4,3,frond);
+    }
+    box(c,x-8,base-2,18,3,frond);
+    box(c,x-5,base+2,11,1,light);
+  }
+}
+
+function desert(c, width, height, east, high, t, dark) {
   const mid = width/2, horizon = height/2;
-  ridge(c,width,height,mid-east*.067,horizon+high*.058-25,tint(0xe5b392,0x534c77,dark),
-    u => 27*Math.sin(u*.011) - 35*Math.abs(Math.sin(u*.027)) + 3*noise(u,45));
-  ridge(c,width,height,mid-east*.096,horizon+high*.082-8,tint(0xffcf93,0x65557b,dark),
-    u => 17*Math.cos(u*.019) - 11*Math.sin(u*.011));
+  ridge(c,width,height,mid-east*.063,horizon+high*.063-36,tint(0xf3c397,0x665383,dark),
+    u => 16*Math.sin(u*.019) - 25*Math.abs(Math.sin(u*.026)) + 4*noise(u,45));
+  mesas(c,Math.round(mid-east*.114),Math.round(horizon+high*.114+4),width,dark);
+  ridge(c,width,height,mid-east*.149,horizon+high*.149-8,tint(0xffce8d,0x65537b,dark),
+    u => 9*Math.cos(u*.018) - 12*Math.sin(u*.024));
 
-  const stone = tint(0xe5a67e,0x423f6a,dark), shade = tint(0xd79279,0x30365f,dark);
-  const cap = tint(0xffd59b,0x74658a,dark), slit = tint(0xcb8a70,0xffbf76,dark);
-  const street = Math.round(horizon + high*.112 + 49);
-  band(c,width,mid-east*.158,38,(x,i) => {
-    const y = street - Math.round(20 + 47*noise(i,82) + 12*Math.cos(i*.48));
-    if (i%5 === 0) {
-      const top = y - 36 - Math.floor(36 * noise(i,83));
-      box(c,x+4,top,12,y-top,stone);
-      box(c,x+11,top,5,y-top,shade);
-      box(c,x+1,top+8,18,4,shade);
-      box(c,x+1,top+8,18,1,cap);
-      medallion(c,x+10,top,6,stone);
-      box(c,x+10,top-16,1,11,cap);
-      box(c,x+9,top-13,3,3,cap);
-    } else if (noise(i,84)>.62) {
-      medallion(c,x+19,y,16,shade);
-      medallion(c,x+16,y-2,13,stone);
-      box(c,x+19,y-22,1,8,cap);
-    }
-    box(c,x,y,38,street-y+15,stone);
-    box(c,x+26,y,12,street-y+15,shade);
-    box(c,x-1,y,40,2,cap);
-    for (let k=0;k<4;k++) {
-      if (noise(i,k,85)>.53) box(c,x+4+k*6,y+6,2,4,slit);
-    }
-  });
-  const slope = c.createLinearGradient(0,street-20,0,street+133);
-  slope.addColorStop(0,tint(0xd48868,0x2e345a,dark));
-  slope.addColorStop(1,tint(0xf8c087,0x645275,dark));
-  ridge(c,width,height,mid-east*.206,street-13,slope,
-    u => 11*Math.sin(u*.018) + 8*Math.cos(u*.039));
-
-  // Nearest roofline catches the light in the gaps between the stairways.
-  const lower = Math.round(horizon + high*.163 + 149);
-  const clay = tint(0xb97062,0x232946,dark), trim = tint(0xe8a877,0x595074,dark);
-  const window = tint(0x985d59,0xffb669,dark);
-  band(c,width,mid-east*.252,68,(x,i) => {
-    const y = lower - Math.round(63*noise(i,22));
-    const base = Math.max(0,height-y+24);
-    if (y > height+56) return;
-    if (noise(i,19) > .56) {
-      medallion(c,x+34,y,23,clay);
-      box(c,x+34,y-31,1,9,trim);
-    }
-    box(c,x,y,68,base,clay);
-    box(c,x,y,68,3,trim);
-    box(c,x,y+4,68,2,shade);
-    for (let k=0;k<5;k++) {
-      if (noise(i,k,56) > .62) box(c,x+8+k*12,y+12,4,9,window);
-      else box(c,x+8+k*12,y+12,4,9,shade);
-    }
-  });
+  const shore = Math.round(horizon+high*.19+24);
+  ridge(c,width,height,mid-east*.19,shore-13,tint(0xdf9462,0x413b61,dark),
+    u => -12*Math.cos(u*.022)-6*Math.sin(u*.017));
+  oasis(c,Math.round(mid-east*.19),shore,width,height,t,dark);
+  const slope = c.createLinearGradient(0,shore,0,shore+96);
+  slope.addColorStop(0,tint(0xffcb80,0x55436a,dark));
+  slope.addColorStop(1,tint(0xc57458,0x272745,dark));
+  ridge(c,width,height,mid-east*.254,horizon+high*.254+42,slope,
+    u => 10*Math.sin(u*.025) + 6*Math.cos(u*.043));
+  ridge(c,width,height,mid-east*.31,horizon+high*.31+74,tint(0xd88858,0x252944,dark),
+    u => 18*Math.sin(u*.015) - 24*Math.cos(u*.021));
 }
 
 export function drawMarbleSky(c, camera, time, darkness = 0) {
   const {width, height} = camera;
   const east = camera.x + width/2 - CITY_COLS*TILE/2;
-  const high = 1240 - camera.y - height/2;
+  const high = 102*TILE - camera.y - height/2;
   c.save();
   firmament(c,width,height,east,high,time,darkness);
-  terraces(c,width,height,east,high,darkness);
+  desert(c,width,height,east,high,time,darkness);
   c.restore();
 }

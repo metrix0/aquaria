@@ -1,5 +1,5 @@
 import { noise, TILE } from './world/generation.js';
-import { CITY_ROADS, CITY_STAIRS, CITY_EXITS, CITY_LIFTS, CITY_SHOPS, cityStreetY } from './world/marble-city.js';
+import { CITY_ROADS, CITY_STAIRS, CITY_EXITS, CITY_SHOPS, cityStreetY } from './world/marble-city.js';
 import { arch, box, cornice, dome, masonry, medallion, pier, silk, vines } from './desert-city-art.js';
 import { drawSunSeal } from './lost-empire-art.js';
 
@@ -7,7 +7,6 @@ const ivory = '#fff5da', marble = '#f5dbb5', apricot = '#f4bd8c', clay = '#c8826
 const sun = '#ffdf8c', gold = '#eda345', copper = '#bf5540', ruby = '#bc3347';
 const pool = '#28baad', jade = '#128788', lapis = '#18536a', ink = '#212740', night = '#111f37';
 const sides = [-1, 1];
-const X = tx => (tx + .5) * TILE;
 const accents = [jade, '#bb412e', '#176451', '#2c4f89', '#176487', jade, '#8b3971', '#9c3d38', '#ac4d31'];
 
 // Reuse one texture per street instead of loading a single city-sized image.
@@ -39,15 +38,31 @@ function arcade(c, street, x, y, width, h, bays, lit = false) {
     arch(c,a,y,r+1,h,dusk);
     arch(c,a,y,r,h-1,street.accent);
     arch(c,a,y,r-2,h-4,ink);
-    if (r < 8) continue;
-    if (lit && i%2 === 0) {
-      arch(c,a,y,r-4,h-7,'#492d42');
-      box(c,a-r+5,y-h+17,2*r-9,h-19,'#8b4635');
-      for (let u = 6-r; u < r-4; u+=5) box(c,a+u,y-h+16,2,h-15,'#542d39');
-      if (h>20) street.windows.push([a,y,r-5,h-17]);
-    } else {
-      arch(c,a+1,y,r-5,h-8,lit ? '#303151' : '#32324a');
-      if (r>13) lantern(c,street,a,y-h+24,15);
+    if (lit) {
+      const pane=Math.max(1,r-4);
+      const top=y-h+8+pane;
+      const open=noise(a,y)>.32;
+      arch(c,a,y,pane,h-7,open ? '#91483e' : '#453049');
+      for(let u=2-pane;u<pane;u+=4) box(c,a+u,top,1,y-top-3,'#542d39');
+      box(c,a-pane,top+5,pane*2,1,clay);
+      if(open && y-top>7) street.windows.push([a,y,pane,y-top]);
+    } else if (r>9) {
+      // Return walls and receding paving beyond the front arcade. Through
+      // occasional open doors the sun catches the walls on the next lane.
+      const alley=noise(a,10)<.3;
+      arch(c,a+1,y,r-5,h-8,alley ? '#724858' : '#32324a');
+      arch(c,a+2,y-3,r-7,h-14,alley ? '#e69c69' : '#70424a');
+      arch(c,a+2,y-3,r-8,h-16,alley ? '#f7be83' : '#37283f');
+      if (alley) {
+        const w=r-8;
+        for(const d of sides) {
+          const u=a+2+(d<0 ? -w : 2);
+          box(c,u,y-20+d*4,w-2,16-d*4,'#aa5953');
+          box(c,u,y-20+d*4,w-2,1,sun);
+          box(c,u+1,y-17+d*4,2,4,'#713744');
+        }
+      } else if(r>12) lantern(c,street,a-2,y-h+23,16);
+      for(let j=0;j<3;j++) box(c,a-r+10-2*j,y-10+j*2,2*r-17+j*4,1,'#95555a');
     }
     box(c,a-r+1,y-4,2*r-2,4,'#693b45');
     box(c,a-r+1,y-4,2*r-2,1,clay);
@@ -72,6 +87,7 @@ function flowerbox(c, x, y, w) {
 // A foreground tower can hide the windows and hanging lamps of a side street.
 function cover(court,x,r,h) {
   court.lamps=court.lamps.filter(([a,y])=>y < -h || Math.abs(a-x)>r);
+  court.silks=court.silks.filter(b=>b.y < -h || Math.abs(b.x-x)>r);
   court.windows=court.windows.filter(([a,y,w])=>y < -h || Math.abs(a-x)>r+w);
 }
 
@@ -94,7 +110,7 @@ function tower(c, street, x, y, h, r, copperCap) {
   arcade(c,street,x,top-3,2*r-6,31,1);
   cornice(c,x,top-39,r+1);
   dome(c,x,top-43,r,copperCap);
-  if (r<18) lantern(c,street,x,top-16,14);
+  lantern(c,street,x,top-16,14);
 }
 
 function sail(c,street,x,y,h,color) {
@@ -103,36 +119,115 @@ function sail(c,street,x,y,h,color) {
   street.silks.push({ x,y,h,color });
 }
 
-function house(c, street, x, width, h, seed, cap = false) {
-  const r=width/2, color=[marble,apricot,'#ffdfc7','#ebac84'][seed%4];
-  cover(street,x,r,h);
-  masonry(c,x,0,r,h,color);
-  let base = 0;
-  for (let floor=0; base<h-40; floor++) {
-    const floorH=h-base<96 ? h-base : floor ? 47 : 65;
-    const bays=Math.max(1,Math.round((width-12)/(floor ? 22 : 36)));
-    arcade(c,street,x,-base-5,width-14,floorH-17,bays,floor>0);
-    for (const d of sides) pier(c,x+d*(r-5),-base,floorH-6,3);
-    base+=floorH;
-    cornice(c,x,-base,r+2,floor===0);
-    if (floor && (floor+seed)%2===0) flowerbox(c,x,-base+floorH-6,width-23);
+// Bellied jars, drying cloth, carved timber screens and small roof gardens
+// give the homes between the monuments a scale set by the people outside.
+function jar(c,x,y,paint) {
+  medallion(c,x,y-6,6,'#713743');
+  medallion(c,x-1,y-7,5,paint);
+  box(c,x-3,y-11,2,5,sun);
+  box(c,x-4,y-14,9,3,paint);
+  box(c,x-5,y-14,10,1,ivory);
+  box(c,x-5,y-5,11,1,sun);
+}
+
+function citrus(c,street,x,h) {
+  street.lamps=street.lamps.filter(([a,y])=>Math.abs(a-x)>20 || Math.abs(y+h)>17);
+  box(c,x-3,-h,6,h,dusk);
+  box(c,x-2,-h,2,h,clay);
+  for(const d of sides) {
+    for(let i=0;i<13;i++) box(c,x+d*i-2,-h+16-i,4,4,copper);
   }
-  if (cap) {
-    dome(c,x,-h-7,Math.floor(r*.64),seed%2===1);
-  } else {
-    for(let i=-r+3;i<r-5;i+=12) {
+  for(let i=0;i<32;i++) {
+    const a=x+Math.round(noise(x,i)*36-18);
+    const y=-h+Math.round(noise(i,x)*21)-12+Math.abs(a-x)*.4;
+    medallion(c,a,y,7,'#154e49');
+    medallion(c,a-1,y-2,6,i%2?'#278158':'#397744');
+    box(c,a-5,y-7,6,3,i%3?'#60ab58':'#a7c94d');
+    if(i%3===0) {
+      medallion(c,a,y,3,'#bf4c30');
+      medallion(c,a-1,y-1,2,gold);
+      box(c,a-2,y-3,2,2,sun);
+    }
+  }
+  for(let i=0;i<4;i++) {
+    box(c,x-9-i,-4-i*4,18+i*2,4,clay);
+    box(c,x+5,-4-i*4,4+i,4,dusk);
+  }
+  box(c,x-13,-17,26,4,copper);
+  box(c,x-13,-17,26,1,sun);
+  box(c,x-10,-10,20,3,jade);
+  box(c,x-1,-10,3,3,sun);
+}
+
+function shade(c,x,y,r,paint) {
+  for(let dx=-r;dx<r;dx++) {
+    const fold=(dx+r)%12;
+    const drop=Math.round(6*(1-(dx/r)**2));
+    const h=13+drop+Math.min(fold,11-fold,3);
+    box(c,x+dx,y,1,h+3,'#3b1c3445');
+    box(c,x+dx,y,1,h,Math.floor((dx+r)/12)%2 ? paint : '#f9b867');
+    box(c,x+dx,y+7+drop,1,2,'#64213488');
+    box(c,x+dx,y+h-2,1,2,sun);
+    if(fold===2) box(c,x+dx,y,1,8+drop,'#ffedcd77');
+    if(fold===5) box(c,x+dx,y+h,1,4,gold);
+  }
+  box(c,x-r-2,y-2,r*2+4,3,dusk);
+  box(c,x-r-3,y-2,r*2+6,1,sun);
+}
+
+function screen(c,street,x,y,r) {
+  street.windows=street.windows.filter(([a,b])=>b!==y || Math.abs(x-a)>r);
+  box(c,x-r+3,y-32,r*2+2,37,'#59183956');
+  box(c,x-r,y-32,2*r,30,'#652f38');
+  for(let a=x-r+3;a<x+r-4;a+=6) {
+    box(c,a,y-30,4,19,'#bc6139');
+    box(c,a,y-29,1,17,gold);
+    for(let j=0;j<3;j++) box(c,a+1,y-28+j*5,2,3,'#3a2637');
+  }
+  for(const j of [-33,-10,-4]) {
+    box(c,x-r-2,y+j,r*2+4,4,'#753537');
+    box(c,x-r-2,y+j,r*2+4,1,apricot);
+  }
+  flowerbox(c,x,y-6,r*2-5);
+  for(const d of sides) lantern(c,street,x+d*(r-5),y+14,13);
+}
+
+function house(c,street,x,width,h,seed,cap=0) {
+  const r=width/2, paint=[marble,apricot,'#ffdfc7','#df9676'][seed%4];
+  const deck=h>=94 ? h-39 : h;
+  cover(street,x,r,h);
+  if(h>deck) {
+    const setback=seed%2 ? 6 : 14;
+    masonry(c,x,-deck,r-setback,39,marble);
+    arcade(c,street,x,-deck-3,width-2*setback-3,30,Math.round((width-2*setback)/21),true);
+    cornice(c,x,-h,r-setback+2);
+    if(seed%3===0) screen(c,street,x,-deck-3,Math.min(32,r-14));
+  }
+  if(cap) dome(c,x,-h-4,Math.abs(cap),cap<0);
+  else if(seed%3===2) {
+    for(let i=-r+10;i<r-9;i+=12) {
       box(c,x+i,-h-7,7,7,clay);
-      box(c,x+i,-h-7,5,7,color);
+      box(c,x+i,-h-7,5,7,paint);
       box(c,x+i-1,-h-8,9,2,ivory);
     }
-    if (seed%3) flowerbox(c,x,-h-1,width-24);
-    if (seed%4===0) {
-      masonry(c,x,-h-7,r*.66,27,marble);
-      arcade(c,street,x,-h-9,width*.6,23,Math.round(width/26),true);
-      cornice(c,x,-h-37,r*.68);
-    }
+  } else {
+    flowerbox(c,x-6,-h+1,width-35);
+    jar(c,x+r-14,-h-1,copper);
   }
-  if (seed%3===0) sail(c,street,x-r+8,-h+8,42,seed%2 ? ruby : jade);
+  masonry(c,x,0,r,deck,paint);
+  const bays=Math.max(1,Math.round((width-9)/39));
+  arcade(c,street,x,-1,width-9,deck-12,bays);
+  for(let i=0;i<=bays;i++) pier(c,x-r+5+(width-10)*i/bays,0,deck-6,3);
+  cornice(c,x,-deck,r+2,seed%3!==0);
+  if(seed%3===2) shade(c,x,-deck+10,Math.min(r-4,48),street.accent);
+  else {
+    const a=x+(seed%2 ? 1 : -1)*(r-12);
+    for(let i=0;i<4;i++) vines(c,a+noise(i,x)*12-5,-deck+3,8+noise(x,i)*23);
+  }
+  if(seed%2===1) {
+    jar(c,x-r+13,0,copper);
+    jar(c,x-r+22,0,jade);
+  }
 }
 
 function mosaic(c,x,y,r,color) {
@@ -147,224 +242,309 @@ function mosaic(c,x,y,r,color) {
   drawSunSeal(c,x,y,Math.max(1,Math.floor((r-2)/8)),sun,clay);
 }
 
-function cityGate(c,street,x) {
-  cover(street,x,49,141);
-  for (const d of sides) tower(c,street,x+d*60,0,159,17,d===1);
-  masonry(c,x,0,49,141,marble);
-  cornice(c,x,-142,57,true);
-  dome(c,x,-151,40,true);
-  for (const [r,color] of [[46,clay],[43,ivory],[40,street.accent],[36,sun],[34,ink]]) {
-    arch(c,x,0,r,r+72,color);
+function cedarDoors(c,x,r,h) {
+  arch(c,x,0,r+4,h+5,gold);
+  arch(c,x,0,r+2,h+3,'#572d3d');
+  arch(c,x,0,r+1,h+2,'#301e33');
+  for(let dx=-r+1;dx<r;dx+=4) {
+    const a=(Math.abs(dx)+1)/r;
+    const top=Math.round(h-r+r*Math.sqrt(1-a*a));
+    box(c,x+dx,-top,3,top,'#9b4939');
+    box(c,x+dx,-top,1,top,'#d77a49');
   }
-  // The desert is visible past the open portico.
-  const sky=c.createLinearGradient(0,-99,0,-10);
-  sky.addColorStop(0,'#539ecd');
-  sky.addColorStop(.7,'#ffdfa1');
-  sky.addColorStop(1,'#f09448');
-  arch(c,x,0,30,98,sky);
-  for(let i=-29;i<30;i++) {
-    const h=Math.round(16+6*Math.sin(i/14)+3*Math.cos(i/6));
-    box(c,x+i,-h,1,h,'#c17552');
-    box(c,x+i,-h,1,2,sun);
-  }
-  for (let i=0;i<5;i++) box(c,x-10-4*i,-14+3*i,20+8*i,2,apricot);
-  for (const d of sides) {
-    pier(c,x+d*44,0,114,6);
-    lantern(c,street,x+d*28,-58,27);
-    sail(c,street,x+d*59,-129,64,ruby);
-  }
-  mosaic(c,x,-113,16,jade);
-}
-
-function liftDock(c,street,x) {
-  // Open central shaft so the approaching carriage isn't hidden by a roof.
-  for (const d of sides) {
-    const a=x+d*36;
-    pier(c,a,0,40,5);
-    medallion(c,a,-45,6,copper);
-    medallion(c,a,-46,5,gold);
-    medallion(c,a-1,-47,3,'#fff3ad');
-    street.lamps.push([a,-46,gold]);
-    for(let j=0;j<3;j++) box(c,a-3,-33+j*9,6,5,lapis);
-  }
-}
-
-function shopFront(c,street,x) {
-  const tavern=street.index===7, tailor=street.index===6;
-  const color=tavern ? '#924232' : tailor ? '#6b386b' : jade;
-  const roof=tavern ? 164 : 211;
-  cover(street,x,130,roof);
-  masonry(c,x,0,130,roof,tavern ? '#af7359' : apricot);
-  for (const d of sides) {
-    const a=x+d*117;
-    tower(c,street,a,0,roof-11,15,!tailor);
-    sail(c,street,a,-107,65,tailor ? '#ac255c' : ruby);
-  }
-  if (!tavern) {
-    dome(c,x,-roof-2,63,!tailor);
-    arcade(c,street,x,-164,188,38,9,true);
-    flowerbox(c,x,-165,157);
-  }
-  cornice(c,x,-roof,120,true);
-  for (const [r,h,paint] of [[112,151,ivory],[110,149,gold],[106,144,color],[102,139,ink]]) {
-    arch(c,x,0,r,h,paint);
-  }
-  // Keep the counter, clothing racks and merchant silhouettes on a quiet ground.
-  const light=c.createLinearGradient(0,-134,0,0);
-  light.addColorStop(0,tavern ? '#733f35' : '#455062');
-  light.addColorStop(1,tavern ? '#492431' : '#1b223a');
-  arch(c,x,0,98,134,light);
+  box(c,x-1,-h,3,h,ink);
   for(const d of sides) {
-    pier(c,x+d*103,0,82,5);
-    lantern(c,street,x+d*84,-60,23);
-    if (!tavern) vines(c,x+d*87,-118,48);
+    box(c,x+d*2,-h,1,h,gold);
+    for(let j=0;j<3;j++) {
+      const y=-11-j*Math.floor((h-r-8)/2);
+      box(c,x+(d<0?-r:3),y,r-3,4,ink);
+      box(c,x+(d<0?-r:3),y,r-3,1,gold);
+      for(let i=6;i<r;i+=7) box(c,x+i*d,y+1,2,2,apricot);
+    }
+    medallion(c,x+d*6,-21,4,gold);
+    medallion(c,x+d*6,-21,2,ink);
   }
-  mosaic(c,x,-146,13,color);
 }
 
-// The four upper precincts have individual facades rather than recolored stalls.
-function pavilion(c,street,x,kind) {
-  const baths=kind===5, glass=kind===2, theatre=kind===1;
-  const h=theatre ? 104 : glass ? 161 : 191;
-  for (const d of sides) {
-    house(c,street,x+d*119,92,h-24,kind+3,d>0);
-    tower(c,street,x+d*153,0,h+19,13,baths);
+function cityGate(c,street,x) {
+  const facing=street.index===0 ? -1 : 1;
+  cover(street,x,75,133);
+  tower(c,street,x+facing*59,0,133,14,true);
+  tower(c,street,x-facing*59,0,105,13,false);
+  masonry(c,x,0,47,122,marble);
+  masonry(c,x,-119,39,28,apricot);
+  arcade(c,street,x,-123,70,21,4,true);
+  cornice(c,x,-123,51,true);
+  dome(c,x,-150,28,false);
+  for(const [r,color] of [[42,clay],[40,ivory],[38,jade],[35,sun],[34,ink]]) {
+    arch(c,x,0,r,r+68,color);
   }
-  if (glass || baths) {
-    dome(c,x,-h,78,baths);
-    if (glass) {
-      for(let j=0;j<74;j+=9) {
-        const r=Math.round(Math.sqrt(78*78-j*j));
-        box(c,x-r,-h-j,2*r,2,'#17595cb4');
+  cedarDoors(c,x,25,74);
+  for(const d of sides) {
+    pier(c,x+d*43,0,110,5);
+    lantern(c,street,x+d*31,-51,24);
+    sail(c,street,x+d*59,-91,51,ruby);
+    vines(c,x+d*38,-118,25);
+  }
+  mosaic(c,x,-94,15,jade);
+}
+
+// The ceiling has a solid beam at walking height. The emblem, counters,
+// clothing and people in the open shop below belong to marble-stores.
+function shopFront(c,street,x,shop) {
+  const tavern=shop==='tavern', tailor=shop==='tailor';
+  const paint=tavern ? '#a65032' : tailor ? '#94335c' : jade;
+  cover(street,x,115,128);
+  if(tavern) {
+    // The kitchen sits under the western chimney, guest rooms to the east.
+    masonry(c,x-76,-128,12,61,clay);
+    masonry(c,x-76,-128,10,61,apricot);
+    cornice(c,x-76,-190,15);
+    masonry(c,x+43,-128,65,43,'#e1a271');
+    arcade(c,street,x+43,-131,118,33,5,true);
+    cornice(c,x+43,-172,67);
+    screen(c,street,x+68,-132,27);
+  } else if(tailor) {
+    // The dyer's drying terrace.
+    for (const d of sides) {
+      pier(c,x+d*79,-128,48,4);
+      box(c,x+d*79-2,-188,4,14,copper);
+      medallion(c,x+d*79,-190,4,gold);
+    }
+    box(c,x-86,-178,172,4,dusk);
+    box(c,x-86,-178,172,1,sun);
+    shade(c,x,-176,84,paint);
+    for(let i=-2;i<=2;i++) sail(c,street,x+i*29,-167,28+i*2,[jade,lapis,ruby,'#84335d',jade][i+2]);
+  } else {
+    tower(c,street,x+52,0,135,13,true);
+    masonry(c,x-36,-122,57,39,marble);
+    arcade(c,street,x-36,-131,107,26,5,true);
+    dome(c,x-36,-162,37,false);
+  }
+  masonry(c,x,0,114,128,tavern ? '#ad6850' : apricot);
+  // A broad lintel, twin shallow arches behind the exhibits and a darker
+  // back wall keep the shops readable against bright afternoon stone.
+  box(c,x-102,-120,204,120,ink);
+  const light=c.createLinearGradient(0,-111,0,0);
+  light.addColorStop(0,tavern ? '#914733' : tailor ? '#7b4061' : '#395975');
+  light.addColorStop(1,tavern ? '#411e31' : '#22203a');
+  box(c,x-98,-111,196,111,light);
+  for(const d of sides) {
+    const a=x+d*49;
+    arch(c,a,0,45,100,'#230e2645');
+    arch(c,a,0,41,96,'#f094663b');
+    arch(c,a,0,37,91,'#1f102f64');
+    pier(c,x+d*103,0,122,6);
+    lantern(c,street,x+d*85,-74,37);
+    vines(c,x+d*111,-121,33);
+    jar(c,x+d*112,0,copper);
+  }
+  cornice(c,x,-128,118);
+  box(c,x-98,-121,196,4,paint);
+  for(let i=-92;i<=92;i+=8) {
+    box(c,x+i,-117,5,4,paint);
+    box(c,x+i,-113,4,1,gold);
+  }
+}
+
+function theatre(c,street,x) {
+  masonry(c,x,0,106,103,apricot);
+  arch(c,x,0,96,100,sun);
+  arch(c,x,0,92,95,'#702038');
+  const backdrop=c.createLinearGradient(0,-93,0,0);
+  backdrop.addColorStop(0,'#372041');
+  backdrop.addColorStop(1,'#933d55');
+  arch(c,x,0,86,92,backdrop);
+  for(let i=0;i<32;i++) {
+    const a=x-54+noise(i,23)*108, y=-62+noise(i,5)*50;
+    box(c,a,y,1,2,sun);
+  }
+  // Gathered velvet wings with a gold cord at each waist.
+  for (const d of sides) {
+    for(let j=0;j<94;j++) {
+      const w=Math.round(13+.012*(j-33)**2);
+      for(let i=0;i<w;i+=2) {
+        const paint=['#761939',ruby,'#e75549','#af233b'][i/2%4];
+        box(c,x+d*(91-i),-j-1,2,1,i>=w-2?gold:paint);
       }
     }
+    box(c,x+(d<0?-92:75),-37,20,4,sun);
+    pier(c,x+d*100,0,97,7);
+    lantern(c,street,x+d*47,-46,38);
   }
-  cover(street,x,92,h);
-  masonry(c,x,0,92,h,marble);
-  arcade(c,street,x,-9,172,h-31,5,true);
-  for (const d of sides) {
-    pier(c,x+d*90,0,h,7);
-    sail(c,street,x+d*80,-h+10,58,street.accent);
+  for(let i=-2;i<=2;i++) {
+    medallion(c,x+i*36,-97,21,gold);
+    medallion(c,x+i*36,-98,20,ruby);
+    medallion(c,x+i*36,-97,15,'#991d3a');
   }
-  cornice(c,x,-h,101,true);
-  if (theatre) {
-    for(let u=-3;u<=3;u++) {
-      const w=78-Math.abs(u)*7;
-      box(c,x-w,-h-10+u,2*w,2,clay);
-    }
-    mosaic(c,x,-h-20,23,ruby);
-  } else if (kind===3) {
-    // A bronze astrolabe carried by concentric rings, rising above the library.
-    const y=-h-62;
-    for(let a=0;a<378;a++) {
-      const t=a/60;
-      for (const r of [62,58,39,26]) {
-        box(c,x+r*Math.cos(t)-1,y+r*Math.sin(t)-1,3,3,r===58 ? sun : gold);
+  cornice(c,x,-106,111,true);
+  mosaic(c,x,-106,16,ruby);
+  for(let i=0;i<3;i++) box(c,x-88,-8+i*3,176,3,[gold,copper,dusk][i]);
+}
+
+function observatory(c,street,x) {
+  masonry(c,x,0,100,98,'#e8af82');
+  for(let i=-2;i<=2;i++) {
+    const a=x+i*38;
+    arch(c,a,0,18,84,ivory);
+    arch(c,a,0,16,81,lapis);
+    arch(c,a,0,14,77,ink);
+    if(i!==0) {
+      // Leather-bound atlases, rolled charts and two reading alcoves.
+      for(let y=-14;y>=-53;y-=13) {
+        box(c,a-13,y,26,3,copper);
+        box(c,a-13,y,26,1,gold);
+        for(let j=0;j<6;j++) {
+          const h=5+Math.round(noise(a+j,y)*5);
+          box(c,a-11+j*4,y-h,3,h,[clay,jade,ruby,marble,lapis][(i+2+j)%5]);
+          box(c,a-11+j*4,y-h+2,3,1,sun);
+        }
       }
-      box(c,x+49*Math.sin(t)-1,y+39*Math.sin(t)+19*Math.cos(t),2,2,lapis);
-    }
-    for(let i=0;i<12;i++) medallion(c,x+59*Math.cos(i*Math.PI/6),y+59*Math.sin(i*Math.PI/6),4,ink);
-    mosaic(c,x,y,17,lapis);
+    } else lantern(c,street,a,-41,30);
+    pier(c,a+19,0,89,3);
   }
-  for (let i=-2;i<=2;i++) {
+  pier(c,x-95,0,89,3);
+  cornice(c,x,-100,104,true);
+  // Bronze armillary, held in a fork above the reading room.
+  for(const d of sides) {
+    pier(c,x+d*49,-101,47,4);
+    medallion(c,x+d*47,-148,6,copper);
+    sail(c,street,x+d*76,-89,43,lapis);
+  }
+  const y=-148;
+  for(let i=0;i<320;i++) {
+    const a=i*Math.PI/160;
+    for(const r of [46,42,30,17]) {
+      box(c,x+r*Math.cos(a)-1,y+r*Math.sin(a)-1,3,3,r===42?sun:gold);
+    }
+    box(c,x+45*Math.sin(a)-1,y+23*Math.sin(a)+10*Math.cos(a),2,2,lapis);
+  }
+  for(let i=0;i<12;i++) medallion(c,x+44*Math.cos(i*Math.PI/6),y+44*Math.sin(i*Math.PI/6),3,ink);
+  mosaic(c,x,y,13,lapis);
+}
+
+function pavilion(c,street,x) {
+  const baths=street.index===5, height=baths ? 143 : 128;
+  if(baths) {
+    for(const d of sides) {
+      masonry(c,x+d*81,-130,17,42,marble);
+      arcade(c,street,x+d*81,-140,30,29,1);
+      dome(c,x+d*81,-174,15);
+    }
+    dome(c,x,-height-3,50,true);
+  } else {
+    dome(c,x,-height-4,57,false);
+    for(let j=0;j<57;j+=8) {
+      const r=Math.round(Math.sqrt(57*57-j*j));
+      box(c,x-r,-height-j-4,2*r,2,'#17595c9e');
+    }
+  }
+  masonry(c,x,0,95,height,marble);
+  const glass=c.createLinearGradient(0,-height,0,-12);
+  glass.addColorStop(0,baths ? '#215372' : '#75dbb6');
+  glass.addColorStop(.49,baths ? '#197b93' : '#1d9077');
+  glass.addColorStop(1,'#143552');
+  for(let i=-2;i<=2;i++) {
     const a=x+i*34;
-    if (glass || baths) {
-      flowerbox(c,a,-h+7,29);
-      if (glass) vines(c,a,-h+10,65+noise(i)*47);
+    arch(c,a,0,17,height-9,ivory);
+    arch(c,a,0,16,height-12,lapis);
+    arch(c,a,0,13,height-16,glass);
+    for(let j=-11;j<12;j+=7) box(c,a+j,32-height,1,height-32,'#3b4e5e5e');
+    for(let j=32-height;j<0;j+=22) box(c,a-13,j,26,2,'#22486572');
+    if(!baths) {
+      for(let j=0;j<23;j++) box(c,a-12+j,33-height+Math.abs(i)*16-j*.45,1,11,'#dfefbb66');
+      vines(c,a+7,12-height,27+noise(i,6)*27);
     }
-    pier(c,a+17,0,h-9,3);
   }
-  cornice(c,x,-9,97);
+  for(let i=-85;i<=85;i+=34) pier(c,x+i,0,height-7,4);
+  cornice(c,x,-height,98,true);
+  for(const d of sides) {
+    lantern(c,street,x+d*68,-73,39);
+    if(!baths) flowerbox(c,x+d*72,-128,43);
+  }
 }
 
 function palace(c,street,x) {
   for(const d of sides) {
-    const a=x+d*210;
-    house(c,street,a,126,141,d<0?5:6,false);
-    tower(c,street,x+d*259,0,243,18,false);
-    tower(c,street,x+d*171,0,318,21,true);
-    house(c,street,x+d*136,100,180,d<0?2:5,true);
-    sail(c,street,x+d*172,-249,78,ruby);
+    const a=x+d*112;
+    tower(c,street,a,0,172,15,true);
+    house(c,street,x+d*183,110,99,d<0?2:7,d>0?23:0);
+    house(c,street,x+d*111,99,77,d<0?4:1);
+    flowerbox(c,a,-78,61);
+    sail(c,street,a,-151,55,ruby);
+    lantern(c,street,x+d*88,-57,23);
   }
-  masonry(c,x,-190,115,96,apricot);
-  arcade(c,street,x,-221,209,58,11,true);
-  cornice(c,x,-293,121,true);
-  dome(c,x,-302,110);
-  for(let j=0;j<9;j++) {
-    box(c,x-10+j,-418-j*3,21-j*2,4,j%2 ? copper : gold);
-  }
-  medallion(c,x,-450,10,gold);
-  medallion(c,x,-451,7,sun);
-  street.lamps.push([x,-451,gold]);
-  cover(street,x,130,214);
-  masonry(c,x,0,111,208,marble);
+  masonry(c,x,-146,64,51,apricot);
+  arcade(c,street,x,-152,122,37,7,true);
+  cornice(c,x,-200,69,true);
+  dome(c,x,-205,67);
+  medallion(c,x,-287,7,gold);
+  medallion(c,x,-288,5,sun);
+  street.lamps.push([x,-288,gold]);
+  masonry(c,x,0,76,151,marble);
   for(const [i,color] of [clay,ivory,gold,lapis,pool,sun,jade,lapis,ink].entries()) {
-    arch(c,x,0,100-i*4,195-i*4,color);
+    arch(c,x,0,66-i*2,137-i*2,color);
   }
-  for (const d of sides) {
-    pier(c,x+d*109,0,204,11);
-    pier(c,x+d*128,0,204,6);
-    sail(c,street,x+d*106,-190,98,ruby);
-    lantern(c,street,x+d*52,-73,47);
-    flowerbox(c,x+d*143,-78,44);
-    lantern(c,street,x+d*133,-110,43);
+  for(const d of sides) {
+    pier(c,x+d*70,0,139,8);
+    pier(c,x+d*87,0,139,5);
+    sail(c,street,x+d*70,-131,73,ruby);
+    lantern(c,street,x+d*41,-57,37);
+    vines(c,x+d*84,-143,44);
   }
-  cornice(c,x,-213,145,true);
-  mosaic(c,x,-123,38,jade);
-  arch(c,x,0,43,75,gold);
-  arch(c,x,0,40,72,'#653843');
-  arch(c,x,0,38,69,'#342739');
-  for(let dx=-34;dx<=34;dx+=4) {
-    const h=Math.round(25+35*Math.sqrt(1-(dx/36)**2));
-    box(c,x+dx,-h,3,h,'#974f41');
-    box(c,x+dx,-h,1,h,'#ca7852');
-  }
-  for(let j=0;j<3;j++) {
-    box(c,x-34,-20-j*12,68,3,ink);
-    box(c,x-34,-20-j*12,68,1,gold);
-  }
-  box(c,x-1,-57,2,52,gold);
-  for(let i=0;i<4;i++) cornice(c,x,-15+i*4,49+i*6);
-  street.windows.push([x,-123,30,0]);
+  cornice(c,x,-151,96,true);
+  mosaic(c,x,-91,26,jade);
+  cedarDoors(c,x,23,52);
+  for(let i=0;i<3;i++) cornice(c,x,-8+i*3,33+i*6);
+  street.windows.push([x,-91,24,0]);
 }
+
+// Measured from the start of each terrace in pixels, from the rear row
+// forward. [centre, frontage, wall height, finish, signed dome radius].
+// Leave the six tram berths open and step down towards each stair landing.
+const homes=[
+  [[44,76,79,4],[300,124,124,3,26],[405,110,69,7],[269,80,62,2],
+   [615,76,112,7,-24],[704,102,96,0],[814,114,71,5]],
+  [[132,98,117,3,-22],[54,82,68,2],[188,81,78,7],[484,128,99,4],
+   [578,88,69,5,25],[455,71,76,6]],
+  [[165,103,106,4],[206,86,62,3],[477,94,113,0],[568,109,76,2],[439,67,69,1]],
+  [[93,87,123,0,28],[176,118,65,7],[43,64,71,5],[473,102,123,2,-24],
+   [576,86,76,5],[459,71,67,1]],
+  [[50,79,78,4],[241,68,73,7],[805,88,109,6,-21],[964,99,66,2]],
+  [[73,111,70,7],[164,92,107,5,25],[459,94,74,6],[556,122,109,3],[592,66,65,4]],
+  [[81,123,71,5],[178,104,111,3,-20],[207,68,67,4],[494,70,82,7]],
+  [[62,86,76,4],[155,106,113,3],[191,76,63,5],[499,126,128,1],
+   [540,97,71,5],[596,67,68,6]],
+  [[42,72,66,4],[213,51,75,2],[527,110,112,6,27],[616,78,77,7],
+   [484,65,68,1],[847,78,98,2]],
+];
 
 function buildings(c,street) {
   const { left, width, index }=street;
-  const local=site=>site.x-left;
-  const end=index===0 || index===8;
   const center=width/2;
-  const shop=CITY_SHOPS.find(s=>local(s)>0 && local(s)<width);
-  // Side streets step down at the edges to keep the staircase profile legible.
-  if (end) {
-    for(const [tx,span,h] of (index===0 ?
-      [[2,73,111],[20,115,168],[26,77,89],[40,112,146],[48,134,84]] :
-      [[553,56,95],[585,99,104],[605,70,95]])) {
-      house(c,street,X(tx)-left,span,h,tx,tx%2===0);
-    }
-  } else if (index===4) {
-    for (const d of sides) house(c,street,center+d*449,109,133,5,d<0);
-  } else {
-    for (const d of sides) {
-      const a=(shop ? local(shop) : center)+d*222;
-      house(c,street,a,105,116+index*6,index+(d===1?1:0),d>0);
-      const space=d<0 ? a-59 : width-a-59;
-      if(space>25) house(c,street,d<0 ? space/2 : width-space/2,space-5,78,index+1,false);
-    }
+  for(const home of homes[index]) house(c,street,...home);
+  if(index===1) {
+    theatre(c,street,center);
+    citrus(c,street,center+109,46);
   }
-  if(index===4) palace(c,street,center);
-  else if(!end && !shop) pavilion(c,street,center,index);
-  if (shop) shopFront(c,street,local(shop));
+  if(index===2 || index===5) pavilion(c,street,center);
+  if(index===3) observatory(c,street,center);
+  if(index===4) {
+    palace(c,street,center);
+    for(const d of sides) citrus(c,street,center+d*158,45+d*3);
+  }
+  if(index===5) for(const d of sides) citrus(c,street,center+d*103,49-d*4);
+  for(const shop of CITY_SHOPS) {
+    if(shop.x>left && shop.x<left+width) shopFront(c,street,shop.x-left,shop.shop);
+  }
   for(const gate of CITY_EXITS) {
-    if(local(gate)>0 && local(gate)<width) cityGate(c,street,local(gate));
-  }
-  for (const {lower,upper} of CITY_LIFTS) {
-    for(const stop of [lower,upper]) if(local(stop)>0 && local(stop)<width) liftDock(c,street,local(stop));
+    if(gate.x>left && gate.x<left+width) cityGate(c,street,gate.x-left);
   }
 }
 
 const roads=CITY_ROADS.map(([a,b,y],index) => ({
   index, accent:accents[index], left:a*TILE, width:(b+1-a)*TILE, y:y*TILE,
-  rise:0, top:index===4 ? 464 : 332, lamps:[], silks:[], windows:[],
+  rise:0, top:index===4 ? 300 : 224, lamps:[], silks:[], windows:[],
 }));
 const stairs=CITY_STAIRS.map(([a,b,y,end],index)=>({
   index, accent:accents[index], left:a*TILE, width:(b+1-a)*TILE, y:Math.min(y,end)*TILE,
@@ -372,30 +552,37 @@ const stairs=CITY_STAIRS.map(([a,b,y,end],index)=>({
 }));
 const sections=[...roads,...stairs];
 
-function pave(c,street) {
-  const {rise,width,left}=street;
-  const floor=x=>Math.round(cityStreetY(left+x)-street.y);
-  const ramp=rise>0;
-  // Four 4px treads per tile, sharing the same incline as the avatar's feet.
-  // Slopes start at the centre of the last street tile.
-  const stepAt=x=>ramp || (x>=width-TILE && floor(width)!==0) ? 4 : TILE;
-  if(ramp) {
-    for (let x=8;x<width;x+=16) {
-      const y=floor(x);
-      box(c,x-2,y-21,5,26,clay);
-      box(c,x-2,y-21,3,26,ivory);
-      for (let i=-8; i<8; i+=2) {
-        const yy=floor(x+i+1);
-        box(c,x+i,yy-24,2,5,clay);
-        box(c,x+i,yy-24,2,2,sun);
-      }
-      if ((x-8)%96===0) {
-        pier(c,x+2,y,54,4);
-        lantern(c,street,x+2,y-61,0);
-      }
+function railing(c,street,floor) {
+  for(let x=0;x<street.width;x+=2) {
+    const y=floor(x+1);
+    if((x+8)%16===0) {
+      box(c,x-2,y-21,5,24,clay);
+      box(c,x-2,y-21,3,24,ivory);
+    }
+    box(c,x,y-24,2,5,clay);
+    box(c,x,y-24,2,2,sun);
+  }
+  // Pairs of lanterns frame the entry and the foot of each stairway.
+  for(const x of [10,132,252,street.width-10]) {
+    const y=floor(x);
+    pier(c,x,y,52,4);
+    lantern(c,street,x,y-59,0);
+    if(x===132 || x===252) {
+      flowerbox(c,x,y-27,25);
+      box(c,x-5,y-21,10,2,gold);
     }
   }
-  const depth=rise+234;
+}
+
+function pave(c,street) {
+  const {rise,width,left,index}=street;
+  const floor=x=>Math.round(cityStreetY(left+x)-street.y);
+  // The incline runs from the centre of the last flat tile to the centre
+  // of the next. Carry the fine treads across both joins to match the feet.
+  const start=floor(0), end=floor(width);
+  const stepAt=x=>rise || (x<TILE && start) || (x>=width-TILE && end) ? 4 : TILE;
+  if(rise) railing(c,street,floor);
+  const depth=rise+224;
   c.save();
   c.beginPath();
   for(let x=0;x<width;) {
@@ -404,56 +591,73 @@ function pave(c,street) {
     x+=step;
   }
   c.clip();
-  box(c,0,0,width,depth,'#ae6e57');
-  for (let u=0;u<width;u+=128) {
-    const x=u+64, y=floor(x)+(ramp ? 84 : 36);
-    // Deep recessed vaults below each terrace. Darker than traversable space.
-    arch(c,x,depth,57,depth-y+5,'#e5a26b');
-    arch(c,x,depth,54,depth-y+1,'#7f4e4e');
-    arch(c,x,depth,51,depth-y-2,'#543a48');
-    arch(c,x,depth,48,depth-y-7,ink);
-    arch(c,x,depth,44,depth-y-11,'#161e36');
-    for (const d of sides) {
-      box(c,x+d*58-3,y+48,7,depth,'#855048');
-      box(c,x+d*58-4,y+48,4,depth,'#e0a26c');
-      box(c,x+d*58-6,y+44,12,5,clay);
-      box(c,x+d*58-6,y+44,12,2,sun);
-    }
-    for(let j=0;j<5;j++) {
-      const a=x-35+j*15;
-      const h=14+noise(left+a,49)*66;
-      box(c,a,y+144-h,14,h,'#28314c');
-      box(c,a,y+144-h,14,2,'#483c52');
-      for(let k=0;k<5;k++) {
-        if(noise(k,left+a)<.4) box(c,a+3+k%2*6,y+148-h+Math.floor(k/2)*9,2,5,'#d38453');
-      }
+
+  // Sandstone retaining walls and shuttered cellars. The shadow follows
+  // the stair slope so the terrace and the incline share a continuous base.
+  box(c,0,0,width,depth,'#ba7557');
+  for(let j=1;j<Math.ceil(depth/9);j++) {
+    const y=j*9;
+    for(let x=(j%2)*13-26;x<width;x+=26) {
+      const n=noise(left+x,y);
+      if(n>.55) box(c,x,y,25,8,'#f9b26d45');
+      if(n<.36) box(c,x,y,25,8,'#86454755');
+      if(n<.15) box(c,x+3,y+1,13,1,'#efb67080');
+      box(c,x,y+8,26,1,'#612c4933');
+      box(c,x-1,y,1,8,'#632f4633');
     }
   }
-  for (let x=0;x<width;) {
+  const pitch=rise ? 128 : 96;
+  for(let x=pitch/2;x<=width-pitch/2;x+=pitch) {
+    const top=floor(x)+(rise ? 52 : 35);
+    const r=rise ? 37 : 22;
+    for(const [inset,color] of [[0,'#e4a26a'],[2,'#985147'],[5,'#743e42'],[7,'#39293b']]) {
+      arch(c,x,depth,r-inset,depth-top-inset,color);
+    }
+    if(!rise) {
+      for(let i=-12;i<=12;i+=6) {
+        box(c,x+i,top+23,3,38,'#a55a41');
+        box(c,x+i,top+23,1,38,apricot);
+      }
+      box(c,x-15,top+22,30,3,'#7f4844');
+      box(c,x-15,top+37,30,2,clay);
+    }
+    for(const d of sides) {
+      box(c,x+d*r-3,top+r-2,6,depth,'#844246');
+      box(c,x+d*r-3,top+r-3,3,depth,'#ec9967');
+      box(c,x+d*r-5,top+r-3,10,4,clay);
+      box(c,x+d*r-5,top+r-4,10,1,apricot);
+    }
+  }
+  for(let x=0;x<width;) {
     const step=stepAt(x);
     const y=floor(x+step/2);
-    box(c,x,y,step,27,'#99544c');
-    box(c,x,y+6,step-1,14,clay);
-    box(c,x,y+10,step,4,lapis);
-    box(c,x,y+15,step,1,sun);
-    box(c,x,y+22,step,2,'#e3965e');
-    box(c,x,y,step,7,apricot);
-    box(c,x,y,step,3,ivory);
-    box(c,x,y+3,step,2,gold);
+    box(c,x,y,step,19,'#99544c');
+    box(c,x,y+4,step-1,12,clay);
+    box(c,x,y+6,step,4,lapis);
+    box(c,x,y+11,step,1,sun);
+    box(c,x,y+15,step,1,'#e3965e');
+    box(c,x,y,step,5,apricot);
+    box(c,x,y,step,2,ivory);
     if(step===TILE) {
-      box(c,x+6,y+9,5,6,jade);
-      box(c,x+7,y+11,3,2,sun);
-      box(c,x+step-1,y+2,1,6,clay);
+      box(c,x+6,y+5,5,6,jade);
+      box(c,x+7,y+7,3,2,sun);
+      box(c,x+step-1,y+2,1,4,clay);
     }
-    const fade=c.createLinearGradient(0,y+25,0,y+205);
-    fade.addColorStop(0,'#19132d15');
-    fade.addColorStop(.58,'#191933b8');
-    fade.addColorStop(1,night);
-    box(c,x,y+24,step,depth-y-24,fade);
     x+=step;
   }
+  const slope=rise ? (end-start)/width : 0;
+  const reach=136/(1+slope*slope);
+  const shadow=c.createLinearGradient(0,start+15,-slope*reach,start+15+reach);
+  shadow.addColorStop(0,'#27133011');
+  shadow.addColorStop(.35,'#29192eb3');
+  shadow.addColorStop(1,night);
+  box(c,0,0,width,depth,shadow);
   c.restore();
-  if (!ramp) for(let x=30;x<width-16;x+=128) vines(c,x,15,21+noise(x,left)*25);
+  if(!rise) for(let x=94;x<width-16;x+=96) {
+    if(noise(left+x,index)<.32) continue;
+    vines(c,x,12,14+noise(x,left)*26);
+    vines(c,x-6,13,9+noise(left,x)*13);
+  }
 }
 
 function prepare(c,street) {
@@ -503,11 +707,11 @@ export function drawMarbleLights(c,cam,t,darkness) {
       if (x<left-r || x>left+cam.width+r || y<top || y>top+cam.height+h) continue;
       if (!h) {
         c.globalAlpha=darkness*(.64+.12*Math.sin(t*2));
-        drawSunSeal(c,x,y,4,'#7affed','#00474080');
+        drawSunSeal(c,x,y,3,'#7affed','#00474080');
       } else {
-        c.globalAlpha=darkness*(.24+noise(x,y)*.26);
+        c.globalAlpha=darkness*(.4+noise(x,y)*.29);
         box(c,x-r,y-h,2*r,h-4,'#ffa652');
-        for(let i=-r+2;i<r;i+=5) box(c,x+i,y-h+1,2,h-6,'#ffb34d');
+        for(let i=-r;i<r-1;i+=4) box(c,x+i,y-h+1,2,h-6,'#ffb34d');
       }
     }
     for (const [x,y,color] of street.lamps) {

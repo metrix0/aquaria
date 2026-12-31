@@ -837,9 +837,7 @@ export function generateFixtures() {
     id, name, kind: 'chest', lootArea, loot: { id: resource, count: amount }, bonusLoot,
     x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
   }));
-  items.push(...mapFixtures(WEST_EXTENSION,TILE,groundAt),{
-    id:'marble-market',kind:'merchant',name:'Silk merchant',prompt:'Trade',x:(DESERT.market+WEST_EXTENSION+.5)*TILE,y:8*TILE-12
-  });
+  items.push(...mapFixtures(WEST_EXTENSION,TILE,groundAt));
   items.push(...firstCaveWildChestSpots.map(([id, column, floor]) => createWildChest({
     id, x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 8,
     lootTable: 'first-cave',

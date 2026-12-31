@@ -1,9 +1,3 @@
-import { TILE, WEST_EXTENSION } from './world/generation.js';
-import { DESERT } from './world/western-reaches.js';
-
-const center = (WEST_EXTENSION + DESERT.city + .5) * TILE;
-const market = (DESERT.market - DESERT.city) * TILE;
-const street = 8 * TILE;
 const ink = '#302338', gold = '#efa345', gilt = '#ffdf84', cream = '#fff3cf';
 const ruby = '#bc273f', jade = '#219f99', lapis = '#174565';
 const robes = [
@@ -80,6 +74,19 @@ export function citizen(c,x,dir,outfit,t,stride=0,role='',attention=0,lamplight=
     box(c,8,-16,2,2,skin);
     box(c,10,-18,3,3,gilt);
     box(c,0,-12+Math.sin(t*10)*2,3,2,skin);
+  } else if (role === 'dance') {
+    // The tambourine follows the downbeat of the lute.
+    const beat=Math.sin(t*10);
+    const y=-18-Math.round(beat*4);
+    box(c,3,y,3,-10-y,cloth);
+    box(c,5,y,3,2,skin);
+    box(c,7,y-3,6,7,'#894338');
+    box(c,8,y-4,4,9,gold);
+    box(c,6,y-2,8,5,gilt);
+    box(c,8,y-2,4,5,'#d5613a');
+    box(c,8,y-1,3,3,cream);
+    box(c,5,y,2,1,cream);
+    box(c,13,y-1,1,2,cream);
   } else if (role === 'basket') {
     box(c,-5,-28,11,4,'#914630');
     box(c,-6,-28,13,2,gold);
@@ -101,9 +108,9 @@ export function citizen(c,x,dir,outfit,t,stride=0,role='',attention=0,lamplight=
   c.restore();
 }
 
-function silkMarket(c,t) {
+export function silkMarket(c,x,t,attention) {
   c.save();
-  c.translate(market,0);
+  c.translate(x,0);
   box(c,-35,-39,70,37,'#412537');
   for (const x of [-36,32]) {
     box(c,x,-48,4,48,'#794035');
@@ -116,7 +123,10 @@ function silkMarket(c,t) {
     box(c,x,-31,4,1,gilt);
     box(c,x,-19,4,2,gold);
   }
-  citizen(c,8,-1,3,t,0,'seller');
+  c.save();
+  c.translate(0,-4);
+  citizen(c,8,-1,3,t,0,'seller',attention);
+  c.restore();
   box(c,-34,-11,68,11,'#693244');
   box(c,-35,-12,70,3,gold);
   box(c,-35,-12,70,1,cream);
@@ -160,9 +170,10 @@ function silkMarket(c,t) {
   c.restore();
 }
 
-function caravan(c,x,t) {
+export function caravan(c,x,t,dir,attention) {
   c.save();
   c.translate(x,0);
+  c.scale(dir,1);
   box(c,-20,-1,46,1,'#271b3b80');
   for (const leg of [-14,-9,9,14]) {
     box(c,leg,-20,3,19,leg%2?'#a06543':'#da8b47');
@@ -187,10 +198,10 @@ function caravan(c,x,t) {
   box(c,-9,-34,7,2,gilt);
   box(c,1,-35,8,11,'#edb162');
   box(c,1,-33,8,2,'#914330');
-  const bend=Math.round(2*Math.sin(t*1.4));
+  const bend=Math.round(2*Math.sin(t*1.4)+4*attention);
   for(let i=0;i<10;i++) {
-    box(c,12+i,-26-i+bend,7,9,'#c37840');
-    box(c,13+i,-26-i+bend,5,7,'#f3b066');
+    box(c,12+i,-26-i+bend*i/9,7,9,'#c37840');
+    box(c,13+i,-26-i+bend*i/9,5,7,'#f3b066');
   }
   c.translate(23,-34+bend);
   box(c,-1,-5,3,5,'#fbb661');
@@ -206,9 +217,13 @@ function caravan(c,x,t) {
   c.restore();
 }
 
-// Cached silhouettes keep the cost of the six detailed palms off the hot path.
+// Share one detailed date palm across the approaches, gardens and baths.
 let palm;
-function pottedPalm(canvas) {
+export function pottedPalm(c,x) {
+  palm ??= paintPalm(c.canvas);
+  c.drawImage(palm,x-32,-62);
+}
+function paintPalm(canvas) {
   const layer=canvas.ownerDocument.createElement('canvas');
   layer.width=64; layer.height=62;
   const c=layer.getContext('2d');
@@ -238,64 +253,19 @@ function pottedPalm(canvas) {
   return layer;
 }
 
-function cat(c,x,t,viewer) {
+export function cat(c,x,t,viewer) {
   c.save();
   c.translate(x,0);
-  if (viewer < x && viewer > x-52) c.scale(-1,1);
+  const alert=Math.abs(viewer-x)<52;
+  if (alert && viewer<x) c.scale(-1,1);
   box(c,-5,-5,11,4,'#ffc978');
   box(c,-4,-2,8,2,'#c06b38');
+  c.translate(0,alert?-1:1);
   box(c,2,-8,6,6,cream);
   box(c,2,-10,2,3,'#f19852');
   box(c,6,-10,2,3,'#f19852');
   box(c,4,-6,1,1,ink);
   box(c,7,-6,1,1,ink);
-  for(let i=0;i<5;i++) box(c,-5-i,-5-i*.8+Math.sin(t*3)*i*.5,2,2,'#f59842');
+  for(let i=0;i<5;i++) box(c,-5-i,-5-i*(alert?1.5:.6)+Math.sin(t*3)*i*.5,2,2,'#f59842');
   c.restore();
 }
-
-// Street vendors in world/marble-city.js share these fixed locations.
-export function drawCityLife(c,cam,t,darkness,player) {
-  const left=cam.x-center, right=left+cam.width;
-  if (left>895 || right< -895 || cam.y>street || cam.y+cam.height<street-64) return;
-  const near=(x,r=16)=>left<x+r && right>x-r;
-  c.save();
-  c.translate(center,street);
-  c.imageSmoothingEnabled=false;
-  const viewer=t && player && Math.abs(player.y+player.height-street)<TILE*2 ? player.x-center : Infinity;
-  // A single motion as the explorer passes. No timers or repeated idle gestures.
-  const greeting=x=>Math.max(0,1-Math.abs(Math.abs(viewer-x)-32)/15);
-  for (const x of [-790,-514,-300,300,514,790]) {
-    if (!near(x,33)) continue;
-    palm ??= pottedPalm(c.canvas);
-    c.drawImage(palm,x-32,-62);
-  }
-  for(const d of [-1,1]) {
-    if (near(d*851)) citizen(c,d*851,d,0,t,0,'guard',greeting(d*851));
-    if (near(d*37)) citizen(c,d*37,d,0,t,0,'guard',greeting(d*37));
-  }
-  if (near(market,45)) silkMarket(c,t);
-  if (near(-651,38)) caravan(c,-651,t);
-  if (near(673,38)) caravan(c,673,t+3);
-  if (near(261)) cat(c,261,t,viewer);
-  if (near(-160)) cat(c,-160,t+2,viewer);
-  if (near(-216)) citizen(c,-216,1,5,t,0,'lute');
-  if (near(-195)) citizen(c,-195,-1,3,t,0,'',greeting(-195));
-  if (near(608)) citizen(c,608,1,1,t,0,'',greeting(608));
-  if (near(628)) citizen(c,628,-1,2,t);
-  // Staggered promenades slow into the turns. Daytime shoppers retire at dusk.
-  for (const [anchor,radius,speed,outfit] of walks) {
-    if (!near(anchor,radius+12)) continue;
-    const phase=t*speed+anchor;
-    const x=anchor+radius*Math.sin(phase);
-    const stride=2*Math.sin(x*.48)*Math.cos(phase);
-    c.globalAlpha=outfit%2 ? 1-darkness : 1;
-    if (!c.globalAlpha) continue;
-    citizen(c,x,Math.cos(phase)>0?1:-1,outfit,t,stride,outfit===1?'basket':'',0,outfit%2?0:darkness);
-  }
-  c.restore();
-}
-
-const walks = [
-  [-578,34,.46,4],[-453,36,.45,1],[-362,38,.48,2],[-105,43,.43,5],
-  [103,45,.43,4],[360,36,.45,1],[450,34,.45,3],[564,27,.54,4],[763,38,.49,2],
-];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, chestAt, nearestItem, targetTile, planTileAction, commitTileAction } from '../src/gameplay/simulation.js';
+import { createGame, transitionZone, chestAt, nearestItem, targetTile, planTileAction, commitTileAction } from '../src/gameplay/simulation.js';
 import { isTrapIntact } from '../src/gameplay/cave-traps.js';
 import { editTile, tileAt, waterTileAt } from '../src/world.js';
 import { WEST_EXTENSION as W, TILE, WATER_ROW, groundAt, buildTree } from '../src/world/generation.js';
@@ -60,8 +60,9 @@ test('seabed X sites are only in open water and mining exposes all chart caches'
 });
 
 test('map rolls persist, empty chests stay empty and the merchant checks payment and range',()=>{
-  const game=createGame(), {inventory,world}=game;
-  const merchant=world.items.find(i=>i.kind==='merchant');
+  const game=createGame(), {inventory}=game;
+  transitionZone(game,'marble-city');
+  const merchant=game.world.items.find(i=>i.id==='marble-market');
   assert.ok(trade(game,0));
   Object.assign(game.player,{x:merchant.x,y:merchant.y-11});
   assert.equal(nearestItem(game),merchant);
@@ -75,7 +76,7 @@ test('map rolls persist, empty chests stay empty and the merchant checks payment
   const empty=game.chests.get(SITES[0].id);
   empty.fill(null);
   const copy=createGame(decodeSave(encodeSave(game)));
-  assert.equal(copy.world.charts,1);
+  assert.equal(copy.worlds.overworld.charts,1);
   assert.deepEqual(copy.chests.get(SITES[0].id),empty);
   assert.equal(copy.inventory.count(MAP_ID),0);
   assert.equal(copy.inventory.count('ancient-coins'),9);

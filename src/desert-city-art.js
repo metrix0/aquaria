@@ -1,12 +1,12 @@
 import { TILE, WEST_EXTENSION, noise } from './world/generation.js';
 import { DESERT } from './world/western-reaches.js';
-import { CITY_GATES, visibleCityGateLift } from './gameplay/city-gates.js';
+import { CITY_GATES } from './gameplay/city-gates.js';
+import { CITY_ROADS } from './world/marble-city.js';
 import { drawSunSeal } from './lost-empire-art.js';
 import { tileAt } from './world.js';
 import { MATERIAL } from './content.js';
 
-// Street coordinates are relative to the palace steps. Cache the painted
-// facades separately from the moving skyline, fountains, silk and lights.
+// Only the fortified outer wall is visible from the desert.
 const palace = (WEST_EXTENSION + DESERT.city + .5) * TILE;
 const ground = 8 * TILE;
 const ivory = '#fff4d6', marble = '#f4d6ae', sand = '#dfaa84', dusk = '#a06b61';
@@ -15,7 +15,7 @@ const ochre = '#bd6436', gold = '#efa844', sun = '#ffe593', rose = '#bc364c';
 const lamps = [];
 const banners = [];
 const sides = [-1, 1];
-let skyline, facades, nextPanel = 0;
+let facades;
 
 function box(c,x,y,w,h,color) {
   c.fillStyle = color;
@@ -172,55 +172,6 @@ function vines(c,x,y,length) {
   }
 }
 
-function hall(c,x,w,h,paint,n) {
-  const r=w/2;
-  masonry(c,x,0,r,h,paint);
-  windows(c,x,-5,n,(w-8)/n,h-17);
-  for (let i=0;i<=n;i++) pier(c,x-r+4+(w-8)*i/n,0,h-10,3);
-  cornice(c,x,-h,r+2,true);
-  for (let i=-r+4;i<r;i+=11) {
-    box(c,x+i,-h-6,6,5,sand);
-    box(c,x+i,-h-6,4,5,marble);
-    box(c,x+i,-h-8,6,2,ivory);
-  }
-}
-
-function palaceFront(c) {
-  for (const d of sides) {
-    minaret(c,d*80,0,139);
-    hall(c,d*83,96,62,sand,3);
-    pier(c,d*53,0,118,8);
-  }
-  masonry(c,0,-105,45,32,sand);
-  windows(c,0,-109,7,12,25);
-  dome(c,0,-146,44);
-  masonry(c,0,0,47,111,marble);
-  arch(c,0,0,42,98,dusk);
-  arch(c,0,0,40,96,sun);
-  arch(c,0,0,38,94,lapis);
-  arch(c,0,0,34,90,jade);
-  arch(c,0,0,32,88,ink);
-  arch(c,0,0,28,84,'#11435a');
-  for (const d of sides) {
-    pier(c,d*44,0,99,5);
-    banners.push({x:d*54,y:-92,h:46,color:rose});
-    lamp(c,d*23,-42,21);
-    vines(c,d*116,-49,18);
-    vines(c,d*62,-57,23);
-  }
-  cornice(c,0,-113,60,true);
-  medallion(c,0,-62,21,ochre);
-  medallion(c,0,-63,20,sun);
-  medallion(c,0,-63,18,jade);
-  medallion(c,0,-63,16,lapis);
-  drawSunSeal(c,0,-64,2);
-  arch(c,0,0,18,38,gold);
-  arch(c,0,0,16,36,'#623848');
-  arch(c,0,0,14,33,ink);
-  for(let i=-2;i<=2;i++) box(c,i*5,-24,2,20,'#6d4750');
-  for(let i=0;i<3;i++) cornice(c,0,-7+i*3,23+i*5);
-}
-
 function gateHouse(c,x) {
   masonry(c,x,0,72,83,sand);
   for (const d of sides) {
@@ -240,18 +191,25 @@ function gateHouse(c,x) {
   arch(c,x,0,26,83,gold);
   arch(c,x,0,25,82,ink);
   arch(c,x,0,21,76,'#594057');
-  // A narrow view down the sunlit avenue appears behind the lifting gate.
-  const avenue=c.createLinearGradient(0,-68,0,0);
-  avenue.addColorStop(0,'#4196ab');
-  avenue.addColorStop(.58,'#f9d093');
-  avenue.addColorStop(1,'#874251');
-  arch(c,x,0,16,71,avenue);
-  for (const d of sides) {
-    masonry(c,x+11*d,0,5,d===1?23:31,'#c07156');
-    arch(c,x+11*d,0,3,17,'#794054');
-    box(c,x+6*d-1,-13,2,13,sand);
+  // Two banded cedar leaves remain shut even as another visitor enters.
+  for (let a=-18;a<18;a+=4) {
+    const h = 51 + Math.round(Math.sqrt(19*19 - (a+1)**2));
+    box(c,x+a,-h,4,h,ink);
+    box(c,x+a,-h,3,h,a<0 ? '#994839' : '#80373a');
+    box(c,x+a,-h,1,h,'#e88647');
   }
-  for (let i=1;i<=4;i++) box(c,x-i*3,-17+i*i,6*i,1,'#fedfa485');
+  box(c,x-1,-70,2,70,ink);
+  for (const d of sides) {
+    for (let j=0;j<3;j++) {
+      const y=-10-j*19;
+      const edge=x+(d<0?-18:1);
+      box(c,edge,y,17,5,lapis);
+      box(c,edge,y,17,1,gold);
+      for(let i=4;i<=16;i+=6) box(c,x+d*i,y+1,2,2,sun);
+    }
+    medallion(c,x+d*6,-21,4,gold);
+    medallion(c,x+d*6,-21,2,ink);
+  }
   for (const d of sides) {
     pier(c,x+34*d,0,70,5);
     lamp(c,x+19*d,-39,24);
@@ -265,121 +223,30 @@ function gateHouse(c,x) {
   drawSunSeal(c,x,-91);
 }
 
-function houses(c,east) {
-  // Different street profiles on either side of the palace. The high copper
-  // roofs of the exchange step down towards the silk market to the east.
-  for (const [x,r,h,roof,color] of [
-    [-778,48,72,0,sand],[-678,62,114,0,marble],[-553,65,62,0,sand],
-    [-410,85,100,40,ivory],[-264,59,69,0,sand],[-183,54,82,21,marble],
-    [208,74,83,0,marble],[349,62,112,34,sand],[491,47,65,22,marble],
-    [608,70,91,0,ivory],[748,78,62,0,sand],
-  ]) {
-    if ((x>0)!==east) continue;
-    const high=h>86;
-    const deck=high?h-39:h;
-    if(high) {
-      masonry(c,x,-deck,r-7,39,marble);
-      windows(c,x,-deck-7,Math.floor((r-7)/10),19,29);
-      cornice(c,x,-h,r-3);
-    }
-    if(roof) dome(c,x,-h-7,roof,x>0);
-    hall(c,x,2*r,deck,color,Math.round(r/18));
-    if (high) {
-      for (const d of sides) {
-        const a=x+d*(r-14);
-        banners.push({x:a,y:-deck+6,h:27,color:x>0?lapis:rose});
-      }
-    }
-    for (let i=0;i<5;i++) vines(c,x-r+10+noise(x,i)*20,-deck+3,7+noise(x,-i)*22);
+function ramparts(canvas) {
+  const art = canvas.ownerDocument.createElement('canvas');
+  art.width = 2048;
+  art.height = 256;
+  const c = art.getContext('2d');
+  c.translate(1024,256);
+  const radius = CITY_GATES[1].x - palace;
+  masonry(c,0,0,radius,88,'#cb8b6d');
+  cornice(c,0,-87,radius,true);
+  for(let x=-radius+12;x<radius;x+=24) {
+    box(c,x-8,-100,16,11,sand);
+    box(c,x-9,-101,18,3,ivory);
+    box(c,x+3,-98,5,9,dusk);
   }
-  if (east) minaret(c,426,0,118);
-  else minaret(c,-303,0,90);
-  // Open loggias and a stepped roof garden.
-  for (const [x,y] of [[-690,-114],[-248,-69],[202,-83],[601,-91],[749,-62]]) {
-    if ((x>0)!==east) continue;
-    masonry(c,x,y,28,30,sand);
-    windows(c,x,y-2,3,17,24);
-    cornice(c,x,y-32,30);
-    for(let i=0;i<6;i++) vines(c,x+18+noise(x,i)*10,y-27,i*4+6);
+  for(let x=-radius+96;x<radius-60;x+=100) {
+    pier(c,x,0,92,10);
+    vines(c,x+18,-82,20+noise(x,62)*26);
+    vines(c,x+24,-82,14+noise(x,37)*12);
+    arch(c,x+50,-25,5,40,dusk);
+    arch(c,x+51,-25,3,37,ink);
+    banners.push({x,y:-73,h:43,color:lapis});
   }
-}
-
-function distantCity(c) {
-  // A valley behind the great dome lets the temple silhouette read against sky.
-  for (let j=0;j<2;j++) for(let i=-18;i<=18;i++) {
-    const x=i*39+j*14;
-    const ridge=Math.sin(x*.0065)**2;
-    const h=Math.floor(54+(26+ridge*65+noise(i,j)*46-j*43)*(1-Math.pow(Math.abs(x)/760,3)));
-    const color=j?'#df9c78':'#f2bd8c', shade=j?'#ae715f':'#d19272';
-    box(c,x-23,-h,46,h,color);
-    box(c,x+8,-h,15,h,shade);
-    box(c,x-25,-h,50,2,'#ffe4bc');
-    for (let k=-16;k<14;k+=8) {
-      arch(c,x+k,-h+16,2,10,shade);
-      arch(c,x+k,-h+41,2,10,shade);
-    }
-    box(c,x-23,-h+21,46,2,shade);
-    if (i%3===j) {
-      medallion(c,x,-h-10,13,shade);
-      box(c,x-14,-h-9,28,9,color);
-      box(c,x-1,-h-33,2,10,shade);
-      box(c,x-16,-h-11,32,2,'#ffdcab');
-    }
-    if (i%4===0 && j===0) {
-      box(c,x+14,-h-34,1,34,shade);
-      for (let k=0;k<18;k++) box(c,x+15+k,-h-33+Math.sin(k*.35),1,8-k*.38,'#cf6e5c');
-    }
-  }
-}
-
-function layer(canvas) {
-  const art=canvas.ownerDocument.createElement('canvas');
-  art.width=2048;
-  art.height=256;
-  art.getContext('2d').translate(1024,256);
+  for (const gate of CITY_GATES) gateHouse(c,gate.x-palace);
   return art;
-}
-
-// Paint a section at a time as the city approaches. Teleporting directly
-// into town also works, because the remaining sections finish immediately.
-const panels = [
-  c=>houses(c,false), c=>houses(c,true), palaceFront,
-  ...CITY_GATES.map(gate=>c=>gateHouse(c,gate.x-palace)),
-];
-function prepare(canvas, immediate) {
-  if (!skyline) {
-    skyline=layer(canvas);
-    distantCity(skyline.getContext('2d'));
-    if (!immediate) return;
-  }
-  facades ??= layer(canvas);
-  while (nextPanel<panels.length) {
-    panels[nextPanel++](facades.getContext('2d'));
-    if (!immediate) return;
-  }
-}
-
-function grille(c,x,lift) {
-  const bottom = -Math.round(80*lift);
-  c.save();
-  c.beginPath();
-  c.rect(x-9,-80,18,80);
-  c.clip();
-  box(c,x-8,bottom-80,16,80,ink);
-  for (let i=-8;i<8;i+=4) {
-    box(c,x+i,bottom-80,3,80,ochre);
-    box(c,x+i,bottom-80,1,80,gold);
-  }
-  for (let i=7;i<80;i+=15) {
-    box(c,x-8,bottom-i,16,4,lapis);
-    box(c,x-8,bottom-i,16,1,glint);
-    for(const d of sides) box(c,x-1+d*5,bottom-i+1,2,2,gold);
-  }
-  medallion(c,x,bottom-28,8,gold);
-  medallion(c,x,bottom-28,6,lapis);
-  medallion(c,x,bottom-28,3,glint);
-  box(c,x-8,bottom-3,16,3,gold);
-  c.restore();
 }
 
 function silk(c,{x,y,h,color},t) {
@@ -397,7 +264,7 @@ function silk(c,{x,y,h,color},t) {
   drawSunSeal(c,x,y+15,1,'#ffe5a3','#632449');
 }
 
-function fountain(c,x,t) {
+export function fountain(c,x,t) {
   box(c,x-16,-7,32,7,dusk);
   box(c,x-14,-7,28,6,sand);
   box(c,x-3,-22,6,15,ivory);
@@ -423,29 +290,14 @@ function visible(cam,reach=990) {
     cam.x<palace+reach && cam.x+cam.width>palace-reach;
 }
 
-export function drawDesertCity(c,cam,t,darkness,world,peers) {
-  if (!visible(cam,1200)) return;
-  const onScreen=visible(cam);
-  if (nextPanel<panels.length) prepare(c.canvas,onScreen);
-  if (!onScreen) return;
+export function drawDesertCity(c,cam,t) {
+  if (!visible(cam)) return;
+  facades ??= ramparts(c.canvas);
   c.save();
   c.translate(palace,ground);
   c.imageSmoothingEnabled=false;
-  const offset=Math.round((cam.x+cam.width*.5-palace)*.31);
-  c.save();
-  c.beginPath();
-  c.rect(-950,-256,1900,256);
-  c.clip();
-  c.globalAlpha=.82-.23*darkness;
-  c.drawImage(skyline,offset-1024,-256);
-  c.restore();
   c.drawImage(facades,-1024,-256);
-  const near=x=>palace+x>cam.x-32 && palace+x<cam.x+cam.width+32;
-  for (const gate of CITY_GATES) {
-    if (near(gate.x-palace)) grille(c,gate.x-palace,visibleCityGateLift(world,gate,peers));
-  }
-  for (const b of banners) if (near(b.x)) silk(c,b,t);
-  for (const d of sides) if (near(104*d)) fountain(c,104*d,t);
+  for (const b of banners) if (palace+b.x>cam.x-20 && palace+b.x<cam.x+cam.width+20) silk(c,b,t);
   c.restore();
 }
 
@@ -479,15 +331,6 @@ export function drawCityLights(c,cam,t,darkness) {
   c.save();
   c.translate(palace,ground);
   c.globalCompositeOperation='lighter';
-  if (palace>cam.x-48 && palace<cam.x+cam.width+48) {
-    c.globalAlpha=darkness*(.59+.14*Math.sin(t*1.3));
-    const jewel=c.createRadialGradient(0,-63,0,0,-63,46);
-    jewel.addColorStop(0,'#4dece1');
-    jewel.addColorStop(.43,'#13d5bf8f');
-    jewel.addColorStop(1,'#37d2df00');
-    box(c,-46,-109,92,92,jewel);
-    drawSunSeal(c,0,-64,2,'#ffe0a5','#130b0800');
-  }
   for (const {x,y} of lamps) {
     if(palace+x<cam.x-29 || palace+x>cam.x+cam.width+29) continue;
     c.globalAlpha=darkness*(.88+.1*Math.sin(t*3+x));
@@ -503,7 +346,9 @@ export function drawCityLights(c,cam,t,darkness) {
 
 // Each terrace releases a small procession on the shared world clock.
 // Offsets let the eastern and western neighborhoods take turns.
-const terraces = [[-835,105,21],[-553,66,9],[-232,80,6],[229,90,21],[608,97,24],[834,105,5]];
+const terraces = CITY_ROADS.map(([left,right,floor],i) => ({
+  x:(left+right+1)*TILE/2, y:floor*TILE, phase:(i*13+5)%30,
+}));
 const silks = [
   [rose,'#ff8463','#ff462159'],
   [ochre,'#ffc347','#ffa32d61'],
@@ -511,18 +356,18 @@ const silks = [
 ];
 
 export function drawSkyLanterns(c,cam,worldTime,darkness) {
-  if (!darkness || !Number.isFinite(worldTime) || cam.y>ground-45 || cam.y+cam.height<ground-310 ||
-      cam.x>palace+980 || cam.x+cam.width<palace-980) return;
+  if (!darkness || !Number.isFinite(worldTime)) return;
   c.save();
-  for (const [roof,altitude,phase] of terraces) {
+  for (const {x:roof,y:base,phase} of terraces) {
+    if (roof<cam.x-84 || roof>cam.x+cam.width+84) continue;
     const clock=worldTime+phase;
     const wave=Math.floor(clock/30);
     for (let i=0;i<3;i++) {
       const age=clock-wave*30-i*1.55;
       if (age<=0 || age>=13) continue;
-      const wind=age*(roof<0 ? -2.1 : 2.1)+7*Math.sin(age*.7+phase+i);
-      const x=Math.round(palace+roof+(i-1)*16+wind);
-      const y=Math.round(ground-altitude-age*(11+i*.9)-2*Math.sin(age*1.8+i));
+      const wind=age*(phase%2 ? -2.1 : 2.1)+7*Math.sin(age*.7+phase+i);
+      const x=Math.round(roof+(i-1)*16+wind);
+      const y=Math.round(base-122-age*(11+i*.9)-2*Math.sin(age*1.8+i));
       if (x<cam.x-18 || x>cam.x+cam.width+18 || y<cam.y-18 || y>cam.y+cam.height+18) continue;
       const [edge,silk,light]=silks[((phase+wave+i)%3+3)%3];
       c.globalAlpha=darkness*Math.min(1,age*.7,(13-age)*.36);

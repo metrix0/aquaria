@@ -1,4 +1,5 @@
 import { CITY_COLS, CITY_ROWS, MARBLE_CITY_ZONE } from '../world/marble-city.js';
+import { CITY_LIFTS, cableY } from '../world/city-tram.js';
 import { ARMOR, FEET_GEAR, MATERIAL, MATERIAL_IDS, normalizeAppearance, normalizeSnorkel, WALK_CYCLE_DISTANCE } from '../content.js';
 import { guardReady, spellCharge } from '../gameplay/starter-passives.js';
 import { SPELL_ITEMS, SPELLS, MAX_MEND_PULSE } from '../spells.js';
@@ -144,6 +145,11 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     // Positions in different scenes have no common origin to interpolate through.
     const old = previous?.zone === zone ? previous : null;
     const height = payload.crawling === true ? CRAWL_HEIGHT : PLAYER_SIZE.height;
+    // The two cable runs do not overlap. Allow for whole-pixel pose rounding
+    // on sloped spans, and never treat a jumping pedestrian as a rider.
+    const route = zone === MARBLE_CITY_ZONE && payload.onCityLift === true && !payload.grounded &&
+      CITY_LIFTS.find(line => (x-line.lower.x)*(x-line.upper.x) <= 0 &&
+        Math.abs(payload.y + height - cableY(line, x)) <= 2);
     peers.set(payload.id, {
       ...PLAYER_SIZE, height, walkPhase: old?.walkPhase ?? 0,
       grounded: typeof payload.grounded === 'boolean' ? payload.grounded : payload.dy === 0,
@@ -151,7 +157,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       id: payload.id, dx: payload.dx, dy: payload.dy, facing: payload.facing,
       member: roomCodePattern.test(payload.member ?? '') ? payload.member : null,
       combatRows: payload.combatRows === 1,
-      x: old?.x ?? x, y: old ? old.y + old.height - height : payload.y,
+      x: route && old?.cityLift?.route !== route ? x : old?.x ?? x,
+      y: old ? old.y + old.height - height : payload.y,
+      cityLift: route ? {route} : null,
       targetX: x, targetY: payload.y, seenAt: performance.now(),
       snorkel: normalizeSnorkel(payload.snorkel ??
         (payload.helmet === true ? (payload.reinforcedHelmet === true ? 'reinforced-helmet' : 'swimming-helmet') : null)),
@@ -170,7 +178,8 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       onRaft:payload.onRaft===true, raftId:typeof payload.raftId==='string'?payload.raftId:null,
       health: Number.isFinite(payload.health) ? clamp(payload.health,0,100) : undefined,
       zone,
-      festivalAge: Number.isFinite(payload.festivalAge)
+      dancing: zone === MARBLE_CITY_ZONE && Number.isFinite(payload.dancing) ? clamp(payload.dancing, 0, 4.5) : 0,
+      festivalAge: zone === MARBLE_CITY_ZONE && Number.isFinite(payload.festivalAge)
         ? clamp(payload.festivalAge, 0, 12) : null,
       mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,MAX_MEND_PULSE),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
       guardReady: payload.guardReady === true,
@@ -264,7 +273,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       if (connected && now - lastBroadcast >= 125) {
         const pose = {
           id: peerId, combatRows: 1, member,
-          ...(player.festivalAge != null ? {festivalAge:player.festivalAge} : {}),
+          ...(zone === MARBLE_CITY_ZONE && player.cityLift ? {onCityLift:true} : {}),
+          ...(zone === MARBLE_CITY_ZONE && player.dancing > 0 ? {dancing:player.dancing} : {}),
+          ...(zone === MARBLE_CITY_ZONE && player.festivalAge != null ? {festivalAge:player.festivalAge} : {}),
           x: Math.round(player.x - poseOffset), y: Math.round(player.y),
           // Keep poses compatible with clients that cap animation velocity at 300.
           dx: clamp(Math.round(player.dx), -maxPeerVelocity, maxPeerVelocity),
@@ -322,7 +333,9 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         const horizontal = (peer.targetX - peer.x) * blend;
         peer.x += horizontal;
         if (peer.grounded) peer.walkPhase = (peer.walkPhase + Math.abs(horizontal) / WALK_CYCLE_DISTANCE) % 1;
-        peer.y += (peer.targetY - peer.y) * blend;
+        // Interpolating both axes would cut across curved cable sections.
+        if (peer.cityLift) peer.y = cableY(peer.cityLift.route, peer.x) - peer.height;
+        else peer.y += (peer.targetY - peer.y) * blend;
       }
       return peers.values();
     },

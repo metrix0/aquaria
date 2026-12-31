@@ -38,7 +38,7 @@ export const WARES = [
   ['cobalt',2,9],['breath-flask',1,24],['raft-reclaimer',1,32],
 ];
 export function trade(game,index) {
-  const vendor=game.world.items.find(o=>o.kind==='merchant');
+  const vendor=game.world.items.find(o=>o.id==='marble-market');
   if (!vendor || game.player.downed || Math.hypot(game.player.x-vendor.x,game.player.y+game.player.height/2-vendor.y)>=35) return 'Too far from the stall.';
   if (!Number.isInteger(index) || !WARES[index]) return 'Unavailable.';
   const [id,count,cost]=WARES[index];
