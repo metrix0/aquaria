@@ -1,3 +1,4 @@
+import { createGame, nearestItem } from '../src/gameplay/simulation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buyCityOffer } from '../src/city-shops.js';
@@ -73,4 +74,23 @@ test('the tailor charges once per outfit, preserves appearance and allows switch
   assert.deepEqual(player.appearance, { ...original, outfit: 1 });
   assert.equal(buy('remove-outfit'), null);
   assert.deepEqual(player.appearance, { ...original, outfit: 0 });
+});
+
+test('the original street still has its silk exchange plus the terrace services at existing stalls', () => {
+  const game = createGame();
+  game.inventory.add('ancient-coins', 21);
+  const {player, world} = game;
+  for (const [shop, offer] of [['trader','treasure-map'],['tavern','sun-tea'],['tailor','sun-court']]) {
+    const vendor = world.items.find(item=>item.shop === shop);
+    Object.assign(player,{x:vendor.x,y:128-player.height});
+    assert.equal(nearestItem(game),vendor);
+    assert.equal(buyCityOffer(game,vendor,offer),null);
+  }
+  assert.equal(game.inventory.count('ancient-coins'),7);
+  assert.equal(game.inventory.count('treasure-map'),1);
+  assert.equal(player.glowSeconds,90);
+  assert.equal(player.appearance.outfit,1);
+  const exchange = world.items.find(item=>item.id==='marble-market');
+  player.x=exchange.x;
+  assert.equal(nearestItem(game),exchange);
 });

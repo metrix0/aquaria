@@ -1,7 +1,7 @@
 import { awakenGuardian, PYRAMID_ALTARS, pyramidAltarItem } from './gameplay/enemies/pyramid-guardians.js';
 import { ringPalaceChime } from './gameplay/palace.js';
 import { CITY_COLS, MARBLE_CITY_ZONE } from './world/marble-city.js';
-import { cityExposure, cityGateItem } from './gameplay/city-gates.js';
+import { cityExposure, cityGateItem, inMarbleCity, openCityGate } from './gameplay/city-gates.js';
 import { createRenderBudget } from './render-budget.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
@@ -709,7 +709,15 @@ function throwItem(source = selected, point, fromPanel = false) {
 }
 function useCityGate() {
   const gate = cityGateItem(game.world, game.player);
-  if (!gate || playerImmobilized(game.player) || !transitionZone(game, gate.targetZone)) return;
+  if (!gate || playerImmobilized(game.player)) return;
+  if (!gate.targetZone) {
+    if (openCityGate(game.world, game.player)) {
+      input.stopMining();
+      playSound('sfx.world.door');
+    }
+    return;
+  }
+  if (!transitionZone(game, gate.targetZone)) return;
   input.clear();
   input.stopMining();
   particles.length = 0;
@@ -894,7 +902,7 @@ const input = bindInput(canvas, camera, {
         awakenAtAltar(altar);
         return true;
       }
-      if (game.zone === MARBLE_CITY_ZONE) {
+      if (game.zone === MARBLE_CITY_ZONE || inMarbleCity(game.player.x)) {
         const service = nearestItem(game);
         if ((service?.shop || service?.kind === 'city-lift' || service?.kind === 'palace-chime') && Math.abs(worldX - service.x) < 3*TILE &&
             worldY >= service.y - 4*TILE && worldY <= service.y + TILE) {
@@ -1606,7 +1614,7 @@ function frame(now) {
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
     contacts: combatFeedback.contacts, contactTime: time,
     hudBoss: visibleBoss?.mob,
-    citySeals: activeZone === MARBLE_CITY_ZONE ? game.worlds[OVERWORLD_ZONE].harvested : null,
+    citySeals: game.worlds[OVERWORLD_ZONE].harvested,
     bossIntro: visibleBoss && !reducedMotion && !game.player.hurt
       ? bossArrival(bosses.encounter, time - bosses.enteredAt) : null,
     targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed, stormStrike: game.stormStrike,

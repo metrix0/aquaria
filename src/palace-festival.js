@@ -1,8 +1,7 @@
-import { CITY_COLS, cityStreetY } from './world/marble-city.js';
+import { streetChime, summitChime } from './gameplay/palace.js';
 import { noise, TILE } from './world/generation.js';
 import { box, medallion } from './desert-city-art.js';
 
-const center = CITY_COLS * TILE / 2, floor = cityStreetY(center);
 const gold = '#ffca55', cream = '#fffbd8', bronze = '#a75e40', ink = '#2b2039';
 const silk = [
   ['#982443','#f76b3b','#ffe361','#ff722a96'],
@@ -82,7 +81,7 @@ function procession(c,age,sun,lotus,still,cam) {
     const wave=Math.sin(t*1.8+r.phase);
     const x=r.d*(55+t*r.drift+wave*Math.min(t*8,12));
     const y=-56-t*r.speed;
-    if (x+center<cam.x-26 || x+center>cam.x+cam.width+26 || y+floor<cam.y-26) continue;
+    if (x<cam.left-26 || x>cam.right+26 || y<cam.top-26) continue;
     const lit=r.d<0 ? sun : lotus;
     c.globalAlpha=Math.min(1,t*2.5,(12-age)*.65);
     lantern(c,x,y,silk[lit && i%3 ? Number(r.d>0) : i%3],still ? 0 : wave);
@@ -137,21 +136,30 @@ function burst(c,t,x,y,r,dye,crest) {
   }
 }
 
-export function drawPalaceFestival(c,cam,age,sun,lotus,still) {
-  if (cam.x>center+580 || cam.x+cam.width<center-580 ||
-      cam.y>floor || cam.y+cam.height<floor-900) return;
+export function drawPalaceFestival(c,cam,age,sun,lotus,still,outside=false) {
+  const active = Number.isFinite(age) && age >= 0 && age < 12;
+  if (outside && !active) return;
+  const anchor = outside ? streetChime : summitChime;
+  const center = anchor.x, floor = anchor.y + TILE;
+  // The original palace dome reaches 190 pixels above the street, versus 460
+  // in the summit district. Cull each launch in the local drawing space.
+  const scale = outside ? .44 : 1;
+  if (cam.x>center+580*scale || cam.x+cam.width<center-580*scale ||
+      cam.y>floor || cam.y+cam.height<floor-900*scale) return;
+  const view = {left:(cam.x-center)/scale, right:(cam.x+cam.width-center)/scale, top:(cam.y-floor)/scale};
   c.save();
   c.translate(center,floor);
+  if (outside) c.scale(scale,scale);
   mount(c,-1,sun);
   mount(c,1,lotus);
-  if (Number.isFinite(age) && age>=0 && age<12) {
+  if (active) {
     const t=still ? 9.78 : age;
     for (const [when,x,y,r,dye] of volleys) {
-      if(t<when-.85 || t>=when+2.1 || x+center+r+40<cam.x || x+center-r-40>cam.x+cam.width) continue;
+      if(t<when-.85 || t>=when+2.1 || x+r+40<view.left || x-r-40>view.right) continue;
       burst(c,t-when,x,y,r,dye,sun && lotus && when===9.15);
     }
     if (sun && lotus && t>=9.5 && t<11.6) burst(c,t-9.5,0,-296,87,2,true);
-    procession(c,t,sun,lotus,still,cam);
+    procession(c,t,sun,lotus,still,view);
   }
   c.restore();
 }

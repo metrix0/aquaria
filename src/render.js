@@ -3425,7 +3425,7 @@ export function createRenderer(canvas) {
       const sceneTime = reducedMotion ? 0 : time;
       desertLandmarks(ctx, camera, sceneTime, conditions.darkness);
       drawDesertWilds(ctx, camera, sceneTime, conditions.darkness, world);
-      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, [player, ...peers]);
+      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, peers);
       drawCityLife(ctx, camera, sceneTime, conditions.darkness, player);
     }
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
@@ -6400,8 +6400,6 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (lighting) drawMovingLights(ctx, lighting, world, player);
     if (city) {
       drawMarbleLights(ctx, camera, still ? 0 : time, conditions.darkness);
-      const age = player.festivalAge ?? peers.find(p => p.festivalAge != null)?.festivalAge;
-      drawPalaceFestival(ctx, camera, age, citySeals?.has('pyramid-sun'), citySeals?.has('pyramid-lotus'), still);
     } else {
       drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
       if (outside) drawGuardianLight(ctx, world, camera, still ? 0 : time);
@@ -6409,6 +6407,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (outside && !overview && conditions.darkness) {
       drawCityLights(ctx, camera, still ? 0 : time, conditions.darkness);
       if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);
+    }
+    if (city || outside) {
+      const age = player.festivalAge ?? peers.find(p => p.festivalAge != null)?.festivalAge;
+      if (city || age != null) drawPalaceFestival(ctx, camera, age,
+        citySeals?.has('pyramid-sun'), citySeals?.has('pyramid-lotus'), still, outside);
     }
     if (!overview) for (const lung of world.coralLungs ?? []) {
       if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||

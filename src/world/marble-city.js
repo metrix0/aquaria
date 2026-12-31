@@ -1,5 +1,6 @@
 import { MATERIAL } from '../content.js';
-import { TILE, clamp } from './generation.js';
+import { DESERT } from './western-reaches.js';
+import { TILE, WEST_EXTENSION, clamp } from './generation.js';
 
 export const MARBLE_CITY_ZONE = 'marble-city';
 export const CITY_COLS = 608;
@@ -51,6 +52,16 @@ export const CITY_SHOPS = [
   const place = location(tx);
   return { ...place, id: 'city-' + shop, kind: 'merchant', shop, prompt, y: place.y - 12 };
 });
+
+// Use the existing caravan, musician's table and cloth sellers on the old
+// street. The silk exchange and its original stock stay at DESERT.market.
+export function streetVendors() {
+  const center = (WEST_EXTENSION + DESERT.city + .5) * TILE;
+  const offset = { trader:-651, tavern:-195, tailor:608 };
+  return CITY_SHOPS.map(({id, kind, shop, prompt}) => ({
+    id, kind, shop, prompt, x:center + offset[shop], y:8*TILE - 12,
+  }));
+}
 
 export const CITY_LIFTS = [[32, 281], [560, 326]].map(([foot, summit]) => ({
   lower: location(foot), upper: location(summit),

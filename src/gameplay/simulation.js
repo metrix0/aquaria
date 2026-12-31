@@ -2,7 +2,7 @@ import { palaceItem } from './palace.js';
 import { PYRAMID_ALTARS, pyramidAltarItem } from './enemies/pyramid-guardians.js';
 import { deferGuardianLoot, flushGuardianLoot } from './guardian-loot.js';
 import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityLiftItem, cityStreetY } from '../world/marble-city.js';
-import { CITY_GATES, cityGateItem, cityThreshold } from './city-gates.js';
+import { CITY_GATES, cityGateItem, cityGateMovement, cityThreshold, resumeCityGate } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
 import { relicDrop } from '../relics.js';
 import { mapDrop } from '../charts.js';
@@ -230,6 +230,7 @@ export function createGame(snapshot) {
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
     let y = clamp(position.y, worldTopRow(world) * TILE, ROWS * TILE - height);
+    resumeCityGate(world, x, y, player.width, height);
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
@@ -950,7 +951,7 @@ export function stepGame(game, input, dt) {
   player.skyfinLevel = runeValue(player.runes,'skyfin');
   const diveDamage = runeValue(player.runes,'seaquake');
   const plunging = diveDamage && player.dy > 160 && !playerInWater(world,player) && !player.flightOrigin;
-  let fallDamage = movePlayer(world, player, moveInput, dt);
+  let fallDamage = movePlayer(world, player, cityGateMovement(world, player, moveInput, dt), dt);
   if (plunging && playerInWater(world,player)) burstSpell(game,'tidal-pulse',player.x,player.y+player.height/2,diveDamage,60);
   if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
@@ -991,7 +992,7 @@ export function stepGame(game, input, dt) {
     }
   }
   stepAttack(game, dt, input.selectedSlot);
-  if (world.zone === MARBLE_CITY_ZONE && player.festivalAge != null) {
+  if (player.festivalAge != null) {
     player.festivalAge += dt;
     if (player.festivalAge >= 12) delete player.festivalAge;
   }
@@ -1122,6 +1123,7 @@ function respawnAfterDeath(game) {
       game.world = game.worlds[OVERWORLD_ZONE];
     }
     const { world, player } = game;
+    world.cityPassage = null;
     const atTent = Boolean(world.tent && activeTent(world)?.placed);
     game.player = spawn(world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
     game.player.lives = lives;
@@ -1899,7 +1901,8 @@ export function transitionZone(game, targetZone) {
   if (!nextWorld || targetZone === game.zone) return false;
   const { player } = game;
   const fromCity = game.zone === MARBLE_CITY_ZONE;
-  if (fromCity) delete player.festivalAge;
+  delete player.festivalAge;
+  if (game.zone === OVERWORLD_ZONE) game.world.cityPassage = null;
   if (game.zone === OVERWORLD_ZONE) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
@@ -1993,10 +1996,10 @@ export function nearestItem(game) {
   if (gate) return gate;
   const altar = pyramidAltarItem(world, player);
   if (altar) return altar;
+  const palace = palaceItem(game);
+  if (palace) return palace;
   if (world.zone === MARBLE_CITY_ZONE) {
     if (player.cityLift) return;
-    const palace = palaceItem(game);
-    if (palace) return palace;
     const station = cityLiftItem(player);
     if (station) return station;
   }

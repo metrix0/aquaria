@@ -1,16 +1,23 @@
-import { TILE } from '../world/generation.js';
+import { TILE, WEST_EXTENSION } from '../world/generation.js';
 import { CITY_COLS, MARBLE_CITY_ZONE, cityStreetY } from '../world/marble-city.js';
+import { DESERT } from '../world/western-reaches.js';
+import { OVERWORLD_ZONE } from '../world/water-temple-interior.js';
 
-const x = CITY_COLS * TILE / 2;
-const floor = cityStreetY(x);
-const chime = { kind: 'palace-chime', x, y: floor - 16, prompt: 'Ring the palace chime' };
+function chime(x, floor) {
+  return { kind: 'palace-chime', x, y: floor - TILE, prompt: 'Ring the palace chime' };
+}
+
+const summit = CITY_COLS * TILE / 2;
+export const summitChime = chime(summit, cityStreetY(summit));
+export const streetChime = chime((WEST_EXTENSION + DESERT.city + .5) * TILE, 8 * TILE);
 
 export function palaceItem(game) {
-  const { player } = game;
-  if (game.zone !== MARBLE_CITY_ZONE || player.downed || player.cityLift ||
-      player.festivalAge != null || Math.abs(player.x - x) > 44 ||
-      Math.abs(player.y + player.height - floor) > 22) return;
-  return chime;
+  const { player, zone } = game;
+  const item = zone === OVERWORLD_ZONE ? streetChime : zone === MARBLE_CITY_ZONE ? summitChime : null;
+  if (!item || player.downed || player.cityLift || player.festivalAge != null ||
+      Math.abs(player.x - item.x) > (item === streetChime ? 26 : 44) ||
+      Math.abs(player.y + player.height - (item.y + TILE)) > 22) return;
+  return item;
 }
 
 export function ringPalaceChime(game) {

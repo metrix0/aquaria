@@ -253,7 +253,7 @@ function cat(c,x,t,viewer) {
   c.restore();
 }
 
-// Ambient only. The existing silk merchant remains the sole trade hitbox.
+// Street vendors in world/marble-city.js share these fixed locations.
 export function drawCityLife(c,cam,t,darkness,player) {
   const left=cam.x-center, right=left+cam.width;
   if (left>895 || right< -895 || cam.y>street || cam.y+cam.height<street-64) return;
