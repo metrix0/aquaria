@@ -2,6 +2,7 @@ import { createGame, nearestItem } from '../src/gameplay/simulation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buyCityOffer } from '../src/city-shops.js';
+import { CITY_OUTFITS } from '../src/city-outfits.js';
 import { createMarbleCityWorld } from '../src/world/marble-city.js';
 import { Inventory } from '../src/inventory.js';
 import { normalizeAppearance, stewRecipe } from '../src/content.js';
@@ -93,4 +94,23 @@ test('the original street still has its silk exchange plus the terrace services 
   const exchange = world.items.find(item=>item.id==='marble-market');
   player.x=exchange.x;
   assert.equal(nearestItem(game),exchange);
+});
+
+test('every shop outfit can be bought at its listed price and worn again with no coins', () => {
+  const stock = CITY_OUTFITS.filter(offer => !offer.earned);
+  let balance = stock.reduce((sum, offer) => sum + offer.price, 0);
+  const { game, player, inventory, buy } = visit('tailor', balance);
+  const original = { ...player.appearance };
+  for (const { id, outfit, price } of stock) {
+    assert.equal(buy(id), null, id);
+    assert.deepEqual(player.appearance, { ...original, outfit });
+    balance -= price;
+    assert.equal(inventory.count('ancient-coins'), balance);
+  }
+  assert.equal(buy('remove-outfit'), null);
+  for (const { id, outfit } of stock) {
+    assert.equal(buy(id), null, id);
+    assert.equal(player.appearance.outfit, outfit);
+  }
+  assert.deepEqual(game.progress.cityOutfits, stock.map(offer => offer.outfit));
 });

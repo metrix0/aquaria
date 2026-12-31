@@ -1,3 +1,6 @@
+import { CITY_OUTFIT_BY_ID } from './city-outfits.js';
+import { drawCityHeadwear } from './city-headwear.js';
+import { drawCostumeBack, drawCostume } from './city-costume-art.js';
 import { drawPickaxe } from './pickaxe-art.js';
 import { APPEARANCE, ARMOR, CAPTAINS_CUTLASS, CHARACTER_BODIES, COBALT_SPEAR, COPPER_SPEAR, FEET_GEAR, SNORKELS, SPEAR } from './content.js';
 import { FLAIL_HANDLE, flailReach, flailSpin, PLAYER_SWING_ARC_SCALE, characterTilt, frontShoulder, meleePose, pickaxePose } from './gameplay/melee.js';
@@ -12,12 +15,6 @@ const boot = '#8b6353';
 const bootLight = '#b78a69';
 const turn = 2 * Math.PI;
 const hairStyles = ['swept', 'cropped', 'bob', 'ponytail', 'shaved'];
-const silks = {
-  1: { base: '#d6473e', wet: '#812c46', light: '#ff9961', trim: '#ffdb76', pants: 1 },
-  2: { base: '#36bca9', wet: '#146575', light: '#93edce', trim: '#fff4cf', pants: 3 },
-  4: { base: '#143446', wet: '#31063c', light: '#44e4ce', trim: '#ffcf60', pants: 3 },
-  3: { base: '#5955ae', wet: '#2d295f', light: '#ae8de7', trim: '#b3f1ff', pants: 4 },
-};
 
 function walkFoot(phase, weight, restX, direction) {
   const stance = 0.55;
@@ -134,6 +131,12 @@ export function createCharacterRenderer(ctx) {
       return;
     }
     const bootLeft = x - (swimming ? 3 : 2);
+    if (pants.shoes) {
+      rect(bootLeft, y - 1, far ? 4 : 5, 2, pants.shoes.wet);
+      rect(bootLeft + 1, y - 1, far ? 2 : 4, 1, far ? pants.shoes.base : pants.shoes.light);
+      if (!far) rect(bootLeft + 2, y - 2, 2, 1, pants.shoes.trim);
+      return;
+    }
     rect(bootLeft, y - 1, far ? 4 : 5, 2, sole);
     rect(bootLeft + 1, y - 1, far ? 2 : 4, 1, far ? '#625051' : boot);
     if (!far) rect(x + (swimming ? -2 : 1), y - 1, 1, 1, bootLight);
@@ -221,7 +224,7 @@ export function createCharacterRenderer(ctx) {
       [x + swing, y + 5 - Math.floor(Math.abs(swing) / 2)], skin, shirt, far, ring, venom);
   }
 
-  function head(style, hair, skin, x, y, sway, blink = false) {
+  function head(style, hair, skin, x, y, sway, blink, costume) {
     ctx.save();
     ctx.translate(x, y);
     if (style === 'ponytail') {
@@ -260,6 +263,7 @@ export function createCharacterRenderer(ctx) {
       rect(-4, 4, 1, 3, hair.light);
     }
     if (style === 'shaved') rect(-2, 1, 5, 1, skin.face);
+    if (costume) drawCityHeadwear(rect, costume, sway);
     ctx.restore();
   }
 
@@ -547,9 +551,10 @@ export function createCharacterRenderer(ctx) {
     const { shoulder, waist } = CHARACTER_BODIES[appearance.body];
     const skin = APPEARANCE.skin[appearance.skin];
     const hair = APPEARANCE.hairColor[appearance.hairColor];
-    const silk = silks[appearance.outfit];
+    const silk = CITY_OUTFIT_BY_ID.get(appearance.outfit);
+    const costume = silk?.cut ? silk : null;
     const shirt = silk ?? APPEARANCE.shirt[appearance.shirt];
-    const pants = APPEARANCE.pants[silk?.pants ?? appearance.pants];
+    const pants = costume?.leggings ?? APPEARANCE.pants[silk?.pants ?? appearance.pants];
     const { x: shoulderX, y: shoulderY } = frontShoulder(player, appearance);
     const walkDirection = player.dx * facing < 0 ? -1 : 1;
     const rising = player.dy < -35;
@@ -752,7 +757,7 @@ export function createCharacterRenderer(ctx) {
       }
       if (armor) chestArmor(-6, 7, shoulder, armor);
       chestRelic(-2, 8, player.addons?.chest, reducedMotion ? 0 : time);
-      head(hairStyles[appearance.hair], hair, skin, 3, 2, Math.sign(shuffle));
+      head(hairStyles[appearance.hair], hair, skin, 3, 2, Math.sign(shuffle), false, costume);
       if (gear) divingSnorkel(3, 2, gear);
       drawFrontArm(2 - shuffle, 9);
       drawMuscles(9);
@@ -762,7 +767,10 @@ export function createCharacterRenderer(ctx) {
       return;
     }
     if (swimming && (!climb || attack || miningSwing)) ctx.rotate(tilt);
-    if (silk) {
+    const flutter = costume && !reducedMotion ? Math.round(Math.sin(time * 5) * (.65 + strideWeight + swimEffort)) : 0;
+    if (costume) {
+      drawCostumeBack(rect, costume, flutter);
+    } else if (silk) {
       const wave = reducedMotion ? 0 : Math.sin(time * 6) * .65;
       silkDrape(appearance.outfit, silk, Math.round((strideWeight + swimEffort) * (2.5 + wave)));
     } else if (player.addons?.legs === 'mirage-cloak') {
@@ -799,7 +807,7 @@ export function createCharacterRenderer(ctx) {
     const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
     rect(-2, 8, 5, 2, skin.face);
     rect(-2, 10, 2, 1, skin.shade);
-    head(hairStyles[appearance.hair], hair, skin, 0, 0, sway, blink);
+    head(hairStyles[appearance.hair], hair, skin, 0, 0, sway, blink, player.addons?.head === 'pharaohs-mask' ? null : costume);
     if (player.addons?.head === 'pharaohs-mask') {
       rect(-5, 1, 11, 2, '#eac36f');
       rect(-5, 3, 3, 6, '#327c94');
@@ -811,8 +819,9 @@ export function createCharacterRenderer(ctx) {
     }
     if (gear) divingSnorkel(0, 0, gear);
 
+    if (costume) drawCostume(rect, costume, waist, flutter);
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
-    if (silk) {
+    if (silk && !costume) {
       if (appearance.outfit === 2) {
         pixelLine([-3, 10], [1, 15], 2, silk.trim);
         rect(-4, 15, 7, 1, silk.light);

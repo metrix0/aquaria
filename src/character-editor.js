@@ -62,7 +62,7 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
         const draw = createCharacterRenderer(context);
         portraits.push(() => {
           context.clearRect(0, 0, portrait.width, portrait.height);
-          draw({ ...preview, x: 9, y: 0, dx: 0 }, { ...draft, hair: index }, { reducedMotion: true });
+          draw({ ...preview, x: 9, y: 0, dx: 0 }, { ...draft, outfit: 0, hair: index }, { reducedMotion: true });
         });
         swatch.append(portrait);
       } else swatch.textContent = choice.name;
@@ -94,6 +94,7 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
 
   function setAppearance(appearance) {
     draft = normalizeAppearance(appearance);
+    preview.y = draft.outfit ? 8 : 5;
     for (const name of Object.keys(fieldsByPart)) form.elements.namedItem(name).value = String(draft[name]);
     for (const draw of portraits) draw();
     paint();

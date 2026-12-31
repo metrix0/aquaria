@@ -1,3 +1,5 @@
+import { CITY_OUTFIT_BY_ID } from './city-outfits.js';
+
 export const MATERIAL = Object.freeze({ air: 0, sand: 1, stone: 2, reef: 3, wood: 5, bedrock: 6, soil: 7, copper: 8, iron: 9, cobalt: 10, door: 11, deepstone: 12, workbench: 13, fireplace: 14, cauldron: 15, yellowGem: 16, orangeGem: 17 });
 export const MATERIAL_IDS = Object.freeze(Object.fromEntries(Object.entries(MATERIAL).map(([id, code]) => [code, id])));
 export const ORE_MATERIALS = new Set([MATERIAL.copper, MATERIAL.iron, MATERIAL.cobalt, MATERIAL.yellowGem, MATERIAL.orangeGem]);
@@ -288,6 +290,6 @@ export function normalizeAppearance(appearance) {
     return [part, Number.isInteger(index) && choices[index] ? index : 0];
   }));
   // Tailored clothes layer over the editor's choices and travel with the avatar.
-  if ([1, 2, 3, 4].includes(appearance?.outfit)) result.outfit = appearance.outfit;
+  if (CITY_OUTFIT_BY_ID.has(appearance?.outfit)) result.outfit = appearance.outfit;
   return result;
 }

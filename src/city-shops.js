@@ -3,6 +3,7 @@ import { INTERACTION_RANGE } from './content.js';
 import { ITEMS, Inventory } from './inventory.js';
 import { MAX_HEALTH } from './gameplay/player.js';
 import { createCharacterRenderer } from './character.js';
+import { CITY_OUTFITS } from './city-outfits.js';
 import { playSound } from './audio/engine.js';
 
 const coins = 'ancient-coins';
@@ -27,11 +28,8 @@ const shops = {
   tailor: {
     name: 'Silk House',
     offers: [
-      { id: 'sun-court', name: 'Sun Court', outfit: 1, price: 6, shade: '#eb765a' },
-      { id: 'oasis', name: 'Oasis', outfit: 2, price: 6, shade: '#58e4c1' },
-      { id: 'midnight', name: 'Midnight', outfit: 3, price: 8, shade: '#b9a6fa' },
-      { id: 'eclipse', name: 'Eclipse silk', outfit: 4, price: 0, earned: true, shade: '#50b8a2' },
-      { id: 'remove-outfit', name: 'Wear original clothes', outfit: 0, price: 0 },
+      ...CITY_OUTFITS,
+      { id: 'remove-outfit', name: 'Original clothes', outfit: 0, price: 0 },
     ],
   },
 };
@@ -100,7 +98,7 @@ function icon(game, offer) {
   if (offer.outfit) {
     canvas.width = 32;
     canvas.height = 34;
-    createCharacterRenderer(ctx)({ x: 16, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 },
+    createCharacterRenderer(ctx)({ x: 16, y: 8, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 },
       { ...game.player.appearance, outfit: offer.outfit }, { reducedMotion: true });
   } else {
     canvas.width = canvas.height = 20;
@@ -137,19 +135,47 @@ export function renderCityShop(game, vendor, changed) {
   panel.dataset.shop = vendor.shop;
   document.getElementById('city-shop-title').textContent = shop.name;
   const rows = [];
+  panel.querySelector('.silk-tools')?.remove();
   body.replaceChildren();
   body.scrollTop = 0;
-  status.textContent = vendor.shop === 'tailor' ? 'Keep each outfit and switch here for free.' : '';
+  status.textContent = vendor.shop === 'tailor' ? 'Buy once to wear. Switch here for free.' : '';
+
+  let ownedOnly = false;
+  let controls, all, owned;
+  if (vendor.shop === 'tailor') {
+    controls = element('div');
+    controls.className = 'silk-tools';
+    all = element('button');
+    owned = element('button');
+    for (const filter of [all, owned]) {
+      filter.type = 'button';
+      filter.setAttribute('aria-controls', body.id);
+      filter.onclick = () => {
+        ownedOnly = filter === owned;
+        body.scrollTop = 0;
+        refresh();
+      };
+      controls.append(filter);
+    }
+    body.before(controls);
+  }
 
   function refresh() {
     const balance = game.inventory.count(coins);
     purse.replaceChildren(symbol(coins), document.createTextNode(balance));
     purse.title = balance + ' ancient coins';
+    if (controls) {
+      const count = game.progress.cityOutfits?.length ?? 0;
+      owned.textContent = 'Owned · ' + count;
+      owned.disabled = !count;
+      all.setAttribute('aria-pressed', String(!ownedOnly));
+      owned.setAttribute('aria-pressed', String(ownedOnly));
+    }
     for (const { button, cost, offer } of rows) {
       const price = priceOf(game, offer);
       const worn = offer.outfit === (game.player.appearance.outfit || 0);
       button.disabled = worn || price > balance;
-      if (offer.outfit === 0) button.hidden = !game.player.appearance.outfit;
+      button.hidden = offer.outfit === 0 ? worn : ownedOnly && price > 0;
       if (offer.outfit !== undefined) button.setAttribute('aria-pressed', String(worn));
       if (price) cost.replaceChildren(symbol(coins), document.createTextNode(price));
       else cost.textContent = worn ? 'Wearing' : offer.outfit ? 'Wear' : '';
@@ -172,7 +198,8 @@ export function renderCityShop(game, vendor, changed) {
     const cost = element('b');
     button.append(label, cost);
     rows.push({ button, offer, cost });
-    body.append(button);
+    // Keep the original clothes accessible even at the end of the catalogue.
+    (offer.outfit === 0 ? controls : body).append(button);
     // An interaction on the game canvas may open this dialog on pointerdown.
     // Require a fresh press so that releasing that tap cannot buy an item.
     let pressed = false;
@@ -194,5 +221,6 @@ export function renderCityShop(game, vendor, changed) {
         : 'Packed ' + offer.name + (offer.count > 1 ? ' × ' + offer.count : ''));
     };
   }
+  if (all) all.textContent = 'All · ' + body.childElementCount;
   refresh();
 }

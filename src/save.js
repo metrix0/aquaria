@@ -1,5 +1,6 @@
 import { pendingRelics } from './gameplay/guardian-loot.js';
 import { MARBLE_CITY_ZONE } from './world/marble-city.js';
+import { CITY_OUTFIT_BY_ID } from './city-outfits.js';
 import { SITES } from './charts.js';
 import { WEST_EXPANSION } from './world/western-reaches.js';
 import { runeLevels } from './gameplay/runes.js';
@@ -96,7 +97,9 @@ export function decodeSave(data) {
     },
     progress: { snorkel,
       ...(gear.pendingRelics ? {pendingRelics: pendingRelics(gear.pendingRelics)} : {}),
-      ...(Array.isArray(gear.cityOutfits) ? {cityOutfits:[1,2,3,4].filter(id=>gear.cityOutfits.includes(id))} : {}),
+      ...(Array.isArray(gear.cityOutfits) ? {
+        cityOutfits: [...new Set(gear.cityOutfits.filter(id => CITY_OUTFIT_BY_ID.has(id)))],
+      } : {}),
       charts: Number.isInteger(gear.charts) ? Math.max(0,Math.min(gear.charts,SITES.length)) : 0,
       craftHintDismissed: gear.craftHintDismissed === true,
       ...(gear.runes ? {runes:runeLevels(gear.runes)} : {}),

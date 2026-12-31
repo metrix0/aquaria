@@ -174,7 +174,8 @@ function renderContinue() {
     byId('start-game').title = ['Continue ' + world.name, ...details].join(' · ');
     const canvas = resumeInfo.querySelector('canvas');
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-    drawExplorer({ x: 18, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, normalizeAppearance(snapshot.appearance));
+    const appearance = normalizeAppearance(snapshot.appearance);
+    drawExplorer({ x: 18, y: appearance.outfit ? 8 : 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, appearance);
     resumeInfo.hidden = false;
   } catch { /* Leave new-game actions available if a local save cannot be read. */ }
 }
