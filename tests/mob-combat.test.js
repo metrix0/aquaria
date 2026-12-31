@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MATERIAL, SPEAR, COPPER_SPEAR, COBALT_SPEAR } from '../src/content.js';
 import { createGame, stepGame, useWeapon } from '../src/gameplay/simulation.js';
-import { damageMob, isOrdinaryEnemy, stepMobs } from '../src/gameplay/mobs.js';
+import { damageMob, isOrdinaryEnemy, killNearestBoss, stepMobs } from '../src/gameplay/mobs.js';
 import { pickEnemyType } from '../src/gameplay/enemies/enemy-fish.js';
 import { editTile } from '../src/world.js';
 import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
@@ -178,6 +178,48 @@ test('bosses, summons and wildlife keep their own contact rules', () => {
     assert.equal(isOrdinaryEnemy(mob), false);
   }
   assert.ok(isOrdinaryEnemy({ kind: 'fish', enemyType: pickEnemyType(false, 0) }));
+});
+
+test('dev kill selects one living boss by distance, including the captain but never crew', () => {
+  const { game, add } = arena();
+  const far = add('temple-priest', 80, { health: 40 });
+  const crew = add('ghost', 1, { resident: false, health: 5 });
+  const respawning = add('jade-serpent', 2, { respawn: 10, health: 16 });
+  const captain = add('ghost', -30, { resident: true, health: 12 });
+  killNearestBoss(game);
+  assert.equal(captain.health, 0);
+  assert.ok(game.effects.some(effect => effect.drop?.id === 'parrot-pet'));
+  assert.equal(far.health, 40);
+  killNearestBoss(game);
+  assert.equal(far.health, 0);
+  assert.match(killNearestBoss(game), /No living boss/);
+  assert.equal(crew.health, 5);
+  assert.equal(respawning.health, 16);
+});
+
+test('dev kill handles an unawakened Gatekeeper in flight and preserves rewards', () => {
+  const { game, world, player, add, run } = arena();
+  const gate = add('gatekeeper', 60, { awakened: false });
+  player.flightOrigin = { x: player.x, y: player.y };
+  world.combatReplica = true;
+  assert.match(killNearestBoss(game), /host/);
+  assert.equal(gate.awakened, false);
+  world.combatReplica = false;
+  killNearestBoss(game);
+  assert.equal(world.gatekeeperDefeated, true);
+  assert.ok(!world.mobs.includes(gate));
+  run(2);
+  assert.equal(game.inventory.count('lesser-soul'), 1);
+});
+
+test('dev kill respects trial progression through damage resistance and skips dissolving bosses', () => {
+  const { game, world, add } = arena();
+  world.coliseumTrial = {};
+  const scholar = add('false-scholar', 25, { health: 50, maxHealth: 50, beastTime: 3 });
+  killNearestBoss(game);
+  assert.equal(scholar.dying, true);
+  assert.equal(world.coliseumTrial.scholarDefeated, true);
+  assert.match(killNearestBoss(game), /No living boss/);
 });
 
 test('heavy strikes punish standing in front, but allow a short hop or crossing behind', () => {

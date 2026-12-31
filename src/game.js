@@ -33,7 +33,7 @@ import { createCombatSync } from './multiplayer/combat-sync.js';
 import { applyRemoteRafts, pruneRemoteRafts, raftBroadcast } from './multiplayer/raft-sync.js';
 import { equippedHook, useGrapplingHook } from './gameplay/hook.js';
 import { wakeMimic } from './gameplay/enemies/mimic.js';
-import { stepMobs, targetMobAt } from './gameplay/mobs.js';
+import { killNearestBoss, stepMobs, targetMobAt } from './gameplay/mobs.js';
 import { spawnEnemyNear } from './gameplay/enemy-spawner.js';
 import { spawnPirateShip } from './gameplay/pirates.js';
 import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
@@ -607,6 +607,11 @@ const ui = createUI({
     game.dirty = true;
     storeProgress();
     if (game.dirty) ui.notify('Appearance updated for this session. The browser could not save it.');
+  },
+  killNearestBoss() {
+    if (!dev || finished) return;
+    const error = killNearestBoss(game);
+    if (error) ui.notify(error);
   },
   spawnEnemy(kind) {
     if (editPending) return 'Wait for the terrain edit to finish.';

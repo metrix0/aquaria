@@ -402,6 +402,7 @@ export function createUI(actions, version) {
     byId('teleport-destinations').append(button);
   }
   byId('spawn').addEventListener('click', () => open('spawn-panel'));
+  if (!playerView) byId('kill-nearest-boss').addEventListener('click', actions.killNearestBoss);
   byId('drops').addEventListener('click', () => open('drops-panel'));
   byId('classes').addEventListener('click', () => open('classes-panel'));
   byId('skilltree').addEventListener('click', () => open('skilltree-panel'));

@@ -1,6 +1,6 @@
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
-import { bossIds } from './boss-encounter.js';
+import { bossId } from './boss-encounter.js';
 import { rollHeartGemstone } from '../lives.js';
 import { isPeacefulCreature, queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
@@ -685,9 +685,29 @@ export function mobSpec(mob) {
 }
 
 export function isOrdinaryEnemy(mob) {
-  return !isPeacefulCreature(mob) && !bossIds.includes(mob.kind) &&
-    !(mob.kind === 'ghost' && mob.resident) && mob.kind !== 'pirate-captain' &&
+  return !isPeacefulCreature(mob) && !bossId(mob) && mob.kind !== 'pirate-captain' &&
     !mob.krakenMinion && !mob.ghostMinion;
+}
+
+// The dev bar works in flight and before an encounter has acquired HUD focus.
+export function killNearestBoss(game) {
+  const { world, player, effects } = game;
+  if (world.combatReplica) return 'Only the host can kill a shared boss from the dev bar.';
+  if (player.downed) return 'Respawn first.';
+  let nearest = null, distance = Infinity;
+  for (const mob of world.mobs) {
+    if (!(mob.health > 0) || mob.respawn > 0 || mob.dying || mob.deathTime > 0 || !bossId(mob)) continue;
+    const d = Math.hypot(mob.x - player.x, mob.y - player.y);
+    if (d < distance) {
+      nearest = mob;
+      distance = d;
+    }
+  }
+  if (!nearest) return 'No living boss in this zone.';
+  if (nearest.kind === 'gatekeeper') nearest.awakened = true;
+  // Cover the champions' damage resistance while preserving normal death and loot handling.
+  damageMob(world, nearest, nearest.health * 2, 0, 0, effects, { attacker: player });
+  game.dirty = true;
 }
 
 function formatMobHp(value) {

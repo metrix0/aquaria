@@ -3,14 +3,19 @@ import { GATEKEEPER_ARENA } from '../world/island-cave.js';
 
 export const bossIds = Object.freeze(['gatekeeper','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
 
+export function bossId(mob) {
+  const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
+  return bossIds.includes(id) ? id : null;
+}
+
 export function bossEncounter(game, previous = null) {
   const p = game.player;
   if (p.downed || p.flightOrigin || p.godMode) return null;
   const col = p.x / TILE - WEST_EXTENSION, row = (p.y + p.height) / TILE;
   let nearest = null, distance = Infinity;
   for (const mob of game.world.mobs ?? []) {
-    const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
-    if (!bossIds.includes(id) || !(mob.health > 0) || mob.respawn > 0) continue;
+    const id = bossId(mob);
+    if (!id || !(mob.health > 0) || mob.respawn > 0) continue;
     const d = Math.hypot(mob.x - p.x, mob.y - p.y);
     let active;
     switch (id) {
@@ -66,8 +71,8 @@ export function musicEncounter(game, hud) {
   let nearest = null, distance = Infinity;
   for (const mob of game.world.mobs ?? []) {
     if (!(mob.health > 0) || mob.respawn > 0) continue;
-    const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
-    if (!bossIds.includes(id)) continue;
+    const id = bossId(mob);
+    if (!id) continue;
     const d = Math.hypot(mob.x - p.x, mob.y - p.y);
     if (d >= distance) continue;
     const preview = mob.testSpawn && d < 320;

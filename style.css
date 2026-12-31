@@ -346,7 +346,8 @@ footer { width: 100%; min-height: 51px; background: #08151df5; border-top: 1px s
 .controls { display: flex; gap: 15px; flex-wrap: wrap; color: #b8cbc1; font-size: 11px; }
 .controls span { white-space: nowrap; }
 .controls kbd, .footer-actions kbd, .interact kbd { display: inline-block; border: 1px solid #aac5be54; border-radius: 3px; background: #182e37; padding: 3px 5px; color: #dde7db; font: 10px var(--mono); }
-.craft, .backpack, .customize, .emotes, .shadows, .god-mode, .god-mode-more, .god-mode-option, .deploy, .items, .spawn, .drops, #classes, #skilltree, #debug-souls, #teleport, #reset-world { border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; white-space: nowrap; font-size: 12px; }
+.craft, .backpack, .customize, .emotes, .shadows, .god-mode, .god-mode-more, .god-mode-option, .deploy, .items, .spawn, .drops, #classes, #skilltree, #debug-souls, #teleport, #kill-nearest-boss, #reset-world { border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; white-space: nowrap; font-size: 12px; }
+#kill-nearest-boss { color: #ffb7a6; background: #302128; border-color: #80514c; }
 .craft { color: var(--gold); background: #201f1a; border-color: #b78c5b75; }
 .backpack, .customize, .emotes { color: var(--mint); background: #152730; }
 .shadows, .god-mode, .god-mode-more, .god-mode-option, .deploy, .items, .spawn, .drops, #classes, #skilltree, #debug-souls, #teleport, #reset-world { color: #cbdad0; background: #152730; }
