@@ -102,6 +102,16 @@ function drawGateAttacks(ctx, mob, charge, glow, bright) {
  if (phase==='windup' && kind==='fist') {
    drawFault(ctx, mob.facing*FIST_OFFSET, moves.fist, charge, false, glow, bright);
  }
+ if (phase==='windup' && kind==='crush') {
+   const x=mob.gateTarget-mob.x;
+   drawFault(ctx, x, moves.crush, charge, false, glow, bright);
+   // Falling sparks trace both limits of the strike, even over the bright armor.
+   for(const side of [-1,1]){
+     const edge=x+side*(moves.crush.reach-2);
+     const tip=-moves.crush.height*(1-charge);
+     poly(ctx,[[edge-3,tip-8],[edge,tip-22],[edge+3,tip-8],[edge,tip]],bright,'#713d27');
+   }
+ }
  if (kind!=='eruption' || (phase!=='windup' && phase!=='impact')) return;
  const spire = moves.eruption;
  for (const mark of mob.gateMarks ?? []) {
@@ -120,12 +130,57 @@ function drawGateAttacks(ctx, mob, charge, glow, bright) {
    }
  }
 }
+function gauntlet(ctx, shape, x, y, light) {
+ stone(ctx,shape,x-13,y-16,30,32,'#887766');
+ for(let i=0;i<3;i++){
+   const finger=x-10+i*8;
+   rect(ctx,finger,y+7,5,12,'#60534a');
+   if(light)rect(ctx,finger,y+15,5,3,light);
+ }
+}
+// Bring the hands together above the crown, then drive them down in front
+// of the armor. The body stays planted even when the aim is off-center.
+function drawCrush(ctx, mob, shape, charge, glow, bright, compact) {
+ const impact=mob.gatePhase==='impact';
+ const recover=impact ? Math.max(0,1-mob.gateTimer/.12)**2 : 0;
+ const lift=1-(1-Math.min(1,charge/.52))**3;
+ const drop=impact ? 1 : Math.max(0,(charge-.76)/.24)**2;
+ // On short screens, cock the fists beside the head, clear of the boss meter.
+ const raise=compact ? 70 : 101;
+ const gather=compact ? Math.sqrt(drop) : Math.min(1,Math.max(0,(charge-.27)/.35));
+ const close=impact ? 1-recover : gather;
+ const y=impact ? -19-29*recover : -48-raise*lift+(raise+29)*drop;
+ for(const side of [-1,1]){
+   ctx.save();
+   ctx.scale(side,1);
+   const openX=51+(compact ? -7 : 13)*lift;
+   const strikeX=16+side*(mob.gateTarget-mob.x);
+   const x=openX+(strikeX-openX)*close;
+   // Rotate the forearm between the shoulder and the moving knuckles.
+   ctx.save();
+   ctx.translate(42,-89);
+   ctx.rotate(Math.atan2(y+89,x-42));
+   const length=Math.hypot(x-42,y+89);
+   poly(ctx,[[0,-12],[length,-10],[length,11],[0,15]],'#3d3839','#201e25');
+   rect(ctx,0,-6,length,3,'#716355');
+   ctx.restore();
+   if(drop>0 && !recover){
+     const trail=ctx.createLinearGradient(0,y-65,0,y);
+     trail.addColorStop(0,glow+'00');
+     trail.addColorStop(1,glow+'aa');
+     rect(ctx,x-12,y-65,25,65,trail);
+   }
+   gauntlet(ctx,shape,x,y,charge>.5 || impact ? bright : glow);
+   ctx.restore();
+ }
+}
 export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
  if(mob.health<=0||!visible(camera,mob.x,mob.y-70,900))return;
  const x=mob.x,y=mob.y,active=mob.awakened,hot=mob.gateEnraged,phase=mob.gatePhase,kind=mob.gateKind;
  const glow=hot?'#ff894a':'#d5a86b',bright=hot?'#ffdf9d':'#f9dfae';
  ctx.save();ctx.translate(x,y);
  const charge=phase==='windup'?1-mob.gateTimer/mob.gateDuration:0;
+ const crushing=kind==='crush'&&(phase==='windup'||phase==='impact');
  const lift=1-(1-charge)**3;
  const drop=Math.max(0,(charge-.76)/.24)**2;
  ctx.save();
@@ -144,10 +199,9 @@ export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
     handY+=-height*lift+(height+29)*drop;
     if(phase==='impact'){handX=FIST_OFFSET;handY=-19;}
   }
-  poly(ctx,[[ax,ay],[ax+17,ay-8],[handX+14,handY-12],[handX,handY+11],[ax-7,ay+31]],'#3d3839','#201e25');
+  if(!crushing)poly(ctx,[[ax,ay],[ax+17,ay-8],[handX+14,handY-12],[handX,handY+11],[ax-7,ay+31]],'#3d3839','#201e25');
   stone(ctx,shape,ax-5,ay-9,35,33,'#817362');
-  stone(ctx,shape,handX-13,handY-16,30,32,'#887766');
-  for(let i=0;i<3;i++)rect(ctx,handX-10+i*8,handY+7,5,12,'#60534a');
+  if(!crushing)gauntlet(ctx,shape,handX,handY);
   if(active){poly(ctx,[[ax+9,ay-3],[ax+15,ay+5],[ax+9,ay+14],[ax+3,ay+5]],glow);rect(ctx,ax+8,ay+3,2,5,bright);}
   ctx.restore();
  }
@@ -163,6 +217,7 @@ export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
  if(active){ctx.shadowColor=glow;ctx.shadowBlur=hot?14:7;poly(ctx,[[0,-94],[8,-84],[0,-69],[-8,-84]],glow);poly(ctx,[[0,-90],[3,-84],[0,-76],[-3,-84]],bright);ctx.shadowBlur=0;}
  const cracks=[[[-27,-103],[-18,-100],[-22,-92],[-12,-88]],[[23,-110],[17,-99],[24,-93],[18,-84]], [[-10,-63],[-4,-58],[-7,-52]],[[14,-135],[7,-130],[9,-125]]];
  ctx.strokeStyle=hot?glow:'#29262d';ctx.lineWidth=2;for(const pts of cracks){ctx.beginPath();pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();}
+ if(crushing)drawCrush(ctx,mob,shape,charge,glow,bright,camera.height<380);
  ctx.restore();
  drawGateAttacks(ctx, mob, charge, glow, bright);
  ctx.restore();

@@ -68,9 +68,12 @@ test('Gatekeeper windup, actual strike, bypass grab and enrage use positional cu
   const { game, tick, sounds } = fixture([gate]);
   gate.gatePhase = 'windup'; gate.gateKind = 'slam'; tick();
   gate.gatePhase = 'impact'; tick(); tick();
+  gate.gatePhase = 'windup'; gate.gateKind = 'crush'; tick();
+  gate.gatePhase = 'impact'; tick(); tick();
   gate.gatePhase = 'awakening'; gate.gateEnraged = true; tick();
   game.world.gatekeeperGrab = { x: 20, y: 50, time: 0 }; tick(); tick();
   assert.deepEqual(ids(sounds), ['sfx.creature.gatekeeper.telegraph', 'sfx.boss.gatekeeper.slam',
+    'sfx.creature.gatekeeper.telegraph', 'sfx.boss.gatekeeper.fist',
     'sfx.boss.gatekeeper.enrage', 'sfx.boss.gatekeeper.grab']);
   assert.equal(sounds.at(-1).position.x, 20);
 });

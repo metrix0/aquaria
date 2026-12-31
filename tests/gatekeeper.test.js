@@ -68,7 +68,7 @@ test('Gatekeeper remains stationary in both combat phases',()=>{
  }
 });
 
-test('Gatekeeper punches can be jumped, spires can be sidestepped, and walls are not safe spots', () => {
+test('Gatekeeper side punches can be jumped, spires can be sidestepped, and walls are not safe spots', () => {
   const { world, player } = createGame();
   const boss = world.mobs.find(m => m.kind === 'gatekeeper');
   for (const hot of [false, true]) {
@@ -93,4 +93,50 @@ test('Gatekeeper punches can be jumped, spires can be sidestepped, and walls are
     assert.equal(dodge(-390, {}), hot ? 80 : 86);
     assert.equal(dodge(-390, { right:true }), 100);
   }
+});
+
+test('both phases punish camping or jumping under the Gatekeeper but leave two exits', () => {
+  const { world, player } = createGame();
+  const boss = world.mobs.find(m => m.kind === 'gatekeeper');
+  const dt = 1/60;
+  for (const hot of [false, true]) {
+    for (const action of ['wait', 'jump', 'left', 'right']) {
+      const mob = { ...boss, awakened:true, gatePhase:'idle', gateEnraged:hot, gateAttack:hot ? 2 : 1 };
+      const p = { ...player, x:mob.x, y:mob.y-player.height, grounded:true };
+      stepGatekeeper(world, p, mob, dt, []);
+      assert.equal(mob.gateKind, 'crush');
+      const jumpAt = hot ? 15 : 20; // Near the apex at impact.
+      for (let i=0; i<60 && mob.gatePhase==='windup'; i++) {
+        const input = action==='jump' ? {jump:i===jumpAt, up:i>=jumpAt}
+          : {left:action==='left' && i>=12, right:action==='right' && i>=12};
+        movePlayer(world, p, input, dt);
+        stepGatekeeper(world, p, mob, dt, []);
+      }
+      assert.equal(mob.gatePhase, 'impact');
+      assert.equal(mob.gateTarget, boss.x);
+      if (action==='jump') assert.ok(mob.y - p.y - p.height > 34);
+      const dodged = action==='left' || action==='right';
+      assert.equal(p.health, dodged ? 100 : hot ? 76 : 83, action);
+    }
+  }
+});
+
+test('the crush stays locked when a co-op partner takes over as the closest target', () => {
+  const { world, player } = createGame();
+  const mob = world.mobs.find(m => m.kind === 'gatekeeper');
+  Object.assign(mob, { awakened:true, gatePhase:'idle', gateAttack:2, gateEnraged:true, health:72 });
+  Object.assign(player, { x:mob.x+16, y:mob.y-player.height });
+  const guest = { ...player, x:mob.x-60, netPeerId:'guest', remoteCombat:true };
+  world.combatTargets = [player, guest];
+  stepGatekeeper(world, player, mob, 1/60, []);
+  assert.equal(mob.gateKind, 'crush');
+  player.x = mob.x-30;
+  guest.x = mob.x+10;
+  stepGatekeeper(world, guest, mob, mob.gateDuration, []);
+  assert.equal(mob.gateTarget, mob.x+16);
+  // A guest getting the next 200 ms combat snapshot can still see the hit.
+  stepGatekeeper(world, guest, mob, .2, []);
+  assert.equal(mob.gatePhase, 'impact');
+  assert.equal(player.health, 100);
+  assert.equal(guest.health, 76);
 });

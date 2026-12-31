@@ -159,7 +159,7 @@ function specialAction(a, b) {
       break;
     case 'gatekeeper':
       if (rose(a,b,'gateEnraged')) return 'enrage';
-      if (changedTo(a,b,'gatePhase','impact')) return b.gateKind;
+      if (changedTo(a,b,'gatePhase','impact')) return b.gateKind === 'crush' ? 'fist' : b.gateKind;
       break;
     case 'bone-parasite':
       if (changedTo(a,b,'parasiteMode','strike')) return b.parasiteAttack;

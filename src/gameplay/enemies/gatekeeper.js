@@ -6,15 +6,17 @@ import { collides, takeDamage } from '../player.js';
 export const gatekeeperSpec = Object.freeze({ name:'the gatekeeper', width:102, height:120, centerY:-60, radius:61, maxHealth:MOB_HEALTH.gatekeeper, material:MATERIAL.deepstone, noKnockback:true });
 const wx = c => (c + WEST_EXTENSION + .5) * TILE;
 const floor = A.floor * TILE;
-// Ground punches can be jumped. Tall eruptions leave a running lane between spires.
+// Side punches can be jumped. The overhead crush and tall spires demand a sidestep.
 const gateAttacks = Object.freeze({
   slam: { reach: 15, height: 24, windup: .64 },
   fist: { reach: 66, height: 30, windup: .64 },
+  crush: { reach: 35, height: 72, windup: .72 },
   eruption: { reach: 32, height: 62, windup: .75 },
 });
 const enragedAttacks = Object.freeze({
   slam: { reach: 15, height: 24, windup: .38 },
   fist: { reach: 78, height: 34, windup: .50 },
+  crush: { reach: 35, height: 72, windup: .64 },
   eruption: { reach: 34, height: 80, windup: .64 },
 });
 export const FIST_OFFSET = 67;
@@ -112,9 +114,11 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
   if(mob.gatePhase==='windup') {
     if(mob.gateTimer>0)return;
     const kind=mob.gateKind;
-    const hitX=mob.x+mob.facing*FIST_OFFSET;
+    const hitX = kind==='crush' ? mob.gateTarget :
+      kind==='fist' ? mob.x + mob.facing*FIST_OFFSET : mob.x;
     const {reach,height}=moves[kind];
-    emit(effects,kind==='fist'?hitX:mob.x,floor-10,hot?'#ff9354':'#e0aa6d',kind==='slam'?42:25,130,{intensity:kind==='slam'?11:7,duration:.45});
+    const heavy=kind==='slam'||kind==='crush';
+    emit(effects,hitX,floor-10,hot?'#ff9354':'#e0aa6d',heavy?42:25,130,{intensity:heavy?11:7,duration:.45});
     if(kind==='slam') {
       mob.gateWaves.push({x:mob.x,distance:0,speed:hot?440:320,damage:hot?17:12,hits:[]});
     } else if(kind==='eruption') {
@@ -127,23 +131,36 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
       for(const p of targets) if(Math.abs(p.x-hitX)<reach&&p.y+p.height>floor-height)
         hurt(p,hot?24:17,Math.sign(p.x-mob.x)||1,hot?260:210);
     }
-    mob.gatePhase='impact';mob.gateTimer=hot?.17:.25;return;
+    // Hold both fists down for a full combat snapshot, even when enraged.
+    mob.gatePhase='impact';
+    mob.gateTimer=hot && kind!=='crush' ? .17 : .25;
+    return;
   }
   if(mob.gateTimer>0)return;
   if(mob.gatePhase==='awakening'||mob.gatePhase==='impact'){
-    mob.gatePhase='idle';mob.gateTimer=hot?.14:.26;return;
+    // Take the extra impact time out of recovery to keep the same cadence.
+    const crushed=mob.gatePhase==='impact' && mob.gateKind==='crush';
+    mob.gatePhase='idle';
+    mob.gateTimer=hot ? (crushed ? .06 : .14) : .26;
+    return;
   }
   mob.facing=tx>=mob.x?1:-1;
   const attacks=hot?['slam','eruption','fist','slam','fist','eruption']:['slam','fist','eruption','fist'];
   const index=mob.gateAttack||0;
   mob.gateAttack=index+1;
   // At range alternate a jump with a sidestep instead of chaining three eruptions.
-  const distant=Math.abs(tx-mob.x)>=FIST_OFFSET+moves.fist.reach;
-  const kind=distant?(index%2?'eruption':'slam'):attacks[index%attacks.length];
+  const distance=Math.abs(tx-mob.x);
+  const distant=distance>=FIST_OFFSET+moves.fist.reach;
+  const attack=distant?(index%2?'eruption':'slam'):attacks[index%attacks.length];
+  // Under the armor, bring both fists down together. Lock the aim now so
+  // crossing the center or changing targets in co-op never moves the strike.
+  const kind = attack==='fist' && distance<gatekeeperSpec.width/2 ? 'crush' : attack;
   mob.gateKind=kind;
-  mob.gateTarget=clamp(tx,wx(A.left),wx(A.right));
+  mob.gateTarget = kind==='crush' ? clamp(tx,mob.x-18,mob.x+18) : clamp(tx,wx(A.left),wx(A.right));
   mob.gateMarks=kind==='eruption'?(hot?[-6*TILE,0,6*TILE]:[0])
     .map(offset=>mob.gateTarget+offset).filter(x=>x>=wx(A.left)&&x<=wx(A.right)):[];
   mob.gatePhase='windup';
-  mob.gateTimer=mob.gateDuration=moves[kind].windup;
+  // Leave guests time to see the locked position between combat snapshots.
+  const syncLead = kind==='crush' && targets.some(p=>p.remoteCombat) ? .2 : 0;
+  mob.gateTimer=mob.gateDuration=moves[kind].windup+syncLead;
 }
