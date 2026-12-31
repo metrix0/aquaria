@@ -1,3 +1,4 @@
+import { cityGateItem, cityGateMovement, cityThreshold, resumeCityGate } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
 import { relicDrop } from '../relics.js';
 import { mapDrop } from '../charts.js';
@@ -220,6 +221,7 @@ export function createGame(snapshot) {
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
     let y = clamp(position.y, worldTopRow(world) * TILE, ROWS * TILE - height);
+    resumeCityGate(world, x, y, height);
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
@@ -931,7 +933,7 @@ export function stepGame(game, input, dt) {
   player.skyfinLevel = runeValue(player.runes,'skyfin');
   const diveDamage = runeValue(player.runes,'seaquake');
   const plunging = diveDamage && player.dy > 160 && !playerInWater(world,player) && !player.flightOrigin;
-  let fallDamage = movePlayer(world, player, moveInput, dt);
+  let fallDamage = movePlayer(world, player, cityGateMovement(world, player, moveInput, dt), dt);
   if (plunging && playerInWater(world,player)) burstSpell(game,'tidal-pulse',player.x,player.y+player.height/2,diveDamage,60);
   if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
@@ -1920,6 +1922,8 @@ export function nearestItem(game) {
   const maintenance = raftMaintenanceItem(game);
   if (maintenance && (!helm || maintenance.distance <= helm.distance)) return maintenance;
   if (helm && helm.distance <= INTERACTION_RANGE) return helm;
+  const gate = cityGateItem(world, player);
+  if (gate) return gate;
   let result;
   let distance = INTERACTION_RANGE;
   for (const door of world.templeDoors ?? []) {
@@ -2187,7 +2191,7 @@ export function targetTile(game, x, y) {
 export function planTileAction(game, target, build, slot) {
   if (!target?.reachable) return;
   const { tx, ty } = target;
-  if (!isEditableTile(tx, ty)) return;
+  if (!isEditableTile(tx, ty) || (!build && cityThreshold(tx, ty, false))) return;
   const { world, player, inventory } = game;
   const before = tileAt(world, tx, ty);
   if (!build) {

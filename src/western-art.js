@@ -1,5 +1,5 @@
-import { TILE, WEST_EXTENSION, WATER, groundAt, noise } from './world/generation.js';
-import { DESERT, GREEN_WATER_START, PYRAMIDS, OASES, ISLETS, ease, seaWeight, abyssWeight, desertCavity } from './world/western-reaches.js';
+import { TILE, WEST_EXTENSION, WATER, noise } from './world/generation.js';
+import { DESERT, GREEN_WATER_START, PYRAMIDS, ISLETS, ease, seaWeight, abyssWeight } from './world/western-reaches.js';
 import { drawSunSeal } from './lost-empire-art.js';
 
 const px = col => (WEST_EXTENSION + col) * TILE;
@@ -76,7 +76,7 @@ export function drawSwell(c,cam,t,storm) {
   c.restore();
 }
 
-const stone='#f2dfb8', edge='#fff1d4', shadow='#b38d75', blue='#235169', gold='#d69b48';
+const stone='#f2dfb8', edge='#fff1d4', shadow='#b38d75', gold='#d69b48';
 function column(c,x,y,h,width=9) {
   box(c,x,y-h,width,h,stone);
   box(c,x,y-h,2,h,edge);
@@ -108,62 +108,177 @@ function dome(c,x,y,r,color,lite) {
   box(c,x-r-3,y-2,2*r+6,5,gold);
   box(c,x-r-3,y-3,2*r+6,2,'#fff7d8');
 }
-function arcade(c,x,y,w,h,night) {
-  box(c,x,y-h,w,h,stone);
-  box(c,x+w-8,y-h,8,h,shadow);
-  box(c,x,y-h+4,w,4,'#ccab87');
-  const bays=Math.max(1,Math.round(w/36)), pitch=w/bays;
-  for(let i=0;i<bays;i++){
-    const a=x+i*pitch;
-    arch(c,a+4,y,pitch-8,h-10,shadow);
-    arch(c,a+6,y,pitch-12,h-13,blue);
-    arch(c,a+10,y,pitch-19,h-17,night?'#e39140':'#15384d');
-    column(c,a-3,y,h-7,7);
-    box(c,a+pitch/2,y-h+21,1,10,gold);
-    box(c,a+pitch/2-2,y-h+31,5,5,'#ffcb62');
+// The western vault holds the solar instrument. The eastern one shelters
+// a garden, with roots spilling out of turquoise terraces above the well.
+const monuments = new Map();
+const stairs = 17.5 * TILE;
+const well = 40.5 * TILE;
+const lapis = '#16435a', jade = '#29948d', gilt = '#ffce62';
+
+function sunDial(c,x,y,r) {
+  for(let i=-r;i<=r;i++){
+    const w=Math.round(Math.sqrt(r*r-i*i));
+    box(c,x-w,y+i,2*w+1,1,i<0?edge:gold);
+    if(w>3) box(c,x-w+3,y+i,2*w-5,1,lapis);
   }
-  column(c,x+w-4,y,h-7,7);
-  box(c,x-6,y-h-2,w+12,5,shadow);
-  box(c,x-7,y-h-4,w+14,4,edge);
-  box(c,x-5,y-h+1,w+10,2,gold);
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12, d=r-6;
+    box(c,x+d*Math.cos(a)-1,y+d*Math.sin(a)-1,2,2,i%3?jade:gilt);
+  }
+  drawSunSeal(c,x,y,Math.floor(r/10),gilt);
 }
-function citizen(c,x,y,robe,dir) {
-  box(c,x-4,y-15,8,15,robe);
-  box(c,x-4,y-14,3,14,'#ffffff46');
-  box(c,x+dir*3-1,y-11,3,7,'#aa6640');
-  box(c,x-3,y-22,7,8,'#894f34');
-  box(c,x+dir*2,y-19,1,1,'#242136');
-  box(c,x-4,y-23,9,4,'#fff1cf');
-  box(c,x-4,y-21,10,1,gold);
-  box(c,x-4,y-9,8,2,gold);
-}
-function stall(c,x,y,t) {
-  for(const dx of [-36,30]) box(c,x+dx,y-45,3,45,'#7c493a');
-  citizen(c,x,y,'#40668f',-1);
-  box(c,x-31,y-10,60,10,'#794537');
-  box(c,x-34,y-13,66,4,'#eaab5b');
-  for(let i=0;i<10;i++){
-    const a=x-40+i*8;
-    box(c,a,y-44,8,15,i%2?'#bd5947':'#ffdc99');
-    box(c,a+1,y-29,6,3+Math.sin(t+i)*2,i%2?'#a53c3b':'#deb579');
-    if(i!==4 && i!==5) box(c,x-27+i*6,y-17-i%3,5,4+i%3,i%2?'#90b67c':'#eaac49');
+
+function frieze(c,x,y,w) {
+  box(c,x,y,w,10,'#a55c3a');
+  box(c,x,y,w,8,lapis);
+  box(c,x,y,w,1,gilt);
+  for(let i=x+4;i<x+w-3;i+=10){
+    box(c,i-1,y+2,3,5,jade);
+    box(c,i-2,y+3,5,3,jade);
+    box(c,i,y+4,1,1,gilt);
   }
 }
-function pyramid(c,x,y,w,h) {
-  polygon(c,[[x-w,y],[x,y-h],[x+w,y]],'#ac6542');
-  polygon(c,[[x-w,y],[x,y-h],[x+w*.46,y]],'#e4ab62');
-  for(let j=0;j<h-5;j+=6) {
-    const a=w*(1-j/h);
-    box(c,x-a,y-j-4,a*2,2,'#8249335d');
-    box(c,x-a,y-j-5,a*1.45,1,'#ffe3a28c');
-    for(let u=0;u<4;u++) box(c,x-a+noise(j,u)*a*1.99,y-j-4,1,5,'#8c54324f');
+
+function pyramidLayer(canvas,garden) {
+  const art=canvas.ownerDocument.createElement('canvas');
+  art.width=1440;
+  art.height=432;
+  const c=art.getContext('2d');
+  c.translate(720,432);
+  const courses=garden?40:35;
+  const h=courses*9;
+  const width=garden?560:490;
+  for(let i=0;i<courses;i++) {
+    const tier=garden?i-i%5:i;
+    const r=Math.round(width*(1-tier/courses))+(garden?0:5);
+    const y=-9*(i+1), ridge=Math.floor(r*.38);
+    for(let x=-r;x<r;){
+      const n=noise(x,i,89), w=Math.min(r-x,Math.floor(17+n*26));
+      const dark=x>=ridge;
+      box(c,x,y,w,9,dark?(garden?'#815459':'#ae6444'):(garden?'#d89467':'#ebb673'));
+      box(c,x,y,w,1,dark?'#ffcd8d4d':'#fff4bc91');
+      box(c,x+w-1,y,1,9,'#72334659');
+      box(c,x,y+8,w,1,'#8146396e');
+      if(n>.53) box(c,x+1,y+1,w-1,7,'#ffedba26');
+      if(n<.31) box(c,x+1,y+1,w-1,7,'#71304815');
+      if(w>12) box(c,x+2,y+3+Math.floor(n*3),3+w*n*.23,1,n<.6?'#612d3338':'#ffe6b790');
+      x+=w;
+    }
+    if(garden && i%5===4){
+      frieze(c,-r-4,y,2*r+8);
+      for(let j=-r;j<r;j+=8){
+        const d=Math.floor(5+noise(j,i,32)**4*39);
+        box(c,j,y-2,9,4,'#387556');
+        for(let k=0;k<d;k+=3){
+          const x=j+Math.round(Math.sin(k*.32)*2);
+          box(c,x,y+k,2,4,'#285e56');
+          box(c,x+(k%2?-3:1),y+k,4,2,noise(j,k)>.48?'#8fba58':'#479050');
+        }
+      }
+    }
   }
-  polygon(c,[[x-22,y-h+22*h/w],[x,y-h-2],[x+22,y-h+22*h/w]],'#ffe4a2');
-  box(c,x-22,y-39,44,39,shadow);
-  arch(c,x-15,y,30,34,'#382e35');
-  for(const dx of [-23,15]) column(c,x+dx,y,42);
-  box(c,x-27,y-48,54,6,edge);
-  drawSunSeal(c,x,y-56);
+  if(garden){
+    for(let i=0;i<45;i++){
+      const r=54-i;
+      box(c,-r,-h-i,2*r,3,'#256275');
+      box(c,-r,-h-i,r+4,2,jade);
+      box(c,-r,-h-i,3,2,gilt);
+    }
+    for(let j=-16;j<=16;j++){
+      const r=Math.floor((16-Math.abs(j))*.7);
+      box(c,-r,-h-22+j,r*2+1,1,gilt);
+      if(r>2) box(c,2-r,-h-22+j,r*2-3,1,'#86f3cb');
+    }
+  } else {
+    for(let i=0;i<32;i++){
+      const r=Math.round(i*1.54);
+      box(c,-r,-h+i,r*2+1,2,gold);
+      box(c,-r,-h+i,r*1.38,2,i%9?'#ffe07e':edge);
+    }
+    box(c,-2,-h-14,4,17,gold);
+    for(let j=-16;j<=16;j++){
+      const r=Math.round(Math.sqrt(256-j*j));
+      box(c,-r,-h-28+j,2*r+1,1,j<-6?edge:j<6?gilt:gold);
+      if(r>4) box(c,4-r,-h-28+j,2*r-7,1,'#c16428');
+    }
+  }
+  // Broad processional stair, its seal set high above the street.
+  const center=garden?-52:-125;
+  for(let i=0;i<38;i++){
+    const r=68-i, y=-4*(i+1);
+    box(c,center-r,y,2*r,4,'#b87855');
+    box(c,center-r,y,2*r,2,'#eeb37b');
+    const crack=3+Math.floor(noise(i,37)*(2*r-11));
+    box(c,center-r+crack,y,1,4,'#80423885');
+    for(const d of [-1,1]){
+      box(c,center+r*d-4,y,9,4,lapis);
+      box(c,center+r*d-1,y,2,4,gold);
+    }
+  }
+  sunDial(c,center,-147,44);
+  for(const d of [-1,1]){
+    const x=center+111*d;
+    column(c,x-8,0,89,16);
+    box(c,x-5,-86,10,68,lapis);
+    for(let j=0;j<5;j++)box(c,x-2,-78+11*j,4,6,j%2?jade:gilt);
+    for(let j=0;j<12;j++) box(c,x-j,-103+j,2*j+1,1,gilt);
+  }
+  for(let k=0;k<85;k++){
+    const x=noise(k,55)*2*width-width;
+    const rise=5+noise(k,67)**2*13;
+    const w=5+noise(k,89)*20;
+    box(c,x,-rise,w,rise,'#a9593d');
+    box(c,x,-rise,w*.72,rise,'#cf8956');
+    box(c,x,-rise,w,2,'#f9ca87');
+  }
+
+  // The two real openings are the stair mouth and the ladder shaft.
+  const door=stairs-12;
+  box(c,door-71,-78,142,78,'#573448');
+  arch(c,door-52,0,104,77,gold);
+  arch(c,door-48,0,96,73,lapis);
+  arch(c,door-43,0,86,68,'#241b2a');
+  for(const d of [-1,1]){
+    const x=door+d*60;
+    column(c,x-9,0,81,18);
+    box(c,x-5,-75,10,58,lapis);
+    for(let i=0;i<7;i++)box(c,x-3,-72+8*i,6,3,i%2?gold:jade);
+    box(c,x-7,-38,14,4,gold);
+    box(c,x-5,-34,10,2,'#793439');
+  }
+  box(c,door-79,-91,158,13,stone);
+  frieze(c,door-77,-89,154);
+  sunDial(c,door,-83,16);
+  for(const d of [-1,1]){
+    column(c,well+d*32-5,0,35,10);
+    box(c,well+d*32-6,-39,12,4,lapis);
+  }
+  box(c,well-40,-43,80,6,edge);
+  frieze(c,well-40,-51,80);
+  box(c,well-17,-41,2,41,'#664036');
+  for(let i=0;i<6;i++)box(c,well-21,-39+6*i,10,2,'#b08046');
+  return art;
+}
+
+function pyramid(c,base,y,t,darkness){
+  const x=px(base);
+  let art=monuments.get(base);
+  if(!art){
+    art=pyramidLayer(c.canvas,base===PYRAMIDS[1]);
+    monuments.set(base,art);
+  }
+  c.drawImage(art,x-720,y-art.height);
+  for(const d of [-1,1]){
+    const a=x+stairs-12+60*d;
+    const flicker=Math.round(2*Math.sin(t*7+d)+Math.sin(t*13+d));
+    const halo=c.createRadialGradient(a,y-44,0,a,y-44,23+flicker);
+    halo.addColorStop(0,darkness>.5?'#ffcb4bec':'#ffae52c0');
+    halo.addColorStop(1,'#ff8b0000');
+    box(c,a-26,y-70,52,52,halo);
+    box(c,a-4,y-47+flicker,8,9-flicker,'#f47626');
+    box(c,a-2,y-50+flicker,4,11-flicker,'#ffdc53');
+    box(c,a-1,y-45,3,7,edge);
+  }
 }
 
 // Three layers of wind-cut dunes, then the marble harbor. Snap to world
@@ -191,16 +306,24 @@ export function desertHorizon(c,cam,night) {
       for(let k=-14;k<=14;k++){
         const x=center+k*62-offset, h=30+48*noise(k,5);
         if(x< -64 || x>cam.width+64)continue;
-        box(c,x,126-cam.y-h,46,h,'#dba682');
-        box(c,x-2,126-cam.y-h,50,4,'#fee6b9');
-        if(k%3===0) dome(c,x+24,126-cam.y-h,18,'#bc8d72','#e2b28a');
+        const roof=126-cam.y-h;
+        box(c,x,roof,46,h+60,'#dba682');
+        box(c,x+31,roof,15,h+60,'#bf8872');
+        box(c,x-2,roof,50,4,'#fee6b9');
+        box(c,x,roof+5,46,2,'#c98c6f');
+        for (let j=0;j<5;j++) {
+          const u=x+5+j*8;
+          box(c,u,roof+11,3,9,j<3?'#c88c71':'#ac7668');
+          if (night && noise(j,k)>.55) box(c,u,roof+13,2,6,'#ffda80');
+        }
+        if(k%3===0) dome(c,x+24,roof,18,'#bc8d72','#e2b28a');
       }
     }
   }
   if (night) box(c,0,0,cam.width,cam.height,'#0d194cc9');
   c.restore();
 }
-export function desertLandmarks(c,cam,t,night) {
+export function desertLandmarks(c,cam,t=0,darkness=0) {
   const col=(cam.x+cam.width*.5)/TILE-WEST_EXTENSION;
   const near=(x,r=0)=>Math.abs(px(x)-cam.x-cam.width*.5)<cam.width*.5+r;
   if(col>-940 || cam.y>1100) return;
@@ -216,11 +339,8 @@ export function desertLandmarks(c,cam,t,night) {
     }
   }
   const y=128;
-  for(const base of PYRAMIDS) if(near(base,660)) {
-    pyramid(c,px(base),y,base===PYRAMIDS[0]?489:590,base===PYRAMIDS[0]?310:381);
-    arch(c,px(base+17)-23,y,46,58,'#644336');
-    arch(c,px(base+17)-17,y,34,51,'#291f27');
-    for (const dx of [-27,17]) column(c,px(base+17)+dx,y,60);
+  if(cam.y<y && cam.y+cam.height>y-432){
+    for(const base of PYRAMIDS) if(near(base,720)) pyramid(c,base,y,t,darkness);
   }
   if(near(DESERT.wreck,620)){
     const x=px(DESERT.wreck);
@@ -231,95 +351,29 @@ export function desertLandmarks(c,cam,t,night) {
       if (i===0||i===2) drawSunSeal(c,a+5,y-34);
     }
   }
-  if(near(DESERT.city,1130)) {
-    for(let i=-6;i<=6;i++){
-      const x=px(DESERT.city)+i*144;
-      if(!near(DESERT.city+i*9,166))continue;
-      const h=i===0?123:69+Math.round(noise(i,33)*28);
-      const high=i%3===0;
-      if(high) {
-        arcade(c,x-52,y-h,104,57,night);
-        dome(c,x,y-h-61,44,'#206375','#38a696');
-        for(const d of [-67,67]){
-          column(c,x+d-7,y,165,16);
-          dome(c,x+d,y-165,12,'#256373','#43ada6');
-        }
-      }
-      arcade(c,x-72,y,144,h,night);
-      if (!high) dome(c,x,y-h-5,27,'#317884','#50a69d');
-      if (i===0) {
-        box(c,x-27,y-116,54,68,blue);
-        drawSunSeal(c,x,y-84,3);
-      }
-      if (i%2===0) citizen(c,x+49+Math.sin(t*.52+i)*19,y,i%3?'#b04940':'#357575',i>0?-1:1);
-    }
-    stall(c,px(DESERT.market)+8,y,t);
-  }
   c.restore();
 }
 
-// Hull of a stranded dhow in the limestone sink, and the older city under
-// the pyramids. Project the ruins only inside unmined chamber outlines.
-export function desertInterior(c,cam,t) {
+export function drawDust(c,cam,t,worldTime,seed,rain,exposure=1) {
   const col=(cam.x+cam.width/2)/TILE-WEST_EXTENSION;
-  if(col>DESERT.east || col<DESERT.west || cam.y+cam.height<128 || cam.y>1090) return;
-  c.save();
-  c.beginPath();
-  for(let x=Math.floor(cam.x/16);x<=Math.ceil((cam.x+cam.width)/16);x++){
-    for(let y=Math.max(8,Math.floor(cam.y/16));y<=Math.min(66,Math.ceil((cam.y+cam.height)/16));y++)
-      if(desertCavity(x-WEST_EXTENSION,y)) c.rect(x*16,y*16,16,16);
-  }
-  c.clip();
-  const x=px(DESERT.wreck);
-  if(Math.abs(col-DESERT.wreck)<64) {
-    const g=c.createLinearGradient(0,180,0,624);
-    g.addColorStop(0,'#563d41');g.addColorStop(1,'#c17845');
-    box(c,x-590,140,1180,490,g);
-    for(let k=-2;k<=2;k++){
-      const a=x+k*134;
-      polygon(c,[[a-4,515],[a+11,515],[a-51,241],[a-62,242]],'#56322c');
-      box(c,a-115,326,161,7,'#5b3d34');
-      polygon(c,[[a-104,334],[a-26,334],[a-2,442],[a-86,404]],'#dabe8d');
-      drawSunSeal(c,a-55,366,2,'#ac4528','#bf9864');
-    }
-    for(let j=0;j<18;j++){
-      const width=470-j*12;
-      box(c,x-width,452+j*10,width*2,10,j%2?'#683734':'#764332');
-      box(c,x-width,452+j*10,width*2,2,'#c78c55');
-      for(let k=0;k<10;k++)box(c,x-width+noise(j,k)*width*2,452+j*10,2,9,'#422e2f');
-    }
-    for(let j=-7;j<=7;j++)column(c,x+j*48,586,122,10);
-    drawSunSeal(c,x,526,5);
-  }
-  for (const p of PYRAMIDS) {
-    if(Math.abs(col-p)>72) continue;
-    const base=px(p);
-    box(c,base-650,128,1100,490,'#784838');
-    for(let i=0;i<14;i++) arcade(c,base-628+i*70,576,70,112,true);
-    drawSunSeal(c,base-362,442,4);
-    for(let i=-5;i<6;i++){
-      const h=51+Math.round(noise(i,78)*51);
-      arcade(c,base+i*112,1040,98,h,false);
-      if(i%2) dome(c,base+49+i*112,1040-h,33,'#227581','#57ac99');
-    }
-    box(c,base-750,748,1500,360,'#0641569a');
-  }
-  c.restore();
-}
-
-export function drawDust(c,cam,t,worldTime,seed,rain) {
-  const col=(cam.x+cam.width/2)/TILE-WEST_EXTENSION;
-  const f=ease((DESERT.east-col)/38)*ease((col-DESERT.west)/38)*ease((360-cam.y-cam.height*.5)/190);
+  const f=exposure*ease((DESERT.east-col)/38)*ease((col-DESERT.west)/38)*ease((360-cam.y-cam.height*.5)/190);
   if (!f) return;
   const storm=Math.max(rain,ease((Math.sin(worldTime*.037+(seed%101))-.79)/.2));
   c.save();
-  c.globalAlpha=f*(.07+.29*storm);
-  box(c,0,0,cam.width,cam.height,'#fcad50');
-  c.globalAlpha=f*(.2+.25*storm);
+  // Sand hangs low over the dunes and dissipates below the surface.
+  const floor=128-cam.y;
+  const haze=c.createLinearGradient(0,floor-200,0,floor+80);
+  haze.addColorStop(0,'#e887433b');
+  haze.addColorStop(.68,'#ffb456');
+  haze.addColorStop(1,'#ffb45600');
+  c.globalAlpha=f*(.08+.35*storm);
+  box(c,0,0,cam.width,cam.height,haze);
   for(let i=0;i<18+storm*145;i++) {
-    const x=(noise(i,43)*3211+t*(68+storm*130+i%37))%(cam.width+45);
-    const y=(noise(i,97)*2472+Math.sin(t+i)*9)%(cam.height+1);
-    box(c,x-36,y,1+storm*(i%33),1,i%2?'#ffdfa6':'#f0af72');
+    const speed=50+noise(i,85)*80+storm*150;
+    const x=(noise(i,43)*3211+t*speed)%(cam.width+45);
+    const y=floor+16-noise(i,97)*Math.max(155,floor+25)+Math.sin(t*2+i)*8;
+    c.globalAlpha=f*(.2+.25*storm)*ease((floor+23-y)/37);
+    box(c,x-36,y,1+storm*(i%15),1,i%2?'#ffdfa6':'#f0af72');
   }
   c.restore();
 }

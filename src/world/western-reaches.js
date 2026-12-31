@@ -6,7 +6,7 @@ export const DESERT = Object.freeze({ west: -5120, east: -3940, city: -4280, mar
 export const PYRAMIDS = [-4888, -4610];
 export const OASES = [-5014, -4736, -4456, -4175];
 export const DESERT_CLIMBS = [
-  ...PYRAMIDS.map(x=>[x-32,35,55,'rope']),
+  ...PYRAMIDS.flatMap(x => [[x-32,35,55,'rope'], [x-27,35,55,'rope'], [x+39,7,55,'ladder']]),
   [DESERT.wreck+32,8,32,'rope'],
 ];
 export const ISLETS = [-1610, -3210];
@@ -54,8 +54,9 @@ export function westernFloor(col) {
   return Math.min(desertFloor(col), Math.round(shelf+(depth-shelf)*ease((-970-col)/240)));
 }
 
-// Dry staircases descend from the pyramid mouths into the vaults, then
-// into flooded galleries. Only the two deepest pools refill after mining.
+// Dry stairs lead to the reliquary. A gallery below the stairs connects
+// both wells, with another way out to the surface on the east side.
+// 0 = rock, 1 = dry chamber, 2 = flooded chamber.
 export function desertCavity(x,y) {
   if (y<8 || y>66) return 0;
   for (const base of PYRAMIDS) {
@@ -67,6 +68,19 @@ export function desertCavity(x,y) {
     }
     if (u>=-37 && u<=-9 && y>=24+Math.floor(Math.abs(u+23)/4) && y<36) return 1;
     if (u>=-32 && u<=-27 && y>=36 && y<61) return y>46?2:1;
+    if (u>=39 && u<=41 && y<56) return y>=47 ? 2 : 1;
+    if (u>=-26 && u<39 && y<44) {
+      if (y>=39) return 1;
+      if (u>=6 && u<=36) {
+        const d = Math.abs(u-21);
+        const ceiling = base===PYRAMIDS[0]
+          ? 22 + Math.floor(d*d/15)
+          : 24 + Math.floor(d*d/21 + Math.sin(u*.8)*2 + Math.cos(u*.4));
+        if (y>=ceiling) return 1;
+      }
+    }
+    // A breathable pocket breaks up the swim between the wells.
+    if (Math.abs(u)<=6 && y>=46+Math.floor(u*u/12) && y<55) return y>=50 ? 2 : 1;
     if (u>=-45 && u<=42 && y>=52+Math.floor(2*Math.sin(u*.26)) && y<=64+Math.round(2*Math.cos(u*.2))) return 2;
   }
   // The hull rests in an old limestone pocket, with a natural entrance on the bow.

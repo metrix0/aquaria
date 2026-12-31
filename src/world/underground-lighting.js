@@ -1,4 +1,5 @@
 import { runeValue } from '../gameplay/runes.js';
+import { DESERT, PYRAMIDS } from "./western-reaches.js";
 import { ROOT_GROVE, GATEKEEPER_ARENA } from "./island-cave.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
@@ -28,6 +29,15 @@ const colorRockFalloff = 12;
 const reach = Math.ceil(source / openFalloff);
 const size = reach * 2 + 1;
 const NO_COLOR = Object.freeze({ r: 0, g: 0, b: 0, strength: 0 });
+const amber = { level: 56, r: 245, g: 166, b: 85 };
+const jade = { level: 58, r: 83, g: 216, b: 191 };
+const desertLights = [
+  [DESERT.wreck-11, 25, amber], [DESERT.wreck+15, 24, amber],
+  ...PYRAMIDS.flatMap((x, i) => [
+    [x-22, 33, amber], [x+5, 18, amber], [x+21, 33, i ? jade : amber],
+    [x-7, 41, i ? jade : amber], [x-30, 48, jade], [x, 49, jade], [x+40, 48, jade],
+  ]),
+];
 const TIDE_STONE_LIGHT = { level: 44, r: 98, g: 184, b: 165 };
 
 const MUSHROOM_LIGHT = Object.freeze({
@@ -616,6 +626,17 @@ export function createUndergroundLight() {
       const startIndex = y * width + x;
       lightCell(startIndex, brazier.emitter.level);
       propagateColoredLight(world, player, startIndex, brazier.emitter);
+    }
+
+    if (!world.grid && left <= WEST_EXTENSION + DESERT.east && top < 67) {
+      for (const [column, row, emitter] of desertLights) {
+        const x = column + WEST_EXTENSION - left, y = row - top;
+        if (x < 0 || x >= width || y < 0 || y >= height) continue;
+        const index = y * width + x;
+        if (isSolid(world, player, index)) continue;
+        lightCell(index, emitter.level);
+        propagateColoredLight(world, player, index, emitter);
+      }
     }
 
     for (const [dx, rise] of [

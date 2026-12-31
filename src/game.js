@@ -1,3 +1,4 @@
+import { cityExposure, cityGateItem, openCityGate } from './gameplay/city-gates.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
 import { ensureCrew } from './multiplayer/crew.js';
@@ -683,6 +684,12 @@ function throwItem(source = selected, point, fromPanel = false) {
   playSound('sfx.ui.hotbar');
   return true;
 }
+function useCityGate() {
+  if (playerImmobilized(game.player) || !openCityGate(game.world, game.player)) return;
+  input.stopMining();
+  playSound('sfx.world.door');
+}
+
 const input = bindInput(canvas, camera, {
   throwItem,
   blocked: ui.activePanel,
@@ -703,6 +710,7 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const item = nearestItem(game);
+    if (item?.kind === 'city-gate') return useCityGate();
     if (item?.kind === 'merchant') { ui.open('market-panel'); return; }
     if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
@@ -822,6 +830,11 @@ const input = bindInput(canvas, camera, {
     const worldX = pointer.x + camera.x;
     const worldY = pointer.y + camera.y;
     if (!editPending && !ui.activePanel() && !playerImmobilized(game.player)) {
+      const gate = cityGateItem(game.world, game.player)?.gate;
+      if (gate && Math.abs(worldX - gate.x) <= 2 * TILE && worldY >= gate.y - 5 * TILE && worldY <= gate.y) {
+        useCityGate();
+        return true;
+      }
       const reclaimed = reclaimRaft(game, worldX, worldY);
       if (reclaimed) {
         if (reclaimed.inventoryChanged) inventoryChanged();
@@ -1345,6 +1358,7 @@ function frame(now) {
     game.dirty = true;
   }
   const conditions = worldConditions(worldTime, game.weatherSeed, WEATHER_MODES[weatherModeIndex].id);
+  if (conditions.rain && game.zone !== WATER_TEMPLE_ZONE) conditions.rain *= cityExposure(game.player.x);
   let shake = { x: 0, y: 0 };
   if (!playing) {
     if (game.attack) game.attack.followUp = null;

@@ -1,7 +1,12 @@
 import { drawOpenSeaPredator, drawMigration } from "./open-sea-art.js";
 import { GREEN_WATER_START } from './world/western-reaches.js';
-import { desertHorizon, desertLandmarks, desertInterior, drawBlueWater, drawDust, drawSwell, drawCacheSign } from './western-art.js';
+import { desertHorizon, desertLandmarks, drawBlueWater, drawDust, drawSwell, drawCacheSign } from './western-art.js';
 import { ADDONS } from './content.js';
+import { drawDesertWilds } from './desert-wilds.js';
+import { desertInterior } from './desert-caves.js';
+import { cityExposure } from './gameplay/city-gates.js';
+import { drawDesertCity, drawMarbleRoad, drawCityLights, drawSkyLanterns } from './desert-city-art.js';
+import { drawCityLife } from './desert-city-life.js';
 import { drawRelics } from './desert-gear-art.js';
 import { drawStarterPassive } from './starter-passive-art.js';
 import { drawParticles } from './particles.js';
@@ -3327,12 +3332,16 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple && !overview) {
       drawSwell(ctx,camera,reducedMotion?0:time,conditions.rain??0);
-      desertLandmarks(ctx,camera,reducedMotion?0:time,conditions.night);
+      const sceneTime = reducedMotion ? 0 : time;
+      desertLandmarks(ctx, camera, sceneTime, conditions.darkness);
+      drawDesertWilds(ctx, camera, sceneTime, conditions.darkness, world);
+      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, peers);
+      drawCityLife(ctx, camera, sceneTime, conditions.darkness, player);
     }
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
     if (!inTemple) waterTempleArt.backdrop(world, bounds, time, overview);
@@ -3425,6 +3434,10 @@ export function createRenderer(canvas) {
     }
 
     if (castShadow) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
+    if (!inTemple && !overview) {
+      desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
+      drawMarbleRoad(ctx, camera, world);
+    }
 
     for (const { tx, top: start, bottom: end, kind } of world.caveClimbs ?? []) {
       if (tx < left || tx >= right || start >= bottom || end < top) continue;
@@ -3555,7 +3568,6 @@ export function createRenderer(canvas) {
       }
     }
 
-    if (!inTemple && !overview) desertInterior(ctx,camera,reducedMotion?0:time);
     if (!inTemple) shipwreckArt.fittings(world, bounds);
     // Scan beyond the viewport edge so tall colonies and their halos never pop in.
     for (let x = Math.max(0, left - 2); !inTemple && x < Math.min(COLS, right + 2); x++) {
@@ -5909,7 +5921,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       Math.hypot(player.x - kraken.x, player.y - kraken.y) < 720;
     if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
     const bend = plantMotion(world, camera, player, peers, time, conditions, still);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned);
+    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers);
     if (!still) drawMotes(rect, world, camera, player, time, conditions);
     if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
     groundEffects(rect, world, player, time, miningSwing, still);
@@ -6186,6 +6198,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
     if (lighting) drawMovingLights(ctx, lighting, world, player);
     drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
+    if (!inTemple && !overview && conditions.darkness) {
+      drawCityLights(ctx, camera, still ? 0 : time, conditions.darkness);
+      if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);
+    }
     if (!overview) for (const lung of world.coralLungs ?? []) {
       if (lung.x < camera.x - 48 || lung.x > camera.x + camera.width + 48 ||
           lung.y < camera.y - 16 || lung.y > camera.y + camera.height + 76) continue;
@@ -6221,7 +6237,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     tintWater(camera, surface, water);
-    if (!inTemple && !overview) drawDust(ctx,camera,still?0:time,worldTime??0,weatherSeed??0,conditions.rain??0);
+    if (!inTemple && !overview) {
+      const exposure = cityExposure(player.x);
+      if (exposure) drawDust(ctx, camera, still ? 0 : time, worldTime ?? 0, weatherSeed ?? 0, conditions.rain ?? 0, exposure);
+    }
     if (bossIntro && !still) drawBossArrival(ctx, camera, bossIntro);
     inkOverlay(camera, player);
     blindnessOverlay(camera, player);
