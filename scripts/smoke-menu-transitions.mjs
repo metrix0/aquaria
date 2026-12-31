@@ -20,6 +20,36 @@ function transitionCount(page, id) {
   return page.evaluate((id) => window.menuTransitions.filter((target) => target === id).length, id);
 }
 
+async function packBounds(page) {
+  return page.evaluate(() => {
+    const items = document.querySelector('#backpack-slots').getBoundingClientRect();
+    const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+    const panel = rect('#backpack-panel');
+    return {
+      offset: Math.max(Math.abs(items.left + items.width / 2 - innerWidth / 2),
+        Math.abs(panel.left + panel.width / 2 - innerWidth / 2),
+        Math.abs(panel.top + panel.height / 2 - innerHeight / 2)),
+      items: items.toJSON(), close: rect('#backpack-panel [data-close]'), action: rect('#craft-recipe'),
+    };
+  });
+}
+
+async function checkMixerLayout(page, touch = false) {
+  const summary = page.locator('#audio-settings summary');
+  const bounds = () => page.locator('#resume, .pause-close, #audio-settings summary')
+    .evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
+  const initial = await bounds();
+  for (const open of [false, true]) {
+    if (touch) await summary.tap();
+    else await summary.click();
+    await page.locator('#audio-settings').evaluate(async details => {
+      await Promise.all(details.getAnimations({ subtree: true }).map(animation => animation.finished));
+    });
+    assert.equal(await page.locator('#audio-settings').evaluate(details => details.open), open);
+    assert.deepEqual(await bounds(), initial, 'audio settings must not shift pause controls');
+  }
+}
+
 async function enterWorld(page) {
   await page.evaluate(async () => {
     const { record, selectWorld } = await import('/src/world-library.js');
@@ -129,15 +159,18 @@ try {
 
     await enterWorld(page);
     assert.equal(await page.locator('footer').isVisible(), false);
-    for (const menu of ['character', 'backpack', 'craft', 'pause']) {
+    assert.equal(await page.locator('[data-menu="craft"], #craft-hint:visible').count(), 0);
+    for (const menu of ['character', 'backpack', 'pause']) {
       const button = page.locator('.clean-touch-menu [data-menu="' + menu + '"]');
       const panel = '#' + await button.getAttribute('aria-controls');
       await button.click();
       await page.locator(panel + '[open]').waitFor();
       await settled(page, panel);
-      if (menu === 'backpack' || menu === 'craft') {
-        assert.equal(await page.locator(panel).getAttribute('data-pane'), menu === 'craft' ? 'craft' : 'inventory');
+      if (menu === 'backpack') {
+        assert.equal(await page.locator('#backpack-panel .dialog-head [aria-controls]:visible').count(), 0);
+        assert.ok((await packBounds(page)).offset < 1);
       }
+      if (menu === 'pause') await checkMixerLayout(page);
       await page.keyboard.press('Escape');
       await page.locator(panel).waitFor({ state: 'hidden' });
     }
@@ -149,6 +182,12 @@ try {
     assert.ok(await inventory.locator('#inventory-pane').isVisible());
     assert.ok(await inventory.locator('#craft-panel').isVisible());
     const openings = await transitionCount(page, 'backpack-panel');
+    const original = await packBounds(page);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowLeft');
+    assert.ok(await inventory.locator('#backpack-head-slot:focus').isVisible());
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await inventory.locator('#backpack-hotbar .slot:first-child:focus').isVisible());
     await page.keyboard.press('c');
     assert.ok(await inventory.locator('.recipe-tile:focus').isVisible());
     await inventory.locator('.recipe-tile:has(.item-workbench)').click();
@@ -157,6 +196,7 @@ try {
     await page.keyboard.press('c');
     assert.equal(await inventory.locator('#recipe-title').textContent(), 'Workbench');
     assert.equal(await transitionCount(page, 'backpack-panel'), openings);
+    assert.deepEqual(await packBounds(page), original, 'recipe selection must not shift the inventory');
     await page.keyboard.press('c');
     assert.equal(await inventory.count(), 0);
     assert.deepEqual(errors, []);
@@ -172,19 +212,24 @@ try {
   await mobile.locator('.clean-touch-menu [data-menu="pause"]').tap();
   await mobile.locator('#pause-panel[open]').waitFor();
   await settled(mobile, '#pause-panel');
+  await checkMixerLayout(mobile, true);
   await mobile.locator('#pause-panel [data-close]').tap();
   await mobile.locator('#pause-panel').waitFor({ state: 'hidden' });
   await mobile.locator('[data-menu="backpack"]').tap();
   await mobile.locator('#inventory-pane').waitFor();
   assert.ok(await mobile.locator('#craft-panel').isHidden());
+  const bounds = await packBounds(mobile);
+  assert.ok(bounds.offset < 1);
   await mobile.locator('#craft-focus').tap();
   await mobile.locator('#craft-panel').waitFor();
   assert.ok(await mobile.locator('#inventory-pane').isHidden());
-  await mobile.locator('#backpack-panel [data-close]').tap();
-  await mobile.locator('[data-menu="craft"]').tap();
-  await mobile.locator('#craft-panel').waitFor();
+  assert.deepEqual((await packBounds(mobile)).close, bounds.close);
+  assert.equal(await mobile.locator('[data-menu="craft"]').count(), 0);
   await mobile.locator('#inventory-focus').tap();
   await mobile.locator('#inventory-pane').waitFor();
+  assert.deepEqual(await packBounds(mobile), bounds);
+  await mobile.locator('#backpack-panel [data-close]').tap();
+  await mobile.locator('#backpack-panel').waitFor({ state: 'hidden' });
   console.log('Touch screen: icon menu and dialog transition passed');
   await touch.close();
 } finally {

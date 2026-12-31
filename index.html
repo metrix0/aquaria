@@ -36,7 +36,7 @@
   <meta name="twitter:title" content="Aquaria">
   <meta name="twitter:description" content="Explore a mysterious underwater world filled with ancient caves and forgotten secrets.">
   <meta name="twitter:image" content="https://aquaria.johnvitor.com/assets/brand/og-aquaria.jpg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;family=Cinzel:wght@500;600&amp;display=optional">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/classes.css">
   <link rel="stylesheet" href="./src/menu-ui.css">
@@ -72,10 +72,7 @@
         <canvas id="explorer-portrait" width="16" height="16" aria-hidden="true"></canvas><span>Character</span>
       </button>
       <button type="button" data-menu="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab">
-        <svg aria-hidden="true"><use href="/src/art/hud.svg#pack"/></svg><span>Backpack</span>
-      </button>
-      <button type="button" data-menu="craft" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C">
-        <svg aria-hidden="true"><use href="/src/art/hud.svg#hammer"/></svg><span>Crafting</span>
+        <svg aria-hidden="true"><use href="/src/art/hud.svg#pack"/></svg><span>Inventory</span>
       </button>
       <button type="button" data-menu="pause" aria-haspopup="dialog" aria-controls="pause-panel" aria-keyshortcuts="Escape">
         <svg aria-hidden="true"><use href="/src/art/hud.svg#pause"/></svg><span>Pause</span>
@@ -118,7 +115,6 @@
         </div>
         <div class="vital-health" aria-label="Health">
           <svg class="health-crest" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6v2h3V5h3v-2h5v2h2v9h-2v3h-3v2h-3v2h-4v-2H7v-2H4v-3H2V7h1Z"/></svg>
-          <svg class="heart-gem" aria-hidden="true" width="0" height="0"><use href="/src/art/hud.svg#heart"/></svg>
           <div class="health-track" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div id="health-fill"></div>
           </div>
@@ -261,11 +257,11 @@
     <dialog id="backpack-panel" aria-label="Inventory and crafting">
       <div class="dialog-head">
         <h2 id="backpack-title" hidden>Chest</h2>
-        <button type="button" id="inventory-focus" aria-controls="inventory-pane" aria-keyshortcuts="Tab">
+        <button type="button" id="inventory-focus" aria-label="Inventory" aria-controls="inventory-pane" aria-keyshortcuts="Tab">
           <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#backpack"/></svg>
-          Inventory <kbd>Tab</kbd>
+          <span>Inventory</span> <kbd>Tab</kbd>
         </button>
-        <button type="button" id="craft-focus" aria-controls="craft-panel" aria-keyshortcuts="C">
+        <button type="button" id="craft-focus" aria-labelledby="craft-title" aria-controls="craft-panel" aria-keyshortcuts="C">
           <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#hammer"/></svg>
           <span id="craft-title">Crafting</span> <kbd>C</kbd>
         </button>
@@ -280,7 +276,7 @@
         <p id="chest-status" role="status"></p>
       </section>
       <h3 class="chest-backpack-label" id="chest-backpack-label" hidden>Your backpack</h3>
-      <section id="inventory-pane" class="backpack-body" aria-label="Inventory">
+      <section id="inventory-pane" tabindex="-1" class="backpack-body" aria-label="Inventory">
         <div class="backpack-layout">
           <div class="backpack-storage">
             <section aria-labelledby="backpack-hotbar-label"><h3 id="backpack-hotbar-label">Hotbar</h3><div id="backpack-hotbar" class="backpack-slots"></div></section>
@@ -298,6 +294,7 @@
                 <li><button type="button" class="slot" id="backpack-offhand-slot" data-group="offhand" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-offhand-label">Off-hand</span></li>
               </ul>
             </section>
+            <canvas id="gear-explorer" width="32" height="36" aria-hidden="true"></canvas>
             <section aria-labelledby="backpack-accessories-label">
               <h3 id="backpack-accessories-label">Accessories</h3>
               <ul class="gear-slots">
@@ -322,12 +319,14 @@
             <div id="craft-recipes" class="craft-recipes"></div>
           </section>
           <section class="craft-detail" aria-labelledby="recipe-title">
-            <div class="craft-preview">
-              <span class="craft-preview-icon" aria-hidden="true"><span id="recipe-icon"></span></span>
-              <div><h3 id="recipe-title"></h3><p id="recipe-desc"></p><p id="recipe-requirement" hidden></p></div>
+            <div class="craft-info">
+              <div class="craft-preview">
+                <span class="craft-preview-icon" aria-hidden="true"><span id="recipe-icon"></span></span>
+                <div><h3 id="recipe-title"></h3><p id="recipe-desc"></p><p id="recipe-requirement" hidden></p></div>
+              </div>
+              <h4>Materials</h4>
+              <ul id="recipe-cost"></ul>
             </div>
-            <h4>Materials</h4>
-            <ul id="recipe-cost"></ul>
             <button id="craft-recipe" type="button" class="primary"></button>
             <p id="craft-status" role="status"></p>
           </section>

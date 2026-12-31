@@ -69,6 +69,7 @@ function drawSlots(buttons, stacks, selected) {
     drawStack(button, stack);
     const isEquip = ['head', 'feet', 'ring', 'offhand'].includes(button.dataset.group) || button.dataset.group.startsWith('addon-');
     button.setAttribute('aria-label', (isEquip ? label : label + ' ' + (index + 1)) + ', ' + details);
+    if (isEquip) button.title = stack ? '' : label;
     if (selected !== undefined) button.setAttribute('aria-pressed', String(index === selected));
   }
 }
@@ -334,7 +335,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (button && event.detail === 0) activate(button);
   });
   panel.addEventListener('keydown', (event) => {
-    if ((event.target === close || event.target === inventoryFocus) && event.code === 'ArrowDown') {
+    if ((event.target === close || event.target === inventoryFocus || event.target.id === 'inventory-pane') && event.code === 'ArrowDown') {
       event.preventDefault();
       (chestId ? chestSlots : panelHotbar)[0].focus();
       return;
@@ -347,7 +348,12 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (direction === undefined) return;
     event.preventDefault();
 
-    if (Object.hasOwn(equipSlots, group) && event.code === 'ArrowLeft') panelHotbar[HOTBAR_SIZE - 1].focus();
+    // In the centered layout the equipped slots sit to the left of the pack.
+    const gearOnLeft = panel.classList.contains('pack') && matchMedia('(min-width: 900px) and (min-height: 431px)').matches;
+    const towardGear = gearOnLeft ? 'ArrowLeft' : 'ArrowRight';
+    const towardItems = gearOnLeft ? 'ArrowRight' : 'ArrowLeft';
+    const edge = gearOnLeft ? 0 : columns - 1;
+    if (Object.hasOwn(equipSlots, group) && event.code === towardItems) panelHotbar[edge].focus();
     else if (group === 'head' && event.code === 'ArrowDown') feetSlot.focus();
     else if (group === 'feet' && event.code === 'ArrowUp') headSlot.focus();
     else if (group === 'feet' && event.code === 'ArrowDown') ringSlot.focus();
@@ -356,8 +362,8 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     else if (group === 'addon-hands' && event.code === 'ArrowUp') equipSlots['addon-feet'].slot.focus();
     else if (group === 'addon-hands' && event.code === 'ArrowDown') offhandSlot.focus();
     else if (group === 'offhand' && event.code === 'ArrowUp') ringSlot.focus();
-    else if (group === 'hotbar' && index === HOTBAR_SIZE - 1 && event.code === 'ArrowRight') headSlot.focus();
-    else if (group === 'backpack' && index % columns === columns - 1 && event.code === 'ArrowRight') (index >= 12 ? feetSlot : headSlot).focus();
+    else if (group === 'hotbar' && index === edge && event.code === towardGear) headSlot.focus();
+    else if (group === 'backpack' && index % columns === edge && event.code === towardGear) (index >= 12 ? feetSlot : headSlot).focus();
     else if (group === 'hotbar' && event.code === 'ArrowDown') backpackSlots[index].focus();
     else if (group === 'hotbar' && event.code === 'ArrowUp' && chestId) chestSlots[Math.min(index, 3) + 4].focus();
     else if (group === 'backpack' && index < 6 && event.code === 'ArrowUp') panelHotbar[Math.min(index, HOTBAR_SIZE - 1)].focus();

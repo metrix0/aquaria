@@ -11,6 +11,7 @@ export function createCraftingUi(panel, { makeItem }) {
   const heading = panel.querySelector('#craft-title');
   const grid = panel.querySelector('#craft-recipes');
   const icon = panel.querySelector('#recipe-icon');
+  const info = panel.querySelector('.craft-info');
   const title = panel.querySelector('#recipe-title');
   const description = panel.querySelector('#recipe-desc');
   const requirement = panel.querySelector('#recipe-requirement');
@@ -47,6 +48,7 @@ export function createCraftingUi(panel, { makeItem }) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'recipe-tile';
+    button.setAttribute('aria-label', name);
     const symbol = document.createElement('span');
     setItemIcon(symbol, icon);
     symbol.setAttribute('aria-hidden', 'true');
@@ -55,9 +57,14 @@ export function createCraftingUi(panel, { makeItem }) {
     label.textContent = name;
     button.append(symbol, label);
     button.addEventListener('click', () => {
+      const changed = selected !== index;
       selected = index;
       status.textContent = '';
       render(game, station);
+      if (changed) info.scrollTop = 0;
+      if (changed && document.documentElement.matches('.clean-play:not(.reduce-effects)')) {
+        info.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+      }
     });
     grid.append(button);
     return { recipe, name, icon, description, button };

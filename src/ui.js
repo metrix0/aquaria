@@ -44,6 +44,7 @@ export function createUI(actions, version) {
   const panels = [...document.querySelectorAll('dialog')];
   const backpack = byId('backpack-panel');
   const craftingUI = createCraftingUi(backpack, actions);
+  const playerView = document.documentElement.classList.contains('clean-play');
   const craftHint = byId('craft-hint');
   const handRecipes = recipes.filter(({ recipe }) => !recipe.station);
 
@@ -59,9 +60,10 @@ export function createUI(actions, version) {
   createSpawnMenu(byId('spawn-panel'), actions.spawnEnemy);
   const characterEditor = createCharacterEditor(byId('customize-panel'), actions.customize);
   // The portrait uses the same sprite as the explorer, cropped to the head and shoulders.
-  const portrait = document.documentElement.classList.contains('clean-play')
-    ? byId('explorer-portrait').getContext('2d') : null;
+  const portrait = playerView && byId('explorer-portrait').getContext('2d');
   const drawPortrait = portrait && createCharacterRenderer(portrait);
+  const explorer = playerView && byId('gear-explorer').getContext('2d');
+  const drawExplorer = explorer && createCharacterRenderer(explorer);
   let portraitAppearance;
   const inventoryUI = createInventoryUi(backpack, {
     getInventory: actions.getInventory,
@@ -303,7 +305,7 @@ export function createUI(actions, version) {
   function focusPane(pane) {
     selectPane(pane);
     if (pane === 'craft') craftingUI.focus();
-    else inventoryFocus.focus();
+    else (inventoryFocus.getClientRects().length ? inventoryFocus : byId('inventory-pane')).focus({ preventScroll: true });
   }
   inventoryFocus.addEventListener('click', () => focusPane('inventory'));
   craftFocus.addEventListener('click', () => focusPane('craft'));
@@ -321,6 +323,7 @@ export function createUI(actions, version) {
       if (!leavingChest) return;
     }
     const chest = source?.kind === 'chest' ? source : undefined;
+    backpack.classList.toggle('pack', playerView && !chest);
     inventoryUI.showChest(chest);
     inventoryFocus.hidden = Boolean(chest);
     craftFocus.hidden = Boolean(chest);
@@ -381,10 +384,18 @@ export function createUI(actions, version) {
   byId('backpack-class').addEventListener('click', () => open('skilltree-panel'));
   byId('debug-souls').addEventListener('click', actions.grantDebugSouls);
   byId('pause')?.addEventListener('click', () => open('pause-panel'));
+  if (playerView) {
+    // Keep the summary under the pointer while the mixer folds up or down.
+    const pause = byId('pause-panel');
+    byId('audio-settings').querySelector('summary').addEventListener('click', () => {
+      pause.style.setProperty('--pause-top', getComputedStyle(pause).marginBlockStart);
+    });
+    window.addEventListener('resize', () => pause.style.removeProperty('--pause-top'));
+  }
   for (const button of document.querySelectorAll('.clean-touch-menu [data-menu]')) {
     const menu = button.dataset.menu;
     button.addEventListener('click', () => {
-      if (menu === 'backpack' || menu === 'craft') openInventory(menu === 'craft' ? 'craft' : 'inventory');
+      if (menu === 'backpack') openInventory('inventory');
       else open(menu === 'character' ? 'customize-panel' : 'pause-panel');
     });
   }
@@ -498,6 +509,12 @@ export function createUI(actions, version) {
     openChestId: inventoryUI.openChestId,
     updateCustomize: (game) => characterEditor.open(game.player.appearance),
     updateBackpack(game) {
+      if (drawExplorer) {
+        const { appearance, armor, feet } = game.player;
+        explorer.clearRect(0, 0, 32, 36);
+        drawExplorer({ x: 16, y: 7, height: 23, grounded: true, facing: 1, dx: 0, dy: 0,
+          walkPhase: 0, armor, feet }, appearance, { snorkel: actions.getSnorkel()?.id, ring: Boolean(actions.getRing()), reducedMotion: true });
+      }
       renderRuneInventory(game.progress.runes,playerStatusEffects(game.player));
       const classButton = byId('backpack-class');
       const activeClass = CLASS_DEFS[game.classes.active];
@@ -552,7 +569,7 @@ export function createUI(actions, version) {
       setText('multiplayer', inRoom ? 'Multiplayer · ' + state.count : 'Multiplayer');
     },
     update(game, conditions, encounter, drowning = 0) {
-      updateCraftHint(game);
+      if (!playerView) updateCraftHint(game);
       updateRing(game);
       updateSpellTimers(game);
       updateHook();

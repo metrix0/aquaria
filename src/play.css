@@ -1,53 +1,33 @@
-/* Only the player-facing game uses the instrument and menu skin. */
-html.clean-play {
-  --display: Cinzel, Georgia, serif;
-  --brass: #c1975a;
-  --pearl: #ffe6ac;
-  --foam: #94efdc;
-  --edge: #517d7b;
-  --inset: inset 0 0 0 2px #071620, inset 0 0 0 3px #82d1bd35;
-}
+html.clean-play { --display: Cinzel, Georgia, serif; --foam: #94efdc; }
 
+/* Keep one way into the pack. Labels appear on hover or keyboard focus. */
 html.clean-play .clean-touch-menu {
-  position: absolute; z-index: 3; inset: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) auto auto;
-  display: flex; gap: 6px; pointer-events: none;
+  position: absolute; z-index: 3; inset: max(9px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+  display: flex; gap: 4px; pointer-events: none;
 }
-.clean-play .clean-touch-menu button, .clean-play .touch button {
+.clean-play .clean-touch-menu button {
   position: relative; display: grid; place-items: center; pointer-events: auto;
-  min-width: 44px; min-height: 44px; padding: 0 5px; border-radius: 4px;
-  border: 1px solid #ad9767; border-top-color: #e7c182; border-bottom-color: #806448;
-  background: radial-gradient(ellipse at top, #28515aeb, #0c2331f5 76%);
-  box-shadow: var(--inset), 0 0 0 2px #061522d9, 0 3px 0 1px #061522cc, 0 5px 8px #02101c5e;
+  width: 44px; height: 44px; padding: 0; border-radius: 7px;
+  border: 1px solid #cbf4e532; background: #061c2d9c;
 }
-.clean-play .clean-touch-menu :is(canvas, svg) { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
-.clean-play .clean-touch-menu button:is(:hover, :focus-visible), .clean-play .touch button[aria-pressed=true] {
-  border-color: var(--pearl); background: radial-gradient(ellipse at bottom, #40817a, #153540);
-}
-.clean-play :is(.clean-touch-menu, .touch) button:active { translate: 0 2px; }
+.clean-play .clean-touch-menu :is(canvas, svg) { width: 26px; height: 26px; image-rendering: pixelated; }
+.clean-play .clean-touch-menu button:is(:hover, :focus-visible) { border-color: #b6e9da8c; background: #123544ee; }
 .clean-play .clean-touch-menu span {
-  position: absolute; top: calc(100% + 10px); opacity: 0; pointer-events: none;
-  border: 1px solid #947c53; background: #061823f5; color: var(--pearl);
+  position: absolute; top: calc(100% + 7px); opacity: 0; pointer-events: none;
+  background: #061823ef; color: #e4f6ef; border-radius: 4px;
   padding: 5px 9px; font-size: 13px; line-height: 1.2; font-weight: 600;
+  transition: opacity 120ms ease;
 }
 .clean-play .clean-touch-menu button:last-child span { right: 0; }
-.clean-play .clean-touch-menu button:is(:hover, :focus-visible) span { opacity: 1; }
-.clean-play .touch {
-  padding: 0 max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+@media (hover: hover) {
+  .clean-play .clean-touch-menu button:is(:hover, :focus-visible) span { opacity: 1; }
 }
-.clean-play .touch button { color: #ebfff1; font-size: 14px; font-weight: 700; }
-.clean-play .touch-group { gap: clamp(5px, 1.8vw, 10px); }
-@media (pointer: coarse) {
-  html.clean-play .clean-touch-menu { top: max(6px, env(safe-area-inset-top)); }
-  .clean-play .clean-touch-menu button { width: clamp(60px, 17vw, 74px); height: 44px; gap: 0; grid-template-rows: 26px 12px; padding-bottom: 4px; }
-  .clean-play .clean-touch-menu :is(canvas, svg) { width: 24px; height: 24px; }
-  .clean-play .clean-touch-menu span { position: static; opacity: 1; background: none; border: 0; padding: 0; font-size: 11px; }
-  .clean-play .touch .ui-icon { width: 22px; height: 22px; }
-}
+.clean-play .touch button { min-width: 44px; min-height: 44px; }
 @media (max-width: 359px) {
   .clean-play .touch button { min-width: 37px; padding-inline: 3px; }
 }
 
-/* Keep boss meters and toast messages clear of the four menu buttons. */
+/* Keep boss meters and toast messages clear of the menu buttons. */
 @media (pointer: fine) and (max-width: 799px) {
   html.clean-play .boss-hud { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
   /* Portrait Kraken floats above the hotbar instead. */
@@ -59,105 +39,15 @@ html.clean-play .clean-touch-menu {
   }
 }
 @media (pointer: coarse) and (min-width: 620px) and (max-height: 500px) {
-  /* Four labelled buttons, three gaps and ten pixels of breathing room. */
+  /* Three icon targets, two gaps and room for safe area insets. */
   html.clean-play :is(.boss-hud, #kraken-boss-bar) {
-    --free: calc(100% - 324px - max(14px, env(safe-area-inset-right)) - env(safe-area-inset-left));
+    --free: calc(100% - 150px - max(14px, env(safe-area-inset-right)) - env(safe-area-inset-left));
     left: min(50%, calc(env(safe-area-inset-left) + var(--free) / 2));
     width: min(300px, var(--free) - 16px);
   }
 }
 @media (max-width: 960px) {
   .clean-play .feedback { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
-}
-
-/* The two fins give way to the actual equipped items and skills on either side. */
-.clean-play .slots {
-  position: relative; background: linear-gradient(#274651, #0f2632 48%, #081722);
-  border: 1px solid #bf995e; border-top-color: #edd198; border-bottom-color: #8e704d;
-  box-shadow: inset 0 0 0 2px #0c1c28, inset 0 0 0 3px #41726f, 0 0 0 2px #020e19, 0 4px 0 1px #030e18, 0 5px 16px #03111f99;
-  border-radius: 3px;
-}
-.clean-play .hotbar-row:not(:has(.hotbar-abilities--equipment button:not([hidden]))) .slots::before,
-.clean-play .hotbar-row:not(:has(.hotbar-abilities--skills button:not([hidden]))) .slots::after {
-  content: ""; position: absolute; pointer-events: none; top: 50%; height: 108%; aspect-ratio: 22/30; translate: 0 -50%;
-  background: url(art/tide-fin.svg) center / contain no-repeat; filter: drop-shadow(0 3px 3px #04141b77);
-}
-.clean-play .slots::before { right: calc(100% - 2px); }
-.clean-play .slots::after { left: calc(100% - 2px); scale: -1 1; }
-.clean-play .slots .slot {
-  padding: 0; border-radius: 2px; border: 1px solid #34535d; border-bottom-color: #4c6b71;
-  background: linear-gradient(145deg, #07131f, #132f39); box-shadow: inset 1px 2px 2px #020b12a8, 0 1px #031523;
-}
-.clean-play .slots .slot[data-filled] {
-  border-color: #538582; background: radial-gradient(ellipse at bottom, #25545b, #102836 85%);
-  box-shadow: var(--inset), 0 1px #031523;
-}
-.clean-play .inventory .slot:is(:hover, :focus-visible) { border-color: var(--foam); }
-.clean-play .inventory .slot :is(kbd, b) {
-  color: #cae0da; font-weight: 700; text-shadow: 1px 1px #03131e, -1px 1px #03131e;
-  z-index: 1; pointer-events: none;
-}
-.clean-play .inventory .slot b { font-size: 12px; color: #ffefd1; }
-.clean-play .slots .slot[aria-pressed=true] {
-  background: radial-gradient(ellipse at bottom, #88623b, #3d3029 80%);
-  border-color: #fff0ae; box-shadow: 0 0 0 1px #b37c40, inset 0 0 0 1px #664224, inset 0 0 0 2px #efbd7499, 0 0 10px #ffbd5554;
-}
-.clean-play .slots .slot[aria-pressed=true] kbd { color: #ffe59f; }
-.clean-play .slots .slot[aria-pressed=true]::before {
-  content: ""; position: absolute; bottom: -6px; width: 7px; height: 7px;
-  background: linear-gradient(135deg, #fffdd6 45%, #e8a94a 50%); border: 1px solid #684732;
-  rotate: 45deg; box-shadow: 0 0 0 1px #061823, 0 0 8px #ffcf68;
-}
-.clean-play .hotbar-abilities .slot { border-radius: 3px; box-shadow: var(--inset), 0 0 0 2px #031623; padding: 0; }
-@media (min-width: 671px) and (min-height: 501px) {
-  .clean-play .inventory { --hotbar-slot-width: 52px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
-  .clean-play .inventory .slot { height: 50px; }
-  .clean-play .slots .item { scale: 1.2; filter: drop-shadow(0 2px #04122170); }
-  .clean-play .inventory .slot kbd { font-size: 11px; }
-}
-@media (max-width: 670px) {
-  .clean-play .inventory:not(:has(.hotbar-abilities button:not([hidden]))) { --hotbar-slot-width: clamp(32px, 11vw, 48px); }
-  .clean-play .inventory .slot kbd { top: 1px; left: 2px; font-size: 9px; }
-  .clean-play .inventory .slot b { bottom: 1px; right: 2px; font-size: 10px; }
-}
-@media (max-width: 359px) {
-  .clean-play .inventory { --hotbar-slot-gap: 2px; }
-}
-
-/* Inset glass meters with a dark edge even over bright sand and shallow water. */
-.clean-play .hud-above-hotbar { gap: 3px; margin-bottom: 4px; }
-.clean-play .vital-health, .clean-play .hud-context {
-  padding-inline: 6px; background: linear-gradient(90deg, transparent, #041523dc 6% 94%, transparent);
-}
-.clean-play .hud-context { padding-block: 3px; }
-.clean-play .health-crest { display: none; }
-html:not(.clean-play) .heart-gem { display: none; }
-.clean-play .heart-gem { width: 24px; height: 24px; filter: drop-shadow(0 2px 1px #07142099); }
-.clean-play .health-track, .clean-play .breath-track {
-  height: 12px; border: 1px solid #e8bb7d; background: #341d2c;
-  box-shadow: 0 0 0 2px #0b1520, 0 2px 0 1px #04101e;
-}
-.clean-play #health-fill {
-  background: linear-gradient(#ffc891 0 15%, #f77960 15% 46%, #de5149 46% 77%, #aa3644 77%);
-}
-.clean-play .health-track::after {
-  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #35102270 calc(10% - 1px) 10%);
-}
-.clean-play .health-number { width: auto; min-width: 3ch; color: #fff0ce; font-size: 13px; text-shadow: 1px 1px 1px #07101c, 0 0 3px #07101c; }
-.clean-play .mana-meter { height: 18px; margin-top: 0; }
-.clean-play .mana-meter .health-track { height: 8px; border-color: #b7a2cf; background: #211b36; }
-.clean-play .mana-meter .health-number { color: #ebd5ff; font-size: 11px; }
-.clean-play .mana-crest { flex-basis: 24px; }
-.clean-play .breath-track { height: 7px; border-color: #7fbfbb; background: #0c2635; }
-.clean-play .air-heading, .clean-play .depth-info span { color: #bef6ee; }
-.clean-play :is(.interact, .feedback, .craft-hint) {
-  border-radius: 2px; border-color: #987846; background: linear-gradient(#142f3bee, #071721f2);
-  box-shadow: inset 0 1px #b7e7d32b, 0 0 0 1px #031520, 0 3px 9px #00122166;
-}
-.clean-play :is(.interact, .feedback) { color: var(--pearl); font-size: 14px; font-weight: 600; padding: 8px 16px; }
-.clean-play :is(.interact, .craft-hint) kbd { color: #ffedbf; background: #402f26; border-color: #b98f59; }
-@media (min-width: 781px) {
-  .clean-play .craft-hint { right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); font-size: 12px; }
 }
 
 /* Short screens need the center of the water clear while diving. */
@@ -172,3 +62,17 @@ html:not(.clean-play) .heart-gem { display: none; }
   .clean-play .mana-meter { grid-column: 2; grid-row: 2; }
   .clean-play .vital-health:not(.mana-meter) { grid-column: 2; grid-row: 3; }
 }
+
+/* Keep the gameplay HUD in place during a fade, without showing a second hotbar. */
+.clean-play :is(.bottom, .clean-touch-menu) { transition: opacity var(--menu-duration) ease; }
+.clean-play #game:has(dialog[open]) > :is(.bottom, .clean-touch-menu) { opacity: 0; }
+.clean-play #game.resuming::after, .clean-play.returning #game::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 110;
+  opacity: 0; background: #04131e; animation: reveal-world 320ms ease-out;
+}
+@keyframes reveal-world { from { opacity: 1; } to { opacity: 0; } }
+.clean-play.returning #game::after { animation: leave-world 180ms ease-in both; pointer-events: auto; }
+@keyframes leave-world { to { opacity: 1; } from { opacity: 0; } }
+.clean-play.returning #pause-panel, .clean-play.returning #pause-panel::backdrop { opacity: 0; pointer-events: none; }
+.clean-play.reduce-effects :is(dialog, .bottom, .clean-touch-menu), .clean-play.reduce-effects dialog::backdrop,
+.clean-play.reduce-effects #audio-settings::details-content { transition: none !important; }

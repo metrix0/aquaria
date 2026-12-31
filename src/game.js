@@ -68,6 +68,8 @@ let hosting = false;
 let combatSync;
 let runeSync;
 const reducedMotion = reducedEffects();
+document.documentElement.classList.toggle('reduce-effects', reducedMotion);
+if (!dev && !newAppearance && !reducedMotion) document.getElementById('game').classList.add('resuming');
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
 if (arrival) {
   // Resume the shared mixer after navigation when browser policy allows it.
@@ -1215,6 +1217,11 @@ document.querySelector('#pause-account').onclick = document.querySelector('#life
   }
   if (closingRoom) await closingRoom;
   deselectWorld(worldId);
+  if (!dev && !reducedMotion) {
+    // Keep the modal open (and simulation paused) while the screen fades.
+    document.documentElement.classList.add('returning');
+    await new Promise(resolve => setTimeout(resolve, 180));
+  }
   location.replace('/start/');
 };
 
