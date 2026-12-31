@@ -59,8 +59,7 @@ import { createPerformanceStats } from './performance-stats.js';
 import { encodeSave, decodeSave, createBrowserSave } from './save.js';
 import { createIslandReveal } from './start-flow.js';
 import { createUI } from './ui.js';
-import { createZoneTitle, createZoneTracker } from './zone-title.js';
-import { zoneAt } from './world/zones.js';
+import { createZoneTitle, createZoneTracker, titleZoneAt } from './zone-title.js';
 import { version } from './build-info.js';
 import { inWater, worldCols, worldRows, worldTopRow } from './world.js';
 import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
@@ -1417,7 +1416,9 @@ let renderLoad = 0;
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
 const zoneTitle = createZoneTitle(gameView);
 let zoneGame = game;
-let zoneTracker = createZoneTracker(zoneAt(game.player));
+const currentZoneLabel = () => game.zone === WATER_TEMPLE_ZONE ? 'Water Temple'
+  : game.zone === MARBLE_CITY_ZONE ? 'desert' : titleZoneAt(game.player, game.world);
+let zoneTracker = createZoneTracker(currentZoneLabel());
 let last;
 document.addEventListener('visibilitychange', () => {
   // A suspended tab has no frames. Exclude that gap from the solo clock.
@@ -1578,15 +1579,13 @@ function frame(now) {
       }
     }
   }
-  const currentZoneLabel = () => game.zone === WATER_TEMPLE_ZONE ? 'Water Temple'
-    : game.zone === MARBLE_CITY_ZONE ? 'desert' : zoneAt(game.player);
   if (zoneGame !== game) {
     zoneGame = game;
     zoneTitle.clear();
     zoneTracker = createZoneTracker(currentZoneLabel());
   }
   if (playing && !game.player.downed) {
-    const enteredZone = zoneTracker.update(currentZoneLabel(), now);
+    const enteredZone = zoneTracker.update(currentZoneLabel(), now, game.player);
     if (enteredZone) zoneTitle.show(enteredZone);
   }
   if (!playing) stepCreatureAudio(game, dt, false);

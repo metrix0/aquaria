@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createZoneTracker } from '../src/zone-title.js';
+import { createZoneTracker, ENTRY_DELAY, titleZoneAt } from '../src/zone-title.js';
 import { zoneAt, ZONES } from '../src/world/zones.js';
 import { SPAWN, TILE, WEST_EXTENSION, JUNGLE_ISLAND, JUNGLE_CAVE } from '../src/world/generation.js';
 import { GATEKEEPER_ARENA } from '../src/world/island-cave.js';
@@ -29,6 +29,47 @@ test('only major regions have titles', () => {
   assert.equal(at(JUNGLE_CAVE.center, JUNGLE_CAVE.templeVestibuleFloor - 2), 'jungle-temple');
   assert.equal(at(JUNGLE_CAVE.center, JUNGLE_CAVE.sanctuaryFloor - 2), 'jungle-temple');
 });
+const standing = (column, floor) => ({
+  x: (column + WEST_EXTENSION + .5) * TILE, y: floor * TILE - 23, height: 23,
+});
+
+test('both Gatekeeper exits and the descent announce at the first crossing after defeat', () => {
+  const { left, right, center, floor } = GATEKEEPER_ARENA;
+  const chamber = standing(center, floor);
+  for (const exit of [standing(left - 1, floor), standing(right + 1, floor + 1), standing(center, floor + 1)]) {
+    const world = { gatekeeperDefeated: false };
+    const tracker = createZoneTracker(titleZoneAt(chamber, world));
+    const visit = (player, now) => tracker.update(titleZoneAt(player, world), now, player);
+    assert.equal(visit(exit, 0), null);
+    assert.equal(visit(exit, 900), null);
+    world.gatekeeperDefeated = true;
+    assert.equal(visit(chamber, 1000), null);
+    assert.equal(visit(chamber, 1900), null);
+    assert.equal(visit(exit, 2000), null);
+    assert.equal(visit(exit, 2000 + ENTRY_DELAY), 'underground');
+    assert.equal(visit(chamber, 3000), null);
+    assert.equal(visit(chamber, 3900), null);
+    assert.equal(visit(exit, 4000), null);
+    assert.equal(visit(exit, 4900), null);
+  }
+});
+
+test('warps, reloads and backtracking between the core, mined tunnels and waterway stay quiet', () => {
+  const world = { gatekeeperDefeated: true };
+  const core = standing(67, 488);
+  for (const initial of [null, titleZoneAt(core, world)]) {
+    const tracker = createZoneTracker(initial);
+    let now = 0;
+    for (const p of [core, standing(67, 520), standing(80, 612), standing(62, 623), core, standing(40, 345)]) {
+      const zone = titleZoneAt(p, world);
+      assert.equal(zone, 'underground');
+      assert.equal(tracker.update(zone, now, p), null);
+      assert.equal(tracker.update(zone, now + ENTRY_DELAY, p), null);
+      now += 31000;
+    }
+  }
+});
+
 test('debounces entry, ignores unnamed regions, and suppresses repeat entries', () => {
   const tracker = createZoneTracker(null);
   assert.equal(tracker.update(null, 0), null);

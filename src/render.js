@@ -58,6 +58,7 @@ import {
   isDungeonMasonry,
 } from "./world/island-cave.js";
 import { drawGeodeMaw } from './geode-maw-art.js';
+import { MINERAL_STEPS, mineralDepth } from './world/dungeon-stone.js';
 import { drawDungeonCrystals } from './dungeon-crystals.js';
 import { drawCaveEnemy } from "./cave-enemy-art.js";
 import { SHARK_COMMIT_SECONDS } from "./gameplay/enemies/shark.js";
@@ -177,13 +178,22 @@ const firstCaveWallPalettes = {
   gravel: [colorPair("#30383c", "#344e3d"), colorPair("#252f35", "#293f32"), colorPair("#424d4e", "#566d4b")],
   earth: [colorPair("#35383a", "#374b3b"), colorPair("#2a2e35", "#2b3d31"), colorPair("#484b4d", "#5e6b4c")],
 };
-const undergroundTilePalettes = {
-  shale: ["#283147", "#455066", "#20283c", "#65768a"],
-  strata: ["#2c2d46", "#49495f", "#24243b", "#6a6b84"],
+// Local stone colors only. Keep character, ore, light and water colors independent.
+function mineralRamp(upper, lower) {
+  const pairs = upper.map((hex, i) => colorPair(hex, lower[i]));
+  return Array.from({length: MINERAL_STEPS + 1}, (_, step) =>
+    pairs.map(pair => mixPair(pair, step / MINERAL_STEPS)));
+}
+const dungeonRock = {
+  stone: mineralRamp(["#292b48", "#464664", "#1e213b", "#6c698e"], ["#302b47", "#544666", "#242039", "#806e90"]),
+  shale: mineralRamp(["#2a304a", "#484e68", "#23273e", "#6a748d"], ["#302f4a", "#524b66", "#26243b", "#79738c"]),
+  strata: mineralRamp(["#302d49", "#4c4963", "#27233e", "#706b88"], ["#392d4a", "#5d4b68", "#2b223e", "#8d7691"]),
 };
-const undergroundWallPalettes = {
-  shale: ["#282b3c", "#222334", "#3b4050"],
-  strata: ["#2b293c", "#252235", "#41394f"],
+const dungeonWalls = {
+  masonry: mineralRamp(["#382a46", "#281f37", "#524161"], ["#402e46", "#2a1e35", "#634960"]),
+  stone: mineralRamp(["#2b263f", "#231f36", "#403755"], ["#362941", "#261d33", "#593d54"]),
+  shale: mineralRamp(["#2b2b40", "#232337", "#403f56"], ["#332c45", "#231e36", "#504054"]),
+  strata: mineralRamp(["#2f2941", "#282239", "#473b54"], ["#392943", "#281e36", "#594057"]),
 };
 const jungleCaveTilePalettes = {
   loam: ["#4e4234", "#705c44", "#342b23", "#9b845c"],
@@ -2222,14 +2232,15 @@ export function createRenderer(canvas) {
     const mixedRock = rockBlend !== null && (rock === MATERIAL.stone || rock === MATERIAL.deepstone);
     const texture = material === MATERIAL.stone && !jungleTempleBlock && !jungleCavernBlock && !(rockBlend > 0)
       ? firstCaveRockVariant(tx, ty) : null;
-    const deepTexture = material === MATERIAL.deepstone && !jungleTempleBlock && rockBlend === 1
-      ? undergroundRockVariant(tx, ty) : null;
+    const dungeon = rock === MATERIAL.deepstone && rockBlend === 1;
+    const deepTexture = dungeon ? undergroundRockVariant(tx, ty) : null;
+    const mineral = dungeon ? mineralDepth(seed, ty) : 0;
     const jungleTexture = jungleCavernBlock ? jungleCaveRockVariant(tx, ty) : null;
     const palette = jungleTempleBlock
       ? jungleTempleTilePalette
       : jungleTexture
         ? jungleCaveTilePalettes[jungleTexture]
-        : firstCaveTilePalettes[texture] ?? undergroundTilePalettes[deepTexture] ??
+        : firstCaveTilePalettes[texture] ?? (dungeon ? dungeonRock[deepTexture ?? 'stone'][mineral] : null) ??
           (mixedRock
             ? rockGradientPalettes[Math.round(clamp(rockBlend + (rock === MATERIAL.deepstone ? .035 : -.035), 0, 1) * ROCK_GRADIENT_STEPS)]
             : palettes[rock]);
@@ -2326,7 +2337,8 @@ export function createRenderer(canvas) {
       const dryAbove = top && isDryIslandCave(seed, ty - 1);
       const dryBelow = isDryIslandCave(seed, ty + 1);
       if (dryAbove || dryBelow) {
-        const rim = mixedRock ? mixPair(rockRimGradient, rockBlend) : rock === MATERIAL.deepstone ? "#6a587d" : "#657a7d";
+        const rim = dungeon ? (mineral > 8 ? "#997985" : "#806695") :
+          mixedRock ? mixPair(rockRimGradient, rockBlend) : rock === MATERIAL.deepstone ? "#6a587d" : "#657a7d";
         const width = 5 + Math.floor(variation * 11);
         const offset = variation < 0.5 ? 0 : TILE - width;
         if (dryAbove) {
@@ -2526,9 +2538,9 @@ export function createRenderer(canvas) {
     colorPair("#3a474b", "#526b48"),
   ];
   const undergroundWallGradient = [
-    colorPair("#2b343a", "#27253a"),
-    colorPair("#232d35", "#211e32"),
-    colorPair("#3a474b", "#3a334d"),
+    colorPair("#2b343a", dungeonWalls.stone[0][0]),
+    colorPair("#232d35", dungeonWalls.stone[0][1]),
+    colorPair("#3a474b", dungeonWalls.stone[0][2]),
   ];
 
   // Only bake opaque wall interiors. Keep transitions, hanging formations,
@@ -2565,6 +2577,7 @@ export function createRenderer(canvas) {
     const deepTexture = underground && undergroundBlend === 1
       ? undergroundRockVariant(tx, ty) : null;
     const masonry = underground && isDungeonMasonry(column, ty);
+    const mineral = underground ? mineralDepth(column, ty) : 0;
     const jungleMoss = jungleCave ? jungleMossProgress(ty) : 0;
     const jungleScripture = jungleCave ? jungleScriptureProgress(ty) : 0;
     const jungleDeep = jungleCave && ty >= JUNGLE_DEEPSTONE_ROW;
@@ -2579,12 +2592,13 @@ export function createRenderer(canvas) {
     const [base, shadow, grain] = wet && !pool
       ? palette
       : masonry
-        ? ["#342941", "#261e34", "#4b3c59"]
+        ? dungeonWalls.masonry[mineral]
         : jungleTemple
           ? ["#29382e", "#1a251f", "#4b664f"]
-        : undergroundBlend !== null && undergroundBlend > 0
-          ? (undergroundWallPalettes[deepTexture] ??
-            undergroundWallGradient.map((colors) => mixPair(colors, undergroundBlend)))
+        : undergroundBlend === 1 || mineral
+          ? dungeonWalls[deepTexture ?? 'stone'][mineral]
+        : undergroundBlend > 0
+          ? undergroundWallGradient.map((colors) => mixPair(colors, undergroundBlend))
           : underground
             ? ["#27253a", "#211e32", "#3a334d"]
             : jungleCave
@@ -2638,6 +2652,20 @@ export function createRenderer(canvas) {
         jungleTemple && detail > 0.7 ? "#6e6540" : grain,
         context,
       );
+      if (masonry) {
+        // Worn bevels catch the lamps. A few joints split where the mineral
+        // beds first push through the old masonry.
+        if (detail > .24) rect(tileX, tileY, 13, 1, grain, context);
+        if (detail < .11) {
+          rect(tileX + 4, tileY, 2, 4, shadow, context);
+          rect(tileX + 6, tileY + 4, 2, 2, shadow, context);
+          rect(tileX + 5, tileY + 6, 1, 4, shadow, context);
+          if (mineral > 8 && detail < .06) {
+            rect(tileX + 4, tileY, 1, 4, '#a05134', context);
+            rect(tileX + 6, tileY + 4, 1, 2, '#df8a4f', context);
+          }
+        }
+      }
       if (detail > 0.77) {
         rect(tileX + 7, tileY + 6, 7, 3, shadow, context);
         rect(tileX + 11, tileY + 9, 3, 2, shadow, context);
@@ -2671,6 +2699,24 @@ export function createRenderer(canvas) {
         rect(tileX + fleck, tileY + 10, firstCaveBackdrop ? 3 : 5,
           firstCaveBackdrop ? 1 : 3, shadow, context);
         rect(tileX + fleck + 2, tileY + 9, 3, 1, grain, context);
+      }
+      if (mineral) {
+        // A sloping, broken bed runs through adjacent wall tiles. Derive both
+        // ends from world coordinates so cached and live wall faces meet.
+        const drift = column * .35 + Math.sin(column * .46) * .73;
+        const bed = (ty + drift + 1000) % 4;
+        if (bed < 1.6 && detail < .82 * mineral / MINERAL_STEPS) {
+          const edge = Math.round(15 - bed * 9);
+          const slope = 3 + Math.round(Math.cos(column * .46) * 3);
+          const end = Math.max(0, edge - slope);
+          polygon([[tileX,tileY + edge],[tileX+16,tileY+end],
+            [tileX+16,tileY+Math.max(0,end-5)],[tileX+5,tileY+Math.max(0,edge-4)]], shadow, context);
+          if (edge > 4 && detail < .46) {
+            rect(tileX+1, tileY+edge-1, 5, 1, grain, context);
+            rect(tileX+6, tileY+Math.max(0,edge-1-Math.round(slope*.5)), 4, 1,
+              detail < .13 ? '#965032' : grain, context);
+          }
+        }
       }
       if (caveRock === "gravel") {
         for (let i = 0; i < 3; i++) {
@@ -2757,7 +2803,16 @@ export function createRenderer(canvas) {
     }
     if (detail < 0.72 || !tileAt(world, tx, ty + 1)) return;
     const floor = y + TILE;
-    if ((wet && abyss) || (underground && !masonry && detail > 0.94)) {
+    if (mineral > 6 && !masonry && detail > .94) {
+      // Small chips along the floor echo the wall veins without looking like
+      // another harvestable gem cluster or the boss's pointed attack marks.
+      const h = 4 + Math.round((detail - .94) * 76);
+      polygon([[x+1,floor],[x+4,floor-4],[x+8,floor-3],[x+11,floor-h],
+        [x+14,floor-2],[x+13,floor]], "#784032");
+      polygon([[x+6,floor],[x+11,floor-h],[x+10,floor-2]], "#dc753e");
+      rect(x+4, floor-4, 2, 1, "#ffc384");
+      rect(x+10, floor-h+1, 1, 2, "#ffac60");
+    } else if ((wet && abyss) || (underground && !masonry && detail > 0.94)) {
       polygon(
         [
           [x + 2, floor],
@@ -3605,7 +3660,7 @@ export function createRenderer(canvas) {
 
     if (recordTile) atmosphere.backdrop(ctx, world, bounds, weatherTime, conditions);
     if (!inTemple && !overview) {
-      if (!world.grid && bottom >= 466 && top <= 612) drawDungeonCrystals(ctx, rect, polygon, world, bounds, time, reducedMotion);
+      if (!world.grid && bottom >= 439 && top <= 612) drawDungeonCrystals(ctx, rect, polygon, world, bounds, time, reducedMotion);
       desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
       drawMarbleRoad(ctx, camera, world);
     }

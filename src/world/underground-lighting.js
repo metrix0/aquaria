@@ -1,3 +1,4 @@
+import { mineralFaces } from './dungeon-stone.js';
 import { runeValue } from '../gameplay/runes.js';
 import { DESERT, PYRAMIDS } from "./western-reaches.js";
 import { ROOT_GROVE, GATEKEEPER_ARENA } from "./island-cave.js";
@@ -154,9 +155,6 @@ const GEM_LIGHTS = Object.freeze({
   'yellow-gem': { level: 47, r: 255, g: 222, b: 65, offsetX: 0, offsetY: -9, radius: TILE * 3.5, alpha: .32 },
   'orange-gem': { level: 49, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 3.75, alpha: .34 },
 });
-
-// Light the mineral faces only where the original air openings expose them.
-const mineralFaces = [[67,482,44], [67,607,36], [94,606,36]];
 
 export function gemLightSources(world, bounds) {
   const { left = -Infinity, right = Infinity, top = -Infinity, bottom = Infinity } = bounds ?? {};
@@ -650,8 +648,8 @@ export function createUndergroundLight() {
       propagateColoredLight(world, player, startIndex, brazier.emitter);
     }
 
-    if (!world.grid && left < WEST_EXTENSION + 112 && left + width > WEST_EXTENSION + 45 &&
-        top < 625 && top + height > 467) {
+    if (!world.grid && left < WEST_EXTENSION + 184 && left + width > WEST_EXTENSION - 32 &&
+        top < 625 && top + height > 439) {
       const mineralLight = (tx, ty, level) => {
         const x = tx - left, y = ty - top;
         if (x < 0 || y < 0 || x >= width || y >= height) return;
@@ -660,7 +658,11 @@ export function createUndergroundLight() {
         lightCell(i, level);
         propagateColoredLight(world, player, i, { ...GEM_LIGHTS['orange-gem'], level });
       };
-      for (const [column, row, level] of mineralFaces) mineralLight(WEST_EXTENSION + column, row, level);
+      // The larger fans light their recess and the stone lip beneath.
+      // Keep the approach's small cracks dim and respect placed blocks.
+      for (const [column, row, level] of mineralFaces) {
+        mineralLight(WEST_EXTENSION + column, row, level + Math.max(0, Math.round((level - 30) * .55)));
+      }
       if (top + height > 590) {
         for (const mob of world.mobs ?? []) {
           if (mob.kind !== 'geode-maw' || !(mob.health > 0)) continue;

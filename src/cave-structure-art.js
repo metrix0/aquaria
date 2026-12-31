@@ -1,5 +1,5 @@
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleCaveStructure } from './jungle-cave-art.js';
-import { mineDecks } from './world/island-cave.js';
+import { GATEKEEPER_ARENA, mineDecks } from './world/island-cave.js';
 import { drawMinerLamp, drawPennant, drawSeal } from './relic-art.js';
 
 function hoist(rect, polygon, x, y, time) {
@@ -25,6 +25,30 @@ function hoist(rect, polygon, x, y, time) {
   rect(bx - 3, y - 55, 1, 5, '#c99056');
 }
 
+function dungeonLamp(rect, polygon, x, y, time) {
+  // The flame is at the existing lamp's light origin, inside a forged cage.
+  const steel = '#494054', brass = '#a57954';
+  rect(x-4, y-3, 9, 3, steel);
+  rect(x-3, y-4, 7, 1, brass);
+  rect(x-1, y-27, 3, 23, steel);
+  rect(x-1, y-26, 1, 20, '#8c6770');
+  rect(x-8, y-28, 11, 2, brass);
+  rect(x-7, y-26, 1, 3, '#795957');
+  rect(x-2, y-10, 5, 2, brass);
+  polygon([[x-13,y-23],[x-8,y-26],[x-5,y-26],[x-1,y-23]], '#896050');
+  rect(x-12, y-23, 10, 10, steel);
+  rect(x-11, y-22, 8, 8, '#b15630');
+  const flicker = Math.round(Math.sin(time*6+x)*.8 + Math.sin(time*10+x)*.4);
+  polygon([[x-10,y-15],[x-10,y-19],[x-8,y-18],[x-7+flicker,y-22],
+    [x-4,y-18],[x-5,y-15]], '#ffae49');
+  rect(x-8, y-18+flicker, 2, 4-flicker, '#fff5bf');
+  rect(x-12, y-23, 10, 1, '#e5ad67');
+  rect(x-12, y-14, 10, 1, '#cd8846');
+  rect(x-10, y-13, 6, 1, '#7b5450');
+  rect(x-10, y-21, 1, 7, '#7b4651');
+  rect(x-5, y-21, 1, 7, '#8c4941');
+}
+
 export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
   const { kind, postFeet = [0, 0] } = structure;
   if (JUNGLE_CAVE_STRUCTURE_KINDS.has(kind)) {
@@ -44,6 +68,8 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     drawMinerLamp(rect, x + 14, y - 11, false);
     polygon([[x - 24, y - 10], [x - 11, y - 3], [x - 12, y - 2], [x - 25, y - 8]], '#ad794f');
     polygon([[x - 28, y - 4], [x - 25, y - 11], [x - 20, y - 13], [x - 24, y - 8]], '#90878a');
+  } else if (kind === 'lamp' && structure.floor >= GATEKEEPER_ARENA.floor) {
+    dungeonLamp(rect, polygon, x, y, time);
   } else if (kind === 'lamp') {
     rect(x - 1, y - 23, 3, 23, '#664b43');
     rect(x - 7, y - 24, 9, 2, '#956749');
@@ -159,6 +185,15 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
     }
   } else {
     const arch = kind === 'arch' || kind === 'gate';
+    if (arch) {
+      // Recess the old arch into the masonry. Let the wall texture show
+      // through the shade under the keystone and along the two jambs.
+      polygon([[x-23,y],[x-23,y-46],[x-10,y-58],[x+11,y-58],[x+23,y-46],
+        [x+23,y]], '#0c0a1f73');
+      rect(x-17,y-45,4,45,'#0a0a1c88');
+      rect(x+14,y-45,4,45,'#0a0a1c88');
+      rect(x-16,y-46,34,4,'#09091e6e');
+    }
     if (kind === 'gate') {
       rect(x - 19, y - 45, 38, 45, '#211b2d');
       for (let bar = -16; bar <= 16; bar += 8) {
@@ -194,7 +229,15 @@ export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
         rect(x + side * 16 - 2, y - 55, 5, 2, '#926951');
         rect(x + side * 20 - 2, y - 52, 4, 2, '#846651');
       }
-      drawSeal(rect, x, y - 58, '#342843', '#ebb670', '#90edd4');
+      const encrusted = structure.floor >= 474;
+      drawSeal(rect, x, y - 58, '#342843', '#ebb670', encrusted ? '#ffad54' : '#90edd4');
+      if (encrusted) {
+        // The lower arches have started to split along the keystone.
+        polygon([[x+3,y-54],[x+7,y-62],[x+8,y-57],[x+14,y-59],[x+8,y-53]], '#a04b2f');
+        polygon([[x+4,y-54],[x+7,y-62],[x+6,y-55]], '#ffae57');
+        rect(x+8,y-57,3,1,'#f88741');
+        rect(x+6,y-49,1,2,'#cf7547');
+      }
       drawPennant(rect, x - 10, y - 50, time, -1, '#8b3d50', '#592e49', '#daa36b');
       if (kind === 'gate') drawSeal(rect, x + 1, y - 25, '#382938', '#b78556', '#e1b56b');
     }

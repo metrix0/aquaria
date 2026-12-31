@@ -1,13 +1,7 @@
 import { TILE, WEST_EXTENSION } from './world/generation.js';
 import { isDryIslandCave } from './world/island-cave.js';
+import { pockets } from './world/dungeon-stone.js';
 
-// These veins belong to the back wall. Use the same orange mineral as the
-// harvestable spears, but leave the bright tips and free-standing fans to them.
-const pockets = [
-  { x: 67, floor: 488, radius: 15, height: 18 },
-  { x: 67, floor: 612, radius: 5, height: 12, side: 1 },
-  { x: 94, floor: 612, radius: 5, height: 12, side: -1 },
-];
 const layers = new Map();
 const clips = new WeakMap();
 
@@ -37,7 +31,9 @@ function paintPocket(g, rect, polygon, pocket) {
     face('#e57835',p(.45,-.88),tip,ridge);
     face('#a74429',ridge,tip,p(.54,.53));
     if (w>5) {
-      face('#ffac60',p(.22,-.62),p(.44,-.9),p(.76,-.4),p(.45,-.66));
+      face('#ffac60',p(.22,-.62),p(.44,-.9),p(.82,-.32),p(.46,-.55));
+      face('#ffd590',p(.45,-.82),p(.77,-.4),p(.55,-.58));
+      face('#f68a42',p(.51,.72),p(.95,.04),p(.54,.46));
       face('#592a24',p(.29,-.81),p(.21,.11),p(.24,-.33));
       face('#41394f',p(-.06,-.84),p(.19,-.53),p(.06,.45),p(.24,.68),p(-.09,1));
     }
@@ -58,6 +54,60 @@ function paintPocket(g, rect, polygon, pocket) {
       const line = y-3*i;
       rect(x-width*.32+inset,line,width*.21,1,i%3 ? '#292638' : '#151927',g);
     }
+  }
+  if (pocket.seam) {
+    // Split the stone along the bedding plane. The occupied side of the
+    // fissure follows the roots, leaving the other face open above each tip.
+    const points = pocket.seam;
+    const [index, dx, dy] = pocket.spears[0];
+    const direction = Math.sign(dy);
+    // Extend the stone under the roots into the actual ceiling or floor.
+    // Its edge breaks at different heights and the vein is only exposed
+    // where the facing has flaked away.
+    const back = direction > 0 ? -pocket.height*TILE : 0;
+    const last = points.length-1;
+    const [left,ly] = points[0], [right,ry] = points[last];
+    face('#201b31', ...points, [right-8,ry-direction*19], [right-39,back],
+      [left+38,back], [left+18,ly-direction*31]);
+    for (let i=1; i<=last; i++) {
+      const [ax,ay] = points[i-1], [bx,by] = points[i];
+      const cut = direction * (i===index ? 40 : 15+i%3*7);
+      const bevel = [(ax+bx)*.5+4, (ay+by)*.5-cut];
+      const notch = [ax+(bx-ax)*.34, ay+(by-ay)*.34+direction*(i%2 ? 6 : -9)];
+      face('#171729', [ax,ay], [bx,by], bevel, [ax-8,ay-cut*.64]);
+      face('#33273e', [ax,ay],notch,[bx,by],[bx-6,by-cut*.28],bevel);
+      face('#453047', [ax,ay],notch,[bx-9,by-cut*.33],[bx,by]);
+      face('#281f36', [ax,ay],notch,[bx-7,by-cut*.09],[bx,by]);
+      face('#9d422b', [ax,ay],[notch[0],notch[1]-direction*2],notch);
+      if (i%2) face('#e57835',notch,[bx-7,by-cut*.09],[notch[0]+5,notch[1]-direction*2]);
+      if (i > 1 && i < last) {
+        face('#292037',bevel,[bx-4,by-cut*.5],[bx+24,back],[ax+29,back]);
+        face('#19162b',bevel,[bx-4,by-cut*.5],[bx+24,back]);
+        for (let j=0;j<6;j++) {
+          const w = 4+(j*13+i*5)%18;
+          rect(ax+4+(j*7)%22,bevel[1]-(j*4+2)*direction,w,1,j%3 ? '#34283c' : '#171728',g);
+        }
+      }
+    }
+    for (let i=pocket.spears.length-1; i>=0; i--) {
+      const [root, vx, vy, width] = pocket.spears[i];
+      const [x,y] = points[root];
+      blade(x,y,vx,vy,width);
+    }
+    const [x,y] = points[index];
+    // The nearest splinters cover the squared-off bases of the big blades.
+    face('#503343',[x-16,y],[x-5,y+direction*7],[x+4,y],[x+12,y+direction*4],
+      [x+20,y-3*direction],[x,y-7*direction]);
+    face('#322638',[x-19,y-3*direction],[x+3,y-4*direction],[x+8,y+direction*3],[x-6,y]);
+    if (pocket.light[2] > 30) {
+      blade(x-8,y,dx*.28-9,dy*.26,3);
+      blade(x+5,y,dx*.3+12,dy*.34,4);
+      for (let i=0; i<9; i++) {
+        const [u,v] = points[(i+index)%points.length];
+        rect(u+(i*13)%19-10,v+(i*7)%9-4,1+i%3,1,i%3 ? '#d47344' : '#ffca78',g);
+      }
+    }
+    return;
   }
   if (pocket.side) {
     g.scale(pocket.side,1);
@@ -129,8 +179,8 @@ function paintPocket(g, rect, polygon, pocket) {
 }
 
 export function drawDungeonCrystals(ctx, rect, polygon, world, bounds, time, reducedMotion) {
-  if (world.grid || bounds.bottom <= 470 || bounds.top >= 612 ||
-      bounds.right <= WEST_EXTENSION+52 || bounds.left >= WEST_EXTENSION+100 ||
+  if (world.grid || bounds.bottom <= 439 || bounds.top >= 612 ||
+      bounds.right <= WEST_EXTENSION-32 || bounds.left >= WEST_EXTENSION+183 ||
       !ctx.canvas?.ownerDocument || typeof Path2D !== 'function') return;
   const {left,right,top,bottom,materials} = bounds;
   for (const pocket of pockets) {
@@ -171,10 +221,10 @@ export function drawDungeonCrystals(ctx, rect, polygon, world, bounds, time, red
     }
     ctx.save();
     ctx.clip(path);
-    ctx.globalAlpha *= pocket.side ? .53 : .72;
+    ctx.globalAlpha *= pocket.seam ? Math.min(.82, (pocket.light[2]-8)/44) : pocket.side ? .67 : .8;
     ctx.drawImage(layer,first*TILE,(floor-height)*TILE);
     // Ember flecks drift off the warmest seam, confined to its own opening.
-    if (!pocket.side && !reducedMotion) {
+    if (!pocket.side && !pocket.seam && !reducedMotion) {
       for (let i = 0; i < 12; i++) {
         const age = (time * (.12 + (i%3)*.026) + i*.381) % 1;
         ctx.globalAlpha = .58*Math.sin(Math.PI*age);

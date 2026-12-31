@@ -1,25 +1,43 @@
-import { ZONES } from './world/zones.js';
+import { zoneAt, ZONES } from './world/zones.js';
+import { TILE } from './world/generation.js';
+import { GATEKEEPER_ARENA } from './world/island-cave.js';
+import { gatekeeperBypass } from './gameplay/enemies/gatekeeper.js';
 
 export const ENTRY_DELAY = 650;
 export const GLOBAL_COOLDOWN = 6000;
 export const ZONE_COOLDOWN = 30000;
 
+// Use the same threshold as the Gatekeeper's grab. Both exits start level
+// with the arena floor. Beyond them, swimming or digging between galleries
+// must not count as leaving the dungeon. Audio still uses the terrain zone.
+export function titleZoneAt(player, world) {
+  const region = zoneAt(player);
+  if (region === 'underground' || gatekeeperBypass(player)) {
+    return world.gatekeeperDefeated ? 'underground' : null;
+  }
+  return region;
+}
+
 // A candidate must remain stable before becoming the current zone. A pending
 // title is discarded when the player leaves; titles never queue up behind it.
 export function createZoneTracker(initialZone) {
   let current = initialZone, candidate = initialZone, since = 0, pending = null;
-  let lastTitle = -Infinity;
+  let lastTitle = -Infinity, silentEntry = false;
   const shownAt = new Map();
   return {
-    update(zone, now) {
+    update(zone, now, player) {
       if (zone !== candidate) {
         candidate = zone;
         since = now;
+        // A warp straight to the lower rooms skips the gate. Check only at
+        // crossing time, so a quick descent during the delay still announces.
+        silentEntry = zone === 'underground' && player &&
+          player.y > (GATEKEEPER_ARENA.floor + 12) * TILE; // Below the first cross gallery.
         pending = null;
       }
       if (candidate !== current && now - since >= ENTRY_DELAY) {
         current = candidate;
-        pending = !Object.hasOwn(ZONES, current) || now - (shownAt.get(current) ?? -Infinity) < ZONE_COOLDOWN
+        pending = silentEntry || !Object.hasOwn(ZONES, current) || now - (shownAt.get(current) ?? -Infinity) < ZONE_COOLDOWN
           ? null : current;
       }
       if (pending && pending === candidate && now - lastTitle >= GLOBAL_COOLDOWN) {

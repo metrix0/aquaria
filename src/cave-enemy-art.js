@@ -868,57 +868,43 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   }
 
   const archer = mob.kind === 'archer';
-  const armored = mob.kind === 'armored-skeleton';
-  const greatsword = mob.kind === 'greatsword';
-  if (greatsword) {
-    drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving);
+  if (mob.kind === 'armored-skeleton') {
+    drawArmoredSkeleton(ctx, rect, polygon, mob, time);
+    return;
+  }
+  if (mob.kind === 'greatsword') {
+    drawGreatswordSkeleton(ctx, rect, polygon, mob, time, moving);
     return;
   }
   if (mob.kind === 'hammer') {
-    drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving);
+    drawHammerSkeleton(ctx, rect, polygon, mob, time, moving);
     return;
   }
   if (mob.kind === 'false-wayfarer') {
     drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving);
     return;
   }
-  const bone = armored ? '#b5ae9e' : '#e3cfaf';
+  const bone = '#e3cfaf';
   const shade = '#918578';
-  const cloth = armored ? '#3b424d' : archer ? '#5e6363' : '#755652';
-  if (armored) ctx.scale(1.77, 1.71);
-
+  const cloth = archer ? '#5e6363' : '#755652';
   const { step, liftL, liftR, bob } = skeletonGait(mob, time);
   // Keep the waist attached as the knees bend. Weapon pivots stay fixed
   // relative to the collision box throughout an attack.
-  const rise = mob.minerSwing != null || windingUp || mob.flail ? 0 : bob;
-  polygon([[-5,-6-rise],[-1,-6-rise],[-1-step,-1-liftL],[-5-step,-1-liftL]], armored ? '#5b6573' : cloth);
-  polygon([[1,-6-rise],[5,-6-rise],[6+step,-1-liftR],[2+step,-1-liftR]], armored ? '#4c5563' : shade);
+  const rise = mob.minerSwing != null || windingUp ? 0 : bob;
+  polygon([[-5,-6-rise],[-1,-6-rise],[-1-step,-1-liftL],[-5-step,-1-liftL]], cloth);
+  polygon([[1,-6-rise],[5,-6-rise],[6+step,-1-liftR],[2+step,-1-liftR]], shade);
   rect(-6 - step, -2 - liftL, 5, 2, shade);
   rect(1 + step, -2 - liftR, 5, 2, bone);
   ctx.translate(0, -rise);
   rect(-5, -16, 10, 11, cloth);
-  if (armored) {
-    // Iron chestplate & riveted waist
-    rect(-5, -16, 10, 10, '#4f5866');
-    rect(-4, -15, 8, 4, '#6d7988');
-    rect(-1, -15, 2, 8, '#8d99a8');
-    rect(-4, -8, 8, 2, '#3d4552');
-    // Shoulder pads (pauldrons)
-    polygon([[-7, -17], [-3, -17], [-2, -13], [-7, -13]], '#5b6573');
-    rect(-7, -17, 4, 1, '#99a6b8');
-    polygon([[1, -17], [7, -17], [7, -13], [2, -13]], '#6d7988');
-    rect(2, -17, 5, 1, '#b1bdcf');
-    rect(5, -19, 1, 2, '#cfd8e3');
-  } else {
-    rect(0, -15, 2, 8, bone);
-    rect(-3, -14, 6, 1, shade);
-    rect(-3, -11, 7, 1, bone);
-    rect(-2, -8, 6, 1, shade);
-  }
+  rect(0, -15, 2, 8, bone);
+  rect(-3, -14, 6, 1, shade);
+  rect(-3, -11, 7, 1, bone);
+  rect(-2, -8, 6, 1, shade);
   rect(-5, -23, 10, 7, shade);
   rect(-4, -24, 8, 7, bone);
-  rect(0, -21, 2, 2, armored ? '#ff7357' : '#392f39');
-  rect(4, -21, 1, 2, armored ? '#ff7357' : '#392f39');
+  rect(0, -21, 2, 2, '#392f39');
+  rect(4, -21, 1, 2, '#392f39');
   rect(-1, -17, 5, 2, bone);
   rect(-1, -18, 4, 1, shade);
 
@@ -952,75 +938,6 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
       rect(nock + 13, -15, 2, 3, mob.windup < .13 ? '#fff6bd' : '#a7afba');
     } else rect(bowX - 2, -19, 1, 11, '#ccc0b1');
     rect(bowX, -14, 2, 2, bone);
-  } else if (armored) {
-    // Horned steel helmet
-    rect(-6, -24, 12, 4, '#596370');
-    rect(-4, -26, 8, 3, '#7b8796');
-    polygon([[-5, -24], [-9, -28], [-7, -30], [-4, -25]], '#d8cfb8');
-    polygon([[4, -24], [8, -28], [6, -30], [3, -25]], '#e6dec9');
-    rect(-5, -24, 10, 1, '#b2c2be');
-    rect(1, -25, 2, 4, '#c18953');
-    rect(1, -24, 1, 2, '#ffd289');
-
-    const drawChain = (x0, y0, x1, y1, links) => {
-      for (let i = 1; i < links; i++) {
-        const t = i / links;
-        rect(Math.round(x0 + (x1 - x0) * t) - 1, Math.round(y0 + (y1 - y0) * t) - 1, 2, 2, i % 2 ? '#8f9cab' : '#5e6875');
-      }
-    };
-    const drawSpikedBall = (bx, by) => {
-      const rx = Math.round(bx);
-      const ry = Math.round(by);
-      rect(rx - 3, ry - 3, 6, 6, '#4f5866');
-      rect(rx - 2, ry - 2, 4, 4, '#7d8999');
-      rect(rx - 1, ry - 1, 2, 2, '#b6c2d1');
-      rect(rx, ry - 4, 1, 1, '#d8e0eb');
-      rect(rx, ry + 3, 1, 1, '#d8e0eb');
-      rect(rx - 4, ry, 1, 1, '#d8e0eb');
-      rect(rx + 3, ry, 1, 1, '#d8e0eb');
-    };
-
-    const wind = Math.min(1, (mob.morningstarWindup ?? 0) / MORNINGSTAR_WINDUP);
-    const handX = mob.flail ? 8 : 6;
-    const handY = -12 - Math.round(wind * 3);
-    const grip = (tipX, tipY) => {
-      polygon([[3,-15],[handX+1,handY-1],[handX+1,handY+1],[3,-12]], '#6d7988');
-      ctx.save();
-      ctx.translate(handX, handY);
-      ctx.rotate(Math.atan2(tipY - handY, tipX - handX));
-      rect(-1, -1, 6, 2, '#7a5438');
-      rect(4, -1, 1, 2, '#9aa7b8');
-      ctx.restore();
-      rect(handX - 1, handY - 1, 3, 3, '#4f5866');
-      rect(handX - 1, handY - 1, 3, 1, '#b2c2be');
-    };
-    if (mob.flail) {
-      const t = Math.min(1, mob.flail.progress);
-      const reach = Math.sin(t * Math.PI) * MORNINGSTAR_MAX_RANGE;
-      // The simulation measures reach from the skeleton's center, not its hand.
-      const bx = Math.cos(mob.flail.angle) * reach / 1.77;
-      const by = (armoredSkeletonSpec.centerY + Math.sin(mob.flail.angle) * reach) / 1.71;
-      const tipX = handX + 5 * Math.cos(mob.flail.angle);
-      const tipY = handY + 5 * Math.sin(mob.flail.angle);
-      grip(tipX, tipY);
-      drawChain(tipX, tipY, bx, by, Math.max(3, Math.ceil(Math.hypot(bx - tipX, by - tipY) / 2)));
-      drawSpikedBall(bx, by);
-    } else if (mob.morningstarWindup != null) {
-      const spin = Math.PI * (.5 - 3.75 * wind);
-      const tipX = handX + 5 * Math.sin(Math.PI * wind);
-      const tipY = handY + 5 * Math.cos(Math.PI * wind);
-      grip(tipX, tipY);
-      const radius = 3 + 5 * wind;
-      const bx = tipX + Math.cos(spin) * radius;
-      const by = tipY + Math.sin(spin) * radius;
-      drawChain(tipX, tipY, bx, by, 5);
-      drawSpikedBall(bx, by);
-    } else {
-      const sway = Math.round(step * .5);
-      grip(handX, handY + 5);
-      drawChain(handX, handY + 5, handX + sway, handY + 8, 3);
-      drawSpikedBall(handX + sway, handY + 8);
-    }
   } else {
     rect(-7, -23, 13, 3, '#9d784b');
     rect(-4, -25, 8, 3, '#b69159');
@@ -1049,17 +966,259 @@ function linkedBones(rect, polygon, sx, sy, ex, ey, wx, wy, upper, lower) {
   rect(ex-1, ey-1, 2, 2, upper);
 }
 
-function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
+// The larger sentries are drawn in articulated pieces on the same pixel grid.
+// Two rows of each breastplate sit behind the jaw so the skull can move freely.
+const sentryColors = {
+  X: '#211d2d', x: '#362c3c',
+  // Bone in shadow, weathered ivory and polished edges.
+  u: '#756272', s: '#ac9587', b: '#d8cfb8', B: '#f8e8c6',
+  // Tempered iron, leather and brass fittings.
+  d: '#303043', m: '#4f5866', M: '#778396', L: '#aab5c4', W: '#d8e0eb',
+  r: '#693e38', a: '#ae7141', A: '#eab96a', v: '#463451', V: '#78486c',
+};
+
+// Bake only the rigid pieces once. Pose, chain and hit effects stay dynamic.
+function sentryPiece(rows) {
+  const runs = [];
+  for (const [y, row] of rows.entries()) {
+    for (let x = 0; x < row.length;) {
+      let end = x + 1;
+      while (row[end] === row[x]) end++;
+      if (row[x] !== '.') runs.push([x, y, end - x, sentryColors[row[x]]]);
+      x = end;
+    }
+  }
+  let sprite;
+  return (ctx, rect, left, top) => {
+    if (ctx.drawImage && typeof OffscreenCanvas !== 'undefined') {
+      if (!sprite) {
+        sprite = new OffscreenCanvas(Math.max(...rows.map(r => r.length)), rows.length);
+        const brush = sprite.getContext('2d');
+        for (const [x, y, w, color] of runs) {
+          brush.fillStyle = color;
+          brush.fillRect(x, y, w, 1);
+        }
+      }
+      const smoothing = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, left, top);
+      ctx.imageSmoothingEnabled = smoothing;
+    } else {
+      for (const [x, y, w, color] of runs) rect(left + x, top + y, w, 1, color);
+    }
+  };
+}
+
+const bareSkull = sentryPiece([
+  '...XXXXXX...',
+  '..XbbBsBBX..',
+  '.XsbbbbsBBX.',
+  'XusbbbsbBBBX',
+  'XusbbbbsbsbX',
+  'XusxXXXsbXX.',
+  '.XuXXXXbbXX.',
+  '..XubbbsXBs.',
+  '...XusbsbXb.',
+  '....sXxXxX..',
+  '....Xubbbs..',
+]);
+
+const bareRibs = sentryPiece([
+  '...ssus.....',
+  '.sbBBBbbbsb.',
+  'ubusssbXXbbX',
+  '.sbbsXbBbXbs',
+  '..sXuXsXsbb.',
+  '..sbbbsbb.b.',
+  '..u.uss.Xb..',
+  '...sbsbbs...',
+  '....us......',
+  '..bsusXbs...',
+  '..ussbbbs...',
+  '...uX..u....',
+]);
+
+// A beaten brow band over a low, soot-stained skull.
+const smithSkull = sentryPiece([
+  '..Aa...XX.....',
+  '..raXXXLLWX...',
+  '...raMMLMmmX..',
+  '.XdmmMMmmmmX..',
+  'XdraamrAaraAX.',
+  'XmmmdussbbbX..',
+  '.XdmXXsXsXX...',
+  '.XdrXXXXbXX...',
+  '..XdubbsXbb...',
+  '...XusbXsbX...',
+  '....uXxXxX....',
+  '....Xussbb....',
+]);
+
+const smithHarness = sentryPiece([
+  'L....L.........',
+  '.LM.XMX....X...',
+  '.XMMmmXXdmmMX..',
+  '.XLLLLLMXXdmMX.',
+  'XmMMMmmXaXbXmdX',
+  'XmdmaXdsaAbbsXX',
+  '.XddXsbbXsaXbX.',
+  '..XsXussbXXas..',
+  '...XrsbbbsbrX..',
+  '...XarrraAarX..',
+  '...XvVVvrarvX..',
+  '..XvVvvVvXrvX..',
+  '..XvvXvVVvXXX..',
+  '..XvX.XvVvX....',
+  '.XvX..XvvX.....',
+  '.......XvX.....',
+]);
+
+// Swept horns frame a recessed visor over the warden's exposed jaw.
+const wardenSkull = sentryPiece([
+  '............A......',
+  '.b........XALX...B.',
+  '.sb....XXmMLLmx.bB.',
+  '.ubB.XdmMMmALmXsb..',
+  '..sbbsdmMMmALmbbX..',
+  '...urAmdmmmaMmaX...',
+  '....XmmLLLLAALMX...',
+  '....XdrsXxxaxXX....',
+  '.....XmXXXXbXX.....',
+  '.....XmusbsXbs.....',
+  '......XusbsbXb.....',
+  '.......uXxXxX......',
+  '.......Xusbbs......',
+]);
+
+const wardenPlate = sentryPiece([
+  '......xxx.......',
+  '...XdrVvvVVXMX..',
+  '..XLLLLXXXvMLMX.',
+  '.XMMmmmdXrAXmmX.',
+  'XdmmdmmXmMaLLmdX',
+  'XraaAaXmMmMMLmX.',
+  '.XdmmXdmMMMLMX..',
+  '..XddXddmMLMmX..',
+  '...XrarrArarX...',
+  '...XmvvaAavmX...',
+  '..XmmXvVVvXLmX..',
+  '..XddXvVvX.dX...',
+  '.....XvvvX......',
+  '......XvX.......',
+]);
+
+function heavyLegs(rect, polygon, gait, offset) {
+  for (const side of [-1, 1]) {
+    const rear = side < 0;
+    const foot = (rear ? -4 : 3) + side * gait.step;
+    const y = -(rear ? gait.liftL : gait.liftR);
+    const hip = side * 3, knee = foot + 1 - y;
+    linkedBones(rect, polygon, hip, -9 + offset, knee, y - 5, foot, y - 1,
+      rear ? sentryColors.u : sentryColors.s, sentryColors.d);
+    rect(foot-2, y-5, 4, 4, rear ? sentryColors.d : sentryColors.m);
+    rect(foot-1, y-5, 4, 2, rear ? sentryColors.m : sentryColors.M);
+    rect(foot+1, y-5, 2, 1, rear ? sentryColors.M : sentryColors.L);
+    rect(foot-2, y-2, 5, 2, rear ? sentryColors.d : sentryColors.m);
+    rect(foot-2, y-1, 6, 1, sentryColors.d);
+    rect(foot+1, y-2, 3, 1, rear ? sentryColors.m : sentryColors.M);
+  }
+}
+
+function drawArmoredSkeleton(ctx, rect, polygon, mob, time) {
+  const gait = skeletonGait(mob, time);
+  const rise = mob.morningstarWindup != null || mob.flail ? 0 : gait.bob;
+  const step = gait.step;
+  ctx.scale(1.77, 1.71);
+  heavyLegs(rect, polygon, gait, -rise);
+  ctx.translate(0, -rise);
+  // The tattered mantle hangs off the back shoulder, clear of the chain.
+  const hem = -9 - Math.round(Math.sin(time * 3 + (mob.phase ?? 0)) + step * .6);
+  polygon([[-6,-16],[-3,-16],[-4,-6],[hem+2,-4],[hem+2,-7],[hem-2,-5]], '#463451');
+  polygon([[-6,-16],[-5,-14],[hem,-7],[hem-1,-7]], '#78486c');
+  linkedBones(rect, polygon, -5, -14, -7, -11, -6-step, -8, '#4f5866', '#a6948b');
+  rect(-7-step, -9, 3, 3, '#756272');
+  rect(-7-step, -9, 3, 1, '#d8cfb8');
+  wardenPlate(ctx, rect, -8, -18);
+  wardenSkull(ctx, rect, -9, -28);
+  rect(0, -20, 2, 1, '#ff7357');
+  rect(3, -20, 1, 1, '#ff7357');
+  if (mob.morningstarWindup != null) rect(1, -20, 1, 1, '#fff0af');
+
+  const drawChain = (x0, y0, x1, y1, links) => {
+    for (let i = 1; i < links; i++) {
+      const t = i / links;
+      rect(Math.round(x0 + (x1 - x0) * t) - 1, Math.round(y0 + (y1 - y0) * t) - 1, 2, 2, i % 2 ? '#8f9cab' : '#5e6875');
+    }
+  };
+  const drawSpikedBall = (bx, by) => {
+    const rx = Math.round(bx);
+    const ry = Math.round(by);
+    rect(rx - 3, ry - 2, 6, 4, '#343649');
+    rect(rx - 2, ry - 3, 4, 6, '#4f5866');
+    rect(rx - 2, ry - 2, 4, 3, '#7d8999');
+    rect(rx - 1, ry - 1, 2, 2, '#343649');
+    rect(rx - 1, ry - 1, 1, 1, '#eab96a');
+    // Keep the angled spikes inside the same seven-pixel contact radius.
+    for (const side of [-1, 1]) {
+      const tip = side * 4;
+      polygon([[rx-1,ry+side*2],[rx,ry+tip],[rx+1,ry+side*2]], '#d8e0eb');
+      polygon([[rx+side*2,ry-1],[rx+tip,ry],[rx+side*2,ry+1]], '#d8e0eb');
+      rect(rx+side*2, ry-3, 1, 2, '#aab5c4');
+      rect(rx+side*2, ry+1, 1, 2, '#7d8999');
+    }
+  };
+
+  const wind = Math.min(1, (mob.morningstarWindup ?? 0) / MORNINGSTAR_WINDUP);
+  const handX = mob.flail ? 8 : 7;
+  const handY = -12 - Math.round(wind * 3);
+  const grip = (tipX, tipY) => {
+    linkedBones(rect, polygon, 3, -14, 5, handY + 1, handX, handY, '#4f5866', '#b9a78d');
+    ctx.save();
+    ctx.translate(handX, handY);
+    ctx.rotate(Math.atan2(tipY - handY, tipX - handX));
+    rect(-1, -1, 6, 2, '#7a5438');
+    rect(4, -1, 1, 2, '#9aa7b8');
+    ctx.restore();
+    rect(handX - 1, handY - 1, 3, 3, '#4f5866');
+    rect(handX - 1, handY - 1, 3, 1, '#b2c2be');
+  };
+  if (mob.flail) {
+    const t = Math.min(1, mob.flail.progress);
+    const reach = Math.sin(t * Math.PI) * MORNINGSTAR_MAX_RANGE;
+    // The simulation measures reach from the skeleton's center, not its hand.
+    const bx = Math.cos(mob.flail.angle) * reach / 1.77;
+    const by = (armoredSkeletonSpec.centerY + Math.sin(mob.flail.angle) * reach) / 1.71;
+    const tipX = handX + 5 * Math.cos(mob.flail.angle);
+    const tipY = handY + 5 * Math.sin(mob.flail.angle);
+    grip(tipX, tipY);
+    drawChain(tipX, tipY, bx, by, Math.max(3, Math.ceil(Math.hypot(bx - tipX, by - tipY) / 2)));
+    drawSpikedBall(bx, by);
+  } else if (mob.morningstarWindup != null) {
+    const spin = Math.PI * (.5 - 3.75 * wind);
+    const tipX = handX + 5 * Math.sin(Math.PI * wind);
+    const tipY = handY + 5 * Math.cos(Math.PI * wind);
+    grip(tipX, tipY);
+    const radius = 3 + 5 * wind;
+    const bx = tipX + Math.cos(spin) * radius;
+    const by = tipY + Math.sin(spin) * radius;
+    drawChain(tipX, tipY, bx, by, 5);
+    drawSpikedBall(bx, by);
+  } else {
+    const sway = Math.round(step * .5);
+    grip(handX, handY + 5);
+    drawChain(handX, handY + 5, handX + sway, handY + 8, 3);
+    drawSpikedBall(handX + sway, handY + 8);
+  }
+}
+
+function drawHammerSkeleton(ctx, rect, polygon, mob, time, moving) {
   const bone = '#cbc2ad';
   const boneHi = '#e4dcc9';
   const shade = '#8a7f72';
-  const cavity = '#231c24';
-  const ironDark = '#3a424f';
+  const ironDark = '#303043';
   const ironMid = '#586373';
   const ironLit = '#8d99a8';
   const ironEdge = '#c4cfd9';
-  const cloth = '#393446';
-  const clothLit = '#554d66';
   const bronze = '#a67b46';
 
   const winding = (mob.windup ?? 0) > 0;
@@ -1076,58 +1235,14 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
 
   ctx.scale(1.77, 1.71);
 
-  // Heavy iron-greaved skeletal legs & stomping boots
-  for (const side of [-1, 1]) {
-    const rear = side < 0;
-    const foot = (rear ? -3 : 4) + side * gait.step;
-    const y = -(rear ? gait.liftL : gait.liftR);
-    const hip = side * 3;
-    polygon([[hip-2, -9+torsoOffset], [hip+2, -9+torsoOffset],
-      [foot+2, y-3], [foot-2, y-3]], rear ? shade : bone);
-    rect(foot-3, y-5, 5, 3, rear ? ironDark : ironMid);
-    rect(foot-3, y-2, 6, 2, rear ? ironMid : ironLit);
-  }
-
-  // Tattered dungeon tabard, pelvis & bronze-buckled belt
-  rect(-5, -10 + torsoOffset, 10, 3, cloth);
-  rect(-2, -9 + torsoOffset, 4, 4, clothLit);
-  rect(-5, -11 + torsoOffset, 10, 2, '#5a4332');
-  rect(-1, -11 + torsoOffset, 2, 2, bronze);
-
-  // Broad hunched ribcage & heavy shoulder frame
-  rect(-6, -18 + torsoOffset, 12, 7, cloth);
-  rect(-1, -18 + torsoOffset, 2, 7, shade);
-  for (const ry of [-17, -15, -13]) {
-    rect(-4, ry + torsoOffset, 3, 1, bone);
-    rect(1, ry + torsoOffset, 3, 1, boneHi);
-    rect(-3, ry + 1 + torsoOffset, 2, 1, cavity);
-    rect(1, ry + 1 + torsoOffset, 2, 1, cavity);
-  }
-  // Spiked iron pauldron on lead shoulder
-  polygon([[-7, -19 + torsoOffset], [-2, -19 + torsoOffset], [-1, -15 + torsoOffset], [-7, -15 + torsoOffset]], ironDark);
-  polygon([[1, -19 + torsoOffset], [7, -19 + torsoOffset], [7, -14 + torsoOffset], [2, -15 + torsoOffset]], ironMid);
-  rect(2, -19 + torsoOffset, 5, 1, ironEdge);
-  polygon([[4, -19 + torsoOffset], [6, -22 + torsoOffset], [7, -19 + torsoOffset]], ironLit);
-
-  // Heavy skull & horned iron war-helm with glowing ember eyes
-  const headY = torsoOffset;
-  rect(-5, -25 + headY, 10, 7, shade);
-  rect(-4, -26 + headY, 8, 7, bone);
-  // Jaw & teeth
-  rect(-2, -19 + headY, 6, 2, boneHi);
-  rect(0, -19 + headY, 1, 1, cavity);
-  rect(2, -19 + headY, 1, 1, cavity);
-  // Riveted iron brow-helm & short curved horns
-  rect(-6, -26 + headY, 12, 3, ironDark);
-  rect(-5, -27 + headY, 10, 2, ironMid);
-  rect(-4, -27 + headY, 8, 1, ironEdge);
-  polygon([[-5, -25 + headY], [-8, -28 + headY], [-6, -29 + headY], [-4, -26 + headY]], bone);
-  polygon([[4, -25 + headY], [7, -28 + headY], [5, -29 + headY], [3, -26 + headY]], boneHi);
-  // Glowing eyes (flare gold-amber during windup/slam)
-  const eyeColor = winding || slamming ? '#ffd089' : '#ff6b4a';
-  rect(0, -23 + headY, 2, 2, eyeColor);
-  rect(4, -23 + headY, 2, 2, eyeColor);
-  rect(4, -23 + headY, 1, 1, '#fff2cf');
+  heavyLegs(rect, polygon, gait, torsoOffset);
+  smithHarness(ctx, rect, -8, -20 + torsoOffset);
+  const lean = winding ? Math.round(-2 * lift + 3 * snap) : slamming ? Math.round(1 - recover) : 0;
+  smithSkull(ctx, rect, -6 + lean, -27 + torsoOffset);
+  const eye = winding || slamming ? '#ffd089' : '#ff6b4a';
+  rect(lean, -20 + torsoOffset, 2, 1, eye);
+  rect(3 + lean, -20 + torsoOffset, 1, 1, eye);
+  if (winding) rect(1 + lean, -20 + torsoOffset, 1, 1, '#fff2cf');
 
   // Massive two-handed dungeon warhammer with overhead windup & ground-slam arc
   let handX = 6;
@@ -1159,12 +1274,23 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   rect(-1, -15, 1, 22, '#9c6e4b');
   rect(-1, -2, 2, 2, bronze);
   rect(-1, 5, 2, 2, bronze);
+  rect(-2, 2, 4, 3, '#604638');
   rect(-1, 3, 3, 2, bone);
+  rect(-1, -2, 3, 3, '#8c6345');
   rect(-1, -1, 3, 2, boneHi);
   // Heavy beveled iron-and-stone maul head
   rect(-6, -21, 12, 7, ironDark);
   rect(-5, -20, 10, 5, ironMid);
-  rect(-5, -20, 10, 2, ironEdge);
+  rect(-5, -20, 10, 1, ironLit);
+  rect(-6, -21, 2, 7, ironMid);
+  rect(3, -21, 3, 7, ironMid);
+  rect(3, -21, 3, 1, ironEdge);
+  rect(5, -20, 1, 5, ironLit);
+  rect(-2, -21, 4, 7, ironDark);
+  rect(-1, -21, 2, 7, bronze);
+  rect(-1, -21, 2, 1, '#f1c883');
+  rect(-2, -19, 4, 3, '#69442c');
+  rect(-1, -19, 2, 2, '#eab96a');
   if (winding && mob.windup <= hammerSkeletonSpec.bracedWindup) {
     rect(-6, -21, 12, 2, '#f39446');
     rect(-5, -21, 10, 1, '#fff1ac');
@@ -1185,21 +1311,25 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
 }
 
 function drawGreatswordBlade(rect, polygon) {
-  rect(-4, -1, 2, 2, '#5a6370');
-  rect(-2, -1, 3, 2, '#634435');
-  rect(1, -4, 2, 8, '#6e7987');
-  rect(1, -3, 1, 6, '#b7c2cc');
-  rect(3, -2, 14, 4, '#6b7785');
-  rect(3, -2, 14, 2, '#bcc7cf');
-  rect(4, -1, 11, 1, '#e8eff2');
-  polygon([[17, -2], [21, 0], [17, 2]], '#dce5ea');
+  // A shallow bronze crossguard and a chipped steel cutting edge.
+  rect(-5, -1, 2, 2, '#bf9359');
+  rect(-3, -1, 5, 2, '#654645');
+  polygon([[2,-3],[5,-2],[17,-2],[21,0],[17,2],[5,2],[2,3]], '#536076');
+  polygon([[3,-1],[5,-2],[17,-2],[21,0],[17,0],[5,0]], '#b9c6d2');
+  rect(5, -2, 4, 1, '#f3ebda');
+  rect(10, -2, 5, 1, '#dae3e8');
+  rect(5, 0, 10, 1, '#768196');
+  polygon([[17,-2],[21,0],[17,2],[18,0]], '#dce5ea');
+  polygon([[0,-4],[2,-4],[4,0],[2,4],[0,4],[1,0]], '#8e6951');
+  rect(1, -3, 1, 6, '#d5aa69');
+  rect(1, -1, 3, 2, '#604342');
+  rect(2, -1, 1, 1, '#f8cd80');
 }
 
-function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
+function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, moving) {
   const bone = '#dfd6be';
   const boneHi = '#f0ead8';
   const shade = '#94887a';
-  const cavity = '#261e24';
   const swing = mob.greatswordSwing;
   const winding = Boolean(swing && swing.windup > 0) || mob.windup > 0;
   const swinging = Boolean(swing && swing.windup === 0);
@@ -1211,39 +1341,34 @@ function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   for (const side of [-1, 1]) {
     const hip = side * 3, foot = hip + side * gait.step;
     const y = -(side < 0 ? gait.liftL : gait.liftR);
-    const knee = Math.round((hip+foot)/2) - y;
+    const knee = Math.round((hip+foot)/2) + 1 - y;
     const tint = side < 0 ? shade : bone;
     linkedBones(rect, polygon, hip, -9-gait.bob, knee, y-5, foot, y-1, tint, tint);
-    rect(foot-2, y-2, side < 0 ? 4 : 5, 2, tint);
-    rect(knee-1, y-5, 2, 1, side < 0 ? bone : boneHi);
+    rect(foot-1, y-2, 3, 2, tint);
+    rect(foot+2, y-1, 2, 1, side < 0 ? shade : boneHi);
+    rect(knee-1, y-6, 3, 2, tint);
+    rect(knee, y-6, 2, 1, side < 0 ? bone : boneHi);
+    rect(knee-1, y-4, 2, 1, side < 0 ? '#756272' : shade);
   }
   ctx.translate(0, -gait.bob);
 
-  // Pelvis & exposed spine + open ribcage (unarmored skeleton)
-  rect(-4, -10, 8, 2, bone);
-  rect(-3, -9, 6, 1, shade);
-  rect(-1, -17, 2, 8, shade);
-  rect(-1, -16, 1, 6, bone);
-  rect(-5, -17, 10, 2, bone);
-  rect(-4, -17, 8, 1, boneHi);
-  for (const ry of [-15, -13, -11]) {
-    rect(-4, ry, 3, 1, bone);
-    rect(1, ry, 3, 1, bone);
-    rect(-3, ry + 1, 2, 1, cavity);
-    rect(1, ry + 1, 2, 1, cavity);
-  }
-
-  // Bare skull with no helmet and one glowing crimson eye
-  rect(-5, -24, 10, 6, shade);
-  rect(-4, -25, 8, 7, bone);
-  rect(-3, -25, 6, 2, boneHi);
-  rect(-2, -18, 6, 2, bone);
-  rect(0, -18, 1, 1, cavity);
-  rect(2, -18, 1, 1, cavity);
-  // Left/rear socket empty hollow, right/leading socket lit with one red eye
-  rect(0, -22, 2, 2, cavity);
-  rect(3, -22, 2, 2, winding || swinging ? '#ff3a3a' : '#d62229');
-  rect(4, -22, 1, 1, '#ff8b82');
+  // Arch the spine into the windup. The weapon pivot stays in simulation space.
+  const progress = swinging ? Math.min(1, swing.elapsed / GREATSWORD_SWING_DURATION) : 0;
+  const front = !swinging || swing.phase % 2 === 0;
+  const lean = Math.sin(progress * Math.PI) * (front ? 1 : -1);
+  const head = 1 + Math.round(lean);
+  // Reach forward for balance as the blade trails, folding the free arm
+  // into the ribcage as the blade cuts in front of the body.
+  const wristX = Math.round(7 - gait.step - lean * 2);
+  const wristY = Math.round(-10 - lean * 2);
+  linkedBones(rect, polygon, 3, -15, 4, -11, wristX, wristY, shade, bone);
+  rect(wristX - 1, wristY, 3, 2, shade);
+  rect(wristX, wristY, 2, 1, bone);
+  rect(wristX + 1, wristY + 2, 1, 1, shade);
+  bareRibs(ctx, rect, -6, -19);
+  bareSkull(ctx, rect, -5 + head, -26);
+  rect(head - 1, -21, 2, winding || swinging ? 2 : 1, winding || swinging ? '#ff3a3a' : '#d62229');
+  rect(head, -21, 1, 1, '#ff8b82');
 
   // Greatsword pose: drags behind on the ground when idle/moving, cleaves front/back in swings
   let pivotX = -5;
@@ -1251,12 +1376,10 @@ function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   const dragAngle = Math.PI - Math.asin((10 + gait.bob) / 21);
   let angle = dragAngle;
   if (swinging) {
-    const progress = Math.min(1, swing.elapsed / GREATSWORD_SWING_DURATION);
-    const front = swing.phase % 2 === 0;
     // Reach horizontal on the damage frame (30%). Each backswing passes
     // through the same overhead pose instead of swapping the hand sideways.
     const finish = swing.phase === GREATSWORD_SWING_COUNT - 1 && progress > .5;
-    const sweep = finish ? -1 : (front ? 1 : -1) * Math.sin(progress * Math.PI);
+    const sweep = finish ? -1 : lean;
     const lower = finish ? (progress * 2 - 1) ** 2 : 0;
     pivotX = 4 * sweep - lower;
     pivotY = -19 + 6 * sweep * sweep + 3 * lower;
