@@ -14,6 +14,28 @@ export function skyBodyX(width, progress) {
   return Math.round(width * (.86 - .72 * progress));
 }
 
+// Group equal brightness across all visible blocks so the draw count
+// stays constant along a long shoreline.
+function floorBands() {
+  const count = TILE / 2;
+  return Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    return { clip: new Path2D(), opacity: .22 * t * t * (3 - 2 * t) };
+  });
+}
+
+// Even-odd clipping cuts each smaller rectangle out of the previous one.
+// Taper into the ground and uphill edges, but keep flat seams continuous.
+function addFloorFace(bands, x, y, uphillLeft, uphillRight) {
+  for (let i = 0; i < bands.length; i++) {
+    const left = uphillLeft ? i : 0;
+    const width = TILE - left - (uphillRight ? i : 0);
+    const height = TILE - 2 * i;
+    bands[i].clip.rect(x + left, y, width, height);
+    if (i) bands[i - 1].clip.rect(x + left, y, width, height);
+  }
+}
+
 // Trace from the surface even when it is offscreen. Project onto the
 // first solid face and keep the water beneath a roof in shadow.
 export function sunlitClips(world, camera, surface) {
@@ -30,8 +52,10 @@ export function sunlitClips(world, camera, surface) {
       open.rect(x, surface, TILE, depth);
     }
     if (depth < limit && tileAt(world, tx, WATER_ROW + depth / TILE)) {
-      floor ??= new Path2D();
-      floor.rect(x, surface + depth, TILE, TILE);
+      floor ??= floorBands();
+      const above = WATER_ROW + depth / TILE - 1;
+      addFloorFace(floor, x, surface + depth,
+        !waterTileAt(world, tx - 1, above), !waterTileAt(world, tx + 1, above));
     }
   }
   return { open, floor };
@@ -237,16 +261,16 @@ export function createOceanEffects(canvas, ctx) {
       const tile = (open || floor) && texture(t);
       const light = oceanLight(conditions);
       const start = -(Math.round(camera.x) % PERIOD);
-      function project(clip, opacity) {
-        if (!clip || !tile) return;
+      function project(clip, opacity, rule = "nonzero") {
+        if (!clip || !tile || !opacity) return;
         ctx.save();
-        ctx.clip(clip);
+        ctx.clip(clip, rule);
         ctx.globalAlpha = opacity * light;
         for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x, surface);
         ctx.restore();
       }
       project(open, .13);
-      project(floor, .3);
+      floor?.forEach(({ clip, opacity }) => project(clip, opacity, "evenodd"));
     }
     drawWake(ctx, ripples, camera, surface, elapsed, world);
     ctx.restore();

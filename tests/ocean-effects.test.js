@@ -25,7 +25,7 @@ test('sunlight fades in cloudy weather, rain and darkness', () => {
   assert.ok(brightness('night') > brightness('storm'));
 });
 
-test('caustics stop at dry pockets and the first submerged block, even below an offscreen roof', t => {
+function mockPaths(t) {
   const original = globalThis.Path2D;
   t.after(() => {
     if (original) globalThis.Path2D = original;
@@ -35,14 +35,44 @@ test('caustics stop at dry pockets and the first submerged block, even below an 
     rects = [];
     rect(...args) { this.rects.push(args); }
   };
+}
+
+test('caustics stop at dry pockets and the first submerged block, even below an offscreen roof', t => {
+  mockPaths(t);
   const world = basin();
   const camera = { x: 0, width: 3 * TILE, height: 160 };
   const { open, floor } = sunlitClips(world, camera, 10);
   assert.deepEqual(open.rects, [[TILE, 10, TILE, 2 * TILE], [2 * TILE, 10, TILE, 3 * TILE]]);
-  assert.deepEqual(floor.rects, [[TILE, 10 + 2 * TILE, TILE, TILE]]);
+  assert.deepEqual(floor[0].clip.rects[0], [TILE, 10 + 2 * TILE, TILE, TILE]);
+  for (const { clip } of floor) {
+    for (const [x, y, w, h] of clip.rects) {
+      assert.ok(x >= TILE && x + w <= 2 * TILE && y === 10 + 2 * TILE && h <= TILE);
+    }
+  }
   assert.equal(sunlitClips(world, camera, -60).open, undefined);
   world.grid[world.cols * (WATER_ROW + 2) + 1] = MATERIAL.air;
   assert.deepEqual(sunlitClips(world, camera, -60).open.rects, [[TILE, -60, TILE, 224]]);
+});
+
+test('floor caustics fade down and into steps without dimming flat seams', t => {
+  mockPaths(t);
+  const world = basin();
+  world.grid[world.cols * (WATER_ROW + 1)] = MATERIAL.sand;
+  world.grid[world.cols * (WATER_ROW + 2) + 2] = MATERIAL.sand;
+  const { floor } = sunlitClips(world, { x: TILE, width: 2 * TILE, height: 160 }, -2 * TILE);
+  function opacityAt(x, y) {
+    const hits = floor.filter(({ clip }) => clip.rects.filter(([l, top, w, h]) =>
+      x >= l && x < l + w && y >= top && y < top + h).length % 2);
+    assert.equal(hits.length, 1);
+    return hits[0].opacity;
+  }
+  const peak = opacityAt(TILE - 1, 0);
+  assert.ok(peak > 0 && peak < .3);
+  assert.equal(opacityAt(TILE, 0), peak);
+  assert.ok(peak > opacityAt(TILE, TILE / 2) && opacityAt(TILE, TILE / 2) > 0);
+  assert.equal(opacityAt(TILE, TILE - 1), 0);
+  assert.ok(peak > opacityAt(3, 0) && opacityAt(3, 0) > 0);
+  assert.equal(opacityAt(0, 0), 0);
 });
 
 test('swimmer wakes scale with entry speed, stay in world space and reset without a false splash', () => {
