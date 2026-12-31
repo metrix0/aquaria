@@ -54,7 +54,7 @@ export function bindInput(canvas, camera, actions) {
       return;
     }
     if (panel === 'items-panel' || panel === 'bug-report-panel' || panel === 'developer-contact-panel') return;
-    if (footerShortcuts && code === 'Tab' && !event.shiftKey && (!panel || (panel === 'backpack-panel' && !actions.chestOpen()))) {
+    if (code === 'Tab' && !event.shiftKey && (!panel || (panel === 'backpack-panel' && !actions.chestOpen()))) {
       event.preventDefault();
       if (!event.repeat) actions.backpack();
       return;

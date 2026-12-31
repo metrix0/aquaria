@@ -60,7 +60,7 @@
         </div>
       </section>
       <section class="inventory" aria-label="Hotbar">
-        <button id="craft-hint" class="craft-hint" type="button" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C" hidden>
+        <button id="craft-hint" class="craft-hint" type="button" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C" hidden>
           <span class="craft-hint-keyboard">Press <kbd>C</kbd> to craft</span>
           <span class="craft-hint-touch">Tap to craft</span>
         </button>
@@ -155,7 +155,7 @@
           </div>
           <button id="customize" class="customize" aria-haspopup="dialog" aria-controls="customize-panel" aria-keyshortcuts="V"><kbd>V</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button>
           <button id="backpack" class="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab"><kbd>Tab</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button>
-          <button id="craft" class="craft" aria-haspopup="dialog" aria-controls="craft-panel" aria-keyshortcuts="C"><kbd>C</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button>
+          <button id="craft" class="craft" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C"><kbd>C</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button>
           <button id="hide-cave-shadows" class="shadows" type="button" aria-label="Hide cave shadows" aria-pressed="false">Shadows</button>
           <div class="god-mode-anchor">
             <button id="god-mode" class="god-mode" type="button" aria-pressed="false" aria-keyshortcuts="G"><kbd>G</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#shield"/></svg>God mode</button>
@@ -224,8 +224,19 @@
       <div id="rune-offers"></div>
     </dialog>
 
-    <dialog id="backpack-panel" aria-labelledby="backpack-title">
-      <div class="dialog-head"><h2 id="backpack-title">Backpack</h2><button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button><button data-close aria-label="Close inventory" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
+    <dialog id="backpack-panel" aria-label="Inventory and crafting">
+      <div class="dialog-head">
+        <h2 id="backpack-title" hidden>Chest</h2>
+        <button type="button" id="inventory-focus" aria-controls="inventory-pane" aria-keyshortcuts="Tab">
+          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#backpack"/></svg>
+          Inventory <kbd>Tab</kbd>
+        </button>
+        <button type="button" id="craft-focus" aria-controls="craft-panel" aria-keyshortcuts="C">
+          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#hammer"/></svg>
+          <span id="craft-title">Crafting</span> <kbd>C</kbd>
+        </button>
+        <button type="button" data-close aria-label="Close inventory" autofocus><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#x"/></svg></button>
+      </div>
       <section class="chest-storage" id="chest-storage" aria-labelledby="chest-storage-title" hidden>
         <div class="chest-storage-head">
           <h3 id="chest-storage-title">Chest storage</h3><span id="chest-count"></span>
@@ -235,60 +246,61 @@
         <p id="chest-status" role="status"></p>
       </section>
       <h3 class="chest-backpack-label" id="chest-backpack-label" hidden>Your backpack</h3>
-      <div class="backpack-body">
-      <aside id="rune-inventory" aria-label="Active runes and effects" hidden></aside>
-      <div class="backpack-layout">
-        <div class="backpack-storage">
-          <section aria-labelledby="backpack-hotbar-label"><h3 id="backpack-hotbar-label">Hotbar</h3><div id="backpack-hotbar" class="backpack-slots"></div></section>
-          <section aria-label="Backpack storage"><div id="backpack-slots" class="backpack-slots"></div></section>
+      <section id="inventory-pane" class="backpack-body" aria-label="Inventory">
+        <div class="backpack-layout">
+          <div class="backpack-storage">
+            <section aria-labelledby="backpack-hotbar-label"><h3 id="backpack-hotbar-label">Hotbar</h3><div id="backpack-hotbar" class="backpack-slots"></div></section>
+            <section aria-labelledby="pack-label"><h3 id="pack-label">Backpack <span id="pack-count"></span></h3><div id="backpack-slots" class="backpack-slots"></div></section>
+          </div>
+          <div class="backpack-equipment">
+            <section aria-labelledby="backpack-gear-label">
+              <h3 id="backpack-gear-label">Equipment</h3>
+              <ul class="gear-slots">
+                <li><button type="button" class="slot" id="backpack-head-slot" data-group="head" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-head-label">Head</span></li>
+                <li><span class="slot" aria-hidden="true"><span id="backpack-armor" aria-hidden="true" hidden></span></span><span id="backpack-chest-label">Chest</span></li>
+                <li><span class="slot" aria-hidden="true"></span><span>Legs</span></li>
+                <li><button type="button" class="slot" id="backpack-feet-slot" data-group="feet" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-feet-label">Feet</span></li>
+                <li><button type="button" class="slot" id="backpack-ring-slot" data-group="ring" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-ring-label">Ring</span></li>
+                <li><button type="button" class="slot" id="backpack-offhand-slot" data-group="offhand" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-offhand-label">Off-hand</span></li>
+              </ul>
+            </section>
+            <section aria-labelledby="backpack-accessories-label">
+              <h3 id="backpack-accessories-label">Accessories</h3>
+              <ul class="gear-slots">
+                <li><button type="button" class="slot" id="backpack-addon-head-slot" data-group="addon-head" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-head-label">Head</span></li>
+                <li><button type="button" class="slot" id="backpack-addon-chest-slot" data-group="addon-chest" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-chest-label">Chest</span></li>
+                <li><button type="button" class="slot" id="backpack-addon-legs-slot" data-group="addon-legs" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-legs-label">Legs</span></li>
+                <li><button type="button" class="slot" id="backpack-addon-feet-slot" data-group="addon-feet" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-feet-label">Feet</span></li>
+                <li><button type="button" class="slot" id="backpack-addon-hands-slot" data-group="addon-hands" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-hands-label">Hands</span></li>
+              </ul>
+            </section>
+          </div>
         </div>
-        <div class="backpack-equipment">
-          <section aria-labelledby="backpack-gear-label">
-            <h3 id="backpack-gear-label">Equipment</h3>
-            <ul class="gear-slots">
-              <li><button type="button" class="slot" id="backpack-head-slot" data-group="head" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-head-label">Head</span></li>
-              <li><span class="slot" aria-hidden="true"><span id="backpack-armor" aria-hidden="true" hidden></span></span><span id="backpack-chest-label">Chest</span></li>
-              <li><span class="slot" aria-hidden="true"></span><span>Legs</span></li>
-              <li><button type="button" class="slot" id="backpack-feet-slot" data-group="feet" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-feet-label">Feet</span></li>
-              <li><button type="button" class="slot" id="backpack-ring-slot" data-group="ring" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-ring-label">Ring</span></li>
-              <li><button type="button" class="slot" id="backpack-offhand-slot" data-group="offhand" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-offhand-label">Off-hand</span></li>
-            </ul>
+        <div class="backpack-extras">
+          <button id="backpack-class" type="button" aria-haspopup="dialog" aria-controls="skilltree-panel" title="Open Skill Tree" hidden></button>
+          <aside id="rune-inventory" aria-label="Active runes and effects" hidden></aside>
+        </div>
+      </section>
+      <section id="craft-panel" aria-labelledby="craft-title">
+        <div class="craft-layout">
+          <section class="craft-library" aria-labelledby="recipe-list-title">
+            <h3 id="recipe-list-title">Recipes</h3>
+            <div id="craft-recipes" class="craft-recipes"></div>
           </section>
-          <section aria-labelledby="backpack-accessories-label">
-            <h3 id="backpack-accessories-label">Accessories</h3>
-            <ul class="gear-slots">
-              <li><button type="button" class="slot" id="backpack-addon-head-slot" data-group="addon-head" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-head-label">Head</span></li>
-              <li><button type="button" class="slot" id="backpack-addon-chest-slot" data-group="addon-chest" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-chest-label">Chest</span></li>
-              <li><button type="button" class="slot" id="backpack-addon-legs-slot" data-group="addon-legs" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-legs-label">Legs</span></li>
-              <li><button type="button" class="slot" id="backpack-addon-feet-slot" data-group="addon-feet" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-feet-label">Feet</span></li>
-              <li><button type="button" class="slot" id="backpack-addon-hands-slot" data-group="addon-hands" data-index="0"><span aria-hidden="true"></span><b aria-hidden="true"></b></button><span id="backpack-addon-hands-label">Hands</span></li>
-            </ul>
+          <section class="craft-detail" aria-labelledby="recipe-title">
+            <div class="craft-preview">
+              <span class="craft-preview-icon" aria-hidden="true"><span id="recipe-icon"></span></span>
+              <div><h3 id="recipe-title"></h3><p id="recipe-desc"></p><p id="recipe-requirement" hidden></p></div>
+            </div>
+            <h4>Materials</h4>
+            <ul id="recipe-cost"></ul>
+            <button id="craft-recipe" type="button" class="primary"></button>
+            <p id="craft-status" role="status"></p>
           </section>
         </div>
-      </div>
-      </div>
+      </section>
       <div id="inventory-drag" class="slot" hidden aria-hidden="true"><span></span><b></b></div>
       <div id="inventory-tooltip" role="tooltip" hidden><strong aria-hidden="true"></strong><small></small><em></em></div>
-    </dialog>
-
-    <dialog id="craft-panel" aria-labelledby="craft-title">
-      <div class="dialog-head"><h2 id="craft-title">Crafting</h2><button data-close aria-label="Close crafting"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button></div>
-      <div class="craft-layout">
-        <section class="craft-library" aria-labelledby="recipe-list-title">
-          <h3 id="recipe-list-title">Recipes</h3>
-          <div id="craft-recipes" class="craft-recipes"></div>
-        </section>
-        <section class="craft-detail" aria-labelledby="recipe-title">
-          <div class="craft-preview">
-            <span class="craft-preview-icon" aria-hidden="true"><span id="recipe-icon"></span></span>
-            <div><h3 id="recipe-title"></h3><p id="recipe-desc"></p><p id="recipe-requirement" hidden></p></div>
-          </div>
-          <h4>Materials</h4>
-          <ul id="recipe-cost"></ul>
-          <button id="craft-recipe" type="button" class="primary"></button>
-          <p id="craft-status" role="status"></p>
-        </section>
-      </div>
     </dialog>
 
     <dialog id="items-panel" aria-labelledby="items-title">

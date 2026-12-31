@@ -7,7 +7,7 @@ const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT
 let browser;
 try{
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break;}catch{} await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({headless:true,channel:'chrome'});
+ browser=await chromium.launch({headless:true,...(process.env.AQUARIA_CHROMIUM ? {executablePath:process.env.AQUARIA_CHROMIUM} : {channel:'chrome'})});
  const html=(await readFile('dist/index.html','utf8')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});
@@ -22,9 +22,10 @@ try{
    const {CORAL_OPEN_ID}=await import('/src/world/ocean-layout.js');
    let game=createGame(); game.inventory.hotbar.fill(null); game.inventory.backpack.fill(null);
    for(const [id,n] of [['wood',30],['rope-bundle',3],['iron',2],['cloth',4]])game.inventory.add(id,n);
-   const panel=document.querySelector('#craft-panel');
+   const panel=document.querySelector('#backpack-panel');
+   panel.dataset.pane='craft';
    let craft,station='workbench';
-   const inv=createInventoryUi(document.querySelector('#backpack-panel'),{getInventory:()=>game.inventory,getAddon:()=>null,onSelect:()=>{},getChest:()=>[]});
+   const inv=createInventoryUi(panel,{getInventory:()=>game.inventory,getAddon:()=>null,onSelect:()=>{},getChest:()=>[]});
    craft=createCraftingUi(panel,{makeItem:r=>{const ok=craftItem(game,r,station); if(ok){game=createGame(decodeSave(encodeSave(game)));craft.render(game,station);}return ok;}});
    window.qa={game:()=>game,complete(i){if(i===0)game.world.krakenDefeated=true;if(i===1)game.world.gatekeeperDefeated=true;if(i===2)game.world.harvested.add(CORAL_OPEN_ID);stepGame(game,{},1/60);inv.render(0);},learn(id){const slot=game.inventory.backpack.findIndex(s=>s?.id===id);if(slot>=0){game.inventory.hotbar[5]=game.inventory.backpack[slot];game.inventory.backpack[slot]=null;}const n=game.inventory.hotbar.findIndex(s=>s?.id===id);const result=useUtilityItem(game,n);inv.render(0);craft.render(game,station);return result;},open(){craft.render(game,station);panel.showModal();}};
    window.qa.open();
@@ -43,7 +44,7 @@ try{
    await page.locator('#craft-recipe').click();
    assert.ok(await page.evaluate(id=>window.qa.game().inventory.count(id),ids[i].replace('-recipe','')));
   }
-  await page.evaluate(()=>{document.querySelector('#craft-panel').close();document.querySelector('#explorers-map').hidden=false;});
+  await page.evaluate(()=>{document.querySelector('#backpack-panel').close();document.querySelector('#explorers-map').hidden=false;});
   const map=page.locator('#explorers-map img');
   assert.ok(await map.evaluate(async img=>{await img.decode();return img.naturalWidth===1152&&img.getBoundingClientRect().width<=innerWidth;}));
   assert.ok(await map.evaluate(img=>img.getBoundingClientRect().bottom < document.querySelector('#hotbar-slots').getBoundingClientRect().top), 'map must not overlap the hotbar');

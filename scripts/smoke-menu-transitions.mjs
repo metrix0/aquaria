@@ -52,7 +52,7 @@ try {
     await page.goto(base + '/');
     await page.locator('#hotbar-slots .slot').first().waitFor();
     for (const [button, panel] of [
-      ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#craft-panel'],
+      ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#backpack-panel'],
       ['#items', '#items-panel'], ['#teleport', '#teleport-panel'], ['#spawn', '#spawn-panel'],
       ['#drops', '#drops-panel'], ['#multiplayer', '#room-panel'], ['#pause', '#pause-panel'],
     ]) {
@@ -97,6 +97,26 @@ try {
     await settled(page, '#developer-contact-panel');
     await page.locator('#developer-contact-panel [data-close]').click();
     await page.locator('#developer-contact-panel').waitFor({ state: 'hidden' });
+
+    await page.goto(base + '/play');
+    await page.locator('#hotbar-slots .slot').first().waitFor();
+    await page.keyboard.press('Tab');
+    const inventory = page.locator('#backpack-panel[open]');
+    await inventory.waitFor();
+    await settled(page, '#backpack-panel');
+    assert.ok(await inventory.locator('#inventory-pane').isVisible());
+    assert.ok(await inventory.locator('#craft-panel').isVisible());
+    const openings = await transitionCount(page, 'backpack-panel');
+    await page.keyboard.press('c');
+    assert.ok(await inventory.locator('.recipe-tile:focus').isVisible());
+    await inventory.locator('.recipe-tile:has(.item-workbench)').click();
+    await page.keyboard.press('Tab');
+    assert.equal(await inventory.getAttribute('data-pane'), 'inventory');
+    await page.keyboard.press('c');
+    assert.equal(await inventory.locator('#recipe-title').textContent(), 'Workbench');
+    assert.equal(await transitionCount(page, 'backpack-panel'), openings);
+    await page.keyboard.press('c');
+    assert.equal(await inventory.count(), 0);
     assert.deepEqual(errors, []);
     console.log((reduced ? 'Reduced motion' : 'Default motion') + ': menus, popovers, icons, and navigation passed');
     await context.close();
@@ -112,6 +132,17 @@ try {
   await settled(mobile, '#pause-panel');
   await mobile.locator('#pause-panel [data-close]').tap();
   await mobile.locator('#pause-panel').waitFor({ state: 'hidden' });
+  await mobile.locator('[data-menu="backpack"]').tap();
+  await mobile.locator('#inventory-pane').waitFor();
+  assert.ok(await mobile.locator('#craft-panel').isHidden());
+  await mobile.locator('#craft-focus').tap();
+  await mobile.locator('#craft-panel').waitFor();
+  assert.ok(await mobile.locator('#inventory-pane').isHidden());
+  await mobile.locator('#backpack-panel [data-close]').tap();
+  await mobile.locator('[data-menu="craft"]').tap();
+  await mobile.locator('#craft-panel').waitFor();
+  await mobile.locator('#inventory-focus').tap();
+  await mobile.locator('#inventory-pane').waitFor();
   console.log('Touch screen: icon menu and dialog transition passed');
   await touch.close();
 } finally {

@@ -18,6 +18,7 @@ function withKeyboard(cleanPlay, run) {
     let panel = null;
     const input = bindInput(node, {}, {
       blocked: () => panel,
+      chestOpen: () => false,
       backpack: () => calls.push('backpack'),
       character: () => calls.push('character'),
       craft: () => calls.push('craft'),
@@ -56,21 +57,24 @@ test('God Mode and zoom shortcuts use Shift without toggling flight or repeating
   });
 });
 
-test('clean play keeps crafting and gameplay keys but disables other footer shortcuts', () => {
+test('clean play keeps inventory, crafting and gameplay keys but disables other footer shortcuts', () => {
   withKeyboard(true, ({ key, input, calls, setPanel }) => {
-    for (const code of ['Tab', 'KeyV', 'KeyG', 'KeyZ', 'KeyT', 'KeyB']) {
+    for (const code of ['KeyV', 'KeyG', 'KeyZ', 'KeyT', 'KeyB']) {
       key(code);
       key(code, { shiftKey: true });
     }
     key('Digit2');
     key('KeyD');
     key('KeyC');
-    setPanel('craft-panel');
+    setPanel('backpack-panel');
+    key('Tab');
+    key('Tab', { shiftKey: true });
+    key('KeyC');
     key('KeyV');
     setPanel('teleport-panel');
     key('Digit1');
     key('Numpad2');
-    assert.deepEqual(calls, [['select', 1], 'craft']);
+    assert.deepEqual(calls, [['select', 1], 'craft', 'backpack', 'craft']);
     assert.equal(input.sample().right, true);
   });
 });

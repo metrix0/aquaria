@@ -147,9 +147,11 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   };
   const chestStorage = panel.querySelector('#chest-storage');
   const chestCount = panel.querySelector('#chest-count');
+  const packCount = panel.querySelector('#pack-count');
   const collectAll = panel.querySelector('#chest-collect-all');
   const chestStatus = panel.querySelector('#chest-status');
   const close = panel.querySelector('[data-close]');
+  const inventoryFocus = panel.querySelector('#inventory-focus');
   const armorSlot = panel.querySelector('#backpack-armor').parentElement;
   const game = panel.parentElement;
   const tooltip = panel.querySelector('#inventory-tooltip');
@@ -332,7 +334,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (button && event.detail === 0) activate(button);
   });
   panel.addEventListener('keydown', (event) => {
-    if (event.target === close && event.code === 'ArrowDown') {
+    if ((event.target === close || event.target === inventoryFocus) && event.code === 'ArrowDown') {
       event.preventDefault();
       (chestId ? chestSlots : panelHotbar)[0].focus();
       return;
@@ -362,11 +364,12 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     else if (group === 'chest' && index >= 4 && event.code === 'ArrowDown') panelHotbar[index - 4].focus();
     else groups[group][index + direction]?.focus();
   });
-  panel.addEventListener('close', () => {
+  function clearSelection() {
     showTooltip(null);
     endGesture();
     pick(null);
-  });
+  }
+  panel.addEventListener('close', clearSelection);
   for (const [index, slot] of hudSlots.entries()) {
     slot.addEventListener('click', (event) => {
       onSelect(index);
@@ -376,11 +379,15 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   }
 
   return {
+    clearSelection,
     clearTooltip: () => showTooltip(null),
     showChest(chest) {
       chestId = chest?.id;
       chestStatus.textContent = '';
-      panel.querySelector('#backpack-title').textContent = chest?.name ?? 'Backpack';
+      const title = panel.querySelector('#backpack-title');
+      title.textContent = chest?.name ?? 'Chest';
+      title.hidden = !chest;
+      panel.setAttribute('aria-label', chest ? title.textContent : 'Inventory and crafting');
       chestStorage.hidden = !chest;
       panel.querySelector('#chest-backpack-label').hidden = !chest;
     },
@@ -390,6 +397,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
       drawSlots(hudSlots, hotbar, selected);
       drawSlots(panelHotbar, hotbar, selected);
       drawSlots(backpackSlots, backpack);
+      packCount.textContent = backpack.filter(Boolean).length + ' / ' + BACKPACK_SIZE;
       for (const [group, { slot, label, fallback, get }] of Object.entries(equipSlots)) {
         const equipped = get?.();
         drawSlots([slot], [equipped && { id: equipped.id, count: 1 }]);

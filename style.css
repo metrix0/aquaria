@@ -412,33 +412,61 @@ dialog p { font-size: 13px; color: var(--muted); }
 .character-swatch input:checked { border: 2px solid #f4e1b0; box-shadow: inset 0 0 0 1px var(--ink); }
 .character-swatch input:focus-visible, .character-fields select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #customize-panel .primary { width: 100%; }
-#backpack-panel { width: min(580px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: clamp(12px, 4vw, 20px); }
-#backpack-panel .dialog-head { justify-content: flex-end; margin-bottom: 8px; }
-#backpack-panel:not(:has(.chest-storage:not([hidden]))) #backpack-title { display: none; }
-#backpack-panel:has(.chest-storage:not([hidden])) .dialog-head { justify-content: space-between; }
-#backpack-class { margin-inline: auto 8px; color: inherit; background: #10232d; border: 1px solid #749d9d; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; min-height: 34px; cursor: pointer; }
-@media (min-width: 740px) and (min-height: 400px) {
-  #backpack-panel:has(#backpack-class:not([hidden])):not(:has(.chest-storage:not([hidden]))) {
-    overflow: visible;
-    margin-left: max(130px, calc((100% - 580px) / 2));
-    margin-right: auto;
-  }
-  #backpack-panel:not(:has(.chest-storage:not([hidden]))) #backpack-class {
-    position: absolute;
-    top: -1px;
-    right: calc(100% + 12px);
-    width: 112px;
-    margin: 0;
-  }
+/* Inventory and crafting share one modal. The same headings switch panes on small screens. */
+#backpack-panel {
+  --pack-pad: clamp(12px, 1.6vw, 20px);
+  width: min(1160px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  padding: 0; border-color: #64888a; scrollbar-color: #577779 #10232d;
+  background: radial-gradient(ellipse at top left, #193843, transparent 70%), #0b1c27;
+  box-shadow: inset 0 0 0 3px #0a1c27, 0 22px 70px #02080bd4;
+}
+#backpack-panel[open]:not(:has(.chest-storage:not([hidden]))) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#backpack-panel .dialog-head {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr;
+  position: sticky; top: 0; z-index: 1; margin: 0;
+  background: #0e202b; border-bottom: 1px solid var(--line);
+}
+#backpack-panel .dialog-head [data-close] {
+  position: absolute; right: 10px; padding: 6px; background: transparent; border-color: transparent;
+}
+#backpack-panel .dialog-head [data-close]:hover { background: #243e48; }
+#backpack-panel .dialog-head [aria-controls] {
+  display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 var(--pack-pad);
+  color: #b2cbc9; background: transparent; border: 0; border-radius: 0; font-weight: 600;
+}
+#backpack-panel .dialog-head [aria-controls]:hover { color: #fff8e8; }
+#backpack-panel .dialog-head [aria-pressed="true"] {
+  color: #ffe1a5; background: linear-gradient(90deg, #a47c4229, transparent);
+  box-shadow: inset 0 -2px var(--gold);
+}
+#backpack-panel .dialog-head kbd {
+  color: inherit; border: 1px solid #b0c3bd55; border-radius: 3px; background: #09182180;
+  padding: 3px 6px; font: 12px var(--mono);
+}
+#backpack-panel .dialog-head button:focus-visible { outline-offset: -4px; outline: 1px dotted currentColor; }
+#backpack-panel .recipe-tile:focus-visible { outline-offset: -3px; }
+.backpack-body, #craft-panel { padding: var(--pack-pad); min-width: 0; }
+#craft-panel { border-left: 1px solid var(--line); }
+.backpack-extras { display: flex; gap: 10px; align-items: flex-start; }
+.backpack-extras:has(> :not([hidden])) { margin-top: 15px; }
+#backpack-class {
+  color: var(--mint); background: #10232d; border: 1px solid #749d9d; border-radius: 4px;
+  font-size: 14px; font-weight: 500; min-height: 34px; padding: 4px 12px;
 }
 #backpack-class:hover, #backpack-class:focus-visible { border-color: #a5bfb9; }
-.backpack-layout { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 18px; }
-.backpack-layout h3 { margin: 0 0 7px; color: var(--muted); font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
-.backpack-equipment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.backpack-layout { display: grid; grid-template-columns: minmax(0, 1fr) 42%; gap: 18px; }
+.backpack-layout h3, .craft-library h3, .craft-detail h4 {
+  margin: 0 0 10px; color: var(--mint); font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .08em;
+}
+.backpack-equipment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .backpack-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
-#backpack-slots { margin-top: 12px; }
+#pack-label { margin-top: 19px; }
+#pack-count { float: right; color: var(--muted); font-weight: 400; }
 #backpack-panel .slot { width: 100%; height: auto; aspect-ratio: 1; padding: 0; background: #0b1d27; border-color: #43616a; }
 #backpack-panel button.slot { touch-action: none; user-select: none; }
+#backpack-panel button.slot:hover { border-color: #7eaea7; }
 #backpack-panel button.slot[data-filled] { background: #172e39; cursor: grab; }
 #backpack-panel button.slot[aria-pressed="true"] { border-color: var(--gold); }
 #backpack-panel button.slot[data-picked], #backpack-panel button.slot[data-drop-target] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); }
@@ -448,15 +476,19 @@ dialog p { font-size: 13px; color: var(--muted); }
 }
 #backpack-panel button.slot[data-compatible] .item { filter: brightness(1.25); }
 #backpack-panel button.slot[data-picked] .item { opacity: .6; }
-.gear-slots { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
-.gear-slots li { display: grid; grid-template-columns: 35px minmax(0, 1fr); gap: 7px; overflow-wrap: anywhere; align-items: center; color: var(--muted); font-size: 12px; }
+.gear-slots { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.gear-slots li { display: grid; grid-template-columns: 39px minmax(0, 1fr); gap: 7px; overflow-wrap: anywhere; align-items: center; color: var(--muted); font-size: 12px; }
 #backpack-panel #inventory-drag { position: fixed; z-index: 1; width: 42px; height: 42px; transform: translate(-50%, -50%); border-color: var(--mint); background: #172e39f5; pointer-events: none; }
 #inventory-tooltip { position: fixed; z-index: 2; pointer-events: none; display: grid; gap: 4px; width: max-content; max-width: min(230px, calc(100vw - 16px)); padding: 9px 11px; border: 1px solid #796846; border-radius: 4px; background: #0b1922; box-shadow: 0 5px 18px #02080bb3; }
 #game > #inventory-tooltip { z-index: 4; }
 #inventory-tooltip strong { color: var(--gold); font-size: 13px; }
 #inventory-tooltip small { color: var(--mint); font: 11px var(--mono); }
 #inventory-tooltip em { color: #d4dfd6; font-size: 12px; line-height: 1.35; }
-.chest-storage { padding: 12px; margin-bottom: 17px; border: 1px solid #8d6e4b; border-radius: 5px; background: #211f1c; }
+#backpack-panel:has(.chest-storage:not([hidden])) { width: min(580px, calc(100% - 24px)); }
+#backpack-panel:has(.chest-storage:not([hidden])) .dialog-head { display: flex; padding: 10px var(--pack-pad); }
+#backpack-title { font-size: 19px; }
+#backpack-panel .chest-backpack-label { margin: 0 var(--pack-pad); }
+.chest-storage { padding: 12px; margin: var(--pack-pad); border: 1px solid #8d6e4b; border-radius: 5px; background: #211f1c; }
 .chest-storage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 9px; }
 .chest-storage h3, .chest-backpack-label { margin: 0; font-size: 14px; }
 .chest-storage h3 { color: var(--gold); }
@@ -518,28 +550,40 @@ dialog p { font-size: 13px; color: var(--muted); }
 #items-status { margin: 8px 0 0; color: var(--mint); }
 #items-status:empty { margin: 0; }
 
-#craft-panel { width: min(640px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: clamp(12px, 4vw, 20px); overflow-y: auto; }
-.craft-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px; }
-.craft-library, .craft-detail { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 5px; background: #0c1c26; }
-.craft-library h3, .craft-detail h4 { margin: 0 0 11px; color: var(--muted); font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-.craft-recipes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.recipe-tile { position: relative; display: grid; grid-template-rows: 1fr auto; place-items: center; min-width: 0; aspect-ratio: 1; gap: 2px; padding: 6px 3px; border: 1px solid #42606b; border-radius: 4px; background: #132934; color: #c9d9d3; }
+.craft-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; }
+.craft-library, .craft-detail { min-width: 0; }
+.craft-detail {
+  display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--line); border-radius: 5px;
+  background: linear-gradient(#142d38, #0c1c26);
+}
+.craft-recipes {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  height: 322px; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding-right: 4px;
+  scrollbar-width: thin; scrollbar-color: #577779 #0c1c26;
+}
+.recipe-tile {
+  position: relative; display: grid; grid-template-rows: 1fr auto; place-items: center; min-width: 0;
+  min-height: 76px; gap: 3px; padding: 6px 3px; border: 1px solid #42606b; border-radius: 4px;
+  background: #132934; color: #d1dfd9;
+}
 .recipe-tile:hover { background: #203943; }
-.recipe-tile:not([data-ready]) > span { opacity: .45; }
-.recipe-tile[aria-pressed="true"] { border-color: var(--gold); background: #3a3128; color: #fff1d7; box-shadow: inset 0 0 0 1px #efc27e30; }
+.recipe-tile:not([data-ready]) { color: #a5b8b8; border-color: #304955; background: #10232e; }
+.recipe-tile:not([data-ready]):hover { background: #1a343f; border-color: #699297; }
+.craft-recipes .recipe-tile[aria-pressed="true"] { border-color: var(--gold); background: #3a3128; color: #fff1d7; box-shadow: inset 0 0 0 1px #efc27e30; }
 .recipe-tile[data-ready]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--mint); }
 .recipe-label { font-size: 11px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 .craft-preview { display: flex; gap: 12px; align-items: flex-start; }
 .craft-preview-icon { flex: 0 0 49px; height: 49px; display: grid; place-items: center; border: 1px solid #86694e; border-radius: 4px; background: #3a3128; }
 .craft-preview-icon .item { scale: 1.15; }
-.craft-preview h3 { margin: 0; font-size: 18px; }
+.craft-preview h3 { margin: 0; font-size: 18px; color: #ffe2ac; }
 .craft-preview p { margin: 4px 0 0; line-height: 1.35; }
 .craft-detail h4 { margin-top: 17px; }
 #recipe-cost { display: grid; gap: 5px; list-style: none; padding: 0; margin: 0 0 15px; }
-#recipe-cost li { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; background: #172e38; border-radius: 3px; font-size: 13px; }
+#recipe-cost li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; background: #172e38; border-radius: 3px; font-size: 13px; }
 #recipe-cost strong { color: var(--mint); font: 700 12px var(--mono); }
 #recipe-cost [data-missing] strong { color: #ffab96; }
-#craft-recipe { width: 100%; min-height: 37px; }
+#craft-recipe { margin-top: auto; width: 100%; min-height: 40px; font-size: 14px; }
+#craft-recipe:enabled:hover { background: #f6d498; }
 #craft-status { margin: 8px 0 0; color: var(--mint); }
 #craft-status:empty { margin: 0; }
 button.primary { background: #d7b47d; border: 1px solid #efc795; border-radius: 4px; color: #171a1c; font-weight: 700; padding: 8px 12px; }
@@ -654,11 +698,37 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .pause-footer { padding: 8px 18px; }
 }
 
-@media (max-width: 540px) {
-  .craft-layout { grid-template-columns: 1fr; gap: 8px; }
-  .craft-library, .craft-detail { padding: 10px; }
-  .craft-recipes { grid-template-columns: repeat(4, minmax(0, 66px)); }
-  .recipe-tile { min-height: 52px; }
+@media (max-width: 1100px) {
+  .craft-recipes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gear-slots li { grid-template-columns: 34px minmax(0, 1fr); }
+  .craft-layout { gap: 11px; }
+  .craft-detail { padding: 11px; }
+}
+@media (max-width: 959px) {
+  #backpack-panel { width: min(595px, calc(100% - 16px)); max-height: calc(100dvh - 16px); }
+  #backpack-panel[open]:not(:has(.chest-storage:not([hidden]))) { grid-template-columns: 100%; }
+  #backpack-panel[data-pane="inventory"] #craft-panel, #backpack-panel[data-pane="craft"] .backpack-body { display: none; }
+  #backpack-panel .dialog-head { grid-template-columns: 1fr 1fr 44px; }
+  #backpack-panel .dialog-head [aria-controls] { height: 49px; font-size: 16px; justify-content: center; gap: 7px; padding: 0 4px; }
+  #craft-panel { border: 0; }
+  .craft-recipes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (pointer: coarse), (max-width: 430px) {
+  #backpack-panel .dialog-head kbd { display: none; }
+}
+@media (max-width: 520px) {
+  .craft-layout { grid-template-columns: 100%; gap: 12px; }
+  .craft-recipes { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); height: clamp(158px, 30dvh, 240px); }
+  .recipe-tile { min-height: 74px; }
+  .backpack-equipment { margin-top: 6px; }
+}
+@media (max-height: 480px) {
+  #backpack-panel .dialog-head [aria-controls] { height: 42px; }
+  .craft-recipes { height: max(158px, calc(100dvh - 115px)); }
+  .craft-preview h3 { font-size: 16px; }
+  .craft-detail h4 { margin-block: 10px 5px; }
+  #recipe-cost { margin-bottom: 8px; }
+  #recipe-cost li { padding: 3px 6px; }
 }
 @media (max-width: 670px) {
   .inventory { --hotbar-slot-width: clamp(30px, 9.7vw, 48px); --hotbar-slot-gap: clamp(3px, 1vw, 5px); }
@@ -682,7 +752,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .inventory { padding-bottom: 8px; }
   .interact { bottom: 225px; }
 }
-@media (max-width: 490px) {
+@media (max-width: 520px) {
   .backpack-layout { grid-template-columns: 1fr; gap: 12px; }
   .gear-slots li { grid-template-columns: 30px minmax(0, 1fr); }
 }
@@ -694,9 +764,8 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .hud-above-hotbar { gap: 4px; margin-bottom: 5px; }
   .inventory { padding-bottom: 5px; }
   .slot { width: 39px; height: 32px; }
-  #backpack-panel .dialog-head { margin-bottom: 9px; }
   .backpack-slots { grid-template-columns: repeat(6, minmax(0, 35px)); }
-  #backpack-slots { margin-top: 7px; }
+  #pack-label { margin-top: 7px; }
   footer { min-height: 36px; padding-top: 3px; padding-bottom: 3px; }
 }
 
@@ -811,7 +880,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
 .mana-meter { margin-top:4px; }
 .mana-crest { color:#c8a5ff; font-size:18px; }
 #mana-fill { height:100%; width:100%; background:linear-gradient(90deg,#7152b9,#b99af4); }
-.stew-ingredients { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.stew-ingredients { display:grid; gap:8px; }
 .stew-ingredients select { min-width:0; flex:1; padding:8px; color:inherit; background:#233944; border:1px solid #68818b; border-radius:4px; }
 
 .mana-meter .health-number { width:7ch; color:#d7c5fa; }

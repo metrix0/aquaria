@@ -18,10 +18,7 @@
 .rune-card strong { font: 600 16px Georgia,serif; }
 .rune-card span { font: 12px/1.45 system-ui,sans-serif; color: #c1d4d7; }
 button.rune-card:is(:hover,:focus-visible) { border-color: var(--ink); background: #2b4550; }
-.backpack-body:has(#rune-inventory:not([hidden])) {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px;
-}
-#rune-inventory:not([hidden]) { display: grid; grid-template-columns: 30px; gap: 4px; }
+#rune-inventory:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
 .rune-token {
   position: relative; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid #476068; border-radius: 5px; background: #10232d; color: #dce9e6; cursor: help;
@@ -29,24 +26,17 @@ button.rune-card:is(:hover,:focus-visible) { border-color: var(--ink); backgroun
 .rune-token canvas { image-rendering: pixelated; }
 .rune-token:is(:hover, :focus-visible) { border-color: #a1d7c9; }
 .rune-tip {
-  display: none; position: absolute; left: calc(100% + 6px); top: 0; z-index: 4;
+  display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 4;
   width: max-content; max-width: min(205px, 55vw); pointer-events: none; text-align: left;
   padding: 8px 10px; border: 1px solid #638078; border-radius: 5px; background: #10212b;
   box-shadow: 0 4px 12px #04101680; font: 12px/1.4 system-ui, sans-serif;
 }
 .rune-tip strong { display: block; color: #f0d399; }
 .rune-token:is(:hover, :focus) .rune-tip { display: block; }
-@media (min-width: 740px) and (min-height: 400px) {
-  #backpack-panel:has(#rune-inventory:not([hidden])):not(:has(.chest-storage:not([hidden]))) {
-    overflow: visible; margin-left: max(130px, calc((100% - 580px) / 2)); margin-right: auto;
-  }
-  #backpack-panel:not(:has(.chest-storage:not([hidden]))) .backpack-body { display: block; }
-  #backpack-panel:not(:has(.chest-storage:not([hidden]))) #rune-inventory:not([hidden]) {
-    position: absolute; right: calc(100% + 12px); top: 0; width: 112px;
-    display: flex; flex-direction: row-reverse; flex-wrap: wrap;
-  }
-  #backpack-panel:has(#backpack-class:not([hidden])):not(:has(.chest-storage:not([hidden]))) #rune-inventory { top: 42px; }
-  .rune-token:is(:hover, :focus) { z-index: 3; }
+@media (max-width: 959px) {
+  .rune-token { position: static; }
+  #rune-inventory { position: relative; }
+  .rune-tip { max-width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #rune-panel[open] .rune-card { animation: rune-rise 260ms ease-out backwards; }

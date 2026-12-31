@@ -181,7 +181,10 @@ function craftingStation() {
 
 function inventoryChanged() {
   ui.select(selected);
-  if (ui.activePanel() === 'craft-panel') ui.updateCraft(game, craftingStation());
+  if (ui.activePanel() === 'backpack-panel') {
+    ui.updateBackpack(game);
+    if (!ui.openChestId()) ui.updateCraft(game, craftingStation());
+  }
   game.dirty = true;
   storeProgress();
 }
@@ -372,7 +375,6 @@ function switchView() {
   ui.close('rune-panel');
   bindRunes();
   ui.close('backpack-panel');
-  ui.close('craft-panel');
   ui.close('items-panel');
   ui.close('spawn-panel');
   ui.close('teleport-panel');
@@ -425,18 +427,12 @@ function restart() {
 const ui = createUI({
   beforePanel(id, source) {
     input.clear();
-    if (id === 'craft-panel') {
-      if (!game.progress.craftHintDismissed) {
-        game.progress.craftHintDismissed = true;
-        game.dirty = true;
-      }
-      craftingBench = source;
-      if ([WORKBENCH.id, FIREPLACE.id, CAULDRON.id].includes(source?.kind)) {
+    if (id === 'backpack-panel') {
+      craftingBench = source?.kind === 'chest' ? undefined : source;
+      if (craftingBench) {
         playSound('sfx.world.' + source.kind, { position: { x: source.x, y: source.y } });
       }
-      ui.updateCraft(game, craftingStation());
-    }
-    if (id === 'backpack-panel') {
+      if (source?.kind !== 'chest') ui.updateCraft(game, craftingStation());
       const firstOpen = source?.kind === 'chest' && !game.openedChests?.has(source.id);
       prepareChestLoot(game, source, room ? game.wayfarerPeers ?? [] : []);
       if (source?.kind === 'chest' && game.chests.has(source.id)) {
@@ -451,6 +447,12 @@ const ui = createUI({
       ui.select(selected);
     }
     if (id === 'customize-panel') ui.updateCustomize(game);
+    storeProgress();
+  },
+  dismissCraftHint() {
+    if (game.progress.craftHintDismissed) return;
+    game.progress.craftHintDismissed = true;
+    game.dirty = true;
     storeProgress();
   },
   leaveRune: () => runeSync?.cancel(),
@@ -681,7 +683,7 @@ const input = bindInput(canvas, camera, {
       }
       game.dirty = true;
     }
-    else if (item?.kind === WORKBENCH.id || item?.kind === FIREPLACE.id || item?.kind === CAULDRON.id) ui.open('craft-panel', item);
+    else if (item?.kind === WORKBENCH.id || item?.kind === FIREPLACE.id || item?.kind === CAULDRON.id) ui.openInventory('craft', item);
     else if (item?.kind === 'mimic') {
       if (wakeMimic(game.world, item.mob, game.player, game.effects)) {
         for (const effect of game.effects) {
@@ -690,7 +692,7 @@ const input = bindInput(canvas, camera, {
       }
         game.effects.length = 0;
       }
-    } else if (item) ui.open('backpack-panel', item);
+    } else if (item) ui.openInventory('inventory', item);
     else this.useHook();
   },
   useHook() {
@@ -884,13 +886,13 @@ const input = bindInput(canvas, camera, {
       return;
     }
     const bench = workbenchAt(game, target.tx, target.ty) ?? fireplaceAt(game, target.tx, target.ty) ?? cauldronAt(game,target.tx,target.ty);
-    if (bench) ui.open('craft-panel', bench);
+    if (bench) ui.openInventory('craft', bench);
     else void editTile(planTileAction(game, target, true, selected));
   },
   stopMining: () => { mining = null; },
   select,
-  craft: () => { if (!game.player.downed) ui.open('craft-panel'); },
-  backpack: () => { if (!game.player.downed) ui.open('backpack-panel'); },
+  craft: () => { if (!game.player.downed) ui.openInventory('craft'); },
+  backpack: () => { if (!game.player.downed) ui.openInventory('inventory'); },
   character: () => { if (!game.player.downed) ui.open('customize-panel'); },
   pause: () => { if (!game.player.downed) ui.open('pause-panel'); },
   toggleGodMode: toggleGodModeState,
@@ -1136,8 +1138,8 @@ function frame(now) {
   const elapsed = Math.max(0, (now - last) / 1000);
   const dt = Math.min(elapsed, 0.05);
   last = now;
-  if (craftingBench && ui.activePanel() === 'craft-panel' && !craftingStation()) {
-    ui.close('craft-panel');
+  if (craftingBench && ui.activePanel() === 'backpack-panel' && !craftingStation()) {
+    ui.close('backpack-panel');
     craftingBench = undefined;
   }
   if (!document.hidden && !ui.activePanel() && game.world.statueAwakening) {

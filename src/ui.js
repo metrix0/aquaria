@@ -41,7 +41,8 @@ export function createUI(actions, version) {
     'room-leave', 'room-join-form', 'multiplayer',
   ].map((id) => [id, byId(id)]));
   const panels = [...document.querySelectorAll('dialog')];
-  const craftingUI = createCraftingUi(byId('craft-panel'), actions);
+  const backpack = byId('backpack-panel');
+  const craftingUI = createCraftingUi(backpack, actions);
   const craftHint = byId('craft-hint');
   const handRecipes = recipes.filter(({ recipe }) => !recipe.station);
 
@@ -56,7 +57,7 @@ export function createUI(actions, version) {
   });
   createSpawnMenu(byId('spawn-panel'), actions.spawnEnemy);
   const characterEditor = createCharacterEditor(byId('customize-panel'), actions.customize);
-  const inventoryUI = createInventoryUi(byId('backpack-panel'), {
+  const inventoryUI = createInventoryUi(backpack, {
     getInventory: actions.getInventory,
     getChest: actions.getChest,
     moveInventoryStack: actions.moveInventoryStack,
@@ -281,6 +282,48 @@ export function createUI(actions, version) {
     }
     return skyProgress;
   }
+  const inventoryFocus = byId('inventory-focus');
+  const craftFocus = byId('craft-focus');
+  function selectPane(pane) {
+    if (backpack.dataset.pane === pane) return;
+    backpack.dataset.pane = pane;
+    inventoryFocus.setAttribute('aria-pressed', String(pane === 'inventory'));
+    craftFocus.setAttribute('aria-pressed', String(pane === 'craft'));
+    if (pane === 'craft') {
+      inventoryUI.clearSelection();
+      actions.dismissCraftHint();
+    }
+  }
+  function focusPane(pane) {
+    selectPane(pane);
+    if (pane === 'craft') craftingUI.focus();
+    else inventoryFocus.focus();
+  }
+  inventoryFocus.addEventListener('click', () => focusPane('inventory'));
+  craftFocus.addEventListener('click', () => focusPane('craft'));
+  byId('inventory-pane').addEventListener('focusin', () => selectPane('inventory'));
+  byId('craft-panel').addEventListener('focusin', () => selectPane('craft'));
+
+  function openInventory(pane, source) {
+    if (backpack.open) {
+      if (!inventoryUI.openChestId() && backpack.dataset.pane !== pane) {
+        focusPane(pane);
+        return;
+      }
+      const leavingChest = inventoryUI.openChestId() && pane === 'craft';
+      closePanel(backpack);
+      if (!leavingChest) return;
+    }
+    const chest = source?.kind === 'chest' ? source : undefined;
+    inventoryUI.showChest(chest);
+    inventoryFocus.hidden = Boolean(chest);
+    craftFocus.hidden = Boolean(chest);
+    byId('craft-panel').hidden = Boolean(chest);
+    selectPane(pane);
+    open('backpack-panel', source);
+    if (!chest) focusPane(pane);
+  }
+
   function open(id, source) {
     const panel = byId(id);
     if (panel.open) {
@@ -290,7 +333,6 @@ export function createUI(actions, version) {
     const fromSky = [...skyPanels].some(other => other.open);
     for (const other of panels) if (other.open) closePanel(other, true);
     inventoryUI.clearTooltip();
-    if (id === 'backpack-panel') inventoryUI.showChest(source);
     if (id === 'items-panel') itemsMenu.selectTab('all');
     actions.beforePanel(id, source);
     if (id === 'classes-panel') classesUI.renderClasses();
@@ -308,10 +350,10 @@ export function createUI(actions, version) {
 
   bindSupport(open);
   byId('version').textContent = 'v' + version.replace(/\+(\d+)\.([a-f0-9]+)$/i, ' · Build $1 · $2');
-  byId('backpack').addEventListener('click', () => open('backpack-panel'));
+  byId('backpack').addEventListener('click', () => openInventory('inventory'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
-  byId('craft').addEventListener('click', () => open('craft-panel'));
-  craftHint.addEventListener('click', () => open('craft-panel'));
+  byId('craft').addEventListener('click', () => openInventory('craft'));
+  craftHint.addEventListener('click', () => openInventory('craft'));
   byId('items').addEventListener('click', () => open('items-panel'));
   byId('teleport').addEventListener('click', actions.teleportMenu);
   for (const [index, destination] of TELEPORT_DESTINATIONS.entries()) {
@@ -334,8 +376,11 @@ export function createUI(actions, version) {
   byId('debug-souls').addEventListener('click', actions.grantDebugSouls);
   byId('pause')?.addEventListener('click', () => open('pause-panel'));
   for (const button of document.querySelectorAll('.clean-touch-menu [data-menu]')) {
-    const panels = { character: 'customize-panel', backpack: 'backpack-panel', craft: 'craft-panel', pause: 'pause-panel' };
-    button.addEventListener('click', () => open(panels[button.dataset.menu]));
+    const menu = button.dataset.menu;
+    button.addEventListener('click', () => {
+      if (menu === 'backpack' || menu === 'craft') openInventory(menu === 'craft' ? 'craft' : 'inventory');
+      else open(menu === 'character' ? 'customize-panel' : 'pause-panel');
+    });
   }
   byId('multiplayer').addEventListener('click', () => open('room-panel'));
   byId('resume').addEventListener('click', () => closePanel(byId('pause-panel')));
@@ -410,6 +455,7 @@ export function createUI(actions, version) {
   for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closePanel(button.closest('dialog')));
   return {
     open,
+    openInventory,
     setZoom(percent, atMinimum, atMaximum) {
       byId('camera-zoom').value = percent + '%';
       zoomOut.disabled = atMinimum;

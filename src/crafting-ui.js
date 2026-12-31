@@ -125,6 +125,30 @@ export function createCraftingUi(panel, { makeItem }) {
       : verb + ((recipe.amount ?? 1) > 1 ? recipe.amount + ' ' : '') + actionName);
   }
 
+  function focus() {
+    const target = grid.hidden ? selectors[0] : cards[selected].button;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }
+
+  grid.addEventListener('keydown', event => {
+    if (!event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    const visible = cards.filter(card => !card.button.hidden);
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
+    const next = visible[visible.indexOf(cards[selected]) + step];
+    if (next) {
+      next.button.click();
+      focus();
+    } else if (event.key === 'ArrowDown') craft.focus();
+  });
+  craft.addEventListener('keydown', event => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focus();
+    }
+  });
   craft.addEventListener('click', () => {
     const { recipe: baseRecipe, name } = cards[selected];
     const recipe = baseRecipe.id === STEW.id ? stewRecipe(selectors.map(s=>s.value).filter(Boolean)) : baseRecipe;
@@ -140,5 +164,5 @@ export function createCraftingUi(panel, { makeItem }) {
   });
   panel.addEventListener('close', () => { status.textContent = ''; });
 
-  return { render };
+  return { render, focus };
 }
