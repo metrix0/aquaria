@@ -31,6 +31,7 @@ const shops = {
       { id: 'sun-court', name: 'Sun Court', outfit: 1, price: 6, shade: '#eb765a' },
       { id: 'oasis', name: 'Oasis', outfit: 2, price: 6, shade: '#58e4c1' },
       { id: 'midnight', name: 'Midnight', outfit: 3, price: 8, shade: '#b9a6fa' },
+      { id: 'eclipse', name: 'Eclipse silk', outfit: 4, price: 0, earned: true, shade: '#50b8a2' },
       { id: 'remove-outfit', name: 'Wear original clothes', outfit: 0, price: 0 },
     ],
   },
@@ -47,7 +48,7 @@ export function buyCityOffer(game, vendor, key) {
       !world.items.includes(vendor) || Math.hypot(player.x - vendor.x,
         player.y + Math.ceil(player.height / 2) - vendor.y) >= INTERACTION_RANGE) return 'Too far from the counter.';
   const offer = shops[vendor.shop]?.offers?.find(item => item.id === key);
-  if (!offer) return 'Unavailable.';
+  if (!offer || (offer.earned && !progress.cityOutfits?.includes(offer.outfit))) return 'Unavailable.';
   const price = priceOf(game, offer);
   if (inventory.count(coins) < price) return 'Not enough coins.';
 
@@ -159,6 +160,7 @@ export function renderCityShop(game, vendor, changed) {
   }
 
   for (const offer of shop.offers) {
+    if (offer.earned && !game.progress.cityOutfits?.includes(offer.outfit)) continue;
     const button = element('button');
     button.type = 'button';
     button.dataset.offer = offer.id;

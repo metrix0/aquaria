@@ -4,9 +4,11 @@ import { incomingContact } from '../combat-feedback.js';
 import { damageMob, mobSpec, raiseShade } from '../gameplay/mobs.js';
 import { receiveCreatureHealth, receiveCreatureDefeat, pruneCreatureHealth } from '../gameplay/enemies/creature-audio.js';
 import { foodYield } from '../gameplay/scholar.js';
+import { deferGuardianLoot } from '../gameplay/guardian-loot.js';
 import { guardReady } from '../gameplay/starter-passives.js';
 import { takeDamage } from '../gameplay/player.js';
 import { MAX_INK_SPLATS } from '../gameplay/enemies/squid.js';
+import { PYRAMID_ALTARS, awakenGuardian, guardianParticipant, isPyramidGuardian } from '../gameplay/enemies/pyramid-guardians.js';
 import { wakeMimic } from '../gameplay/enemies/mimic.js';
 import { spawnEnemyNear } from '../gameplay/enemy-spawner.js';
 import { ringBelfry } from '../gameplay/leviathan-belfry.js';
@@ -257,6 +259,7 @@ export function createCombatSync(room, hosting, game) {
     const pirates=world.pirates;
     send({type:'meta',seq, ...(manifest ? rosterPacket(mobs, peers, seq, compact, full) : {}),
       coral:{ marks:[...coralMarksFor(world)], open:world.harvested.has(CORAL_OPEN_ID) },
+      pyramids:PYRAMID_ALTARS.map(altar => world.harvested.has(altar.id)),
       gatekeeper:!!world.gatekeeperDefeated, kraken:!!world.krakenDefeated,
       bell:world.harvested.has('leviathan-bell'), chest:chest?copy(chest):null,
       cult:!!world.jungleCultAggro, grab:world.gatekeeperGrab?copy(world.gatekeeperGrab):null,
@@ -296,11 +299,18 @@ export function createCombatSync(room, hosting, game) {
       if (peer.zone === 'water-temple' && templeSouls.has(msg.reward?.id) && msg.reward.type === 'lesser') shareSoul(msg.reward);
       seen.set(key,ack);send(ack);return;
     }
+    // Never apply an overworld action using a pose left behind at a portal.
+    if ((roomPeers.get(sender)?.zone ?? OVERWORLD_ZONE) !== OVERWORLD_ZONE) {
+      seen.set(key,ack);send(ack);return;
+    }
     const peer=shadows.get(sender);
     if(!peer) return;
     if(peer.downed||peer.health<=0){seen.set(key,ack);send(ack);return;}
     const mob=world.mobs.find(m=>m.id===msg.mob);
     if (mob) sentMobs.delete(mob); // Reconcile guest prediction even on a rejected hit.
+    if (mob && isPyramidGuardian(mob) && !guardianParticipant(mob, peer)) {
+      seen.set(key,ack);send(ack);return;
+    }
     if(msg.type==='hit' && mob && validNumber(msg.damage,0,1000) && validNumber(msg.angle,-Math.PI*4,Math.PI*4) &&
       (msg.knockback===null||validNumber(msg.knockback,0,1000)) &&
       Math.hypot(peer.x-mob.x,peer.y-mob.y)<MAX_RANGE) {
@@ -317,7 +327,13 @@ export function createCombatSync(room, hosting, game) {
       if(msg.fields?.sunBurn>0||msg.fields?.poison>0||msg.fields?.skillVenom)mob.combatLastHitter=sender;
       if(msg.fields?.wardenTaunt>0)mob.wardenTauntBy=sender;
     } else if(msg.type==='action') {
-      if(msg.action==='mimic') {
+      if (msg.action === 'pyramid') {
+        const effects = [];
+        if (awakenGuardian({world, player:peer, effects}, msg.value)) {
+          ack.effects = effects;
+          if (game.world === world) game.effects.push(...effects);
+        }
+      } else if(msg.action==='mimic') {
         const target=world.mobs.find(m=>m.id===msg.value);
         if(target && Math.hypot(peer.x-target.x,peer.y-target.y)<100) wakeMimic(world,target,peer,game.effects);
       } else if(msg.action==='bell') {
@@ -382,7 +398,8 @@ export function createCombatSync(room, hosting, game) {
           game.dirty=true;
           effect.inventoryChanged=added;effect.collected=true;
           if (added) playSound(itemCue('pickup', id));
-          effect.message=added?effect.message+' Loot received.':effect.message+' Inventory full!';
+          effect.message += added ? ' Loot received.'
+            : deferGuardianLoot(game, effect.drop) ? ' Relic reserved until there is space.' : ' Inventory full!';
         }
         game.effects.push(effect);
       }
@@ -479,6 +496,16 @@ export function createCombatSync(room, hosting, game) {
     world.gatekeeperDefeated=!!msg.gatekeeper;
     world.krakenDefeated=!!msg.kraken;
     if(msg.bell)world.harvested.add('leviathan-bell');
+    // The spent altar persists even when a joining guest never saw the fight.
+    // Retire the old replica before the next one-second roster refresh.
+    if (Array.isArray(msg.pyramids)) PYRAMID_ALTARS.forEach(({id}, i) => {
+      if (msg.pyramids[i] !== true || world.harvested.has(id)) return;
+      world.harvested.add(id);
+      versions.set(id, msg.seq);
+      const index = world.mobs.findIndex(mob => mob.id === id);
+      if (index !== -1) world.mobs.splice(index, 1);
+      game.dirty = true;
+    });
     world.jungleCultAggro=!!msg.cult;
     world.gatekeeperGrab=msg.grab??null;
     if(msg.chest?.id===KRAKEN_CHEST_ID&&!world.items.some(i=>i.id===KRAKEN_CHEST_ID))world.items.push(msg.chest);

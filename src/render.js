@@ -1,3 +1,6 @@
+import { isPyramidGuardian } from './gameplay/enemies/pyramid-guardians.js';
+import { drawPyramidAltars, drawPyramidGuardian, drawGuardianLight } from './pyramid-guardian-art.js';
+import { drawPalaceFestival } from './palace-festival.js';
 import { drawMarbleGardens } from "./marble-gardens.js";
 import { drawMarbleLife } from './marble-life.js';
 import { drawMarbleStores } from "./marble-stores.js";
@@ -5236,6 +5239,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const spriteRect = (x, y, w, h, color) => rect(x, y, w, h, color, creatureLayer.brush);
     const spritePolygon = (points, color) => polygon(points, color, creatureLayer.brush);
     for (const mob of world.mobs ?? []) {
+      if (isPyramidGuardian(mob)) {
+        drawPyramidGuardian(ctx, mob, camera, reducedMotion ? 0 : time);
+        continue;
+      }
       if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time, mob !== hudBoss); continue; }
       const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
       const falseChampion = mob.kind === "false-warden" || mob.kind === "false-wayfarer" || mob.kind === "false-scholar";
@@ -5864,6 +5871,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   }
 
   function draw({
+    citySeals,
     renderLoad = 0,
     tossPath,
     world,
@@ -6067,7 +6075,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
       groundEffects(rect, world, player, time, miningSwing, still);
     }
-    if (outside) drawGatekeeperArena(ctx, world, camera, time);
+    if (outside) {
+      drawGatekeeperArena(ctx, world, camera, time);
+      drawPyramidAltars(ctx, world, camera, still ? 0 : time);
+    }
     doors(world, player, camera);
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
@@ -6345,8 +6356,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (attack && caster.health > 0 && !caster.respawn) drawChampionAim(ctx, attack);
     }
     if (lighting) drawMovingLights(ctx, lighting, world, player);
-    if (city) drawMarbleLights(ctx, camera, still ? 0 : time, conditions.darkness);
-    else drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
+    if (city) {
+      drawMarbleLights(ctx, camera, still ? 0 : time, conditions.darkness);
+      const age = player.festivalAge ?? peers.find(p => p.festivalAge != null)?.festivalAge;
+      drawPalaceFestival(ctx, camera, age, citySeals?.has('pyramid-sun'), citySeals?.has('pyramid-lotus'), still);
+    } else {
+      drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
+      if (outside) drawGuardianLight(ctx, world, camera, still ? 0 : time);
+    }
     if (outside && !overview && conditions.darkness) {
       drawCityLights(ctx, camera, still ? 0 : time, conditions.darkness);
       if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);

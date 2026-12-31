@@ -1,3 +1,4 @@
+import { pendingRelics } from './gameplay/guardian-loot.js';
 import { MARBLE_CITY_ZONE } from './world/marble-city.js';
 import { SITES } from './charts.js';
 import { WEST_EXPANSION } from './world/western-reaches.js';
@@ -94,7 +95,8 @@ export function decodeSave(data) {
       health: player?.health, lives: normalizeLives(player?.lives), oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
-      ...(Array.isArray(gear.cityOutfits) ? {cityOutfits:[1,2,3].filter(id=>gear.cityOutfits.includes(id))} : {}),
+      ...(gear.pendingRelics ? {pendingRelics: pendingRelics(gear.pendingRelics)} : {}),
+      ...(Array.isArray(gear.cityOutfits) ? {cityOutfits:[1,2,3,4].filter(id=>gear.cityOutfits.includes(id))} : {}),
       charts: Number.isInteger(gear.charts) ? Math.max(0,Math.min(gear.charts,SITES.length)) : 0,
       craftHintDismissed: gear.craftHintDismissed === true,
       ...(gear.runes ? {runes:runeLevels(gear.runes)} : {}),
@@ -170,6 +172,7 @@ export function encodeSave(game, saveTerrain = true) {
     } } : {}),
     inventory: Object.fromEntries(['hotbar', 'backpack'].map((group) => [group, inventory[group].map((stack) => stack && { ...stack })])),
     progress: { snorkel: progress.snorkel,
+      ...(progress.pendingRelics?.length ? {pendingRelics:pendingRelics(progress.pendingRelics)} : {}),
       ...(progress.cityOutfits?.length ? {cityOutfits:progress.cityOutfits.slice()} : {}),
       ...(world.charts ? {charts:world.charts} : {}),
       ...(progress.craftHintDismissed ? { craftHintDismissed: true } : {}),

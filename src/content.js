@@ -288,6 +288,6 @@ export function normalizeAppearance(appearance) {
     return [part, Number.isInteger(index) && choices[index] ? index : 0];
   }));
   // Tailored clothes layer over the editor's choices and travel with the avatar.
-  if ([1, 2, 3].includes(appearance?.outfit)) result.outfit = appearance.outfit;
+  if ([1, 2, 3, 4].includes(appearance?.outfit)) result.outfit = appearance.outfit;
   return result;
 }

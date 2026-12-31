@@ -166,6 +166,8 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       onRaft:payload.onRaft===true, raftId:typeof payload.raftId==='string'?payload.raftId:null,
       health: Number.isFinite(payload.health) ? clamp(payload.health,0,100) : undefined,
       zone,
+      festivalAge: zone === MARBLE_CITY_ZONE && Number.isFinite(payload.festivalAge)
+        ? clamp(payload.festivalAge, 0, 12) : null,
       mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,MAX_MEND_PULSE),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
       guardReady: payload.guardReady === true,
       momentum: Number.isFinite(payload.momentum) ? clamp(payload.momentum, 0, 1) : 0,
@@ -258,6 +260,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       if (connected && now - lastBroadcast >= 125) {
         const pose = {
           id: peerId, combatRows: 1, member,
+          ...(zone === MARBLE_CITY_ZONE && player.festivalAge != null ? {festivalAge:player.festivalAge} : {}),
           x: Math.round(player.x - poseOffset), y: Math.round(player.y),
           // Keep poses compatible with clients that cap animation velocity at 300.
           dx: clamp(Math.round(player.dx), -maxPeerVelocity, maxPeerVelocity),

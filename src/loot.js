@@ -23,6 +23,8 @@ export const CREW_CUTLASS_CHANCE = .05;
 export const WRECK_CUTLASS_CHANCE = .05;
 export const WRECK_RARE_DROP = chanceDrop('captains-cutlass', 'weapons', WRECK_CUTLASS_CHANCE);
 export const MOB_LOOT = Object.freeze({
+  'pyramid-sun': { name: 'Sun Scarab', area: 'West pyramid', entry: chanceDrop('scarab-brooch', 'addons', 1, 1, 'Epic') },
+  'pyramid-lotus': { name: 'Lotus Wraith', area: 'East pyramid', entry: chanceDrop('mirage-cloak', 'addons', 1, 1, 'Epic') },
   sawfish: { name: 'Sail sawfish', area: 'Open ocean', entry: chanceDrop('raw-fish', 'food', .70, 2) },
   'volt-angler': { name: 'Volt angler', area: 'Open ocean', entry: chanceDrop('glowshroom-torch', 'utilities', .20) },
   captain: { name: "Captain's ghost", area: 'Western shipwreck', entry: chanceDrop('parrot-pet', 'pets', 1, 1, 'Rare') },
@@ -37,6 +39,8 @@ export const MOB_LOOT = Object.freeze({
   'jade-serpent': { name: 'Jade serpent', area: 'Jungle temple', entry: chanceDrop('poison-needle', 'resources', .5, 2, 'Common') },
 });
 export const SOUL_LOOT = Object.freeze({
+  'pyramid-sun': { name: 'Sun Scarab', type: 'lesser' },
+  'pyramid-lotus': { name: 'Lotus Wraith', type: 'lesser' },
   kraken: { name: 'Kraken', type: 'greater' },
   gatekeeper: { name: 'The Gatekeeper', type: 'lesser' },
   mimic: { name: 'Mimic', type: 'lesser' },

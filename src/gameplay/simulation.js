@@ -1,3 +1,6 @@
+import { palaceItem } from './palace.js';
+import { PYRAMID_ALTARS, pyramidAltarItem } from './enemies/pyramid-guardians.js';
+import { deferGuardianLoot, flushGuardianLoot } from './guardian-loot.js';
 import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityLiftItem, cityStreetY } from '../world/marble-city.js';
 import { CITY_GATES, cityGateItem, cityThreshold } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
@@ -92,6 +95,7 @@ export function createGame(snapshot) {
     openedChests: new Set(snapshot?.progress?.openedChests ?? []),
     inventory: new Inventory(snapshot?.inventory),
     progress: {
+      pendingRelics: snapshot?.progress?.pendingRelics ?? [],
       cityOutfits: snapshot?.progress?.cityOutfits ?? [],
       craftHintDismissed: snapshot?.progress?.craftHintDismissed === true,
       learnedRecipes: normalizeLearnedRecipes(snapshot?.progress?.learnedRecipes),
@@ -155,6 +159,7 @@ export function createGame(snapshot) {
     world.plantedTrees.push(tree);
     world.fixtureIds.add(tree.id);
   }
+  for (const altar of PYRAMID_ALTARS) world.fixtureIds.add(altar.id);
   for (const id of snapshot?.world.harvested ?? []) {
     if (world.fixtureIds.has(id)) world.harvested.add(id);
   }
@@ -985,6 +990,10 @@ export function stepGame(game, input, dt) {
     }
   }
   stepAttack(game, dt, input.selectedSlot);
+  if (world.zone === MARBLE_CITY_ZONE && player.festivalAge != null) {
+    player.festivalAge += dt;
+    if (player.festivalAge >= 12) delete player.festivalAge;
+  }
   game.elapsed += dt;
   const gatekeeperWasDefeated = world.gatekeeperDefeated;
   const hit = world.zone === MARBLE_CITY_ZONE ? null : stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
@@ -1013,6 +1022,7 @@ export function stepGame(game, input, dt) {
   stepDroppedChests(game, dt);
   advanceTempleGate(game, dt, input.reducedMotion);
   advanceColiseumTrial(game, dt, input.reducedMotion);
+  flushGuardianLoot(game);
   let soulMessage = null;
   const rewardWorlds = new Set([world, game.worlds?.[OVERWORLD_ZONE] ?? world]);
   for (const rewardWorld of rewardWorlds) for (const reward of [...(rewardWorld.soulRewards ?? [])]) {
@@ -1042,6 +1052,8 @@ export function stepGame(game, input, dt) {
       game.dirty = true;
       effect.inventoryChanged = true;
       effect.message = `${effect.message} Got ${itemName.toLowerCase()}.`;
+    } else if (deferGuardianLoot(game, effect.drop)) {
+      effect.message += ' Relic reserved until there is space.';
     } else {
       effect.message = `${effect.message} Inventory full!`;
     }
@@ -1884,6 +1896,7 @@ export function transitionZone(game, targetZone) {
   if (!nextWorld || targetZone === game.zone) return false;
   const { player } = game;
   const fromCity = game.zone === MARBLE_CITY_ZONE;
+  if (fromCity) delete player.festivalAge;
   if (game.zone === OVERWORLD_ZONE) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
@@ -1975,8 +1988,12 @@ export function nearestItem(game) {
   if (helm && helm.distance <= INTERACTION_RANGE) return helm;
   const gate = cityGateItem(world, player);
   if (gate) return gate;
+  const altar = pyramidAltarItem(world, player);
+  if (altar) return altar;
   if (world.zone === MARBLE_CITY_ZONE) {
     if (player.cityLift) return;
+    const palace = palaceItem(game);
+    if (palace) return palace;
     const station = cityLiftItem(player);
     if (station) return station;
   }

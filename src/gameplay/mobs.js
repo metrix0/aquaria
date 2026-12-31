@@ -1,3 +1,4 @@
+import { guardianParticipant, guardianSpecs, isPyramidGuardian, stepPyramidGuardian } from './enemies/pyramid-guardians.js';
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
 import { bossId } from './boss-encounter.js';
@@ -117,6 +118,7 @@ const seaEnemySpecs = Object.fromEntries(
 );
 
 const mobSpecs = {
+  ...guardianSpecs,
   ...ambientMobSpecs,
   crab: crabSpec,
   fish: fishSpec,
@@ -323,7 +325,7 @@ function stepProjectiles(world, player, dt, time, effects) {
 
 export function syncMobs(world, player) {
   for (const mob of world.mobs) {
-    if (ambientMobSpecs[mob.kind] || caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind] || mob.kind === 'ghost' || mob.kind === 'kraken' || mob.pirateCrew) continue;
+    if (isPyramidGuardian(mob) || ambientMobSpecs[mob.kind] || caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind] || mob.kind === 'ghost' || mob.kind === 'kraken' || mob.pirateCrew) continue;
     if (mob.kind === 'crab') {
       while (mob.y > TILE && crabCollides(world, player, mob.x, mob.y)) mob.y -= TILE;
     } else {
@@ -569,6 +571,10 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
       if (mob.poison === 0) mob.poisonTick = 0;
       if (mob.health <= 0) continue;
     }
+    if (isPyramidGuardian(mob)) {
+      stepPyramidGuardian(world, mob, targets, dt, effects);
+      continue;
+    }
     if (mob.rooted > 0 && mob.health > 0) {
       if(mob.scholarConfused>0) mob.scholarConfused=Math.max(0,mob.scholarConfused-dt);
       mob.rooted = Math.max(0, mob.rooted - dt);
@@ -685,7 +691,7 @@ export function mobSpec(mob) {
 }
 
 export function isOrdinaryEnemy(mob) {
-  return !isPeacefulCreature(mob) && !bossId(mob) && mob.kind !== 'pirate-captain' &&
+  return !isPeacefulCreature(mob) && !isPyramidGuardian(mob) && !bossId(mob) && mob.kind !== 'pirate-captain' &&
     !mob.krakenMinion && !mob.ghostMinion;
 }
 
@@ -754,6 +760,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
   const spec = mobSpec(mob);
   if (!spec || mob.health <= 0 || mob.respawn > 0) return null;
   if (mob.kind === 'gatekeeper' && !mob.awakened) return null;
+  if (isPyramidGuardian(mob) && options.attacker && !guardianParticipant(mob, options.attacker)) return null;
   const cy = mob.y + spec.centerY;
   if (mob.kind === 'pufferfish' && mob.pufferState === 'inflated' && options.melee) {
     if (!world.combatReplica) queueCreatureSound(world, mob, 'bounce');
@@ -871,6 +878,11 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
   const label = mob.enemyType ? mob.enemyType.name.toLowerCase() : spec.name;
   let effect;
   if (mob.health <= 0) {
+    if (isPyramidGuardian(mob) && !mob.testSpawn) {
+      world.harvested.add(mob.id);
+      effects?.push({ x: mob.x, y: cy, color: spec.color, count: 48, spread: 162,
+        shake: { intensity: 6, duration: .58 } });
+    }
     if (mob.kind === 'gatekeeper' && !mob.testSpawn) {
       world.gatekeeperDefeated = true;
       world.gatekeeperGrab = null;
@@ -930,7 +942,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       mob.rageTime = 0;
       mob.rageCast = 0;
       mob.rageHealFlash = 0;
-    } else if (mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
+    } else if (isPyramidGuardian(mob) || mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {
@@ -1035,6 +1047,9 @@ export function resetHostiles(world) {
   world.gatekeeperGrab = null;
   removeKrakenMinions(world);
   removeGhostMinions(world);
+  for (let i = world.mobs.length - 1; i >= 0; i--) {
+    if (isPyramidGuardian(world.mobs[i])) world.mobs.splice(i, 1);
+  }
   for (const mob of world.mobs) {
     if (mob.kind === 'kraken' && (mob.health <= 0 || world.krakenDefeated)) continue;
     if ((seaEnemySpecs[mob.kind] || caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind] || mob.kind === 'ghost') && !(mob.respawn > 0)) {

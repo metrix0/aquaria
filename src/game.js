@@ -1,3 +1,5 @@
+import { awakenGuardian, PYRAMID_ALTARS, pyramidAltarItem } from './gameplay/enemies/pyramid-guardians.js';
+import { ringPalaceChime } from './gameplay/palace.js';
 import { CITY_COLS, MARBLE_CITY_ZONE } from './world/marble-city.js';
 import { cityExposure, cityGateItem } from './gameplay/city-gates.js';
 import { createRenderBudget } from './render-budget.js';
@@ -705,9 +707,23 @@ function useCityGate() {
   storeProgress();
 }
 
+function awakenAtAltar(item) {
+  if (!awakenGuardian(game, item.id)) return;
+  zoneTitle.clear();
+  zoneTracker = createZoneTracker('desert');
+  input.stopMining();
+  playSound('sfx.world.belfry.bell');
+  flushEffects();
+}
+
 function useCityService(item) {
   input.stopMining();
-  if (item.kind === 'city-lift') {
+  if (item.kind === 'palace-chime') {
+    if (ringPalaceChime(game)) {
+      playSound('sfx.world.belfry.bell');
+      flushEffects();
+    }
+  } else if (item.kind === 'city-lift') {
     if (useCityLift(game)) playSound('sfx.world.door');
   } else ui.open('city-shop-panel', item);
 }
@@ -733,7 +749,8 @@ const input = bindInput(canvas, camera, {
     }
     const item = nearestItem(game);
     if (item?.kind === 'city-gate') return useCityGate();
-    if (item?.kind === 'city-lift' || item?.shop) return useCityService(item);
+    if (item?.kind === 'pyramid-altar') return awakenAtAltar(item);
+    if (item?.kind === 'city-lift' || item?.kind === 'palace-chime' || item?.shop) return useCityService(item);
     if (item?.kind === 'merchant') { ui.open('market-panel'); return; }
     if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
@@ -858,9 +875,14 @@ const input = bindInput(canvas, camera, {
         useCityGate();
         return true;
       }
+      const altar = pyramidAltarItem(game.world, game.player);
+      if (altar && Math.abs(worldX - altar.x) < 42 && worldY >= altar.y - 96 && worldY <= altar.y + TILE) {
+        awakenAtAltar(altar);
+        return true;
+      }
       if (game.zone === MARBLE_CITY_ZONE) {
         const service = nearestItem(game);
-        if ((service?.shop || service?.kind === 'city-lift') && Math.abs(worldX - service.x) < 3*TILE &&
+        if ((service?.shop || service?.kind === 'city-lift' || service?.kind === 'palace-chime') && Math.abs(worldX - service.x) < 3*TILE &&
             worldY >= service.y - 4*TILE && worldY <= service.y + TILE) {
           useCityService(service);
           return true;
@@ -1176,9 +1198,14 @@ function updateCamera(dt, snap = false) {
   // A fixed minimum width keeps ranged attackers visible on portrait screens
   // without zooming in and out as they move or changing the player's aim.
   const inCity = game.zone === MARBLE_CITY_ZONE;
+  // Keep the attack lanes on screen even before the idol wakes, so drawing
+  // a weapon or ending a fight never moves a player's aim.
+  const chamber = game.zone === OVERWORLD_ZONE && player.y > 22*TILE && player.y < 44*TILE &&
+    PYRAMID_ALTARS.some(a => Math.abs(player.x - a.x) < TILE * 16);
   // Ease out over the last staircase so the palace finial stays in frame.
   const summit = inCity ? clamp((850 - Math.abs(player.x - CITY_COLS*TILE/2)) / 450, 0, 1) : 0;
   const view = inCity ? (526 + 186 * summit * summit * (3 - 2 * summit)) / canvas.height : kraken ? clamp(425 / canvas.width, 1.23, 2.35)
+    : chamber ? clamp(300 / canvas.width, 1, 1.6)
     : boss ? clamp(348 / canvas.width, 1, 1.85) : 1;
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   const width = canvas.width * view * 100 / zoomLevels[zoomIndex];
@@ -1228,7 +1255,7 @@ function updateCamera(dt, snap = false) {
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
   const above = shortViewport ? .035 : .12;
-  const verticalLead = inCity ? -camera.height * .17 : kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
+  const verticalLead = inCity ? -camera.height * .17 : chamber ? -camera.height * .128 : kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
     : (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
   const baseY = clamp(centeredY + verticalLead, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
@@ -1564,6 +1591,7 @@ function frame(now) {
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
     contacts: combatFeedback.contacts, contactTime: time,
     hudBoss: visibleBoss?.mob,
+    citySeals: activeZone === MARBLE_CITY_ZONE ? game.worlds[OVERWORLD_ZONE].harvested : null,
     bossIntro: visibleBoss && !reducedMotion && !game.player.hurt
       ? bossArrival(bosses.encounter, time - bosses.enteredAt) : null,
     targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed, stormStrike: game.stormStrike,

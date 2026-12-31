@@ -15,6 +15,7 @@ const hairStyles = ['swept', 'cropped', 'bob', 'ponytail', 'shaved'];
 const silks = {
   1: { base: '#d6473e', wet: '#812c46', light: '#ff9961', trim: '#ffdb76', pants: 1 },
   2: { base: '#36bca9', wet: '#146575', light: '#93edce', trim: '#fff4cf', pants: 3 },
+  4: { base: '#143446', wet: '#31063c', light: '#44e4ce', trim: '#ffcf60', pants: 3 },
   3: { base: '#5955ae', wet: '#2d295f', light: '#ae8de7', trim: '#b3f1ff', pants: 4 },
 };
 
@@ -75,7 +76,13 @@ export function createCharacterRenderer(ctx) {
     rect(edge + 1, 13, -4 - edge, hem - 12, silk.base);
     rect(edge, 15, 2, hem - 14, silk.wet);
     rect(edge, hem, -3 - edge, 1, silk.trim);
-    if (id === 1) {
+    if (id === 4) {
+      rect(edge, 12, 4, 1, silk.trim);
+      rect(edge - 1, 13, 2, 4, silk.light);
+      rect(edge - 2, 16, 2, 4, silk.wet);
+      rect(edge - 2, 19, 2, 2, silk.trim);
+      rect(edge + 2, 14, 2, 2, silk.trim);
+    } else if (id === 1) {
       rect(edge + 2, 15, 1, hem - 15, silk.light);
       rect(edge + 1, hem - 2, 2, 1, silk.trim);
       rect(-6, hem + 1, 2, 1, silk.light);

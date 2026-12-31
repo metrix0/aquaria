@@ -58,3 +58,7 @@
   #city-shop-panel[data-shop=tailor] button[data-offer] { padding: 5px 1px; }
   #city-shop-status { min-height: 22px; padding-bottom: 5px; }
 }
+
+#city-shop-panel[data-shop=tailor] #city-shop-body:has([data-offer=eclipse]) {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
