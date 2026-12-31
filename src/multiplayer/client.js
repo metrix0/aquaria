@@ -1,5 +1,4 @@
 import { CITY_COLS, CITY_ROWS, MARBLE_CITY_ZONE } from '../world/marble-city.js';
-import { CITY_LIFTS, cableY } from '../world/city-tram.js';
 import { ARMOR, FEET_GEAR, MATERIAL, MATERIAL_IDS, normalizeAppearance, normalizeSnorkel, WALK_CYCLE_DISTANCE } from '../content.js';
 import { guardReady, spellCharge } from '../gameplay/starter-passives.js';
 import { SPELL_ITEMS, SPELLS, MAX_MEND_PULSE } from '../spells.js';
@@ -145,11 +144,6 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
     // Positions in different scenes have no common origin to interpolate through.
     const old = previous?.zone === zone ? previous : null;
     const height = payload.crawling === true ? CRAWL_HEIGHT : PLAYER_SIZE.height;
-    // The two cable runs do not overlap. Allow for whole-pixel pose rounding
-    // on sloped spans, and never treat a jumping pedestrian as a rider.
-    const route = zone === MARBLE_CITY_ZONE && payload.onCityLift === true && !payload.grounded &&
-      CITY_LIFTS.find(line => (x-line.lower.x)*(x-line.upper.x) <= 0 &&
-        Math.abs(payload.y + height - cableY(line, x)) <= 2);
     peers.set(payload.id, {
       ...PLAYER_SIZE, height, walkPhase: old?.walkPhase ?? 0,
       grounded: typeof payload.grounded === 'boolean' ? payload.grounded : payload.dy === 0,
@@ -157,9 +151,8 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       id: payload.id, dx: payload.dx, dy: payload.dy, facing: payload.facing,
       member: roomCodePattern.test(payload.member ?? '') ? payload.member : null,
       combatRows: payload.combatRows === 1,
-      x: route && old?.cityLift?.route !== route ? x : old?.x ?? x,
+      x: old?.x ?? x,
       y: old ? old.y + old.height - height : payload.y,
-      cityLift: route ? {route} : null,
       targetX: x, targetY: payload.y, seenAt: performance.now(),
       snorkel: normalizeSnorkel(payload.snorkel ??
         (payload.helmet === true ? (payload.reinforcedHelmet === true ? 'reinforced-helmet' : 'swimming-helmet') : null)),
@@ -273,7 +266,6 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       if (connected && now - lastBroadcast >= 125) {
         const pose = {
           id: peerId, combatRows: 1, member,
-          ...(zone === MARBLE_CITY_ZONE && player.cityLift ? {onCityLift:true} : {}),
           ...(zone === MARBLE_CITY_ZONE && player.dancing > 0 ? {dancing:player.dancing} : {}),
           ...(zone === MARBLE_CITY_ZONE && player.festivalAge != null ? {festivalAge:player.festivalAge} : {}),
           x: Math.round(player.x - poseOffset), y: Math.round(player.y),
@@ -333,9 +325,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
         const horizontal = (peer.targetX - peer.x) * blend;
         peer.x += horizontal;
         if (peer.grounded) peer.walkPhase = (peer.walkPhase + Math.abs(horizontal) / WALK_CYCLE_DISTANCE) % 1;
-        // Interpolating both axes would cut across curved cable sections.
-        if (peer.cityLift) peer.y = cableY(peer.cityLift.route, peer.x) - peer.height;
-        else peer.y += (peer.targetY - peer.y) * blend;
+        peer.y += (peer.targetY - peer.y) * blend;
       }
       return peers.values();
     },

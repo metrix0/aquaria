@@ -64,7 +64,7 @@ function tryOn(appearance, offer) {
 // Derive price and stock from the nearby fixture, never from the clicked row.
 export function buyCityOffer(game, vendor, key) {
   const { player, inventory, world, progress } = game;
-  if (game.zone !== world.zone || player.downed || player.cityLift || vendor?.kind !== 'merchant' ||
+  if (game.zone !== world.zone || player.downed || vendor?.kind !== 'merchant' ||
       !world.items.includes(vendor) || Math.hypot(player.x - vendor.x,
         player.y + Math.ceil(player.height / 2) - vendor.y) >= INTERACTION_RANGE) return 'Too far from the counter.';
   const offer = shops[vendor.shop]?.offers?.find(item => item.id === key);

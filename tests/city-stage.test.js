@@ -10,7 +10,7 @@ const actor = { x: STAGE.x, y: STAGE.y - 11, height: 23 };
 test('only an available visitor on the theatre floor can join the show', () => {
   assert.equal(cityStageItem(world, actor)?.kind, 'city-stage');
   assert.equal(cityStageItem({zone:'overworld'}, actor), undefined);
-  for (const change of [{dancing:1}, {downed:{}}, {flightOrigin:{}}, {cityLift:{}},
+  for (const change of [{dancing:1}, {downed:{}}, {flightOrigin:{}},
     {x:actor.x+50}, {y:actor.y-16}]) {
     assert.equal(cityStageItem(world, {...actor, ...change}), undefined);
   }

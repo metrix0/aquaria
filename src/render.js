@@ -7,7 +7,7 @@ import { drawMarbleWalks } from './marble-walk-art.js';
 import { drawMarbleLife } from './marble-life.js';
 import { drawMarbleStores } from "./marble-stores.js";
 import { MARBLE_CITY_ZONE } from './world/marble-city.js';
-import { drawCityTowers, drawCityLifts } from './city-lift-art.js';
+import { drawMarbleHomes } from './marble-homes.js';
 import { drawMarbleCity, drawMarbleLights } from './marble-city-art.js';
 import { drawMarbleSky } from './marble-sky.js';
 import { createSceneryLayer } from './render-budget.js';
@@ -6166,14 +6166,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
     if (city) {
       const t = still ? 0 : time;
-      drawCityTowers(ctx, camera);
-      drawMarbleCity(ctx, camera, t);
+      drawMarbleHomes(ctx, camera, t, conditions.darkness);
+      drawMarbleCity(ctx, camera, t, conditions.darkness);
       drawMarbleGardens(ctx, camera, t, conditions.darkness);
       drawMarbleStores(ctx, camera, t, conditions.darkness);
       drawMarbleWalks(ctx, camera, t, conditions.darkness);
       drawMarbleLife(ctx, camera, t, conditions.darkness, player);
       drawStageEncore(ctx, camera, t, player, peers, still);
-      drawCityLifts(ctx, camera, player, peers, t);
     } else {
       const bend = plantMotion(world, camera, player, peers, time, conditions, still);
       terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers, weatherTime);

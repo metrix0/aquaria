@@ -8,7 +8,7 @@ export const STAGE = {
 };
 
 export function onStage(actor) {
-  return !actor.downed && !actor.cityLift && !actor.flightOrigin &&
+  return !actor.downed && !actor.flightOrigin &&
     Math.abs(actor.x - STAGE.x) <= 40 && Math.abs(actor.y + actor.height - floor * TILE) <= 2;
 }
 

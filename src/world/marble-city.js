@@ -6,7 +6,7 @@ export const CITY_COLS = 608;
 export const CITY_ROWS = 160;
 
 // Inclusive tile intervals, ordered from west to east. The same survey drives
-// collision, stair treads, the skyline, merchants and both cable routes.
+// collision, stair treads, the skyline and merchants.
 export const CITY_ROADS = [
   [0, 55, 112], [80, 119, 108], [144, 183, 102], [208, 247, 106],
   [272, 335, 92],

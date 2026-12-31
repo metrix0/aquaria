@@ -45,7 +45,7 @@ import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { WEATHER_MODES, worldConditions } from './environment.js';
-import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useCityLift, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -734,7 +734,7 @@ function awakenAtAltar(item) {
 }
 
 function isCityService(item) {
-  return item?.kind === 'merchant' || item?.kind === 'city-lift' ||
+  return item?.kind === 'merchant' ||
     item?.kind === 'palace-chime' || item?.kind === 'city-stage';
 }
 
@@ -747,8 +747,6 @@ function useCityService(item) {
       playSound('sfx.world.belfry.bell');
       flushEffects();
     }
-  } else if (item.kind === 'city-lift') {
-    if (useCityLift(game)) playSound(item.requestStop ? 'sfx.world.belfry.bell' : 'sfx.world.door');
   } else if (!item.shop) {
     ui.open('market-panel');
   } else ui.open('city-shop-panel', item);
@@ -1229,9 +1227,9 @@ function updateCamera(dt, snap = false) {
   // a weapon or ending a fight never moves a player's aim.
   const chamber = game.zone === OVERWORLD_ZONE && player.y > 22*TILE && player.y < 44*TILE &&
     PYRAMID_ALTARS.some(a => Math.abs(player.x - a.x) < TILE * 16);
-  // Streets and the gondola use the player's usual zoom. Only the palace
+  // Streets use the player's usual zoom. Only the palace
   // needs extra headroom, and only on screens too short for its crown.
-  const nearPalace = inCity && !player.cityLift ? clamp((360 - Math.abs(player.x - CITY_COLS*TILE/2)) / 240, 0, 1) : 0;
+  const nearPalace = inCity ? clamp((360 - Math.abs(player.x - CITY_COLS*TILE/2)) / 240, 0, 1) : 0;
   const palace = nearPalace * nearPalace * (3 - 2 * nearPalace);
   const view = inCity ? 1 + palace * clamp(452 * zoomLevels[zoomIndex] / (100 * canvas.height) - 1, 0, .25) : kraken ? clamp(425 / canvas.width, 1.23, 2.35)
     : chamber ? clamp(300 / canvas.width, 1, 1.6)
@@ -1290,10 +1288,8 @@ function updateCamera(dt, snap = false) {
   const signOffset = game.readingTempleSign ? -68 : 0;
   const targetY = baseY + signOffset;
   const y = clamp(targetY, minY, maxY);
-  // A cabin can cross a narrow phone display in less than a quarter second.
-  const follow = player.cityLift ? Math.max(factor, Math.min(1, dt * 18)) : factor;
-  camera.x += (x - camera.x) * follow;
-  camera.y += (y - camera.y) * follow;
+  camera.x += (x - camera.x) * factor;
+  camera.y += (y - camera.y) * factor;
 }
 
 function resize() {

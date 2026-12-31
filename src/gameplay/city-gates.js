@@ -38,7 +38,7 @@ export function cityThreshold(tx, ty, build) {
 }
 
 export function cityGateItem(world, player) {
-  if (player.downed || player.isSailingOnRaft || player.cityLift) return;
+  if (player.downed || player.isSailingOnRaft) return;
   const inside = world.zone === MARBLE_CITY_ZONE;
   if (!inside && world.grid) return;
   const gate = (inside ? CITY_EXITS : CITY_GATES).find(gate =>

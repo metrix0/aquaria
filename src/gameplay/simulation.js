@@ -4,7 +4,6 @@ import { PYRAMID_ALTARS, pyramidAltarItem } from './enemies/pyramid-guardians.js
 import { deferGuardianLoot, flushGuardianLoot } from './guardian-loot.js';
 import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityStreetY } from '../world/marble-city.js';
 import { cityWalkY } from '../world/city-walks.js';
-import { cityLiftItem, boardCityLift } from '../world/city-tram.js';
 import { CITY_GATES, cityGateItem, cityThreshold } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
 import { relicDrop } from '../relics.js';
@@ -298,7 +297,7 @@ export function createGame(snapshot) {
     transitionZone(game, MARBLE_CITY_ZONE);
     const { player } = game;
     player.x = clamp(city.x, player.width / 2, game.world.cols * TILE - player.width / 2);
-    // A save taken on a moving gondola resumes safely on the street below.
+    // Keep a saved balcony position, but ground airborne visitors on the street.
     const feet = city.y + player.height;
     const walk = cityWalkY(player.x, feet - .5, feet + .5, player.width / 2);
     player.y = Math.min(walk, cityStreetY(player.x)) - player.height;
@@ -1920,14 +1919,6 @@ export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
   return state.classId;
 }
 
-export function useCityLift(game) {
-  const { player, world } = game;
-  if (world.zone !== MARBLE_CITY_ZONE) return false;
-  if (!boardCityLift(player)) return false;
-  game.dirty = true;
-  return true;
-}
-
 export function transitionZone(game, targetZone) {
   const nextWorld = game?.worlds?.[targetZone];
   if (!nextWorld || targetZone === game.zone) return false;
@@ -1965,7 +1956,6 @@ export function transitionZone(game, targetZone) {
   player.dx = 0;
   player.dy = 0;
   player.climb = null;
-  player.cityLift = null;
   player.fallDistance = player.mirageTap = 0;
   player.grounded = false;
   const wasFlying = Boolean(player.flightOrigin);
@@ -2021,8 +2011,6 @@ export function nearestItem(game) {
   const palace = palaceItem(game);
   if (palace) return palace;
   if (world.zone === MARBLE_CITY_ZONE) {
-    const station = cityLiftItem(player);
-    if (station || player.cityLift) return station;
     const stage = cityStageItem(world, player);
     if (stage) return stage;
   }

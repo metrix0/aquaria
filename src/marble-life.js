@@ -8,7 +8,7 @@ const cream='#fff6d8', gold='#ffb94d', ink='#302338';
 
 // Each walk has its own turnarounds. Some continue beyond the square
 // onto the neighbouring stairs, others stay to watch a performance.
-// They leave clear space for the six stations and all shop counters.
+// Leave clear space in front of shop counters.
 const walks = [
   [18,2.3,2], [39,2,1,'basket'], [70,13,4],
   [87,4,4], [112,4,5], [129,9,3],

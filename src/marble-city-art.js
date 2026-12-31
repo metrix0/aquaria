@@ -1,9 +1,9 @@
 import { noise, TILE } from './world/generation.js';
 import { CITY_ROADS, CITY_STAIRS, CITY_EXITS, CITY_SHOPS, cityStreetY } from './world/marble-city.js';
-import { arch, box, cornice, dome, masonry, medallion, pier, silk, vines } from './desert-city-art.js';
+import { arch, box, cornice, dome as roof, masonry as blocks, medallion, pier as column, silk, vines } from './desert-city-art.js';
 import { drawSunSeal } from './lost-empire-art.js';
 
-const ivory = '#fff5da', marble = '#f5dbb5', apricot = '#f4bd8c', clay = '#c88262', dusk = '#905258';
+const ivory = '#fffef3', marble = '#fff3df', apricot = '#f4bd8c', clay = '#c88262', dusk = '#905258';
 const sun = '#ffdf8c', gold = '#eda345', copper = '#bf5540', ruby = '#bc3347';
 const pool = '#28baad', jade = '#128788', lapis = '#18536a', ink = '#212740', night = '#111f37';
 const sides = [-1, 1];
@@ -16,6 +16,53 @@ function canvasFor(c, w, h) {
   surface.width = w;
   surface.height = h;
   return surface;
+}
+
+// The sun is above the right-hand roofs. Keep the plaster in the alleys
+// warm, with a softer blue return on the shaded edge of the cut stone.
+function masonry(c,x,y,r,h,paint) {
+  if (paint !== marble && paint !== ivory) return blocks(c,x,y,r,h,paint);
+  const face = c.createLinearGradient(x-r,y,x+r,y-h);
+  face.addColorStop(0,'#d7b4aa');
+  face.addColorStop(.36,'#f6dcc4');
+  face.addColorStop(.6,paint);
+  face.addColorStop(.84,'#fffff7');
+  face.addColorStop(1,'#ffedc8');
+  blocks(c,x,y,r,h,face);
+  const edge = Math.min(7,r-1);
+  box(c,x-r,y-h,edge,h,'#63477749');
+  box(c,x-r+1,y-h,1,h,'#f1daad');
+  box(c,x+r-edge,y-h,edge,h,ivory);
+  box(c,x+r-2,y-h,2,h,'#ffffff');
+  // Hairline mineral veins, interrupted at each block joint.
+  for(let j=9;j<h-2;j+=19) {
+    const a=x-r+noise(x,j)*Math.max(0,2*r-18);
+    for(let k=0;k<5;k++) box(c,a+3*k,y-j-k-(k>2?2:0),4,1,'#945c7026');
+  }
+}
+
+function pier(c,x,y,h,r) {
+  column(c,x,y,h,r);
+  const top=y-h+8;
+  box(c,x-r,top,2,h-16,'#b0888a');
+  box(c,x-r+2,top,2*r-2,h-16,marble);
+  box(c,x+r-3,top,3,h-16,'#ffffff');
+  box(c,x-r,top,2*r,3,'#8c536b4f');
+  box(c,x-r,top+h-19,2*r,3,'#e4a77545');
+  for(let j=11;j<h-22;j+=18) {
+    const a=top+j+Math.floor(noise(x,j)*4);
+    box(c,x-r+2,a,3,1,'#d4a39f76');
+    box(c,x-r+4,a-1,r,1,'#d4a39f66');
+  }
+}
+
+// The same metalwork is lit from the opposite side at the desert gate.
+function dome(c,x,y,r,bronze) {
+  c.save();
+  c.translate(x,y);
+  c.scale(-1,1);
+  roof(c,0,0,r,bronze);
+  c.restore();
 }
 
 function lantern(c, street, x, y, chain = 12, color = gold) {
@@ -88,6 +135,7 @@ function flowerbox(c, x, y, w) {
 function cover(court,x,r,h) {
   court.lamps=court.lamps.filter(([a,y])=>y < -h || Math.abs(a-x)>r);
   court.silks=court.silks.filter(b=>b.y < -h || Math.abs(b.x-x)>r);
+  court.sunlit=court.sunlit.filter(([a,y])=>y < -h || Math.abs(a-x)>r);
   court.windows=court.windows.filter(([a,y,w])=>y < -h || Math.abs(a-x)>r+w);
 }
 
@@ -111,6 +159,7 @@ function tower(c, street, x, y, h, r, copperCap) {
   cornice(c,x,top-39,r+1);
   dome(c,x,top-43,r,copperCap);
   lantern(c,street,x,top-16,14);
+  street.sunlit.push([x+r,top-39]);
 }
 
 function sail(c,street,x,y,h,color) {
@@ -193,7 +242,7 @@ function screen(c,street,x,y,r) {
 }
 
 function house(c,street,x,width,h,seed,cap=0) {
-  const r=width/2, paint=[marble,apricot,'#ffdfc7','#df9676'][seed%4];
+  const r=width/2, paint=[marble,ivory,marble,'#df9676'][seed%4];
   const deck=h>=94 ? h-39 : h;
   cover(street,x,r,h);
   if(h>deck) {
@@ -219,6 +268,7 @@ function house(c,street,x,width,h,seed,cap=0) {
   arcade(c,street,x,-1,width-9,deck-12,bays);
   for(let i=0;i<=bays;i++) pier(c,x-r+5+(width-10)*i/bays,0,deck-6,3);
   cornice(c,x,-deck,r+2,seed%3!==0);
+  street.sunlit.push([x+r-3,-deck-1]);
   if(seed%3===2) shade(c,x,-deck+10,Math.min(r-4,48),street.accent);
   else {
     const a=x+(seed%2 ? 1 : -1)*(r-12);
@@ -321,7 +371,7 @@ function shopFront(c,street,x,shop) {
     arcade(c,street,x-36,-131,107,26,5,true);
     dome(c,x-36,-162,37,false);
   }
-  masonry(c,x,0,114,128,tavern ? '#ad6850' : apricot);
+  masonry(c,x,0,114,128,tavern ? '#ad6850' : marble);
   // A broad lintel, twin shallow arches behind the exhibits and a darker
   // back wall keep the shops readable against bright afternoon stone.
   box(c,x-102,-120,204,120,ink);
@@ -348,7 +398,7 @@ function shopFront(c,street,x,shop) {
 }
 
 function theatre(c,street,x) {
-  masonry(c,x,0,106,103,apricot);
+  masonry(c,x,0,106,103,marble);
   arch(c,x,0,96,100,sun);
   arch(c,x,0,92,95,'#702038');
   const backdrop=c.createLinearGradient(0,-93,0,0);
@@ -383,7 +433,7 @@ function theatre(c,street,x) {
 }
 
 function observatory(c,street,x) {
-  masonry(c,x,0,100,98,'#e8af82');
+  masonry(c,x,0,100,98,marble);
   for(let i=-2;i<=2;i++) {
     const a=x+i*38;
     arch(c,a,0,18,84,ivory);
@@ -481,6 +531,7 @@ function palace(c,street,x) {
   medallion(c,x,-287,7,gold);
   medallion(c,x,-288,5,sun);
   street.lamps.push([x,-288,gold]);
+  street.sunlit.push([x+67,-201],[x+91,-151]);
   masonry(c,x,0,76,151,marble);
   for(const [i,color] of [clay,ivory,gold,lapis,pool,sun,jade,lapis,ink].entries()) {
     arch(c,x,0,66-i*2,137-i*2,color);
@@ -501,21 +552,21 @@ function palace(c,street,x) {
 
 // Measured from the start of each terrace in pixels, from the rear row
 // forward. [centre, frontage, wall height, finish, signed dome radius].
-// Leave the six tram berths open and step down towards each stair landing.
+// Lower homes open up the view at each landing.
 const homes=[
   [[44,76,79,4],[300,124,124,3,26],[405,110,69,7],[269,80,62,2],
-   [615,76,112,7,-24],[704,102,96,0],[814,114,71,5]],
+   [514,99,82,2],[615,76,112,7,-24],[704,102,96,0],[814,114,71,5]],
   [[132,98,117,3,-22],[54,82,68,2],[188,81,78,7],[484,128,99,4],
    [578,88,69,5,25],[455,71,76,6]],
-  [[165,103,106,4],[206,86,62,3],[477,94,113,0],[568,109,76,2],[439,67,69,1]],
+  [[55,91,67,6],[165,103,106,4],[206,86,62,3],[477,94,113,0],[568,109,76,2],[439,67,69,1]],
   [[93,87,123,0,28],[176,118,65,7],[43,64,71,5],[473,102,123,2,-24],
    [576,86,76,5],[459,71,67,1]],
-  [[50,79,78,4],[241,68,73,7],[805,88,109,6,-21],[964,99,66,2]],
+  [[50,79,78,4],[147,105,107,5],[241,68,73,7],[805,88,109,6,-21],[882,74,81,4],[964,99,66,2]],
   [[73,111,70,7],[164,92,107,5,25],[459,94,74,6],[556,122,109,3],[592,66,65,4]],
-  [[81,123,71,5],[178,104,111,3,-20],[207,68,67,4],[494,70,82,7]],
+  [[81,123,71,5],[178,104,111,3,-20],[207,68,67,4],[494,70,82,7],[578,97,62,5]],
   [[62,86,76,4],[155,106,113,3],[191,76,63,5],[499,126,128,1],
    [540,97,71,5],[596,67,68,6]],
-  [[42,72,66,4],[213,51,75,2],[527,110,112,6,27],[616,78,77,7],
+  [[42,72,66,4],[133,99,97,6],[213,51,75,2],[527,110,112,6,27],[616,78,77,7],
    [484,65,68,1],[847,78,98,2]],
 ];
 
@@ -544,11 +595,11 @@ function buildings(c,street) {
 
 const roads=CITY_ROADS.map(([a,b,y],index) => ({
   index, accent:accents[index], left:a*TILE, width:(b+1-a)*TILE, y:y*TILE,
-  rise:0, top:index===4 ? 300 : 224, lamps:[], silks:[], windows:[],
+  rise:0, top:index===4 ? 300 : 224, lamps:[], silks:[], windows:[], sunlit:[],
 }));
 const stairs=CITY_STAIRS.map(([a,b,y,end],index)=>({
   index, accent:accents[index], left:a*TILE, width:(b+1-a)*TILE, y:Math.min(y,end)*TILE,
-  rise:Math.abs(y-end)*TILE, top:104, lamps:[], silks:[], windows:[],
+  rise:Math.abs(y-end)*TILE, top:104, lamps:[], silks:[], windows:[], sunlit:[],
 }));
 const sections=[...roads,...stairs];
 
@@ -557,15 +608,21 @@ function railing(c,street,floor) {
     const y=floor(x+1);
     if((x+8)%16===0) {
       box(c,x-2,y-21,5,24,clay);
-      box(c,x-2,y-21,3,24,ivory);
+      box(c,x-1,y-21,4,24,ivory);
+      box(c,x-1,y-20,4,3,'#bf898e78');
+      box(c,x+2,y-17,1,15,'#ffffff');
+      box(c,x-3,y-5,7,4,marble);
+      box(c,x-3,y-5,7,1,ivory);
     }
     box(c,x,y-24,2,5,clay);
-    box(c,x,y-24,2,2,sun);
+    box(c,x,y-24,2,3,marble);
+    box(c,x,y-25,2,2,'#ffffff');
   }
   // Pairs of lanterns frame the entry and the foot of each stairway.
   for(const x of [10,132,252,street.width-10]) {
     const y=floor(x);
     pier(c,x,y,52,4);
+    street.sunlit.push([x+5,y-53],[x+8,y-25]);
     lantern(c,street,x,y-59,0);
     if(x===132 || x===252) {
       flowerbox(c,x,y-27,25);
@@ -636,8 +693,9 @@ function pave(c,street) {
     box(c,x,y+6,step,4,lapis);
     box(c,x,y+11,step,1,sun);
     box(c,x,y+15,step,1,'#e3965e');
-    box(c,x,y,step,5,apricot);
-    box(c,x,y,step,2,ivory);
+    box(c,x,y,step,5,marble);
+    box(c,x,y,step,2,'#ffffff');
+    box(c,x,y+3,step,2,'#f6ceab');
     if(step===TILE) {
       box(c,x+6,y+5,5,6,jade);
       box(c,x+7,y+7,3,2,sun);
@@ -673,7 +731,33 @@ function visible({left,width},cam,margin=0) {
   return left<cam.x+cam.width+margin && left+width>cam.x-margin;
 }
 
-export function drawMarbleCity(c,cam,t) {
+// The halo texture is shared by every street. Only the exposed rims catch
+// direct sun. At dusk the light falls away before the lamps come on.
+let reflection;
+function sunlight(c,cam,street,darkness) {
+  if (!reflection) {
+    reflection=canvasFor(c,54,34);
+    const g=reflection.getContext('2d');
+    g.scale(27,17);
+    const light=g.createRadialGradient(1,1,0,1,1,1);
+    light.addColorStop(0,'#fffadddd');
+    light.addColorStop(.25,'#ffec9b55');
+    light.addColorStop(1,'#ffbb5a00');
+    g.fillStyle=light;
+    g.fillRect(0,0,2,2);
+  }
+  c.save();
+  c.globalCompositeOperation='lighter';
+  c.globalAlpha=.45*(1-darkness)**2;
+  for(const [u,v] of street.sunlit) {
+    const x=street.left+Math.round(u), y=street.y+v;
+    if(x<cam.x-27 || x>cam.x+cam.width+27 || y<cam.y-17 || y>cam.y+cam.height+17) continue;
+    c.drawImage(reflection,x-27,y-17);
+  }
+  c.restore();
+}
+
+export function drawMarbleCity(c,cam,t,darkness=0) {
   c.save();
   c.imageSmoothingEnabled=false;
   for(const street of sections) {
@@ -690,6 +774,11 @@ export function drawMarbleCity(c,cam,t) {
       for (const banner of street.silks) silk(c,banner,t);
       c.restore();
     }
+  }
+  // Reflections can extend beyond a section even when the wall itself
+  // has just scrolled offscreen. Blend them after adjoining walls are in.
+  if(darkness<1) for(const street of sections) {
+    if(street.image && visible(street,cam,27)) sunlight(c,cam,street,darkness);
   }
   c.restore();
 }

@@ -1,10 +1,9 @@
 import { MATERIAL } from '../src/content.js';
-import { CITY_LIFTS } from '../src/world/city-tram.js';
 import { CITY_WALKS } from '../src/world/city-walks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY_GATES, cityExposure, inMarbleCity } from '../src/gameplay/city-gates.js';
-import { areaDepth, createGame, nearestItem, planTileAction, stepGame, transitionZone, useCityLift } from '../src/gameplay/simulation.js';
+import { areaDepth, createGame, nearestItem, planTileAction, stepGame, transitionZone } from '../src/gameplay/simulation.js';
 import { collides, movePlayer, spawn, toggleGodMode } from '../src/gameplay/player.js';
 import { encodeSave, decodeSave } from '../src/save.js';
 import { TILE } from '../src/world/generation.js';
@@ -71,26 +70,20 @@ test('all stairs can be walked without jumping, sticking or falling in both dire
   }
 });
 
-test('lifts shuttle each way, clear every stair and never trigger a second stop while moving', () => {
+test('all six former stops are ordinary streets and old airborne saves land safely', () => {
   const game = createGame();
   transitionZone(game, MARBLE_CITY_ZONE);
-  const { player, world } = game;
-  for (const route of CITY_LIFTS) {
-    arrive(game, route.lower);
-    for (const destination of [route.upper,route.lower]) {
-      assert.equal(nearestItem(game).kind, 'city-lift');
-      assert.ok(useCityLift(game));
-      assert.equal(useCityLift(game), false);
-      assert.equal(nearestItem(game), undefined);
-      for (let n=0;n<245 && player.cityLift;n++) {
-        movePlayer(world, player, { jump:true, right:true }, 1/30);
-        assert.ok(!collides(world, player.x, player.y));
-      }
-      assert.equal(player.x, destination.x);
-      assert.equal(player.y + player.height, destination.y);
-      assert.ok(player.grounded);
-    }
+  const { player } = game;
+  for (const tx of [32,147,281,326,460,560]) {
+    const x = (tx + .5) * TILE;
+    arrive(game, {x, y:cityStreetY(x)});
+    assert.equal(nearestItem(game), undefined);
   }
+  player.y -= 148;
+  const copy = createGame(decodeSave(encodeSave(game)));
+  assert.equal(copy.zone, MARBLE_CITY_ZONE);
+  assert.equal(copy.player.y + copy.player.height, cityStreetY(player.x));
+  assert.equal(copy.player.x, player.x);
 });
 
 test('legacy street saves, caravan and stalls remain accessible, interior saves restore the city', () => {

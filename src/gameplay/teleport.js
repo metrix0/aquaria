@@ -93,7 +93,6 @@ export function teleportPlayer(game, id) {
   if (game.zone !== destination.zone && !transitionZone(game, destination.zone)) return false;
   const { player } = game;
   const overworld = game.worlds[OVERWORLD_ZONE];
-  player.cityLift = null;
   // Teleporting isn't a crossing of the Kraken's boundary. Drop any forced
   // return still tied to this diver, leaving other players' grabs alone.
   if (overworld.gatekeeperGrab) {

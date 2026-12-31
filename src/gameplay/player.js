@@ -1,6 +1,5 @@
 import { CITY_GATES, cityGateSolidAt } from './city-gates.js';
 import { MARBLE_CITY_ZONE, cityStreetY } from '../world/marble-city.js';
-import { stepCityLift } from '../world/city-tram.js';
 import { cityWalkY } from '../world/city-walks.js';
 import { runeValue, SKYFIN_JUMP_FACTOR } from './runes.js';
 import { guardReady, stepMomentum } from './starter-passives.js';
@@ -684,10 +683,6 @@ function stepMirage(player, input, dt) {
 
 export function movePlayer(world, player, input, dt) {
   player.sandStride = false;
-  if (player.cityLift && world.zone === MARBLE_CITY_ZONE) {
-    stepCityLift(player, dt);
-    return;
-  }
   stepMirage(player, input, dt);
   if (player.flightOrigin) {
     player.momentum = 0;

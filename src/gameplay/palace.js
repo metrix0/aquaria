@@ -7,7 +7,7 @@ const chime = { kind: 'palace-chime', x, y: floor - 16, prompt: 'Ring the palace
 
 export function palaceItem(game) {
   const { player } = game;
-  if (game.zone !== MARBLE_CITY_ZONE || player.downed || player.cityLift ||
+  if (game.zone !== MARBLE_CITY_ZONE || player.downed ||
       player.festivalAge != null || Math.abs(player.x - x) > 44 ||
       Math.abs(player.y + player.height - floor) > 22) return;
   return chime;

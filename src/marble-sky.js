@@ -3,7 +3,7 @@ import { noise, TILE } from './world/generation.js';
 import { box, medallion } from './desert-city-art.js';
 
 // Each plane has its own fixed coordinate system. Move the plane as a unit,
-// so rims, reflections and vegetation remain attached while riding the tram.
+// so rims, reflections and vegetation remain attached as the camera moves.
 function band(c, width, offset, spacing, draw) {
   const origin = Math.round(offset);
   const first = Math.floor(-origin / spacing) - 1;
