@@ -64,6 +64,35 @@ async function enterWorld(page) {
   await page.locator('#island-arrival-veil').waitFor({ state: 'detached' });
 }
 
+async function checkSnorkelPreview(page) {
+  // Compare the same explorer before and after unequipping, independent of the sprite palette.
+  const preview = () => page.locator('#gear-explorer').evaluate(canvas => canvas.toDataURL());
+  for (const [location, x, y] of [['shore', 1016, 169], ['wading', 1160, 249], ['submerged', 2248, 320]]) {
+    await page.goto(base + '/start/');
+    await page.evaluate(async ({ x, y }) => {
+      const { record, saveKey, selectWorld } = await import('/src/world-library.js');
+      const { SAVE_FORMAT } = await import('/src/save.js');
+      const { WORLD_VERSION } = await import('/src/world/generation.js');
+      const id = crypto.randomUUID();
+      record(id, { name: 'Snorkel test' });
+      localStorage.setItem(saveKey(id), JSON.stringify({
+        format: SAVE_FORMAT, world: { generator: WORLD_VERSION },
+        player: { x, y, health: 100, oxygen: 62, lives: 3 }, progress: { snorkel: 'copper-snorkel' },
+      }));
+      selectWorld(id);
+    }, { x, y });
+    await page.goto(base + '/play');
+    await page.locator('#hotbar-slots .slot').first().waitFor();
+    await page.keyboard.press('Tab');
+    await settled(page, '#backpack-panel');
+    const equipped = await preview();
+    await page.locator('#backpack-head-slot[data-filled]').click();
+    await page.locator('#backpack-slots .slot:not([data-filled])').first().click();
+    assert.equal(await page.locator('#backpack-head-slot[data-filled]').count(), 0);
+    assert.equal(equipped !== await preview(), location === 'submerged', location + ': snorkel visibility');
+  }
+}
+
 try {
   for (const reduced of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 1366, height: 677 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
@@ -147,6 +176,7 @@ try {
     }
 
     await page.locator('#pause').click();
+    assert.ok(await page.locator('#pause-customize').isHidden());
     await page.locator('#audio-settings summary').click();
     await page.locator('#audio-settings:not([open])').waitFor();
     await page.locator('#audio-settings summary').click();
@@ -159,10 +189,14 @@ try {
 
     await enterWorld(page);
     assert.equal(await page.locator('footer').isVisible(), false);
-    assert.equal(await page.locator('[data-menu="craft"], #craft-hint:visible').count(), 0);
-    for (const menu of ['character', 'backpack', 'pause']) {
+    assert.equal(await page.locator('[data-menu="character"], [data-menu="craft"], #craft-hint:visible').count(), 0);
+    for (const menu of ['backpack', 'pause']) {
       const button = page.locator('.clean-touch-menu [data-menu="' + menu + '"]');
       const panel = '#' + await button.getAttribute('aria-controls');
+      const bounds = await button.boundingBox();
+      assert.ok(bounds.y > page.viewportSize().height / 2);
+      await button.hover();
+      assert.deepEqual(await button.boundingBox(), bounds, 'hover must keep the control in place');
       await button.click();
       await page.locator(panel + '[open]').waitFor();
       await settled(page, panel);
@@ -170,8 +204,14 @@ try {
         assert.equal(await page.locator('#backpack-panel .dialog-head [aria-controls]:visible').count(), 0);
         assert.ok((await packBounds(page)).offset < 1);
       }
-      if (menu === 'pause') await checkMixerLayout(page);
+      if (menu === 'pause') {
+        await checkMixerLayout(page);
+        await page.locator('#pause-customize').click();
+        await page.locator('#customize-panel[open]').waitFor();
+        await settled(page, '#customize-panel');
+      }
       await page.keyboard.press('Escape');
+      await page.locator('#customize-panel').waitFor({ state: 'hidden' });
       await page.locator(panel).waitFor({ state: 'hidden' });
     }
 
@@ -199,6 +239,7 @@ try {
     assert.deepEqual(await packBounds(page), original, 'recipe selection must not shift the inventory');
     await page.keyboard.press('c');
     assert.equal(await inventory.count(), 0);
+    if (!reduced) await checkSnorkelPreview(page);
     assert.deepEqual(errors, []);
     console.log((reduced ? 'Reduced motion' : 'Default motion') + ': menus, popovers, icons, and navigation passed');
     await context.close();
@@ -209,11 +250,17 @@ try {
   await mobile.goto(base + '/start/');
   await enterWorld(mobile);
   await mobile.locator('.clean-touch-menu').waitFor();
+  assert.equal(await mobile.locator('[data-menu="character"]').count(), 0);
+  assert.ok(await mobile.locator('.clean-touch-menu button').evaluateAll(buttons =>
+    buttons.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44)));
   await mobile.locator('.clean-touch-menu [data-menu="pause"]').tap();
   await mobile.locator('#pause-panel[open]').waitFor();
   await settled(mobile, '#pause-panel');
   await checkMixerLayout(mobile, true);
-  await mobile.locator('#pause-panel [data-close]').tap();
+  await mobile.locator('#pause-customize').tap();
+  await settled(mobile, '#customize-panel');
+  await mobile.locator('#customize-panel [data-close]').tap();
+  await mobile.locator('#customize-panel').waitFor({ state: 'hidden' });
   await mobile.locator('#pause-panel').waitFor({ state: 'hidden' });
   await mobile.locator('[data-menu="backpack"]').tap();
   await mobile.locator('#inventory-pane').waitFor();

@@ -27,7 +27,7 @@ import { WARDEN_SKILLS } from './gameplay/warden.js';
 import { SCHOLAR_SKILLS, feastChoice } from './gameplay/scholar.js';
 import { WAYFARER_SKILLS } from './gameplay/wayfarer.js';
 import { BOW } from './content.js';
-import { MAX_HEALTH, playerStatusEffects } from './gameplay/player.js';
+import { MAX_HEALTH, playerHeadInWater, playerStatusEffects } from './gameplay/player.js';
 import { formatBossHp, getActiveKrakenBoss } from './kraken-art.js';
 import { hudVisibility } from './hud-state.js';
 import { nearestDowned, REVIVE_SECONDS } from './gameplay/revival.js';
@@ -60,12 +60,8 @@ export function createUI(actions, version) {
   });
   createSpawnMenu(byId('spawn-panel'), actions.spawnEnemy);
   const characterEditor = createCharacterEditor(byId('customize-panel'), actions.customize);
-  // The portrait uses the same sprite as the explorer, cropped to the head and shoulders.
-  const portrait = playerView && byId('explorer-portrait').getContext('2d');
-  const drawPortrait = portrait && createCharacterRenderer(portrait);
   const explorer = playerView && byId('gear-explorer').getContext('2d');
   const drawExplorer = explorer && createCharacterRenderer(explorer);
-  let portraitAppearance;
   const inventoryUI = createInventoryUi(backpack, {
     getInventory: actions.getInventory,
     getChest: actions.getChest,
@@ -389,19 +385,17 @@ export function createUI(actions, version) {
   byId('debug-souls').addEventListener('click', actions.grantDebugSouls);
   byId('pause')?.addEventListener('click', () => open('pause-panel'));
   if (playerView) {
+    const customize = byId('pause-customize');
+    customize.hidden = false;
+    customize.addEventListener('click', () => open('customize-panel'));
+    document.querySelector('[data-menu="backpack"]').addEventListener('click', () => openInventory('inventory'));
+    document.querySelector('[data-menu="pause"]').addEventListener('click', () => open('pause-panel'));
     // Keep the summary under the pointer while the mixer folds up or down.
     const pause = byId('pause-panel');
     byId('audio-settings').querySelector('summary').addEventListener('click', () => {
       pause.style.setProperty('--pause-top', getComputedStyle(pause).marginBlockStart);
     });
     window.addEventListener('resize', () => pause.style.removeProperty('--pause-top'));
-  }
-  for (const button of document.querySelectorAll('.clean-touch-menu [data-menu]')) {
-    const menu = button.dataset.menu;
-    button.addEventListener('click', () => {
-      if (menu === 'backpack') openInventory('inventory');
-      else open(menu === 'character' ? 'customize-panel' : 'pause-panel');
-    });
   }
   byId('multiplayer').addEventListener('click', () => open('room-panel'));
   byId('resume').addEventListener('click', () => closePanel(byId('pause-panel')));
@@ -515,9 +509,10 @@ export function createUI(actions, version) {
     updateBackpack(game) {
       if (drawExplorer) {
         const { appearance, armor, feet } = game.player;
+        const snorkel = playerHeadInWater(game.world, game.player) ? actions.getSnorkel()?.id : null;
         explorer.clearRect(0, 0, 32, 36);
         drawExplorer({ x: 16, y: 7, height: 23, grounded: true, facing: 1, dx: 0, dy: 0,
-          walkPhase: 0, armor, feet }, appearance, { snorkel: actions.getSnorkel()?.id, ring: Boolean(actions.getRing()), reducedMotion: true });
+          walkPhase: 0, armor, feet }, appearance, { snorkel, ring: Boolean(actions.getRing()), reducedMotion: true });
       }
       renderRuneInventory(game.progress.runes,playerStatusEffects(game.player));
       byId('open-maps').hidden = !hasMaps(game);
@@ -579,11 +574,6 @@ export function createUI(actions, version) {
       updateSpellTimers(game);
       updateHook();
       updateStatusEffects(game);
-      if (portrait && portraitAppearance !== game.player.appearance) {
-        portraitAppearance = game.player.appearance;
-        portrait.clearRect(0, 0, 16, 16);
-        drawPortrait({ x: 8, y: 2, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, portraitAppearance);
-      }
       const health = Math.round(game.player.health / MAX_HEALTH * 100);
       const healthValue = health + '%';
       const depth = areaDepth(game);

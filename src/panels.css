@@ -54,7 +54,10 @@
 .clean-play .pause-actions button:not(.primary):hover, .small-panel :is(.outline-button, .world-row):hover {
   color: #ffedc2; border-color: #cbab6b;
 }
-.clean-play :is(.pause-support h3, #audio-settings summary), .small-panel :is(legend, h3) {
+.clean-play .pause-support h3 { display: none; }
+.clean-play .pause-navigation { gap: 10px; }
+.clean-play .pause-support { padding-top: 8px; }
+.clean-play #audio-settings summary, .small-panel :is(legend, h3) {
   font-family: var(--display); color: #f1d4a0;
 }
 .clean-play #audio-settings { background: #061721a6; border-radius: 2px; border-color: #426569; }

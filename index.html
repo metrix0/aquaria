@@ -70,9 +70,6 @@
     </figure>
 
     <nav class="clean-touch-menu" aria-label="Game menus">
-      <button type="button" data-menu="character" aria-haspopup="dialog" aria-controls="customize-panel">
-        <canvas id="explorer-portrait" width="16" height="16" aria-hidden="true"></canvas><span>Character</span>
-      </button>
       <button type="button" data-menu="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab">
         <svg aria-hidden="true"><use href="/src/art/hud.svg#pack"/></svg><span>Inventory</span>
       </button>
@@ -407,6 +404,7 @@
         <div class="pause-navigation">
           <nav class="pause-actions" aria-label="Game actions">
             <button type="button" id="resume" class="primary" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#play"/></svg>Resume game</button>
+            <button type="button" id="pause-customize" hidden aria-haspopup="dialog" aria-controls="customize-panel"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg>Customize character</span><svg class="ui-icon pause-chevron" aria-hidden="true"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
             <button type="button" id="pause-room"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#users-round"/></svg>Multiplayer</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
             <button type="button" id="pause-account"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#house"/></svg>Main menu</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
           </nav>
