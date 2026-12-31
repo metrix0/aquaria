@@ -61,6 +61,8 @@ void main() {
 export function renderRuins(canvas, image) {
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return null;
+  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if (image.naturalWidth > limit || image.naturalHeight > limit) return null;
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
@@ -80,9 +82,10 @@ export function renderRuins(canvas, image) {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (gl.getError() !== gl.NO_ERROR) return null;
   const uniform = name => gl.getUniformLocation(program, name);
   const camera = uniform('camera'), crop = uniform('crop'), anchor = uniform('anchor'), time = uniform('time');
-  return (t, x, y, mobile) => {
+  return (t, x, y, mobile, verify) => {
     const aspect = canvas.width / canvas.height * image.naturalHeight / image.naturalWidth;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(crop, Math.min(1, aspect), Math.min(1, 1 / aspect));
@@ -90,5 +93,16 @@ export function renderRuins(canvas, image) {
     gl.uniform2f(camera, x, y);
     gl.uniform1f(time, t);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (verify) {
+      // Some drivers report success but return a solid white or empty frame.
+      // Sample the shadowed lower reef only when exposing a new drawing buffer.
+      const pixel = new Uint8Array(4);
+      gl.readPixels(Math.floor(canvas.width / 2), Math.floor(canvas.height / 8),
+        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const [r, g, b, a] = pixel;
+      return gl.getError() === gl.NO_ERROR && a === 255 &&
+        Math.min(r, g, b) < 250 && Math.max(r, g, b) > 0;
+    }
+    return true;
   };
 }

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:4173';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+const browser = await chromium.launch({
+  headless: true, channel: 'chrome', args: ['--autoplay-policy=document-user-activation-required'],
+});
 
 async function openMenu(touch = false) {
   const page = await browser.newPage({
@@ -61,7 +63,10 @@ async function playCue(page, action, label) {
 try {
   const page = await openMenu();
   const sound = page.locator('#menu-sound');
+  assert.equal(await sound.innerText(), 'Click for sound');
+  assert.ok(await page.locator('#menu-sound.sound-prompt').isVisible());
   await playCue(page, () => sound.click(), 'Enable sound');
+  assert.equal(await page.locator('.sound-prompt').count(), 0);
   assert.equal((await sound.innerText()).trim(), 'Mute sound');
   await playCue(page, () => page.locator('#start-game').hover(), 'Singleplayer hover');
   await playCue(page, () => page.locator('#multiplayer').hover(), 'Multiplayer hover');
@@ -88,7 +93,9 @@ try {
   await page.close();
 
   const touch = await openMenu(true);
+  assert.equal(await touch.locator('#menu-sound').innerText(), 'Tap for sound');
   await playCue(touch, () => touch.locator('#start-game').tap(), 'First mobile tap');
+  assert.equal(await touch.locator('.sound-prompt').count(), 0);
   await touch.locator('#account-panel[open]').waitFor();
   await playCue(touch, () => touch.locator('#skip').tap(), 'Guest setup tap');
   await touch.locator('#customize-panel[open]').waitFor();

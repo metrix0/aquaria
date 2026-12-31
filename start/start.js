@@ -39,19 +39,26 @@ let checking = false;
 let leaving = false;
 let listRequest = 0;
 let muteOnClick = false;
+const soundPrompt = matchMedia('(pointer: coarse)').matches ? 'Tap for sound' : 'Click for sound';
+soundButton.hidden = !(window.AudioContext || window.webkitAudioContext);
 
 function renderSoundButton() {
-  const { muted } = audio.getSettings();
+  const { muted, master } = audio.getSettings();
   muteOnClick = !muted && audio.getState().unlocked;
+  soundButton.classList.toggle('sound-prompt', !muted && !muteOnClick && master > 0);
   soundButton.querySelector('span').textContent = muted ? 'Unmute sound'
-    : muteOnClick ? 'Mute sound' : 'Enable sound';
+    : muteOnClick ? 'Mute sound' : soundPrompt;
 }
 
 // Some browsers permit autoplay. Others require a click, tap or keypress.
 // Keep the initial button action stable if the pending resume resolves on pointerdown.
 renderSoundButton();
+let interacted = false;
+const markInteraction = () => { interacted = true; };
+document.addEventListener('pointerdown', markInteraction, { once: true, capture: true });
+document.addEventListener('keydown', markInteraction, { once: true, capture: true });
 void audio.unlock().then(() => {
-  if (!navigator.userActivation?.isActive) renderSoundButton();
+  if (!interacted) renderSoundButton();
 });
 
 function playSound(id, options) {
@@ -74,7 +81,9 @@ soundButton.addEventListener('click', async () => {
   }
 });
 
-document.addEventListener('click', () => { void audio.unlock().then(renderSoundButton); });
+document.addEventListener('click', event => {
+  if (!soundButton.contains(event.target)) void audio.unlock().then(renderSoundButton);
+});
 document.addEventListener('keydown', ({ key, target }) => {
   if (target !== soundButton || (key !== ' ' && key !== 'Enter')) {
     void audio.unlock().then(renderSoundButton);

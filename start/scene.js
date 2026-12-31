@@ -21,8 +21,11 @@ function resize() {
   unit = min(height, width * .8);
   const scale = min(devicePixelRatio, 2, Math.sqrt(2200000 / (width * height)));
   for (const layer of [ruins, ocean]) {
-    layer.width = Math.round(layer.clientWidth * scale);
-    layer.height = Math.round(layer.clientHeight * scale);
+    if (layer === ruins && !render) continue;
+    const w = Math.max(1, Math.round(layer.clientWidth * scale));
+    const h = Math.max(1, Math.round(layer.clientHeight * scale));
+    if (layer.width !== w) layer.width = w;
+    if (layer.height !== h) layer.height = h;
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 }
@@ -110,9 +113,22 @@ function particles(x, y) {
   ctx.restore();
 }
 
+function usePainting() {
+  render = null;
+  ruins.classList.remove('ready');
+}
+
 function draw(t, x, y) {
-  if (render) render(t, x, y, mobile);
-  else image.style.transform = `translate(${-1.5 * x}%, ${-1.5 * y}%) scale(1.06)`;
+  if (render) {
+    const verify = !ruins.classList.contains('ready');
+    try {
+      if (!render(t, x, y, mobile, verify)) usePainting();
+      else if (verify) ruins.classList.add('ready');
+    } catch {
+      usePainting();
+    }
+  }
+  if (!render) image.style.transform = `translate(${-1.5 * x}%, ${-1.5 * y}%) scale(1.06)`;
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.translate(-x * width * .027, -y * unit * .034);
@@ -169,8 +185,12 @@ function sync() {
   const still = reducedEffects() || preference('stillScene');
   document.documentElement.classList.toggle('still-scene', still);
   document.documentElement.classList.toggle('reduce-effects', reducedEffects());
+  ruins.classList.remove('ready');
   if (still || document.hidden || !ctx) return;
-  if (render === undefined && image.naturalWidth) render = renderRuins(ruins, image);
+  if (render === undefined && image.naturalWidth) {
+    try { render = renderRuins(ruins, image); }
+    catch { usePainting(); }
+  }
   resize();
   frame = requestAnimationFrame(animate);
 }
@@ -196,7 +216,7 @@ document.addEventListener('visibilitychange', sync);
 reduced.addEventListener('change', sync);
 ruins.addEventListener('webglcontextlost', event => {
   event.preventDefault();
-  render = null;
+  usePainting();
 });
 ruins.addEventListener('webglcontextrestored', () => { render = undefined; sync(); });
 image.addEventListener('load', sync);
