@@ -1,8 +1,8 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
 import { drawMinerLamp } from './relic-art.js';
-import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
+import { GREATSWORD_SWING_DURATION, GREATSWORD_WINDUP, GREATSWORD_SWING_COUNT } from './gameplay/enemies/greatsword-skeleton.js';
 import { hammerSkeletonSpec, HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
-import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
+import { armoredSkeletonSpec, MORNINGSTAR_MAX_RANGE, MORNINGSTAR_WINDUP } from './gameplay/enemies/armored-skeleton.js';
 import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP, FALSE_WAYFARER_SPAWN_DURATION } from './gameplay/enemies/false-wayfarer.js';
 import { pickaxePose } from './gameplay/melee.js';
 import { drawPickaxe } from './pickaxe-art.js';
@@ -261,13 +261,19 @@ function drawMimic(ctx, rect, mob, time) {
     return;
   }
 
-  const biting = (mob.biteTimer ?? 0) > 0;
-  const chomp = biting
-    ? Math.max(0.08, Math.sin((mob.biteTimer / 0.34) * Math.PI))
-    : mob.grounded === false
-      ? 0.88
-      : 0.34 + Math.max(0, Math.sin(time * 9 + mob.phase)) * 0.35;
-  const bob = mob.grounded ? Math.round(Math.sin(time * 14 + mob.phase) * 0.6) : 0;
+  const phase = time * 6 + mob.phase;
+  const rest = .39 + Math.sin(phase) * .09;
+  const progress = 1 - (mob.biteTimer ?? 0) / .34;
+  // Open on launch, snap as soon as a bite connects, then release.
+  // A miss closes more slowly through the rest of the damage window.
+  let chomp = mob.grounded ? rest : .78;
+  if (progress < 1) {
+    if (progress < .2) chomp = rest + (1 - rest) * progress / .2;
+    else if (progress > .8) chomp = .1 + (rest - .1) * (progress - .8) / .2;
+    else chomp = mob.biteHit ? .1 : 1 - (progress - .2) * 1.5;
+  }
+  const angle = chomp * .62;
+  const bob = mob.grounded && (mob.leapCooldown > 0 || mob.biteHit) ? 1 : 0;
 
   // Lower chest jaw
   rect(-11, -8 + bob, 22, 8 - bob, frame);
@@ -281,14 +287,19 @@ function drawMimic(ctx, rect, mob, time) {
   rect(-2, -7 + bob, 4, 4, '#bc8b56');
   rect(-1, -6 + bob, 2, 1, '#edd09a');
 
-  // Dark maw & lolling fleshy tongue
-  const mawLift = Math.round(chomp * 4);
-  rect(-8, -9 - mawLift + bob, 16, 4 + mawLift, '#2b0d14');
-  rect(-6, -8 - mawLift + bob, 12, 2 + mawLift, '#591a26');
-  const tongueLen = Math.round(chomp * 5);
-  if (tongueLen > 0) {
-    rect(1, -6 + bob, 6, 2, '#c95763');
-    rect(4, -5 + bob, tongueLen, 2, '#e8898e');
+  // Fill the wedge up to the moving lid, pivoting at the rear hinge.
+  const slope = Math.tan(angle);
+  const jawWidth = Math.round(18 * Math.cos(angle));
+  for (let x = 0; x < jawWidth; x += 2) {
+    const lift = Math.round((x + 1) * slope);
+    rect(x - 9, -9 - lift + bob, 2, lift + 2, '#2b0d14');
+    if (lift >= 3) rect(x - 9, -7 - lift + bob, 2, lift - 2, '#591a26');
+  }
+  if (chomp > .28) {
+    const tongueLen = Math.round(chomp * 6);
+    rect(-2, -9 + bob, 7, 2, '#c95763');
+    rect(4, -8 + bob, tongueLen, 2, '#e8898e');
+    rect(3 + tongueLen, -7 + bob, 2, 2 + Math.round(Math.sin(phase)), '#c95763');
   }
 
   // Lower row of jagged fangs
@@ -300,7 +311,7 @@ function drawMimic(ctx, rect, mob, time) {
   // Hinged upper lid & predatory eyes
   ctx.save();
   ctx.translate(-9, -8 + bob);
-  ctx.rotate(-chomp * 0.62);
+  ctx.rotate(-angle);
   rect(0, -8, 18, 2, frame);
   rect(-2, -6, 22, 7, frame);
   rect(0, -6, 18, 5, '#ac7649');
@@ -312,10 +323,12 @@ function drawMimic(ctx, rect, mob, time) {
   rect(11, -3, 3, 2, '#ffcf54');
   rect(13, -3, 1, 2, '#ff6b4a');
   // Upper row of fangs
-  for (const fx of [3, 8, 13, 17]) {
-    rect(fx, 0, 2, 3, '#f2ebda');
+  for (const fx of [4, 9, 14, 18]) {
+    rect(fx, 0, 2, fx < 9 ? 2 : 3, '#f2ebda');
   }
   ctx.restore();
+  rect(-10, -10 + bob, 3, 4, iron);
+  rect(-9, -9 + bob, 1, 1, edge);
 }
 
 function drawWayfarerSpawnAura(ctx, rect, polygon, progress, time) {
@@ -729,6 +742,22 @@ function drawFalseWayfarerBody(ctx, rect, polygon, mob, time, stride, moving, sp
   }
 }
 
+// Advance the planted foot one local pixel back for each pixel travelled.
+// The other foot clears the ground and passes forward during that half-step.
+function skeletonGait(mob, time) {
+  if (mob.grounded === false) {
+    const rising = mob.dy < 0;
+    return { step: 1, liftL: rising ? 1 : 2, liftR: rising ? 2 : 0, bob: 0 };
+  }
+  if (!(Math.abs(mob.dx) > 2)) return { step: 0, liftL: 0, liftR: 0, bob: 0 };
+  const large = mob.kind === 'armored-skeleton' || mob.kind === 'hammer' || mob.kind === 'greatsword';
+  const distance = (mob.x ?? time * mob.dx) * mob.facing / (large ? 1.77 : 1);
+  const cycle = ((distance + (mob.phase ?? 0)) % 8 + 8) % 8;
+  const step = Math.round(2 - Math.abs(cycle - 4));
+  const lift = 2 - Math.abs(step);
+  return { step, liftL: cycle >= 4 ? lift : 0, liftR: cycle < 4 ? lift : 0, bob: lift === 2 ? 1 : 0 };
+}
+
 export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   if (mob.kind === 'worm') {
     drawJungleWorm(ctx, rect, polygon, mob, time);
@@ -757,18 +786,35 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
   if (mob.kind === 'spider' || mob.kind === 'scorpion') {
     const scorpion = mob.kind === 'scorpion';
     const warning = scorpion ? '#c7f580' : '#ff9953';
-    const coil = windingUp ? Math.min(1, (1 - mob.windup / .38) * 1.6) : 0;
+    const coil = windingUp ? Math.max(0, Math.min(1, (1 - mob.windup / .38) * 1.4)) : 0;
     const shell = scorpion ? '#735065' : '#524555';
     const edge = scorpion ? '#b28783' : '#826c76';
     const back = scorpion ? 8 : 6;
+    const rushing = mob.dash > 0;
+    const airborne = mob.grounded === false;
+    const shift = -Math.round(coil * 3);
+    const drop = Math.round(coil * 2);
+    // Anchor the hip to the moving shell and the foot to the floor.
+    // Drive alternating pairs by distance so that a blocked rush stops cycling.
+    const cycle = (mob.x ?? 0) * mob.facing * (rushing ? .24 : .5) + mob.phase;
+    const walking = moving && !windingUp && !airborne;
+    const swing = walking ? Math.sin(cycle) : 0;
+    const lift = walking ? Math.cos(cycle) : 0;
     for (let i = 0; i < 4; i++) {
-      const x = -back + i * 4;
-      const step = windingUp ? Math.round((i - 1.5) * coil * 2) : i % 2 ? stride : -stride;
-      polygon([[x, -6], [x - 3, -4], [x - 4 + step, -1], [x - 2 + step, -1], [x, -4], [x + 2, -5]], edge);
+      const side = i < 2 ? -1 : 1;
+      const pair = i % 2 ? 1 : -1;
+      const anchor = (i - 1.5) * (scorpion ? 4 : 3);
+      const hip = anchor + shift;
+      const rise = airborne ? 3 : Math.round(2 * Math.max(0, lift * pair));
+      const foot = Math.round(anchor + side * (airborne ? 1 : 4 + coil) + pair * swing * 1.5);
+      const knee = (hip + foot) / 2;
+      const bend = -6 + drop - rise;
+      polygon([[hip, -6 + drop], [knee + side, bend - 1], [foot + side, -rise],
+        [foot - side, -rise], [knee - side, bend + 1], [hip, -4 + drop]], edge);
+      rect(foot - 1, -1 - rise, 2, 1, edge);
     }
-    if (windingUp) {
-      ctx.translate(-Math.round(coil * 3), Math.round(coil * 2));
-    } else if (mob.dash > 0) {
+    ctx.translate(shift, drop);
+    if (rushing) {
       rect(-back - 10, -7, 9, 1, warning + '88');
       rect(-back - 6, -4, 5, 1, warning + 'cc');
     }
@@ -779,25 +825,35 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     rect(5, -7, 2, 1, windingUp ? '#ffdcad' : '#e58d78');
 
     if (scorpion) {
+      // The tail curls over the back, then trails the accelerating shell.
+      const sway = Math.sin(time * 5 + mob.phase);
+      ctx.save();
+      ctx.translate(-7, -7);
+      ctx.rotate(.36 * coil + (rushing ? -.32 : .09 * sway));
+      ctx.translate(7, 7);
       polygon([[-8, -6], [-13, -10], [-13, -16], [-8, -20], [-4, -19], [-3, -15], [-7, -16], [-10, -14], [-10, -11], [-5, -8]], edge);
       rect(-4, -16, 2, 2, windingUp ? '#dcf297' : '#9ebb79');
-      rect(6, -6, 7, 3, edge);
-      rect(11, -8, 4, 3, shell);
-      rect(12, -3, 3, 2, shell);
       rect(-12, -15, 2, 1, shell);
       rect(-12, -12, 2, 1, shell);
       rect(-9, -19, 1, 3, shell);
       rect(-6, -18, 1, 2, shell);
-      rect(13, -6, 2, 1, '#f3c69a');
-      rect(14, -3, 1, 1, '#f3c69a');
+      ctx.restore();
+      const claw = rushing ? 13 : 11 - Math.round(coil);
+      const jaw = -8 - drop + (rushing ? 1 : Math.round(sway - 2 * coil));
+      rect(6, -6 - drop, claw - 4, 3, edge);
+      rect(claw - 1, jaw, 2, -3 - drop - jaw, shell);
+      rect(claw, jaw, 4, 2, shell);
+      rect(claw, -4 - drop, 4, 2, shell);
+      rect(claw + 2, jaw + 1, 2, 1, '#f3c69a');
+      rect(claw + 3, -4 - drop, 1, 1, '#f3c69a');
       for (let x = -5; x < 2; x += 3) rect(x, -8, 1, 3, '#492e48');
     } else {
       rect(-5, -10, 5, 1, '#e9a161');
       rect(-4, -9, 3, 1, '#ca6145');
       rect(-3, -8, 1, 1, '#ca6145');
       rect(-4, -7, 3, 1, '#e9a161');
-      rect(5, -5, 1, 2, '#dec3a9');
-      rect(7, -5, 1, 2, '#dec3a9');
+      rect(5, -5, 1, windingUp ? 3 : 2, '#dec3a9');
+      rect(7, -5, rushing ? 3 : 1, 2, '#dec3a9');
     }
     if (windingUp) {
       rect(-back + 1, -10, Math.round(coil * back), 1, warning);
@@ -813,7 +869,6 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
 
   const archer = mob.kind === 'archer';
   const armored = mob.kind === 'armored-skeleton';
-  const heavy = mob.kind === 'hammer' || armored;
   const greatsword = mob.kind === 'greatsword';
   if (greatsword) {
     drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving);
@@ -827,15 +882,20 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     drawFalseWayfarer(ctx, rect, polygon, mob, time, stride, moving);
     return;
   }
-  const bone = heavy ? '#b5ae9e' : '#e3cfaf';
+  const bone = armored ? '#b5ae9e' : '#e3cfaf';
   const shade = '#918578';
-  const cloth = armored ? '#3b424d' : heavy ? '#454151' : archer ? '#5e6363' : '#755652';
-  if (heavy) ctx.scale(1.77, 1.71);
+  const cloth = armored ? '#3b424d' : archer ? '#5e6363' : '#755652';
+  if (armored) ctx.scale(1.77, 1.71);
 
-  rect(-5 - stride, -5, 4, 4, armored ? '#5b6573' : cloth);
-  rect(2 + stride, -5, 4, 4, armored ? '#4c5563' : shade);
-  rect(-6 - stride, -2, 5, 2, shade);
-  rect(1 + stride, -2, 5, 2, bone);
+  const { step, liftL, liftR, bob } = skeletonGait(mob, time);
+  // Keep the waist attached as the knees bend. Weapon pivots stay fixed
+  // relative to the collision box throughout an attack.
+  const rise = mob.minerSwing != null || windingUp || mob.flail ? 0 : bob;
+  polygon([[-5,-6-rise],[-1,-6-rise],[-1-step,-1-liftL],[-5-step,-1-liftL]], armored ? '#5b6573' : cloth);
+  polygon([[1,-6-rise],[5,-6-rise],[6+step,-1-liftR],[2+step,-1-liftR]], armored ? '#4c5563' : shade);
+  rect(-6 - step, -2 - liftL, 5, 2, shade);
+  rect(1 + step, -2 - liftR, 5, 2, bone);
+  ctx.translate(0, -rise);
   rect(-5, -16, 10, 11, cloth);
   if (armored) {
     // Iron chestplate & riveted waist
@@ -873,20 +933,25 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     rect(-5, -25, 8, 3, '#3c5655');
     rect(-6, -23, 3, 7, '#324546');
     rect(-4, -23, 8, 1, '#8b9c75');
-    const bowX = windingUp ? 12 : 8;
-    rect(3, -14, 5, 2, bone);
-    if (windingUp && mob.bowAim) {
-      ctx.translate(3, -13);
-      ctx.rotate(Math.atan2(mob.bowAim.dy, Math.abs(mob.bowAim.dx)));
-      ctx.translate(-3, 13);
-    }
+    // Upper arm, wrist, grip and string rotate about the same shoulder.
+    const draw = windingUp ? Math.max(0, 1 - mob.windup / .38) : 0;
+    const aim = mob.bowAim ? Math.atan2(mob.bowAim.dy, Math.abs(mob.bowAim.dx)) : 0;
+    const bowX = 8 + Math.round(4 * Math.min(1, draw * 2));
+    ctx.translate(3, -13);
+    ctx.rotate(windingUp ? aim * Math.min(1, draw * 4) : .16 + step * .05);
+    ctx.translate(-3, 13);
+    rect(2, -14, bowX - 1, 2, bone);
+    rect(bowX - 1, -15, 3, 4, '#65423b');
     polygon([[bowX - 2, -20], [bowX + 2, -17], [bowX + 2, -10], [bowX - 2, -7], [bowX + 1, -11], [bowX + 1, -16]], '#be9368');
     if (windingUp) {
-      const nock = Math.round(2 + mob.windup * 18);
-      polygon([[10,-19],[nock,-14],[10,-8],[nock-1,-14]], '#ece1c7');
-      rect(nock, -14, 16 - nock, 1, '#e6ceaa');
-      rect(15, -15, 2, 3, mob.windup < .13 ? '#fff6bd' : '#a7afba');
+      const nock = bowX - 2 - Math.round(8 * Math.min(1, draw * 1.3));
+      polygon([[bowX-2,-20],[nock,-14],[bowX-2,-7],[nock-1,-14]], '#ece1c7');
+      rect(-2, -13, nock + 2, 2, shade);
+      rect(nock - 1, -15, 2, 4, bone);
+      rect(nock, -14, 14, 1, '#e6ceaa');
+      rect(nock + 13, -15, 2, 3, mob.windup < .13 ? '#fff6bd' : '#a7afba');
     } else rect(bowX - 2, -19, 1, 11, '#ccc0b1');
+    rect(bowX, -14, 2, 2, bone);
   } else if (armored) {
     // Horned steel helmet
     rect(-6, -24, 12, 4, '#596370');
@@ -915,54 +980,73 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
       rect(rx + 3, ry, 1, 1, '#d8e0eb');
     };
 
-    const handX = 4;
-    const handY = -13;
+    const wind = Math.min(1, (mob.morningstarWindup ?? 0) / MORNINGSTAR_WINDUP);
+    const handX = mob.flail ? 8 : 6;
+    const handY = -12 - Math.round(wind * 3);
+    const grip = (tipX, tipY) => {
+      polygon([[3,-15],[handX+1,handY-1],[handX+1,handY+1],[3,-12]], '#6d7988');
+      ctx.save();
+      ctx.translate(handX, handY);
+      ctx.rotate(Math.atan2(tipY - handY, tipX - handX));
+      rect(-1, -1, 6, 2, '#7a5438');
+      rect(4, -1, 1, 2, '#9aa7b8');
+      ctx.restore();
+      rect(handX - 1, handY - 1, 3, 3, '#4f5866');
+      rect(handX - 1, handY - 1, 3, 1, '#b2c2be');
+    };
     if (mob.flail) {
       const t = Math.min(1, mob.flail.progress);
       const reach = Math.sin(t * Math.PI) * MORNINGSTAR_MAX_RANGE;
-      const lx = (Math.cos(mob.flail.angle) * reach) / 1.77;
-      const ly = (Math.sin(mob.flail.angle) * reach) / 1.71;
-      const tipX = handX + 4;
-      const tipY = handY - 1;
-      rect(handX, handY - 1, 5, 2, '#7a5438');
-      drawChain(tipX, tipY, handX + lx, handY + ly, Math.max(3, Math.ceil(Math.hypot(lx - 4, ly + 1) / 3)));
-      drawSpikedBall(handX + lx, handY + ly);
+      // The simulation measures reach from the skeleton's center, not its hand.
+      const bx = Math.cos(mob.flail.angle) * reach / 1.77;
+      const by = (armoredSkeletonSpec.centerY + Math.sin(mob.flail.angle) * reach) / 1.71;
+      const tipX = handX + 5 * Math.cos(mob.flail.angle);
+      const tipY = handY + 5 * Math.sin(mob.flail.angle);
+      grip(tipX, tipY);
+      drawChain(tipX, tipY, bx, by, Math.max(3, Math.ceil(Math.hypot(bx - tipX, by - tipY) / 2)));
+      drawSpikedBall(bx, by);
     } else if (mob.morningstarWindup != null) {
-      const spin = mob.morningstarWindup * 16;
-      const tipX = handX + 1;
-      const tipY = handY - 5;
-      rect(handX, handY - 5, 2, 6, '#7a5438');
-      rect(handX, handY - 6, 2, 1, '#9aa7b8');
-      const bx = tipX + Math.cos(spin) * 7;
-      const by = tipY + Math.sin(spin) * 7;
-      drawChain(tipX, tipY, bx, by, 4);
+      const spin = Math.PI * (.5 - 3.75 * wind);
+      const tipX = handX + 5 * Math.sin(Math.PI * wind);
+      const tipY = handY + 5 * Math.cos(Math.PI * wind);
+      grip(tipX, tipY);
+      const radius = 3 + 5 * wind;
+      const bx = tipX + Math.cos(spin) * radius;
+      const by = tipY + Math.sin(spin) * radius;
+      drawChain(tipX, tipY, bx, by, 5);
       drawSpikedBall(bx, by);
     } else {
-      const sway = Math.round(stride * 0.5);
-      rect(handX, handY - 1, 2, 7, '#7a5438');
-      rect(handX, handY - 2, 2, 1, '#9aa7b8');
-      drawChain(handX + 1, handY + 6, handX + 1 + sway, handY + 10, 3);
-      drawSpikedBall(handX + 1 + sway, handY + 10);
+      const sway = Math.round(step * .5);
+      grip(handX, handY + 5);
+      drawChain(handX, handY + 5, handX + sway, handY + 8, 3);
+      drawSpikedBall(handX + sway, handY + 8);
     }
   } else {
-    rect(-7, -23, 13, 3, heavy ? '#656476' : '#9d784b');
-    rect(-4, -25, 8, 3, heavy ? '#777789' : '#b69159');
-    if (!heavy) drawMinerLamp(rect, 3, -24, true);
-    if (heavy) {
-      ctx.translate(5, -13);
-      ctx.rotate(windingUp ? -.64 : .44);
-      rect(-1, -2, 2, 10, '#ae8463');
-      rect(-5, -7, 10, 6, '#828494');
-      rect(-5, -7, 10, 2, '#b7b5be');
-    } else {
-      ctx.translate(2, -12);
-      const phase = mob.minerSwing == null ? 0 : mob.minerSwing / .44;
-      ctx.rotate(pickaxePose(phase).angle);
-      rect(-2, -2, 6, 4, cloth);
-      rect(2, -1, 5, 3, bone);
-      drawPickaxe(rect, 1);
-    }
+    rect(-7, -23, 13, 3, '#9d784b');
+    rect(-4, -25, 8, 3, '#b69159');
+    drawMinerLamp(rect, 3, -24, true);
+    // Match the pivot and swing of the damaging pickaxe head.
+    ctx.translate(2, -12);
+    ctx.rotate(mob.minerSwing == null ? .07 * step : pickaxePose(mob.minerSwing / .44).angle);
+    rect(-2, -2, 5, 4, cloth);
+    rect(2, -1, 4, 2, bone);
+    drawPickaxe(rect, 1);
+    rect(5, -1, 3, 3, shade);
+    rect(5, -2, 3, 2, bone);
   }
+}
+
+// Anchor both ends of each bone, including the frames when the fist passes
+// directly above the shoulder. The elbow bends out of the way of the haft.
+function linkedBones(rect, polygon, sx, sy, ex, ey, wx, wy, upper, lower) {
+  const bone = (x, y, u, v, tint) => {
+    const dx = Math.abs(u - x) < Math.abs(v - y) ? 1 : 0;
+    const dy = 1 - dx;
+    polygon([[x-dx,y-dy], [x+dx,y+dy], [u+dx,v+dy], [u-dx,v-dy]], tint);
+  };
+  bone(sx, sy, ex, ey, upper);
+  bone(ex, ey, wx, wy, lower);
+  rect(ex-1, ey-1, 2, 2, upper);
 }
 
 function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
@@ -983,17 +1067,26 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   const windupT = winding ? Math.min(1, Math.max(0, 1 - mob.windup / HAMMER_WINDUP_SECONDS)) : 0;
   const slamT = slamming ? Math.min(1, Math.max(0, 1 - mob.hammerSlam / HAMMER_SLAM_SECONDS)) : 0;
   const idleBob = moving || winding || slamming ? 0 : Math.round(Math.sin(time * 2.4 + (mob.phase ?? 0)) * 0.7);
-  const torsoOffset = winding ? -1 : slamming && slamT < 0.45 ? 1 : idleBob;
+  const gait = skeletonGait(mob, time);
+  const lift = Math.min(1, windupT / .67);
+  const snap = winding ? Math.max(0, 1 - mob.windup / .145) ** 2 : 0;
+  const recover = Math.max(0, (slamT - .38) / .62);
+  const torsoOffset = winding ? Math.round(-lift + 2*snap) :
+    slamming ? Math.round(1 - recover) : idleBob - gait.bob;
 
   ctx.scale(1.77, 1.71);
 
   // Heavy iron-greaved skeletal legs & stomping boots
-  rect(-5 - stride, -8, 4, 6, shade);
-  rect(-6 - stride, -5, 5, 3, ironDark);
-  rect(-6 - stride, -2, 6, 2, ironMid);
-  rect(2 + stride, -8, 4, 6, bone);
-  rect(1 + stride, -5, 5, 3, ironMid);
-  rect(1 + stride, -2, 6, 2, ironLit);
+  for (const side of [-1, 1]) {
+    const rear = side < 0;
+    const foot = (rear ? -3 : 4) + side * gait.step;
+    const y = -(rear ? gait.liftL : gait.liftR);
+    const hip = side * 3;
+    polygon([[hip-2, -9+torsoOffset], [hip+2, -9+torsoOffset],
+      [foot+2, y-3], [foot-2, y-3]], rear ? shade : bone);
+    rect(foot-3, y-5, 5, 3, rear ? ironDark : ironMid);
+    rect(foot-3, y-2, 6, 2, rear ? ironMid : ironLit);
+  }
 
   // Tattered dungeon tabard, pelvis & bronze-buckled belt
   rect(-5, -10 + torsoOffset, 10, 3, cloth);
@@ -1037,35 +1130,37 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   rect(4, -23 + headY, 1, 1, '#fff2cf');
 
   // Massive two-handed dungeon warhammer with overhead windup & ground-slam arc
-  let handX = 4;
+  let handX = 6;
   let handY = -14 + torsoOffset;
   let angle = 0.42 + (moving ? Math.sin(time * 8 + (mob.phase ?? 0)) * 0.08 : 0);
   if (winding) {
     // Finish the downswing on the simulation's impact frame.
-    const lift = Math.min(1, windupT / .67);
-    const snap = Math.max(0, 1 - mob.windup / .145) ** 2;
-    handX = 4 - Math.round(lift * 4) + Math.round(snap * 6);
-    handY = -14 - Math.round(lift * 7) + Math.round(snap * 10);
-    angle = .42 - lift * 1.15 + snap * 2.84;
+    handX = 6 + lift;
+    handY = -14 - 10 * lift + 13 * snap;
+    angle = .42 - lift * 1.15 + snap * 2.55;
   } else if (slamming) {
-    const recover = Math.max(0, (slamT - .38) / .62);
-    handX = 6 - Math.round(recover * 2);
-    handY = -11 - Math.round(recover * 3);
-    angle = 2.11 - recover * 1.69;
+    // At 1.82 radians the leading corner touches the floor at the impact.
+    handX = 7 - recover;
+    handY = -11 - recover * 3;
+    angle = 1.82 - recover * 1.4;
   }
 
-  // Front skeletal arm reaching to hammer grip
-  rect(2, -16 + torsoOffset, handX - 1, 3, bone);
-  rect(handX - 1, handY - 1, 3, 3, boneHi);
+  // Both hands follow the same rotated haft, four pixels apart.
+  const backX = handX - 4 * Math.sin(angle), backY = handY + 4 * Math.cos(angle);
+  const raised = lift - snap;
+  linkedBones(rect, polygon, -3, -15+torsoOffset, 0, -10-6*raised, backX, backY, shade, bone);
+  linkedBones(rect, polygon, 5, -16+torsoOffset, 9, -12-7*raised, handX, handY, bone, boneHi);
 
   ctx.save();
-  ctx.translate(handX + 1, handY);
+  ctx.translate(handX, handY);
   ctx.rotate(angle);
   // Long oak-and-iron haft
   rect(-1, -15, 2, 22, '#69442c');
   rect(-1, -15, 1, 22, '#9c6e4b');
   rect(-1, -2, 2, 2, bronze);
   rect(-1, 5, 2, 2, bronze);
+  rect(-1, 3, 3, 2, bone);
+  rect(-1, -1, 3, 2, boneHi);
   // Heavy beveled iron-and-stone maul head
   rect(-6, -21, 12, 7, ironDark);
   rect(-5, -20, 10, 5, ironMid);
@@ -1108,16 +1203,21 @@ function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   const swing = mob.greatswordSwing;
   const winding = Boolean(swing && swing.windup > 0) || mob.windup > 0;
   const swinging = Boolean(swing && swing.windup === 0);
+  const gait = skeletonGait(mob, time);
 
   ctx.scale(1.77, 1.71);
 
   // Bare leg bones & skeletal feet (no armor or cloth)
-  rect(-4 - stride, -8, 2, 6, shade);
-  rect(-5 - stride, -2, 4, 2, shade);
-  rect(-4 - stride, -5, 2, 1, bone);
-  rect(2 + stride, -8, 2, 6, bone);
-  rect(2 + stride, -2, 5, 2, bone);
-  rect(2 + stride, -5, 3, 1, boneHi);
+  for (const side of [-1, 1]) {
+    const hip = side * 3, foot = hip + side * gait.step;
+    const y = -(side < 0 ? gait.liftL : gait.liftR);
+    const knee = Math.round((hip+foot)/2) - y;
+    const tint = side < 0 ? shade : bone;
+    linkedBones(rect, polygon, hip, -9-gait.bob, knee, y-5, foot, y-1, tint, tint);
+    rect(foot-2, y-2, side < 0 ? 4 : 5, 2, tint);
+    rect(knee-1, y-5, 2, 1, side < 0 ? bone : boneHi);
+  }
+  ctx.translate(0, -gait.bob);
 
   // Pelvis & exposed spine + open ribcage (unarmored skeleton)
   rect(-4, -10, 8, 2, bone);
@@ -1148,43 +1248,47 @@ function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   // Greatsword pose: drags behind on the ground when idle/moving, cleaves front/back in swings
   let pivotX = -5;
   let pivotY = -10;
-  let angle = Math.PI - Math.asin(0.5);
+  const dragAngle = Math.PI - Math.asin((10 + gait.bob) / 21);
+  let angle = dragAngle;
   if (swinging) {
     const progress = Math.min(1, swing.elapsed / GREATSWORD_SWING_DURATION);
     const front = swing.phase % 2 === 0;
-    pivotX = front ? 3 : -3;
-    pivotY = -15;
-    angle = front ? -1.55 + progress * 1.95 : -1.6 - progress * 1.95;
-    // Wide slash trail arc
+    // Reach horizontal on the damage frame (30%). Each backswing passes
+    // through the same overhead pose instead of swapping the hand sideways.
+    const finish = swing.phase === GREATSWORD_SWING_COUNT - 1 && progress > .5;
+    const sweep = finish ? -1 : (front ? 1 : -1) * Math.sin(progress * Math.PI);
+    const lower = finish ? (progress * 2 - 1) ** 2 : 0;
+    pivotX = 4 * sweep - lower;
+    pivotY = -19 + 6 * sweep * sweep + 3 * lower;
+    angle = -Math.PI / 2 + 1.95 * sweep;
+    angle += (dragAngle - Math.PI * 2 - angle) * lower;
     ctx.save();
-    ctx.globalAlpha = 0.34 * (1 - progress * 0.45);
+    ctx.globalAlpha *= 0.34 * Math.min(1, Math.max(0, (.78 - progress) * 4));
     ctx.strokeStyle = front ? '#e8eef2' : '#ff7b76';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    if (front) ctx.arc(pivotX, pivotY, 17, -1.55, angle);
-    else ctx.arc(pivotX, pivotY, 17, angle, -1.6);
+    if (front) ctx.arc(pivotX, pivotY, 17, -Math.PI/2, angle);
+    else ctx.arc(pivotX, pivotY, 17, angle, -Math.PI/2);
     ctx.stroke();
     ctx.restore();
-    polygon([[-1, -16], [pivotX, pivotY], [pivotX - 1, pivotY + 2], [-1, -14]], bone);
   } else if (winding) {
-    pivotX = -2;
-    pivotY = -19;
-    angle = -2.2;
-    polygon([[0, -16], [-2, -20], [-4, -19], [-1, -14]], bone);
+    const t = 1 - (swing?.windup ?? mob.windup) / GREATSWORD_WINDUP;
+    const raise = t * t * (3 - 2 * t);
+    pivotX += 5 * raise;
+    pivotY -= 9 * raise;
+    angle += (Math.PI * 1.5 - dragAngle) * raise;
   } else {
-    // Dragging on ground behind skeleton when idle or walking
-    const bounce = moving ? Math.abs(Math.sin(time * 16 + mob.phase)) * -0.045 : 0;
-    angle += bounce;
-    polygon([[-2, -16], [-5, -10], [-3, -9], [0, -15]], bone);
-    if (moving) {
-      rect(-22, -1, 2, 1, '#e6bf86');
-      rect(-20, -2, 1, 1, '#cfd7de');
+    if (moving && mob.grounded !== false) {
+      rect(-23, -1+gait.bob, 2, 1, '#e6bf86');
+      rect(-21, -2+gait.bob, 1, 1, '#cfd7de');
     }
   }
 
+  linkedBones(rect, polygon, -3, -16, pivotX/2-4, pivotY/2-5, pivotX, pivotY, shade, bone);
   ctx.save();
   ctx.translate(pivotX, pivotY);
   ctx.rotate(angle);
   drawGreatswordBlade(rect, polygon);
+  rect(-1, -1, 2, 2, boneHi);
   ctx.restore();
 }

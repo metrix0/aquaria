@@ -166,6 +166,29 @@ try {
  await guest.waitForFunction(()=>__mpTest.game.world.gatekeeperDefeated&&!__mpTest.game.world.mobs.some(m=>m.kind==='gatekeeper'));
  for(const p of [host,guest]) await p.waitForFunction(id=>{const g=__mpTest.game;return g.classes.claimed.includes(id)||g.world.soulRewards?.some(r=>r.id===id);},pos.id);
  console.log('Desktop host and mobile guest: shared gatekeeper damage, death and souls passed');
+ const maw=await host.evaluate(()=>{
+   const m=__mpTest.game.world.mobs.find(m=>m.kind==='geode-maw');
+   return {id:m.id,x:m.x,y:m.y,hp:m.health};
+ });
+ for (const p of [host,guest]) {
+   await p.evaluate(({maw,offset})=>{
+     const player=__mpTest.game.player;
+     Object.assign(player,{x:maw.x+offset,y:maw.y-player.height,dx:0,dy:0,godMode:false});
+   },{maw,offset:p===host?-230:90});
+ }
+ for (const p of [host,guest]) await p.waitForFunction(id=>__mpTest.game.world.mobs.find(m=>m.id===id)?.awakened,maw.id);
+ await hit(guest,Math.ceil(maw.hp/2),maw.id);
+ for (const p of [host,guest]) await p.waitForFunction(({id,hp})=>{
+   const mob=__mpTest.game.world.mobs.find(m=>m.id===id);
+   return mob?.mawHot && mob.health===Math.floor(hp/2);
+ },maw);
+ await hit(host,maw.hp,maw.id);
+ for (const p of [host,guest]) await p.waitForFunction(id=>{
+   const g=__mpTest.game;
+   return g.world.harvested.has(id) && !g.world.mobs.some(m=>m.id===id) &&
+     (g.classes.claimed.includes(id)||g.world.soulRewards?.some(r=>r.id===id));
+ },maw.id);
+ console.log('Geode Maw: guest activation, enrage, shared health and souls passed');
  const kraken=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='kraken');return {id:m.id,x:m.x,y:m.y,hp:m.health};});
  for(const p of [host,guest]) await p.evaluate(k=>Object.assign(__mpTest.game.player,{x:k.x-80,y:k.y,godMode:true}),kraken);
  await host.waitForTimeout(500);
@@ -180,6 +203,7 @@ try {
  await guest.reload();
  await guest.waitForFunction(()=>!!globalThis.__mpTest?.room);
  await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated&&__mpTest.game.world.gatekeeperDefeated);
- console.log('Guest reload: both permanent defeats preserved');
+ await guest.waitForFunction(id=>__mpTest.game.world.harvested.has(id) && !__mpTest.game.world.mobs.some(m=>m.id===id),maw.id);
+ console.log('Guest reload: all three permanent defeats preserved');
  assert.deepEqual(failures,[]);
 } finally {await browser.close();}

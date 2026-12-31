@@ -1,5 +1,5 @@
 // Creature and boss recordings, baked and mastered offline.
-export default {
+const cues = {
   "sfx.creature.ambient-ant.idle": {"bus": "sfx", "files": ["creatures/ambient-ant/idle-1.ogg", "creatures/ambient-ant/idle-2.ogg", "creatures/ambient-ant/idle-3.ogg"], "gain": 0.55, "pitchVariance": 0.045, "cooldown": 4.5, "radius": 175, "priority": 1},
   "sfx.creature.ambient-ant.alert": {"bus": "sfx", "files": ["creatures/ambient-ant/alert-1.ogg", "creatures/ambient-ant/alert-2.ogg", "creatures/ambient-ant/alert-3.ogg"], "gain": 0.64, "pitchVariance": 0.045, "cooldown": 0.75, "radius": 175, "priority": 2},
   "sfx.creature.ambient-ant.hit": {"bus": "sfx", "files": ["creatures/ambient-ant/hit-1.ogg", "creatures/ambient-ant/hit-2.ogg", "creatures/ambient-ant/hit-3.ogg"], "gain": 0.64, "pitchVariance": 0.045, "cooldown": 0.12, "radius": 175, "priority": 2},
@@ -328,4 +328,19 @@ export default {
   "sfx.boss.pirate-captain.sink": {"bus": "sfx", "files": ["creatures/pirate-captain/sink-1.ogg"], "gain": 0.82, "pitchVariance": 0.025, "cooldown": 0.28, "radius": 680, "priority": 3},
   "sfx.boss.pirate-captain.cannon-impact": {"bus": "sfx", "files": ["creatures/pirate-captain/cannon-impact-1.ogg", "creatures/pirate-captain/cannon-impact-2.ogg", "creatures/pirate-captain/cannon-impact-3.ogg"], "gain": 0.82, "pitchVariance": 0.025, "cooldown": 0.28, "radius": 680, "priority": 3},
   "sfx.boss.pirate-captain.cannon-splash": {"bus": "sfx", "files": ["creatures/pirate-captain/cannon-splash-1.ogg", "creatures/pirate-captain/cannon-splash-2.ogg", "creatures/pirate-captain/cannon-splash-3.ogg"], "gain": 0.82, "pitchVariance": 0.025, "cooldown": 0.28, "radius": 680, "priority": 3},
+};
+
+// Stone impacts and a chitinous shell. Share the existing recordings and
+// their playback settings, with distinct emitter cooldowns for this encounter.
+export default {
+  ...cues,
+  'sfx.boss.geode-maw.intro': cues['sfx.boss.bone-parasite.intro'],
+  'sfx.boss.geode-maw.enrage': cues['sfx.boss.gatekeeper.enrage'],
+  'sfx.boss.geode-maw.ram': cues['sfx.boss.temple-guardian.cleave'],
+  'sfx.boss.geode-maw.quake': cues['sfx.boss.gatekeeper.slam'],
+  'sfx.boss.geode-maw.spires': cues['sfx.boss.gatekeeper.eruption'],
+  'sfx.creature.geode-maw.idle': cues['sfx.creature.bone-parasite.idle'],
+  'sfx.creature.geode-maw.telegraph': cues['sfx.creature.gatekeeper.telegraph'],
+  'sfx.creature.geode-maw.hit': cues['sfx.creature.gatekeeper.hit'],
+  'sfx.creature.geode-maw.death': { ...cues['sfx.creature.gatekeeper.death'], radius: 680 },
 };

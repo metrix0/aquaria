@@ -45,6 +45,7 @@ import { MONOLITH_MINING_RULE, monolithAt, rootedMonolithAt, stepJungleMonoliths
 import { ADDONS, ARMOR, ARROW, BOW, BREATH_SECONDS, CHEST_SIZE, DIVING_FIN, DROPS, FEET_GEAR, FIREPLACE, CAULDRON, STEW, stewRecipe, FOODS, INTERACTION_RANGE, KELP_DRESSING, KELP_MINING_RULE, KRAKEN_CHEST_ID, MATERIAL, RAFT_HELM, RAFT_LOG, RAFT_SAIL, RAFT_ANCHOR, RAFT_RECLAIMER, PACKED_RAFT, MINING_RULES, MORNINGSTAR, ORE_MATERIALS, POISON_ARROW, SNORKELS, TENT, TREE_SEED, WOODEN_DOOR, WORKBENCH } from '../content.js';
 import { ISLAND_TENT_ID, activeTent, buildCellFree, createWorld, doorAt, editTile, editedTiles, hasOpenFace, inWater, isEditableTile, gemGrowthAt, rootedGemGrowthAt, kelpAt, placeDoor, plantSapling, rootedKelpAt, rootedTreeAt, setDoor, solidAt, stepSaplings, tentAt, tileAt, treeAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, WATER, WEST_EXTENSION, clamp, generateMobs } from '../world/generation.js';
+import { GATEKEEPER_ARENA, MAW_ARENA, isDryIslandCave } from '../world/island-cave.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, WATER_TEMPLE_INTERIOR, COLISEUM_PISTON_SECONDS, COLISEUM_TRIAL_TORCH_SECONDS, COLISEUM_TRIAL_WARDEN_DELAY, COLISEUM_TRIAL_AWAKEN_SECONDS, createColiseumPedestal, createColiseumTrial, createPistonHelm, createColiseumPiston, createTempleGate, createWaterTempleWorld, syncPistonHelm, STATUE_AWAKEN_SECONDS, SIGN_PART_1_DELAY_SECONDS, SIGN_PART_2_DELAY_SECONDS, SIGN_AWAKEN_SECONDS, TEMPLE_GATE_OPEN_SECONDS, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2 } from '../world/water-temple-interior.js';
 import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
@@ -80,6 +81,31 @@ function setSnorkel(game, id) {
 
 function setFeet(game, id) {
   game.player.feet = Object.hasOwn(FEET_GEAR, id) ? id : null;
+}
+
+// Earlier dungeon layouts had rooms and stairs that are now solid rock.
+// Recover only blocked positions, after applying the player's terrain edits.
+function nearbyDungeonFloor(world, x, y, height) {
+  const column = Math.floor(x / TILE) - WEST_EXTENSION;
+  const floor = Math.round((y + height) / TILE);
+  const first = GATEKEEPER_ARENA.floor + 3;
+  if (!world.gatekeeperDefeated || column < -35 || column > 178 || floor < first || floor > MAW_ARENA.floor) return;
+  let best, distance = 40 * TILE;
+  for (let row = Math.max(first, floor - 40); row < MAW_ARENA.floor && row <= floor + 40; row++) {
+    for (let col = column - 40; col <= column + 40; col++) {
+      if (!isDryIslandCave(col, row - 1)) continue;
+      const tx = col + WEST_EXTENSION;
+      const px = (tx + .5) * TILE, py = row * TILE - height;
+      const d = Math.hypot(px - x, py - y);
+      if (d >= distance || !solidAt(world, tx, row) || waterTileAt(world, tx, row - 1) ||
+          collides(world, px, py, height)) continue;
+      if (world.caveTraps.some(t => Math.abs(t.tx - tx) <= 3 && Math.abs(t.ty - row) <= 4)) continue;
+      if (world.mobs.some(m => Math.abs(m.x - px) < 3 * TILE && Math.abs(m.y - row * TILE) < 3 * TILE)) continue;
+      best = { x: px, y: py };
+      distance = d;
+    }
+  }
+  return best;
 }
 
 export function createGame(snapshot) {
@@ -191,6 +217,7 @@ export function createGame(snapshot) {
       world.caveClimbs.push(placed);
     }
   }
+  if (world.harvested.has('geode-maw')) world.mobs = world.mobs.filter(m => m.id !== 'geode-maw');
   if (snapshot?.world?.gatekeeperDefeated) {
     world.gatekeeperDefeated = true;
     world.mobs = world.mobs.filter(mob => mob.kind !== 'gatekeeper');
@@ -242,8 +269,9 @@ export function createGame(snapshot) {
     }
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
-    if (!collides(world, x, y, height)) {
-      Object.assign(player, { x, y, height });
+    const landing = collides(world, x, y, height) ? nearbyDungeonFloor(world, x, y, height) : { x, y };
+    if (landing) {
+      Object.assign(player, landing, { height });
       if (Number.isFinite(position.health)) player.health = clamp(position.health, 1, MAX_HEALTH);
       if (Number.isFinite(position.oxygen)) player.oxygen = clamp(position.oxygen, 1, oxygenCapacity(game));
     }

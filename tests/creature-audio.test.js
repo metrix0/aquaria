@@ -122,3 +122,36 @@ test('quiet friendly creatures do not generate periodic phantom audio', () => {
   for (let i=0; i<1500; i++) tick();
   assert.equal(sounds.length, 0);
 });
+
+test('Geode Maw plays one release per move, follows the closest spire and stays silent after a cancelled charge', () => {
+  const maw = mob('geode-maw', { mawPhase: 'dormant', x: 465 });
+  const { game, sounds, tick } = fixture([maw]);
+  const step = (mawPhase, extra = {}) => {
+    Object.assign(maw, { mawPhase, windup: mawPhase === 'windup' ? .65 : 0 }, extra);
+    tick();
+    tick(); // repeated guest snapshots
+  };
+  step('wake', { awakened: true });
+  step('windup', { mawMove: 'ram' });
+  step('dormant', { awakened: false });
+  assert.deepEqual(ids(sounds), ['sfx.creature.geode-maw.telegraph']);
+  sounds.length = 0;
+  step('wake', { awakened: true, mawHot: true });
+  for (const mawMove of ['spires', 'quake', 'ram']) {
+    step('windup', { mawMove, mawMarks: [100, 24, 176] });
+    step('attack');
+    step('recover');
+  }
+  maw.x = 80;
+  maw.health = 40;
+  queueCreatureDamage(game.world, maw, 60, false);
+  tick();
+  maw.health = 0;
+  queueCreatureDamage(game.world, maw, 40, false);
+  game.world.mobs.length = 0;
+  tick();
+  assert.deepEqual(ids(sounds), ['sfx.boss.geode-maw.enrage',
+    ...['spires', 'quake', 'ram'].flatMap(move => ['sfx.creature.geode-maw.telegraph', 'sfx.boss.geode-maw.' + move]),
+    'sfx.creature.geode-maw.hit', 'sfx.creature.geode-maw.death']);
+  assert.deepEqual(sounds.slice(1, 5).map(s => s.position.x), [24, 24, 465, 465]);
+});

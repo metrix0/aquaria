@@ -222,10 +222,10 @@ export function createCombatSync(room, hosting, game) {
     const full = snapshotRequested || lastFull === -Infinity || (!compact && now-lastFull>=15000);
     snapshotRequested=false;
     if (full) lastFull=now;
-    const manifest=full || now-lastManifest>=1000;
+    const mobs=world.mobs.filter(m=>mobSpec(m));
+    const manifest=full || now-lastManifest>=1000 || mobs.length!==roster.length;
     if (manifest) lastManifest=now;
     const seq=++sequence;
-    const mobs=world.mobs.filter(m=>mobSpec(m));
     for(const m of mobs) idFor(m);
     const players=(world.combatTargets??[]).filter(p=>!p.downed);
     const nearby=m=>players.some(p=>Math.abs(m.x-p.x)<1500 && Math.abs(m.y-p.y)<1000);
@@ -263,6 +263,7 @@ export function createCombatSync(room, hosting, game) {
     send({type:'meta',seq, ...(manifest ? rosterPacket(mobs, peers, seq, compact, full) : {}),
       coral:{ marks:[...coralMarksFor(world)], open:world.harvested.has(CORAL_OPEN_ID) },
       pyramids:PYRAMID_ALTARS.map(altar => world.harvested.has(altar.id)),
+      maw:world.harvested.has('geode-maw'),
       gatekeeper:!!world.gatekeeperDefeated, kraken:!!world.krakenDefeated,
       bell:world.harvested.has('leviathan-bell'), chest:chest?copy(chest):null,
       cult:!!world.jungleCultAggro, grab:world.gatekeeperGrab?copy(world.gatekeeperGrab):null,
@@ -505,6 +506,10 @@ export function createCombatSync(room, hosting, game) {
       send({type:'request'});
     }
     if(msg.gatekeeper&&!world.gatekeeperDefeated||msg.kraken&&!world.krakenDefeated)game.dirty=true;
+    if (msg.maw && !world.harvested.has('geode-maw')) {
+      world.harvested.add('geode-maw');
+      game.dirty = true;
+    }
     world.gatekeeperDefeated=!!msg.gatekeeper;
     world.krakenDefeated=!!msg.kraken;
     if(msg.bell)world.harvested.add('leviathan-bell');

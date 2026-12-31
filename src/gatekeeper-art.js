@@ -130,6 +130,27 @@ function drawGateAttacks(ctx, mob, charge, glow, bright) {
    }
  }
 }
+// Build along the wrist axis so the elbow never folds inside out as the
+// fist passes shoulder height. The cuff follows the hand on the way down.
+function forearm(ctx, x, y) {
+ const length=Math.hypot(x-42,y+89);
+ ctx.save();
+ ctx.translate(42,-89);
+ ctx.rotate(Math.atan2(y+89,x-42));
+ poly(ctx,[[0,-12],[length,-10],[length,11],[0,15]],'#3d3839','#201e25');
+ rect(ctx,0,-6,length,3,'#716355');
+ rect(ctx,length-18,-11,5,23,'#332f31');
+ rect(ctx,length-18,-11,2,17,'#817362');
+ ctx.restore();
+}
+function impactChips(ctx, x, age, light) {
+ // A short fan of fragments leaves each contact point, on both clients.
+ for (let i=0; i<6; i++) {
+   const dx=(i%2?1:-1)*(12+age*(18+i*5));
+   const y=(4*age*(age-1))*(9+(i*7)%15);
+   rect(ctx,x+dx,y-2,i%3+2,2,i%3 ? '#887766' : light);
+ }
+}
 function gauntlet(ctx, shape, x, y, light) {
  stone(ctx,shape,x-13,y-16,30,32,'#887766');
  for(let i=0;i<3;i++){
@@ -156,14 +177,7 @@ function drawCrush(ctx, mob, shape, charge, glow, bright, compact) {
    const openX=51+(compact ? -7 : 13)*lift;
    const strikeX=16+side*(mob.gateTarget-mob.x);
    const x=openX+(strikeX-openX)*close;
-   // Rotate the forearm between the shoulder and the moving knuckles.
-   ctx.save();
-   ctx.translate(42,-89);
-   ctx.rotate(Math.atan2(y+89,x-42));
-   const length=Math.hypot(x-42,y+89);
-   poly(ctx,[[0,-12],[length,-10],[length,11],[0,15]],'#3d3839','#201e25');
-   rect(ctx,0,-6,length,3,'#716355');
-   ctx.restore();
+   forearm(ctx,x,y);
    if(drop>0 && !recover){
      const trail=ctx.createLinearGradient(0,y-65,0,y);
      trail.addColorStop(0,glow+'00');
@@ -173,6 +187,7 @@ function drawCrush(ctx, mob, shape, charge, glow, bright, compact) {
    gauntlet(ctx,shape,x,y,charge>.5 || impact ? bright : glow);
    ctx.restore();
  }
+ if(impact)impactChips(ctx,mob.gateTarget-mob.x,1-mob.gateTimer/.25,bright);
 }
 export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
  if(mob.health<=0||!visible(camera,mob.x,mob.y-70,900))return;
@@ -192,17 +207,26 @@ export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
   ctx.save();ctx.scale(s,1);
   stone(ctx,shape,8,-46,29,45);
   stone(ctx,shape,3,-63,43,28,'#817462');
-  let ax=34,ay=-95,handY=-48,handX=51;
-  if(kind==='slam'||(kind==='fist'&&s===mob.facing)){
+  const ax=34,ay=-95;
+  let handY=-48,handX=51;
+  const striking=kind==='slam'||(kind==='fist'&&s===mob.facing);
+  if(striking){
     const height=kind==='slam'?88:55;
     handX+=16*lift;
     handY+=-height*lift+(height+29)*drop;
-    if(phase==='impact'){handX=FIST_OFFSET;handY=-19;}
+    if(phase==='impact'){
+      // Hold the contact, then ease the fist back into its idle pose.
+      const recover=Math.max(0,1-mob.gateTimer/.12);
+      const pull=recover*recover*(3-2*recover);
+      handX=FIST_OFFSET+(51-FIST_OFFSET)*pull;
+      handY=-19-29*pull;
+    }
   }
-  if(!crushing)poly(ctx,[[ax,ay],[ax+17,ay-8],[handX+14,handY-12],[handX,handY+11],[ax-7,ay+31]],'#3d3839','#201e25');
+  if(!crushing)forearm(ctx,handX,handY);
   stone(ctx,shape,ax-5,ay-9,35,33,'#817362');
-  if(!crushing)gauntlet(ctx,shape,handX,handY);
   if(active){poly(ctx,[[ax+9,ay-3],[ax+15,ay+5],[ax+9,ay+14],[ax+3,ay+5]],glow);rect(ctx,ax+8,ay+3,2,5,bright);}
+  if(!crushing)gauntlet(ctx,shape,handX,handY,striking && (charge>.55 || phase==='impact') ? bright : null);
+  if(striking && phase==='impact')impactChips(ctx,FIST_OFFSET,1-mob.gateTimer/(hot ? .17 : .25),bright);
   ctx.restore();
  }
  poly(ctx,[[-35,-91],[-29,-111],[-18,-119],[17,-118],[32,-106],[37,-88],[25,-65],[19,-49],[-20,-49],[-30,-66]],'#51484a','#1e1c25');
@@ -214,7 +238,13 @@ export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
  poly(ctx,[[-17,-126],[-5,-123],[0,-116],[5,-123],[17,-126],[15,-115],[5,-111],[-5,-111],[-15,-115]],'#24242c');
  for(const s of [-1,1]){rect(ctx,s===1?5:-15,-124,10,3,active?glow:'#403835');if(active)rect(ctx,s===1?6:-14,-124,7,1,bright);}
  poly(ctx,[[0,-98],[13,-84],[0,-63],[-13,-84]],'#25242b','#9b805f');
- if(active){ctx.shadowColor=glow;ctx.shadowBlur=hot?14:7;poly(ctx,[[0,-94],[8,-84],[0,-69],[-8,-84]],glow);poly(ctx,[[0,-90],[3,-84],[0,-76],[-3,-84]],bright);ctx.shadowBlur=0;}
+ if(active){
+   const core=3+Math.round(3*charge);
+   ctx.shadowColor=glow;ctx.shadowBlur=hot?14:7;
+   poly(ctx,[[0,-94],[8,-84],[0,-69],[-8,-84]],glow);
+   poly(ctx,[[0,-87-core],[core,-84],[0,-79+core],[-core,-84]],bright);
+   ctx.shadowBlur=0;
+ }
  const cracks=[[[-27,-103],[-18,-100],[-22,-92],[-12,-88]],[[23,-110],[17,-99],[24,-93],[18,-84]], [[-10,-63],[-4,-58],[-7,-52]],[[14,-135],[7,-130],[9,-125]]];
  ctx.strokeStyle=hot?glow:'#29262d';ctx.lineWidth=2;for(const pts of cracks){ctx.beginPath();pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();}
  if(crushing)drawCrush(ctx,mob,shape,charge,glow,bright,camera.height<380);

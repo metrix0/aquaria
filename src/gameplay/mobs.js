@@ -5,6 +5,8 @@ import { bossId } from './boss-encounter.js';
 import { rollHeartGemstone } from '../lives.js';
 import { isPeacefulCreature, queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
+import { MATERIAL } from '../content.js';
+import { geodeMawSpec, stepGeodeMaw, resetGeodeMaw, mawParticipant } from './enemies/geode-maw.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
@@ -76,6 +78,7 @@ const seaEnemySteps = {
 };
 
 const caveEnemyModules = {
+  'geode-maw': { spec: geodeMawSpec, step: stepGeodeMaw },
   gatekeeper: { spec: gatekeeperSpec, step: stepGatekeeper },
   spider: { spec: caveSpiderSpec, step: stepCaveSpider },
   archer: { spec: skeletonArcherSpec, step: stepSkeletonArcher },
@@ -712,7 +715,7 @@ export function killNearestBoss(game) {
   if (!nearest) return 'No living boss in this zone.';
   if (nearest.kind === 'gatekeeper') nearest.awakened = true;
   // Cover the champions' damage resistance while preserving normal death and loot handling.
-  damageMob(world, nearest, nearest.health * 2, 0, 0, effects, { attacker: player });
+  damageMob(world, nearest, nearest.health * 2, 0, 0, effects, { attacker: player, devKill: true });
   game.dirty = true;
 }
 
@@ -760,6 +763,8 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
   const spec = mobSpec(mob);
   if (!spec || mob.health <= 0 || mob.respawn > 0) return null;
   if (mob.kind === 'gatekeeper' && !mob.awakened) return null;
+  if (mob.kind === 'geode-maw' && !mob.testSpawn && options.attacker &&
+      !options.devKill && !mawParticipant(mob, options.attacker)) return null;
   if (isPyramidGuardian(mob) && options.attacker && !guardianParticipant(mob, options.attacker)) return null;
   const cy = mob.y + spec.centerY;
   if (mob.kind === 'pufferfish' && mob.pufferState === 'inflated' && options.melee) {
@@ -883,6 +888,11 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       effects?.push({ x: mob.x, y: cy, color: spec.color, count: 48, spread: 162,
         shake: { intensity: 6, duration: .58 } });
     }
+    if (mob.kind === 'geode-maw' && !mob.testSpawn) {
+      world.harvested.add(mob.id);
+      effects?.push({ x: mob.x, y: cy, material: MATERIAL.orangeGem, color: '#ffa55a',
+        count: 38, spread: 149, shake: { intensity: 5, duration: .38 } });
+    }
     if (mob.kind === 'gatekeeper' && !mob.testSpawn) {
       world.gatekeeperDefeated = true;
       world.gatekeeperGrab = null;
@@ -942,7 +952,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       mob.rageTime = 0;
       mob.rageCast = 0;
       mob.rageHealFlash = 0;
-    } else if (isPyramidGuardian(mob) || mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
+    } else if (isPyramidGuardian(mob) || mob.kind === 'gatekeeper' || mob.kind === 'geode-maw' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {
@@ -1120,6 +1130,7 @@ export function resetHostiles(world) {
       });
       if (mob.kind === 'kraken') clearKrakenState(mob);
       if (mob.kind === 'gatekeeper') resetGatekeeper(mob);
+      if (mob.kind === 'geode-maw') resetGeodeMaw(mob);
       if (mob.kind === 'bone-parasite') resetBoneParasite(mob);
     }
   }

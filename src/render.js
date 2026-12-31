@@ -57,6 +57,8 @@ import {
   isDryIslandCave,
   isDungeonMasonry,
 } from "./world/island-cave.js";
+import { drawGeodeMaw } from './geode-maw-art.js';
+import { drawDungeonCrystals } from './dungeon-crystals.js';
 import { drawCaveEnemy } from "./cave-enemy-art.js";
 import { SHARK_COMMIT_SECONDS } from "./gameplay/enemies/shark.js";
 import { drawCannonballs, drawPirateBlasts, drawPirateCaptain, drawPirateShip, drawPirateSkeleton } from "./pirate-art.js";
@@ -3558,6 +3560,7 @@ export function createRenderer(canvas) {
 
     if (recordTile) atmosphere.backdrop(ctx, world, bounds, weatherTime, conditions);
     if (!inTemple && !overview) {
+      if (!world.grid && bottom >= 466 && top <= 612) drawDungeonCrystals(ctx, rect, polygon, world, bounds, time, reducedMotion);
       desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
       drawMarbleRoad(ctx, camera, world);
     }
@@ -4583,6 +4586,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
 
   function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow, hudBoss) {
     function paintBody(mob, caveEnemy, ctx, rect, polygon) {
+      if (mob.kind === 'geode-maw') return drawGeodeMaw(ctx, rect, polygon, mob, time, reducedMotion);
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
       } else if (mob.kind === "pirate-skeleton") {
@@ -5319,8 +5323,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
-      const marginY = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const weaponMargin = mob.kind === 'armored-skeleton' ? 88 : mob.kind === 'hammer' || mob.kind === 'greatsword' ? 76 : 0;
+      const marginX = mob.kind === 'geode-maw' ? 560 : weaponMargin ? weaponMargin : mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginY = mob.kind === 'geode-maw' ? 96 : weaponMargin ? weaponMargin : mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -5440,7 +5445,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         mob !== hudBoss && mob.kind !== "kraken" &&
         !dyingKraken &&
         !falseChampion &&
-        !(mob.kind === "mimic" && !mob.awakened) &&
+        !((mob.kind === 'mimic' || mob.kind === 'geode-maw') && !mob.awakened) &&
         mob.maxHealth &&
         !mob.dying && (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
       );

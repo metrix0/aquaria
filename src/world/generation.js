@@ -46,6 +46,7 @@ export const MOB_HEALTH = Object.freeze({
   pufferfish: 4,
   kraken: 80,
   gatekeeper: 144,
+  'geode-maw': 134,
   'false-warden': 42,
   'false-wayfarer': 38,
   'false-scholar': 38,
@@ -647,7 +648,12 @@ const mineVeins = caveStructures.flatMap(([kind, column, floor], index) => {
 // Scatter freestanding crystal growths across natural cave floors. The
 // positions are deterministic and independent of chunk boundaries.
 const islandGemGrowths = (() => {
-  const growths = [];
+  // A single harvestable fan beside the central seam. Use the standard
+  // growth ID and normal yield, so mined deposits persist like any others.
+  const tx = WEST_EXTENSION + 59;
+  const growths = [{ id: 'orange-gem-growth-59-488', kind: 'gem-growth', gem: 'orange-gem',
+    material: MATERIAL.orangeGem, tx, leftTx: tx - 1, width: 3, floor: 488,
+    height: 3*TILE, amount: 3, x: (tx + .5)*TILE, y: 488*TILE - 8 }];
   for (const [top, bottom, material, gem] of [
     [45, ISLAND_DEEPSTONE_ROW, MATERIAL.yellowGem, 'yellow-gem'],
     [ISLAND_DEEPSTONE_ROW, ROWS - 3, MATERIAL.orangeGem, 'orange-gem'],
@@ -660,7 +666,8 @@ const islandGemGrowths = (() => {
             if (isDryIslandCave(x, y) || !isDryIslandCave(x, y - 1) ||
                 !isDryIslandCave(x, y - 2) || isIslandWaterway(x, y - 1) ||
                 inRootGrove(x, y) || isDungeonMasonry(x, y) ||
-                (x >= 40 && x <= 96 && y >= 320 && y <= 347)) continue;
+                (x >= 40 && x <= 96 && y >= 320 && y <= 347) ||
+                (x >= 61 && x <= 99 && y === 612)) continue;
             if (caveStructures.some(([,cx,cy]) => Math.abs(cx-x)<3 && Math.abs(cy-y)<3) ||
                 islandMushrooms.some(([cx,cy]) => Math.abs(cx-x)<2 && cy===y) ||
                 islandCaches.some(([, ,cx,cy]) => Math.abs(cx-x)<3 && Math.abs(cy-y)<3) ||

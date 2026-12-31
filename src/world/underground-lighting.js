@@ -155,6 +155,9 @@ const GEM_LIGHTS = Object.freeze({
   'orange-gem': { level: 49, r: 255, g: 122, b: 36, offsetX: 0, offsetY: -16, radius: TILE * 3.75, alpha: .34 },
 });
 
+// Light the mineral faces only where the original air openings expose them.
+const mineralFaces = [[67,482,44], [67,607,36], [94,606,36]];
+
 export function gemLightSources(world, bounds) {
   const { left = -Infinity, right = Infinity, top = -Infinity, bottom = Infinity } = bounds ?? {};
   return (world.items ?? []).filter(gem => gem.kind === 'gem-growth' &&
@@ -643,6 +646,26 @@ export function createUndergroundLight() {
       const startIndex = y * width + x;
       lightCell(startIndex, brazier.emitter.level);
       propagateColoredLight(world, player, startIndex, brazier.emitter);
+    }
+
+    if (!world.grid && left < WEST_EXTENSION + 112 && left + width > WEST_EXTENSION + 45 &&
+        top < 625 && top + height > 467) {
+      const mineralLight = (tx, ty, level) => {
+        const x = tx - left, y = ty - top;
+        if (x < 0 || y < 0 || x >= width || y >= height) return;
+        const i = y * width + x;
+        if (isSolid(world, player, i)) return;
+        lightCell(i, level);
+        propagateColoredLight(world, player, i, { ...GEM_LIGHTS['orange-gem'], level });
+      };
+      for (const [column, row, level] of mineralFaces) mineralLight(WEST_EXTENSION + column, row, level);
+      if (top + height > 590) {
+        for (const mob of world.mobs ?? []) {
+          if (mob.kind !== 'geode-maw' || !(mob.health > 0)) continue;
+          mineralLight(Math.floor(mob.x / TILE), Math.floor(mob.y / TILE) - 2,
+            mob.windup > 0 ? 58 : mob.mawHot ? 52 : mob.awakened ? 46 : 38);
+        }
+      }
     }
 
     if (!world.grid && left <= WEST_EXTENSION + DESERT.east && top < 67) {

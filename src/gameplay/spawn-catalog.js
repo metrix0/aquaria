@@ -11,7 +11,7 @@ export const SPAWN_CATEGORIES = Object.freeze([
     ['miner', 'Skeletal miner'], ['scorpion', 'Scorpion'],
     ['hammer', 'Hammer skeleton'], ['greatsword', 'Greatsword skeleton'],
     ['armored-skeleton', 'Armoured skeleton'], ['mimic', 'Mimic'],
-    ['blood-bat', 'Blood bat'],
+    ['blood-bat', 'Blood bat'], ['geode-maw', 'Geode Maw'],
   ] },
   { name: 'Jungle', entries: [
     ['cannibal-spear', 'Spear cannibal'], ['cannibal-bow', 'Bow cannibal'],

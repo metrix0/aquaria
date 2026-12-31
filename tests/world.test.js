@@ -454,11 +454,12 @@ test('after digging in, the expanded island cave is walkable and the survey cach
   walkUntil(() => player.grounded && Math.abs(player.x - cache.x) < TILE / 4, { left: true });
   assert.equal(nearestItem(game), cache);
   assert.equal(chestAt(game, cache.x, cache.y), cache);
+  const originalSlots = structuredClone(game.chests.get(cache.id));
   assert.equal(moveInventoryStack(game, cache.id, { group: 'chest', index: 0 }, { group: 'backpack', index: 0 }), true);
   assert.equal(game.inventory.count('copper'), 2);
   const restored = createGame(decodeSave(encodeSave(game)));
   assert.equal(nearestItem(restored)?.id, cache.id);
-  assert.deepEqual(restored.chests.get(cache.id), Array(CHEST_SIZE).fill(null));
+  assert.deepEqual(restored.chests.get(cache.id), [null, ...originalSlots.slice(1)]);
   assert.equal(restored.inventory.count('copper'), 2);
   assert.equal(buildCellFree(restored.world, Math.floor(cache.x / TILE), Math.floor(cache.y / TILE)), false);
 
@@ -735,7 +736,10 @@ test('Root Ring hits high and low targets on its aimed path rather than its laun
 test('cave enemies start on dry floors and archer shots and venom can hurt the player', () => {
   const { player, world } = createGame();
   const foes = world.mobs.filter((mob) => caveEnemySpecs[mob.kind]);
-  assert.equal(new Set(foes.map((mob) => mob.kind)).size, 9);
+  assert.deepEqual(new Set(foes.map(mob => mob.kind)), new Set([
+    'spider','miner','archer','scorpion','hammer','greatsword','armored-skeleton',
+    'mimic','blood-bat','gatekeeper','geode-maw',
+  ]));
   for (const mob of foes) {
     const x = Math.floor(mob.x / TILE);
     const feet = mob.y / TILE;

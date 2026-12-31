@@ -50,6 +50,9 @@ function eventFor(mob, action, listener) {
   if (kind === 'gatekeeper' && listener && mob.gateKind === 'eruption' && mob.gateMarks?.length &&
       (action === 'telegraph' || action === 'eruption')) {
     x = mob.gateMarks.reduce((a, b) => Math.abs(b - listener.x) < Math.abs(a - listener.x) ? b : a);
+  } else if (kind === 'geode-maw' && listener && mob.mawMove === 'spires' && mob.mawMarks?.length &&
+      (action === 'telegraph' || action === 'spires')) {
+    x = mob.mawMarks.reduce((a, b) => Math.abs(b - listener.x) < Math.abs(a - listener.x) ? b : a);
   } else if (kind === 'kraken' && action === 'telegraph' && mob.aim &&
       ['grab', 'tackle', 'smash', 'geysers'].includes(mob.attackMode)) {
     ({ x, y } = mob.aim);
@@ -114,6 +117,7 @@ function snapshot(mob, kind, near) {
     attackMode: mob.attackMode, gatePhase: mob.gatePhase, gateKind: mob.gateKind, gateEnraged: mob.gateEnraged,
     enraged: mob.enraged, stance: mob.stance, territoryWarning: mob.territoryWarning,
     strikeImpact: mob.strikeImpact, grabbing: mob.grabbing, deathImploded: mob.deathImploded,
+    mawPhase: mob.mawPhase, mawMove: mob.mawMove, mawHot: mob.mawHot,
     parasiteMode: mob.parasiteMode, parasiteAttack: mob.parasiteAttack,
     leaping: mob.leaping, rageCast: mob.rageCast, battleTemper: mob.battleTemper,
     counterTime: mob.counterTime, counterFlash: mob.counterFlash, markArmed: mob.markArmed,
@@ -162,6 +166,10 @@ function specialAction(a, b) {
       if (changedTo(a,b,'stance','surfaced')) return 'breach';
       if (changedTo(a,b,'stance','submerged')) return 'dive';
       if ((a.territoryWarning ?? 0) < .42 && b.territoryWarning >= .42) return 'territory';
+      break;
+    case 'geode-maw':
+      if (rose(a,b,'mawHot')) return 'enrage';
+      if (changedTo(a,b,'mawPhase','attack')) return b.mawMove;
       break;
     case 'gatekeeper':
       if (rose(a,b,'gateEnraged')) return 'enrage';
@@ -307,7 +315,7 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
         else if (special) audible(eventFor(mob, special, player), player, play);
         else if (telegraphed(previous, current)) audible(eventFor(mob, 'telegraph', player), player, play);
         else if (attackReleased(previous, current)) audible(eventFor(mob, 'attack'), player, play);
-        else if (near && !previous.near && !peaceful.has(kind) &&
+        else if (near && !previous.near && kind !== 'geode-maw' && !peaceful.has(kind) &&
                  (current.engaged || current.awakened || current.aggroTimer > 0 || current.cultAggro) && clock >= alertAfter) {
           audible(eventFor(mob, 'alert'), player, play);
           alertAfter = clock + 4;

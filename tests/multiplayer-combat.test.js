@@ -5,6 +5,8 @@ import { stateMobs, statePacket } from '../src/multiplayer/mob-packets.js';
 import { krakenTerritoryX } from '../src/gameplay/enemies/kraken.js';
 import { stepGatekeeper } from '../src/gameplay/enemies/gatekeeper.js';
 import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
+import { bossEncounter } from '../src/gameplay/boss-encounter.js';
+import { geodeMawSpec } from '../src/gameplay/enemies/geode-maw.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
 import { generateMobs, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
@@ -251,6 +253,73 @@ test('both players damage the same gatekeeper; command retries cannot double dam
   assert.equal(late.world.gatekeeperDefeated,true);
   assert.ok(!late.world.mobs.some(m=>m.id===mob.id));
 });
+test('a guest wakes the Geode Maw, sees its ram and shares the kill without duplicating loot', () => {
+  const {host, guest, a, b, messages, deliver} = harness();
+  const maw = game => game.world.mobs.find(m => m.kind === 'geode-maw');
+  const original = maw(host), replica = maw(guest);
+  assert.equal(original.id, replica.id);
+  // Isolate the chamber. Only the guest is close enough to rouse the boss.
+  host.world.mobs = [original];
+  Object.assign(host.player, {x:original.x-240, y:original.y-host.player.height, grounded:true});
+  Object.assign(guest.player, {x:original.x+78, y:original.y-guest.player.height, grounded:true});
+  assert.equal(bossEncounter(guest), null);
+  const dt = 1/60;
+  let windup, sawRam = false;
+  for (let i = 0; i < 140; i++) {
+    const now = 1500 + i*dt*1000;
+    // A new pose can arrive mid-ram before the previous hit reaches the client.
+    const peers = [{...guest.player, id:'guest', zone:OVERWORLD_ZONE, combatRows:true, seenAt:2+Math.floor(i/8)}];
+    a.prepare(peers, dt);
+    stepMobs(host.world, host.player, dt, i*dt, null, false, host.enemies, host.effects);
+    a.tick(now, dt, peers);
+    b.tick(now, dt, []);
+    for (const [, packet] of messages) {
+      if (packet.type === 'state' && stateMobs(packet).some(m => m.id === original.id &&
+          m.mawMove === 'ram' && m.mawPhase === 'windup')) windup = packet;
+    }
+    deliver();
+    if (replica.mawMove === 'ram' && replica.mawPhase === 'attack') sawRam = true;
+  }
+  assert.ok(windup && sawRam);
+  assert.equal(replica.netTarget, 'guest');
+  assert.equal(bossEncounter(guest).phase, 1);
+  assert.equal(guest.player.health, 100-geodeMawSpec.damage);
+  assert.equal(host.player.health, 100);
+
+  damageMob(host.world, original, original.maxHealth/2, 0, 0, host.effects, {attacker:host.player});
+  stepMobs(host.world, host.player, dt, 140*dt, null, false, host.enemies, host.effects);
+  a.tick(4100, dt, []);
+  deliver();
+  assert.equal(bossEncounter(guest).phase, 2);
+  assert.equal(replica.mawHot, true);
+  damageMob(guest.world, replica, replica.health, 0, 0, guest.effects, {attacker:guest.player});
+  b.tick(4200, dt, []);
+  const hit = messages.find(([,m]) => m.type === 'hit');
+  assert.ok(hit);
+  messages.push(structuredClone(hit));
+  deliver();
+  a.tick(4350, dt, []);
+  deliver();
+  b.receive('host', windup);
+  for (const game of [host, guest]) {
+    assert.equal(maw(game), undefined);
+    assert.ok(game.world.harvested.has(original.id));
+    assert.deepEqual(game.world.soulRewards, [{id:original.id, type:'greater'}]);
+  }
+  assert.equal(guest.inventory.count('morningstar'), 1);
+  assert.equal(host.inventory.count('morningstar'), 0);
+
+  const reloaded = createGame();
+  const joined = createCombatSync({peerId:'guest', sendCombat() {}}, false, reloaded);
+  a.receive('guest', {type:'request'});
+  a.tick(5400, dt, []);
+  for (const [sender, packet] of messages) joined.receive(sender, packet);
+  joined.receive('host', windup);
+  assert.equal(maw(reloaded), undefined);
+  assert.ok(reloaded.world.harvested.has(original.id));
+  assert.equal(reloaded.world.soulRewards.length, 0);
+});
+
 test('guest uses host entity identity, including random ocean mobs; replicas do not advance AI',()=>{
   const {host,guest,frame}=harness();
   assert.equal(guest.world.mobs.length,host.world.mobs.length);

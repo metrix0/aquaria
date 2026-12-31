@@ -11,6 +11,7 @@ export { SPAWN_CATEGORIES };
 
 const allowed = new Map(SPAWN_CATEGORIES.flatMap(category => category.entries));
 const groundedKinds = new Set([
+  'geode-maw',
   'spider', 'archer', 'miner', 'scorpion', 'hammer', 'greatsword', 'armored-skeleton', 'false-warden', 'false-wayfarer', 'false-scholar', 'mimic',
   'cannibal-spear', 'cannibal-bow', 'tribal-brute', 'shaman', 'cave-frog', 'frog', 'temple-guardian', 'temple-priest',
   'ambient-ant', 'ambient-spider',

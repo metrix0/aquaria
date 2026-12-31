@@ -2,6 +2,7 @@ import { placeLedgeClimbs } from './climb-placement.js';
 export const ISLAND_CAVE = { center: 56, camp: 55, campFloor: 33 };
 export const ISLAND_DEEPSTONE_ROW = 330;
 export const GATEKEEPER_ARENA = Object.freeze({ left: 42, right: 94, center: 67, floor: 345, top: 323, boundary: 338 });
+export const MAW_ARENA = Object.freeze({ center: 80, floor: 612, left: 63, right: 97 });
 export const ISLAND_BOTTOM = 676;
 export const ROOT_GROVE = Object.freeze({ column: -36, floor: 196, bank: 190, approach: 40, riverWest: -41, riverEast: -39,
   radius: 32, mossReach: 202, wallMossReach: 108 });
@@ -147,7 +148,11 @@ const westUnderground = [
   [[-27, 550, 4], [-20, 550, 9], [-10, 550, 9], [-3, 547, 6], [5, 550, 10], [17, 550, 9], [24, 550, 4]],
   [[24, 550, 4], [28, 557, 5], [34, 561, 4], [37, 567, 5], [42, 574, 5]],
   [[28, 576, 4], [34, 574, 7], [43, 574, 11], [54, 574, 11], [61, 574, 4]],
-  [[28, 576, 4], [33, 583, 5], [38, 586, 4], [44, 594, 5], [45, 598, 6], [51, 602, 5]],
+  // Pass beneath the old western arch and turn back below a broken stair.
+  [[28,576,4],[18,580,5],[11,580,8],[-4,580,9],[-11,580,5]],
+  [[-11,580,5],[-17,586,6],[-25,590,4],[-30,596,6],[-24,602,5]],
+  [[-26,602,4],[-19,602,9],[-7,602,13],[7,602,12],[11,602,5]],
+  [[11,602,5],[15,607,5],[23,609,7],[30,609,5],[37,605,5],[43,606,4]],
   [[43, 606, 4], [46, 604, 8], [51, 602, 10], [57, 605, 8], [59, 612, 10], [62, 612, 7]],
 ];
 const eastUnderground = [
@@ -168,10 +173,23 @@ const eastUnderground = [
   [[114, 529, 4], [121, 529, 9], [131, 529, 11], [146, 529, 9], [154, 529, 4]],
   [[114, 529, 4], [108, 535, 5], [102, 539, 4], [98, 547, 5], [94, 555, 5], [88, 560, 5]],
   [[76, 562, 4], [83, 560, 10], [97, 560, 13], [111, 560, 10], [123, 560, 9], [134, 562, 4]],
-  [[134, 562, 4], [137, 567, 5], [132, 575, 5], [127, 578, 4], [122, 586, 5], [117, 594, 5]],
+  // The eastern route curls around the vault instead of descending in a straight line.
+  [[134,562,4],[137,567,5],[145,571,5],[151,577,6],[162,577,10],[173,577,6]],
+  [[173,577,6],[178,583,5],[176,590,9],[168,595,6],[162,599,6]],
+  [[162,599,5],[154,599,9],[142,599,11],[131,599,8],[127,599,5]],
+  [[127,599,5],[123,596,6],[117,594,5]],
   [[98, 612, 7], [101, 612, 8], [104, 605, 8], [109, 601, 9], [117, 594, 8], [122, 594, 4]],
 ];
 const crossGalleries = [
+  // A natural fissure between the two original mid-level crossings. Leave
+  // the existing rooms and the main stairways on either side intact.
+  [[46,459,5],[47,464,5],[42,469,5],[39,473,7],[42,477,7],[50,484,5],[55,488,6]],
+  [[48,485,5],[55,488,11],[60,488,16],[65,488,15],[69,488,19],
+    [74,488,14],[79,488,12],[86,484,8],[91,481,4]],
+  [[91,481,4],[97,487,5],[94,493,9],[87,498,5],[81,505,5]],
+  // Bedrock between the ends of the two waterways forms the arena floor.
+  [[60,612,6],[65,612,9],[71,612,15],[76,612,15],[81,612,18],
+    [87,612,16],[93,612,12],[96,612,9],[100,612,7]],
   [[47, 345, 4], [53, 347, 4], [59, 352, 5], [65, 357, 5], [80, 357, 8],
     [86, 355, 5], [91, 350, 5], [98, 346, 5]],
   [[62, 459, 4], [67, 455, 5], [72, 451, 5], [76, 451, 4]],
@@ -187,6 +205,9 @@ const crossGalleries = [
 // Solid ledges give tall rooms a second playable level. The narrow ends
 // leave space to jump around them or drop back to the lower floor.
 const rockLedges = [
+  [[52,480,1],[57,480,2]], [[76,481,2],[82,481,1]],
+  [[-17,597,1],[-11,597,1]], [[-4,595,2],[4,595,1]],
+  [[137,595,1],[143,595,1]], [[149,594,1],[154,594,1]],
   [[-33, 108, 1], [-30, 107, 2], [-25, 106, 2], [-20, 105, 1]],
   [[124, 99, 1], [129, 98, 2], [135, 97, 2], [140, 98, 1]],
   [[49, 62, 1], [54, 61, 2], [64, 61, 2], [68, 62, 1]],
@@ -312,6 +333,8 @@ export const islandCaches = [
   ['island-cave-cache', 'Survey cache', 54, 33, 'copper', 2],
   ['island-grove-relics', 'Explorer’s satchel', ROOT_GROVE.riverWest - 1, groveFloor(ROOT_GROVE.riverWest - 1), 'root-ring', 1, [{ id: 'explorers-map', count: 1 }]],
   ['underground-cache', 'Gatehouse cache', 48, 399, 'iron', 3],
+  ['underground-west-ledge', 'West patrol supplies', -14, 596, 'iron', 3, [{id:'kelp-dressing',count:2}]],
+  ['underground-east-ledge', 'East patrol supplies', 151, 593, 'poison-arrow', 8, [{id:'kelp-dressing',count:2}]],
   ['underground-vault', 'Underground vault', 122, 560, 'grappling-hook', 1, [{ id: 'iron', count: 4 }]],
 ];
 
@@ -366,6 +389,12 @@ export const caveStructures = [
   ['arch', 46, 574], ['lamp', 54, 574], ['lamp', 50, 602], ['lamp', 110, 600],
 ];
 
+// Added after the legacy structures to keep the seeded Tide Stone draw stable.
+export const lowerDungeonProps = [
+  ['lamp', 9,580], ['pillar',-5,580], ['lamp',-18,602], ['arch',1,602],
+  ['lamp',24,609], ['lamp',160,577], ['arch',146,599], ['lamp',133,599],
+];
+
 export const islandTraps = [
   ['jaws', 29, 344], ['swing', 121, 343], ['swing', 40, 396], ['jaws', 105, 395],
   ['jaws', 11, 432], ['swing', 151, 419], ['swing', 48, 456], ['jaws', 85, 450],
@@ -418,9 +447,18 @@ export const islandMobs = [
   ['bat-mid-hall', 'blood-bat', 91, 447, 48],
   ['bat-lower-hall', 'blood-bat', 33, 515, 48],
   ['bat-vault', 'blood-bat', 120, 555, 55],
+  ['core-scorpion', 'scorpion', 74, 488, 75],
+  ['deep-west-shield', 'armored-skeleton', 1, 580, 80],
+  ['deep-west-archer', 'archer', -2, 602, 77],
+  ['deep-west-spider', 'spider', -17, 602, 63],
+  ['deep-east-hammer', 'hammer', 161, 577, 82],
+  ['deep-east-sword', 'greatsword', 140, 599, 75],
+  ['deep-east-bat', 'blood-bat', 151, 596, 52],
+  ['geode-maw', 'geode-maw', MAW_ARENA.center, MAW_ARENA.floor],
 ];
 
 const masonryRooms = [
+  [-8,11,573,580], [-20,6,594,602], [153,168,571,577], [130,156,591,599],
   [17, 43, 337, 345], [65, 84, 350, 357], [105, 131, 337, 346],
   [-13, 4, 364, 372], [23, 53, 391, 399], [81, 106, 387, 396],
   [-17, -4, 422, 431], [124, 150, 412, 422], [32, 57, 450, 459],

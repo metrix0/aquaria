@@ -23,6 +23,7 @@ export const CREW_CUTLASS_CHANCE = .05;
 export const WRECK_CUTLASS_CHANCE = .05;
 export const WRECK_RARE_DROP = chanceDrop('captains-cutlass', 'weapons', WRECK_CUTLASS_CHANCE);
 export const MOB_LOOT = Object.freeze({
+  'geode-maw': { name: 'Geode Maw', area: 'The Undergrounds', entry: chanceDrop('morningstar', 'weapons', 1, 1, 'Rare') },
   'pyramid-sun': { name: 'Sun Scarab', area: 'West pyramid', entry: chanceDrop('scarab-brooch', 'addons', 1, 1, 'Epic') },
   'pyramid-lotus': { name: 'Lotus Wraith', area: 'East pyramid', entry: chanceDrop('mirage-cloak', 'addons', 1, 1, 'Epic') },
   sawfish: { name: 'Sail sawfish', area: 'Open ocean', entry: chanceDrop('raw-fish', 'food', .70, 2) },
@@ -39,6 +40,7 @@ export const MOB_LOOT = Object.freeze({
   'jade-serpent': { name: 'Jade serpent', area: 'Jungle temple', entry: chanceDrop('poison-needle', 'resources', .5, 2, 'Common') },
 });
 export const SOUL_LOOT = Object.freeze({
+  'geode-maw': { name: 'Geode Maw', type: 'greater' },
   'pyramid-sun': { name: 'Sun Scarab', type: 'lesser' },
   'pyramid-lotus': { name: 'Lotus Wraith', type: 'lesser' },
   kraken: { name: 'Kraken', type: 'greater' },

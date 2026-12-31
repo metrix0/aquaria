@@ -1,7 +1,7 @@
 import { TILE, WEST_EXTENSION } from '../world/generation.js';
 import { GATEKEEPER_ARENA } from '../world/island-cave.js';
 
-export const bossIds = Object.freeze(['gatekeeper','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
+export const bossIds = Object.freeze(['gatekeeper','geode-maw','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
 
 export function bossId(mob) {
   const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
@@ -19,6 +19,9 @@ export function bossEncounter(game, previous = null) {
     const d = Math.hypot(mob.x - p.x, mob.y - p.y);
     let active;
     switch (id) {
+      case 'geode-maw':
+        active = mob.awakened && Math.abs(mob.homeX - p.x) <= 18*TILE && Math.abs(mob.homeY - p.y) <= 14*TILE;
+        break;
       case 'gatekeeper':
         active = mob.awakened && (mob.testSpawn ? d < 850 :
           col >= GATEKEEPER_ARENA.left && col <= GATEKEEPER_ARENA.right + 1 &&
@@ -77,6 +80,7 @@ export function musicEncounter(game, hud) {
     if (d >= distance) continue;
     const preview = mob.testSpawn && d < 320;
     const engaged = id === 'gatekeeper' && !game.world.gatekeeperDefeated && (inArena || grabbed)
+      || id === 'geode-maw' && mob.awakened && Math.abs(mob.homeX - p.x) <= 18*TILE && Math.abs(mob.homeY - p.y) <= 14*TILE
       || id === 'jade-serpent' && mob.engaged && d < 280
       || id === 'bone-parasite' && mob.parasiteMode && mob.parasiteMode !== 'patrol' && d < 310
       || id === 'temple-priest' && mob.cultAggro && !mob.testSpawn && d < 680

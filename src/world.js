@@ -3,7 +3,7 @@ import { TRAPS, DESERT_CLIMBS } from './world/western-reaches.js';
 import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
 import { shipwreckSkeletons } from './world/shipwreck.js';
-import { caveClimbs, caveStructures, groveGroundGrowth, inRootGrove, ISLAND_DEEPSTONE_ROW, islandTraps, isDryIslandCave, mineDecks, ROOT_GROVE } from './world/island-cave.js';
+import { caveClimbs, caveStructures, lowerDungeonProps, groveGroundGrowth, inRootGrove, ISLAND_DEEPSTONE_ROW, islandTraps, isDryIslandCave, mineDecks, ROOT_GROVE } from './world/island-cave.js';
 import { jungleCaveClimbs, jungleCaveStructures, jungleCaveTraps } from './world/jungle-cave.js';
 import { MATERIAL, MATERIAL_IDS } from './content.js';
 import { DAY_CYCLE_SECONDS } from './environment.js';
@@ -92,7 +92,7 @@ export function createWorld() {
   const items = generateFixtures();
   items.push(...baseAdditionalKelp(items));
   const trees = generateTrees();
-  const structures = [...caveStructures, ...jungleCaveStructures, ...shipwreckSkeletons].map(([kind, column, floor]) => ({ kind, tx: column + WEST_EXTENSION, floor }));
+  const structures = [...caveStructures, ...jungleCaveStructures, ...shipwreckSkeletons, ...lowerDungeonProps].map(([kind, column, floor]) => ({ kind, tx: column + WEST_EXTENSION, floor }));
   return {
     zone: OVERWORLD_ZONE,
     items, trees, saplings: [], plantedTrees: [], caveMushrooms: generateCaveMushrooms(), doors: new Map(), tent: null, rafts: [],
@@ -112,6 +112,7 @@ export function createWorld() {
     get coralLungs() { return baseCoralLungs(); },
     fixtureIds: new Set([
       CORAL_OPEN_ID,
+      'geode-maw',
       ISLAND_TENT_ID,
       ...jungleVillageStructures.filter(([, kind]) => kind === 'jungle-monolith').map(([id]) => id),
       ...[...items, ...trees].map(({ id }) => id),
