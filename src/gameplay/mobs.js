@@ -1,5 +1,6 @@
 import { combatSegments } from './enemies/kraken-pose.js';
 import { combatSound } from './combat-audio.js';
+import { bossIds } from './boss-encounter.js';
 import { rollHeartGemstone } from '../lives.js';
 import { isPeacefulCreature, queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
@@ -412,7 +413,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
   const waterborne=new Map(targets.map(p=>[p,playerWaterborne(world,p)]));
   const predators = huntingFish(world.mobs);
   const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, playerWaterborne(world,player), Math.hypot(player.dx,player.dy)>14||mining, predators);
-  let hit;
+  let bite;
 
   for (const mob of [...world.mobs]) {
     if (mob.dying) continue;
@@ -619,12 +620,7 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
         playerInWater,
         playerMoving,
       });
-      if (fishHit) queueCreatureSound(world, mob, 'attack');
-      if (fishHit && player.remoteCombat) {
-        player.hurt=Math.max(player.hurt||0,.85);
-        takeDamage(player,fishHit.healthLoss??10);
-        player.oxygen=Math.max(0,player.oxygen-fishHit.airLoss);
-      } else if (fishHit) hit = fishHit;
+      if (fishHit && !bite) bite = { player, mob, hit: fishHit };
     } else if (mob.kind === 'crab') {
       stepCrab(world, player, mob, dt, time, { dist, diffX, playerMoving }, inWater);
     } else if (mob.kind === 'kraken') {
@@ -639,7 +635,16 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
     }
   }
   stepProjectiles(world, localPlayer, dt, time, effects);
-  return hit;
+  // Resolve contact bites after committed attacks, regardless of spawn order.
+  // The same protection window applies to the host and every remote target.
+  if (!bite || bite.player.hurt > 0 || bite.player.health <= 0) return;
+  const { player: target, mob, hit } = bite;
+  queueCreatureSound(world, mob, 'attack');
+  enemies.hitCooldown = 3;
+  target.hurt = .85;
+  takeDamage(target, hit.healthLoss ?? 10);
+  target.oxygen = Math.max(0, target.oxygen - hit.airLoss);
+  if (!target.remoteCombat) return hit;
 }
 
 export function mobSpec(mob) {
@@ -652,9 +657,23 @@ export function mobSpec(mob) {
   return spec;
 }
 
+export function isOrdinaryEnemy(mob) {
+  return !isPeacefulCreature(mob) && !bossIds.includes(mob.kind) &&
+    !(mob.kind === 'ghost' && mob.resident) && mob.kind !== 'pirate-captain' &&
+    !mob.krakenMinion && !mob.ghostMinion;
+}
+
 function formatMobHp(value) {
   return Number(value).toFixed(1).replace(/\.0$/, '');
 }
+
+// Recoil is also the time a creature can't start another attack. Keep
+// ordinary fighters responsive between swings, with less downtime for heavies.
+const recoilSeconds = {
+  spider: .36, scorpion: .36, miner: .38, archer: .42,
+  hammer: .22, 'tribal-brute': .22, 'cannibal-bow': .42, 'cannibal-spear': .45,
+  'bone-parasite': .38, shark: .6, 'pink-dolphin': .6, frog: .32, mimic: .22,
+};
 
 export function damageMob(world, mob, damage, angle, knockback, effects, options = {}) {
   const result = applyMobDamage(world, mob, damage, angle, knockback, effects, options);
@@ -740,6 +759,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
   }
   if (!options.poisonTick) {
     mob.hurt = 0.32;
+    if (isOrdinaryEnemy(mob)) mob.hitLoss = previousHealth - mob.health;
     if ((mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind) aggroJungleCult(world);
     if (mob.kind === 'temple-guardian') mob.awakened = true;
   }
@@ -752,8 +772,9 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
     mob.dy = 0;
     mob.flee = 0;
     releaseKrakenGrab(mob, effects);
-  } else if (mob.kind === 'greatsword' || mob.kind === 'armored-skeleton' || spec.noKnockback) {
-    // Heavy dungeon greatsword/armored skeleton stands its ground with zero knockback.
+  } else if (mob.kind === 'greatsword' || mob.kind === 'armored-skeleton' || spec.noKnockback ||
+      (mob.windup > 0 && mob.windup <= spec.bracedWindup)) {
+    // A braced slam still takes damage, but hitting it cannot reset the attack.
     mob.dx = 0;
     mob.dy = 0;
     mob.flee = 0;
@@ -783,7 +804,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
     const force = knockback ?? (mob.kind === 'shark' || mob.kind === 'pink-dolphin' ? 85 : 115);
     mob.dx = Math.cos(angle) * force;
     mob.dy = Math.sin(angle) * (force * 0.75);
-    mob.flee = mob.kind === 'bone-parasite' ? 0.38 : mob.kind === 'shark' || mob.kind === 'pink-dolphin' ? 0.6 : mob.kind === 'cannibal-spear' ? 0.55 : mob.kind === 'frog' ? 0.32 : mob.kind === 'mimic' ? 0.22 : 1.6;
+    mob.flee = recoilSeconds[mob.kind] ?? 1.6;
     mob.cooldown = Math.max(mob.cooldown ?? 0, 0.9);
     if (mob.kind === 'bone-parasite') { mob.parasiteMode='stagger'; mob.parasiteTimer=.38; }
     if (mob.kind === 'mimic' && !mob.awakened) wakeMimic(world, mob, null, effects);
@@ -916,6 +937,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       color: spec.color,
       count: ambientMobSpecs[mob.kind] ? 3 : mob.kind === 'squid' ? 12 : 7,
       spread: ambientMobSpecs[mob.kind] ? 22 : 58,
+      damageOnBar: mob.hitLoss > 0,
       message: 'Hit ' + label + ' (' + formatMobHp(mob.health) + '/' + formatMobHp(mob.maxHealth) + ' HP)',
     };
   }

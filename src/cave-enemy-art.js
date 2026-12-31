@@ -1,7 +1,7 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
 import { drawMinerLamp } from './relic-art.js';
 import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
-import { HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
+import { hammerSkeletonSpec, HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
 import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
 import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP, FALSE_WAYFARER_SPAWN_DURATION } from './gameplay/enemies/false-wayfarer.js';
 import { pickaxePose } from './gameplay/melee.js';
@@ -756,13 +756,21 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
 
   if (mob.kind === 'spider' || mob.kind === 'scorpion') {
     const scorpion = mob.kind === 'scorpion';
+    const warning = scorpion ? '#c7f580' : '#ff9953';
+    const coil = windingUp ? Math.min(1, (1 - mob.windup / .38) * 1.6) : 0;
     const shell = scorpion ? '#735065' : '#524555';
     const edge = scorpion ? '#b28783' : '#826c76';
     const back = scorpion ? 8 : 6;
     for (let i = 0; i < 4; i++) {
       const x = -back + i * 4;
-      const step = i % 2 ? stride : -stride;
+      const step = windingUp ? Math.round((i - 1.5) * coil * 2) : i % 2 ? stride : -stride;
       polygon([[x, -6], [x - 3, -4], [x - 4 + step, -1], [x - 2 + step, -1], [x, -4], [x + 2, -5]], edge);
+    }
+    if (windingUp) {
+      ctx.translate(-Math.round(coil * 3), Math.round(coil * 2));
+    } else if (mob.dash > 0) {
+      rect(-back - 10, -7, 9, 1, warning + '88');
+      rect(-back - 6, -4, 5, 1, warning + 'cc');
     }
     rect(-back, -9, back + 6, 5, '#302735');
     rect(-back + 1, -10, back + 3, 5, shell);
@@ -790,6 +798,15 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
       rect(-4, -7, 3, 1, '#e9a161');
       rect(5, -5, 1, 2, '#dec3a9');
       rect(7, -5, 1, 2, '#dec3a9');
+    }
+    if (windingUp) {
+      rect(-back + 1, -10, Math.round(coil * back), 1, warning);
+      rect(4, -8, 4, 2, warning);
+      if (mob.windup < .14) {
+        rect(3, -8, 8, 1, warning);
+        rect(6, -10, 1, 5, '#fff3cc');
+        rect(5, -8, 3, 1, '#fffaf1');
+      }
     }
     return;
   }
@@ -858,9 +875,18 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     rect(-4, -23, 8, 1, '#8b9c75');
     const bowX = windingUp ? 12 : 8;
     rect(3, -14, 5, 2, bone);
+    if (windingUp && mob.bowAim) {
+      ctx.translate(3, -13);
+      ctx.rotate(Math.atan2(mob.bowAim.dy, Math.abs(mob.bowAim.dx)));
+      ctx.translate(-3, 13);
+    }
     polygon([[bowX - 2, -20], [bowX + 2, -17], [bowX + 2, -10], [bowX - 2, -7], [bowX + 1, -11], [bowX + 1, -16]], '#be9368');
-    rect(bowX - 2, -19, 1, 11, '#ccc0b1');
-    if (windingUp) rect(3, -14, 13, 1, '#e6ceaa');
+    if (windingUp) {
+      const nock = Math.round(2 + mob.windup * 18);
+      polygon([[10,-19],[nock,-14],[10,-8],[nock-1,-14]], '#ece1c7');
+      rect(nock, -14, 16 - nock, 1, '#e6ceaa');
+      rect(15, -15, 2, 3, mob.windup < .13 ? '#fff6bd' : '#a7afba');
+    } else rect(bowX - 2, -19, 1, 11, '#ccc0b1');
   } else if (armored) {
     // Horned steel helmet
     rect(-6, -24, 12, 4, '#596370');
@@ -1015,16 +1041,17 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   let handY = -14 + torsoOffset;
   let angle = 0.42 + (moving ? Math.sin(time * 8 + (mob.phase ?? 0)) * 0.08 : 0);
   if (winding) {
-    const ease = windupT * windupT;
-    handX = 2 - Math.round(ease * 3);
-    handY = -16 + torsoOffset - Math.round(ease * 5);
-    angle = 0.42 - ease * 2.05;
+    // Finish the downswing on the simulation's impact frame.
+    const lift = Math.min(1, windupT / .67);
+    const snap = Math.max(0, 1 - mob.windup / .145) ** 2;
+    handX = 4 - Math.round(lift * 4) + Math.round(snap * 6);
+    handY = -14 - Math.round(lift * 7) + Math.round(snap * 10);
+    angle = .42 - lift * 1.15 + snap * 2.84;
   } else if (slamming) {
-    const snap = Math.min(1, slamT * 2.6);
-    const recover = slamT > 0.55 ? (slamT - 0.55) / 0.45 : 0;
-    handX = 3 + Math.round(snap * 3 - recover * 2);
-    handY = -20 + torsoOffset + Math.round(snap * 8 - recover * 2);
-    angle = -1.63 + snap * 2.95 - recover * 0.65;
+    const recover = Math.max(0, (slamT - .38) / .62);
+    handX = 6 - Math.round(recover * 2);
+    handY = -11 - Math.round(recover * 3);
+    angle = 2.11 - recover * 1.69;
   }
 
   // Front skeletal arm reaching to hammer grip
@@ -1043,6 +1070,11 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   rect(-6, -21, 12, 7, ironDark);
   rect(-5, -20, 10, 5, ironMid);
   rect(-5, -20, 10, 2, ironEdge);
+  if (winding && mob.windup <= hammerSkeletonSpec.bracedWindup) {
+    rect(-6, -21, 12, 2, '#f39446');
+    rect(-5, -21, 10, 1, '#fff1ac');
+    rect(4, -19, 2, 5, '#ffc56e');
+  }
   // Rear armor spike & bronze collar
   polygon([[-6, -20], [-9, -18], [-6, -15]], ironLit);
   rect(-2, -15, 4, 2, bronze);
@@ -1052,7 +1084,7 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   if (slamming && slamT < 0.5) {
     ctx.save();
     ctx.globalAlpha = (1 - slamT * 2) * 0.72;
-    polygon([[8, -2], [18, -7], [22, -3], [16, 0], [8, 0]], '#d8d5dd');
+    polygon([[6, -1], [14, -4], [20, -2], [28, -6], [34, -1], [30, 0], [8, 0]], '#f5d7a8');
     ctx.restore();
   }
 }

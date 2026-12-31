@@ -2,6 +2,8 @@ import { MATERIAL } from '../../content.js';
 import { MOB_HEALTH, clamp } from '../../world/generation.js';
 import { stepSeaEnemy } from './sea-shared.js';
 
+export const SHARK_COMMIT_SECONDS = .22;
+
 export const sharkSpec = {
   name: 'shark',
   width: 39,
@@ -23,6 +25,7 @@ export function stepShark(world, player, mob, dt, time, effects, ctx) {
 
     if ((mob.dash ?? 0) > 0) {
       mob.dash = Math.max(0, mob.dash - dt);
+      if (!mob.dash) mob.cooldown = .5;
       targetDx = mob.dashDx;
       targetDy = mob.dashDy;
       accel = 15;
@@ -36,14 +39,20 @@ export function stepShark(world, player, mob, dt, time, effects, ctx) {
         });
       }
     } else if (mob.windup > 0) {
+      // Track during the pullback, then commit so a late dive can evade the bite.
+      if (mob.windup > SHARK_COMMIT_SECONDS) {
+        if (Math.abs(toPlayerX) > 2) mob.facing = Math.sign(toPlayerX);
+        mob.dashDx = !toPlayerX && !toPlayerY ? mob.facing * 210 : (toPlayerX / dist) * 210;
+        mob.dashDy = (toPlayerY / dist) * 165;
+      }
       mob.windup = Math.max(0, mob.windup - dt);
-      if (Math.abs(toPlayerX) > 2) mob.facing = toPlayerX < 0 ? -1 : 1;
       targetDx = -mob.facing * 26;
-      targetDy = clamp(toPlayerY * 0.4, -18, 18);
+      targetDy = mob.windup > SHARK_COMMIT_SECONDS ? clamp(toPlayerY * 0.4, -18, 18) : 0;
       accel = 9;
       if (mob.windup === 0) {
-        mob.dashDx = (toPlayerX / dist) * 210;
-        mob.dashDy = (toPlayerY / dist) * 165;
+        targetDx = mob.dashDx;
+        targetDy = mob.dashDy;
+        accel = 18;
         mob.dash = 0.6;
         mob.attackTimer = 3.2 + (mob.phase % 1.2);
         effects.push({

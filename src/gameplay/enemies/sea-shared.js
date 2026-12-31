@@ -56,6 +56,25 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
     mob.dash = 0;
   }
 
+  let hitX = toPlayerX, hitY = toPlayerY, hitDist = dist;
+  if (mob.kind === 'shark') {
+    if (mob.windup > 0) return;
+    if (dashingShark && !mob.dash) {
+      mob.cooldown = .5;
+      return;
+    }
+    hitX = px - mob.x;
+    hitY = py - mob.y;
+    hitDist = Math.hypot(hitX, hitY) || 1;
+    if (dashingShark) {
+      // Test against the forward lane of the rotated shark, even on vertical dives.
+      const speed = Math.hypot(mob.dashDx, mob.dashDy) || 1;
+      const ux = mob.dashDx / speed, uy = mob.dashDy / speed;
+      const across = Math.abs(hitX * uy - hitY * ux);
+      const span = Math.abs(ux) * player.height + Math.abs(uy) * player.width;
+      if (hitX * ux + hitY * uy < 0 || across > (spec.height + span) / 2 + 2) return;
+    } else if (Math.abs(hitY) > (spec.height + player.height) / 2 + 2) return;
+  }
   const hitRadius = dashingShark ? spec.radius + 9 : spec.radius + 7;
   if (
     !player.flightOrigin &&
@@ -63,7 +82,7 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
     (player.hurt ?? 0) <= 0 &&
     mob.flee <= 0 &&
     mob.cooldown <= 0 &&
-    dist < hitRadius
+    hitDist < hitRadius
   ) {
     player.hurt = 1.15;
     mob.cooldown = dashingShark ? 2.0 : 1.6;
@@ -72,8 +91,8 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
     const air = dashingShark ? 6 : spec.damage;
     const knock = dashingShark ? 175 : 135;
     mob.dash = 0;
-    player.dx = (toPlayerX / dist) * knock;
-    player.dy = (toPlayerY / dist) * 105 - 18;
+    player.dx = (hitX / hitDist) * knock;
+    player.dy = (hitY / hitDist) * 105 - 18;
     const loss = takeDamage(player, dmg);
     player.oxygen = Math.max(0, player.oxygen - air);
     effects.push({

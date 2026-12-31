@@ -143,21 +143,21 @@ export function stepFish(
     const length = Math.hypot(dx,dy);
     targetDx = mob.speed * 1.8 * (length ? dx / length : mob.facing);
     targetDy = length ? mob.speed * 1.4 * dy / length : 0;
+  } else if (mob.flee > 0) {
+    targetDx = mob.facing * mob.speed * 1.75;
+    targetDy = clamp((diffY / dist) * mob.speed * 1.1, -mob.speed, mob.speed);
   } else if (mob.enemyType && playerInWater && dist < (mob.wardenTaunt > 0 ? 192 : 108) && mob.remainingLife > 2) {
     targetDx = (-diffX / dist) * mob.speed;
     targetDy = (-diffY / dist) * mob.speed;
     if (
       !player.flightOrigin &&
+      !(player.hurt > 0) &&
       enemies.hitCooldown === 0 &&
       Math.abs(diffX) < 12 &&
       Math.abs(diffY) < 16
     ) {
-      enemies.hitCooldown = 3;
       hit = mob.enemyType;
     }
-  } else if (mob.flee > 0) {
-    targetDx = mob.facing * mob.speed * 1.75;
-    targetDy = clamp((diffY / dist) * mob.speed * 1.1, -mob.speed, mob.speed);
   } else {
     if (mob.x > mob.homeX + mob.span) mob.facing = -1;
     else if (mob.x < mob.homeX - mob.span) mob.facing = 1;

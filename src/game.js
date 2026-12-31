@@ -174,6 +174,7 @@ function finishGame() {
 
 function select(slot) {
   if (selected !== slot) {
+    if (game.attack) game.attack.followUp = null;
     game.bowDraw = null; game.morningstarDraw = null;
     playSound('sfx.ui.hotbar');
   }
@@ -246,7 +247,7 @@ function emitEffect(effect) {
   if (localShake) screenShake.trigger(localShake);
   const boss = bosses.encounter?.mob;
   const shownOnBar = boss && (contact?.hitTarget === (boss.id ?? boss.kind) || effect.bossCueFor === boss.kind);
-  if (message && !shownOnBar) ui.notify(message);
+  if (message && !shownOnBar && !effect.damageOnBar) ui.notify(message);
 }
 
 async function editTile(action) {
@@ -1274,6 +1275,7 @@ function frame(now) {
   const conditions = worldConditions(worldTime, game.weatherSeed, WEATHER_MODES[weatherModeIndex].id);
   let shake = { x: 0, y: 0 };
   if (!playing) {
+    if (game.attack) game.attack.followUp = null;
     game.bowDraw = null;
     game.morningstarDraw = null;
     camera.crawlSeconds = 0;

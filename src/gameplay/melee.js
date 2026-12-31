@@ -1,5 +1,5 @@
 import { combatSegments } from './enemies/kraken-pose.js';
-import { CHARACTER_BODIES, COBALT_SPEAR } from '../content.js';
+import { CHARACTER_BODIES, COBALT_SPEAR, COPPER_SPEAR, SPEAR } from '../content.js';
 import { ITEMS } from '../inventory.js';
 import { clamp } from '../world/generation.js';
 import { CRAWL_HEIGHT } from './player.js';
@@ -54,8 +54,29 @@ export function meleeHitbox(player, attack, swimming) {
   const shoulder = frontShoulder(player, player.appearance);
   const shoulderX = Math.cos(tilt) * shoulder.x - Math.sin(tilt) * shoulder.y;
   const shoulderY = Math.sin(tilt) * shoulder.x + Math.cos(tilt) * shoulder.y;
-  return toolHitbox(Math.round(player.x) + facing * shoulderX, Math.round(player.y) + shoulderY,
-    facing, angle, bounds);
+  const x = Math.round(player.x) + facing * shoulderX;
+  const y = Math.round(player.y) + shoulderY;
+  const hitbox = toolHitbox(x, y, facing, angle, bounds);
+  // A small enemy can get between the hand and spearhead. The exposed wood
+  // starts ten pixels behind the damaging tip, and is only two pixels thick.
+  if (attack.kind === SPEAR.id || attack.kind === COPPER_SPEAR.id || attack.kind === COBALT_SPEAR.id) {
+    hitbox.shaft = toolHitbox(x, y, facing, angle, [bounds[0] - 10, -1, 10, 2]);
+  }
+  return hitbox;
+}
+
+export function meleeContact(hitbox, mob, spec) {
+  const box = overlapsMob(hitbox, mob, spec) ? hitbox : hitbox.shaft;
+  if (!box || (box !== hitbox && !overlapsMob(box, mob, spec))) return null;
+  // Keep separate sparks on each body when a thrust catches a group.
+  const scale = mob.inflateScale ?? 1;
+  const halfWidth = spec.width * scale / 2;
+  const halfHeight = spec.height * scale / 2;
+  const y = mob.y + spec.centerY;
+  return {
+    x: clamp(box.x, mob.x - halfWidth, mob.x + halfWidth),
+    y: clamp(box.y, y - halfHeight, y + halfHeight),
+  };
 }
 
 export function toolHitbox(x, y, facing, angle, bounds) {

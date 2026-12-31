@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MATERIAL, SPEAR, COPPER_SPEAR, COBALT_SPEAR } from '../src/content.js';
+import { createGame, stepGame, useWeapon } from '../src/gameplay/simulation.js';
+import { damageMob, isOrdinaryEnemy, stepMobs } from '../src/gameplay/mobs.js';
+import { pickEnemyType } from '../src/gameplay/enemies/enemy-fish.js';
+import { editTile } from '../src/world.js';
+import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
+
+const dt = 1 / 60;
+function arena(ocean = false) {
+  const game = createGame();
+  const { player, world } = game;
+  const templates = world.mobs;
+  world.mobs = [];
+  game.enemies.spawnIn = 999;
+  const col = ocean ? 140 + WEST_EXTENSION : Math.floor(player.x / TILE);
+  const x = (col + .5) * TILE;
+  const y = ocean ? WATER + 120 : 12 * TILE;
+  if (!ocean) {
+    for (let i = col - 8; i <= col + 8; i++) {
+      for (let j = 5; j < 12; j++) editTile(world, i, j, MATERIAL.air);
+      editTile(world, i, 12, MATERIAL.stone);
+    }
+  }
+  Object.assign(player, { x, y: y - (ocean ? 11 : player.height), grounded: !ocean, dx: 0, dy: 0 });
+  function add(kind, offset, extra = {}) {
+    const mob = { ...templates.find(m => m.kind === kind), id: 'target-' + world.mobs.length,
+      kind, x: x + offset, y, homeX: x + offset, homeY: y, facing: offset > 0 ? -1 : 1,
+      grounded: !ocean, dx: 0, dy: 0, attackTimer: 0, cooldown: 0, phase: 0, ...extra };
+    world.mobs.push(mob);
+    return mob;
+  }
+  function run(frames, input = {}) {
+    for (let i = 0; i < frames; i++) stepGame(game, { selectedSlot: 1, ...input }, dt);
+  }
+  function wall() {
+    for (let row = 8; row < 12; row++) editTile(world, col + 1, row, MATERIAL.stone);
+  }
+  return { game, world, player, add, run, wall };
+}
+
+test('spears catch close attackers and strike each body once, respecting facing, cover and tip reach', () => {
+  for (const weapon of [SPEAR, COPPER_SPEAR, COBALT_SPEAR]) {
+    const { game, player, add, run } = arena();
+    const targets = [-12, 6, 31, 40, 48].map(d => add('archer', d, { health: 10, maxHealth: 10, rooted: 2 }));
+    game.inventory.hotbar[1] = { id: weapon.id, count: 1 };
+    useWeapon(game, 1, player.x + 60, player.y + 12);
+    run(40);
+    const hit = 10 - weapon.damage;
+    assert.deepEqual(targets.map(m => m.health), [10, hit, hit, weapon === COBALT_SPEAR ? hit : 10, 10]);
+    const contacts = game.effects.filter(e => e.contact);
+    assert.equal(new Set(contacts.map(e => e.contact.x)).size, contacts.length);
+    assert.equal(targets[1].hitLoss, weapon.damage);
+  }
+  const { game, player, add, wall, run } = arena();
+  const covered = add('archer', 32, { rooted: 2 });
+  wall();
+  game.inventory.hotbar[1] = { id: COBALT_SPEAR.id, count: 1 };
+  useWeapon(game, 1, covered.x, player.y + 12);
+  run(40);
+  assert.equal(covered.health, covered.maxHealth);
+});
+
+test('late melee taps buffer one follow-up and respect cooldown, slot changes and stun', () => {
+  for (const mode of ['late', 'early', 'switch', 'stun', 'lost target']) {
+    const { game, player, add, run } = arena();
+    const mob = add('miner', -20, { health: 10, maxHealth: 10, rooted: 3 });
+    game.inventory.hotbar[1] = { id: SPEAR.id, count: 1 };
+    const press = () => useWeapon(game, 1, mob.x, player.y + 12);
+    press();
+    run(mode === 'early' ? 12 : 25);
+    press();
+    press();
+    assert.equal(mob.health, 8);
+    if (mode === 'stun') player.stun = .2;
+    if (mode === 'lost target') game.world.mobs = [];
+    run(mode === 'early' ? 18 : 5, { selectedSlot: mode === 'switch' ? 2 : 1 });
+    assert.equal(Boolean(game.attack), mode === 'late', mode);
+    run(62);
+    assert.equal(mob.health, mode === 'late' ? 6 : 8, mode);
+  }
+});
+
+test('bosses, summons and wildlife keep their own contact rules', () => {
+  for (const mob of [{ kind: 'kraken' }, { kind: 'gatekeeper' }, { kind: 'ghost', resident: true },
+    { kind: 'pirate-captain' }, { kind: 'squid', krakenMinion: true }, { kind: 'fish' }]) {
+    assert.equal(isOrdinaryEnemy(mob), false);
+  }
+  assert.ok(isOrdinaryEnemy({ kind: 'fish', enemyType: pickEnemyType(false, 0) }));
+});
+
+test('heavy strikes punish standing in front, but allow a short hop or crossing behind', () => {
+  for (const [kind, frames, loss] of [['hammer', 39, 26], ['tribal-brute', 29, 30]]) {
+    for (const mode of ['front', 'cross', 'tap', 'protected']) {
+      const { add, player, run } = arena();
+      add(kind, 36);
+      run(frames - 12);
+      const start = player.x;
+      if (mode === 'cross') player.x += 70;
+      if (mode === 'protected') player.hurt = 1;
+      run(1, { jump: mode === 'tap' });
+      run(12);
+      assert.equal(player.health, mode === 'front' ? 100 - loss : 100, kind + ' ' + mode);
+      if (mode === 'protected') assert.equal(player.x, start);
+    }
+  }
+});
+
+test('braced heavies take damage without losing the slam, early hits can interrupt', () => {
+  for (const kind of ['hammer', 'tribal-brute']) {
+    const { game, world, player, add, run } = arena();
+    const mob = add(kind, 29);
+    run(2);
+    damageMob(world, mob, 1, 0, 60, game.effects);
+    run(1);
+    assert.equal(mob.windup, 0);
+    run(29);
+    assert.ok(mob.windup > 0);
+    damageMob(world, mob, 1, 0, 60, game.effects);
+    assert.equal(mob.health, mob.maxHealth - 2);
+    assert.equal(mob.flee, 0);
+    run(32);
+    assert.ok(player.health < 100);
+  }
+});
+
+test('archers commit their shots, and an armored flail cannot hit through a wall', () => {
+  for (const kind of ['archer', 'cannibal-bow']) {
+    const { world, player, add, run } = arena();
+    add(kind, 55);
+    run(9);
+    player.x += 90;
+    run(28);
+    assert.ok(world.projectiles[0].dx < 0);
+    assert.equal(player.health, 100);
+  }
+  const { player, add, wall, run } = arena();
+  add('armored-skeleton', 48);
+  run(18);
+  wall();
+  run(55);
+  assert.equal(player.health, 100);
+});
+
+test('ground dashers stay below a jumping player and the scorpion leaves venom behind', () => {
+  for (const kind of ['spider', 'scorpion']) {
+    const { world, player, add, run } = arena();
+    const mob = add(kind, -60);
+    run(16);
+    run(1, { jump: true, up: true });
+    run(36, { up: true });
+    assert.ok(mob.x > player.x && mob.grounded);
+    assert.equal(player.health, 100);
+    assert.equal(world.projectiles.some(p => p.kind === 'venom'), kind === 'scorpion');
+  }
+});
+
+test('sharks hold their bite until release, commit to a lane and recover on a miss', () => {
+  const { game, world, player, add } = arena(true);
+  const tick = () => stepMobs(world, player, dt, 0, null, false, game.enemies, game.effects);
+  const shark = add('shark', 18, { span: 120 });
+  for (let i = 0; i < 20; i++) tick();
+  assert.equal(player.health, 100);
+  assert.ok(shark.windup > 0);
+  player.y -= 36;
+  for (let i = 0; i < 46; i++) tick();
+  assert.equal(player.health, 100);
+  assert.ok(shark.cooldown > 0);
+  assert.equal(shark.dashDy, 0);
+  Object.assign(shark, { x: player.x + 25, y: player.y + 18, dash: .4, dashDx: 0, dashDy: -165, dx: 0, dy: -165, cooldown: 0 });
+  tick();
+  assert.equal(player.health, 100, 'vertical charge does not hit out to the side');
+  shark.x = player.x;
+  tick();
+  assert.equal(player.health, 58);
+});
+
+test('fish respect recoil and player protection, including simultaneous hits on remote targets', () => {
+  for (const remote of [false, true]) {
+    const { game, player, world, add } = arena(true);
+    const target = remote ? { ...player, remoteCombat: true, netPeerId: 'guest' } : player;
+    if (remote) world.combatTargets = [target];
+    const tick = () => stepMobs(world, player, dt, 0, null, false, game.enemies, game.effects);
+    const fish = add('fish', 5, { enemyType: pickEnemyType(false, 0), remainingLife: 30 });
+    damageMob(world, fish, 1, 0, 80, game.effects);
+    tick();
+    assert.equal(target.health, 100);
+    fish.flee = 0;
+    target.hurt = .2;
+    tick();
+    assert.equal(target.health, 100);
+    target.hurt = 0;
+    const shark = add('shark', 14, { attackTimer: 3 });
+    for (let i = 0; i < 2; i++) {
+      Object.assign(target, { health: 100, hurt: 0 });
+      shark.cooldown = 0;
+      tick();
+      assert.equal(target.health, 66);
+      world.mobs.reverse();
+    }
+    world.mobs = [fish];
+    target.hurt = 0;
+    tick();
+    assert.equal(target.health, 56);
+    if (remote) assert.equal(player.health, 100);
+  }
+});

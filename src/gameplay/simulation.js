@@ -13,7 +13,7 @@ import { MATERIAL_IDS } from '../content.js';
 import { claimRecipeRewards, learnRecipeScroll, normalizeLearnedRecipes, normalizeRecipeRewards, recipeKnown } from '../recipe-scrolls.js';
 import { CORAL_OPEN_ID, normalizeCoralMarks } from '../world/ocean-layout.js';
 import { SPELLS, spellCooldown, restoreSpellCooldowns } from '../spells.js';
-import { strikeStormvein, spellVisual, burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
+import { strikeStormvein, spellVisual, spellLineClear, burstSpell, castMend, castStormArc, mendTarget, spellImpact, stepMendPulses } from './spell-combat.js';
 import { SOLO_DEATH_SECONDS, MULTIPLAYER_DEATH_SECONDS, advanceRevival } from './revival.js';
 import { START_WORLD_TIME } from '../environment.js';
 import { activateClass, absorbSouls, createClassProgress, skillBonuses, SOUL_ITEMS } from '../classes.js';
@@ -37,8 +37,8 @@ import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, applyDamage, takeDamage, updateOxygen, settleDowned } from './player.js';
-import { meleeHitbox, overlapsMob } from './melee.js';
-import { damageMob, mobSpec, resetHostiles, stepMobs, syncMobs } from './mobs.js';
+import { meleeContact, meleeHitbox, overlapsMob } from './melee.js';
+import { damageMob, isOrdinaryEnemy, mobSpec, resetHostiles, stepMobs, syncMobs, targetMobAt } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
 import { createFalseWayfarer, FALSE_WAYFARER_SPAWN_DURATION } from './enemies/false-wayfarer.js';
 import { createFalseScholar, FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
@@ -552,7 +552,19 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   const itemId = game.inventory.hotbar[slot]?.id;
   const item = ITEMS[itemId];
   const weapon = item?.weapon;
-  if (game.attack || game.player.counterTime > 0 || wardenAttackBlocked(game.player)) return { handled: true };
+  if (game.player.counterTime > 0 || wardenAttackBlocked(game.player)) return { handled: true };
+  if (game.attack) {
+    // Accept one deliberate follow-up in the final six ticks of melee recovery.
+    // Keep the player's aim; don't turn the weapon to track a moving target.
+    const attack = game.attack;
+    if (attack.hitMobs && weapon?.id === attack.kind && attack.timer <= .1 && !attack.followUp) {
+      const target = targetMobAt(game, wx, wy);
+      if (target && isOrdinaryEnemy(target)) {
+        attack.followUp = { slot, target, dx: wx - game.player.x, dy: wy - game.player.y };
+      }
+    }
+    return { handled: true };
+  }
 
   const ox = game.player.x;
   const oy = game.player.y + Math.ceil(game.player.height / 2);
@@ -719,12 +731,19 @@ function stepMorningstarSpinHits(game, draw, dt) {
     }
   }
 }
-function stepAttack(game, dt) {
+function stepAttack(game, dt, selectedSlot) {
   const { attack, player, world } = game;
   if (!attack) return;
+  const follow = attack.followUp;
+  if (follow && (selectedSlot !== follow.slot || game.inventory.hotbar[follow.slot]?.id !== attack.kind ||
+      playerImmobilized(player) || game.usingTelescope || game.readingTempleSign ||
+      player.counterTime > 0 || wardenAttackBlocked(player))) attack.followUp = null;
   attack.timer -= dt;
   if (attack.timer <= 0) {
     game.attack = null;
+    if (attack.followUp && follow.target.health > 0 && !follow.target.respawn && world.mobs.includes(follow.target)) {
+      useWeapon(game, follow.slot, player.x + follow.dx, player.y + follow.dy);
+    }
     return;
   }
   if (attack.flail) {
@@ -784,12 +803,18 @@ function stepAttack(game, dt) {
     const mob = world.mobs[i];
     if (mob.health <= 0 || mob.respawn > 0 || attack.hitMobs.has(mob)) continue;
     const spec = mobSpec(mob);
-    if (spec && overlapsMob(hitbox, mob, spec)) {
-      attack.hitMobs.add(mob);
-      const before = mob.health;
-      strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind, hitbox);
-      if (attack.emptyHand && mob.health < before) confuseOnHit(game,mob);
+    if (!spec) continue;
+    let impact = hitbox;
+    if (mob.segments?.length || !isOrdinaryEnemy(mob)) {
+      if (!overlapsMob(hitbox, mob, spec)) continue;
+    } else {
+      impact = meleeContact(hitbox, mob, spec);
+      if (!impact || !spellLineClear(world, player.x, player.y + player.height / 2, impact.x, impact.y)) continue;
     }
+    attack.hitMobs.add(mob);
+    const before = mob.health;
+    strikeMob(game, mob, attack.damage, angle, attack.knockback, false, attack.tier ? 'pickaxe' : attack.kind, impact);
+    if (attack.emptyHand && mob.health < before) confuseOnHit(game,mob);
   }
 }
 
@@ -900,7 +925,7 @@ export function stepGame(game, input, dt) {
       stepMorningstarSpinHits(game, d, dt);
     }
   }
-  stepAttack(game, dt);
+  stepAttack(game, dt, input.selectedSlot);
   game.elapsed += dt;
   const gatekeeperWasDefeated = world.gatekeeperDefeated;
   const hit = stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
@@ -971,11 +996,6 @@ export function stepGame(game, input, dt) {
   if (player.health > 0) player.health = Math.min(MAX_HEALTH, player.health + ((player.skillBonuses?.regen ?? 0) + runeValue(game.progress.runes,'spring')) * dt);
   const fatalBleed = (player.bleed ?? 0) > 0 && player.health === 0;
   const fatalPoison = (player.poison ?? 0) > 0 && player.health === 0;
-  if (hit) {
-    player.hurt = Math.max(player.hurt ?? 0, 0.85);
-    takeDamage(player, hit.healthLoss ?? 10);
-    player.oxygen = Math.max(0, player.oxygen - hit.airLoss);
-  }
   stepKrakenHeart(game, dt, game.effects);
   const { fatalLightning } = stepStormLightning(game, input);
   if (player.noDebuff) clearPlayerDebuffs(player);

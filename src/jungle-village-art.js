@@ -411,6 +411,11 @@ export function drawCannibal(ctx, rect, polygon, mob, time) {
 
     rect(1, -14 - bob, 5, 2, skinLight);
     const bowX = windingUp ? 10 : 8;
+    if (windingUp && mob.bowAim) {
+      ctx.translate(4, -13 - bob);
+      ctx.rotate(Math.atan2(mob.bowAim.dy, Math.abs(mob.bowAim.dx)));
+      ctx.translate(-4, 13 + bob);
+    }
     polygon(
       [
         [bowX - 2, -20 - bob],
@@ -426,7 +431,7 @@ export function drawCannibal(ctx, rect, polygon, mob, time) {
     rect(bowX - 2 - (windingUp ? 2 : 0), -19 - bob, 1, 11, '#ccc0b1');
     if (windingUp) {
       rect(bowX - 4, -14 - bob, 11, 1, '#d29c65');
-      rect(bowX + 6, -15 - bob, 3, 3, '#b8c4c7');
+      rect(bowX + 6, -15 - bob, 3, 3, mob.windup < .15 ? '#d9ff8e' : '#b8c4c7');
       rect(bowX - 5, -15 - bob, 2, 3, paint);
     }
   }

@@ -1,8 +1,9 @@
-import { hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
+import { hurtPlayer, inSlamPath, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 export const tribalBruteSpec = {
   ...makeCaveEnemySpec('tribal-brute', 'tribal brute', 18, 30, 64, 30, 42),
   color: '#c8503c',
+  bracedWindup: .32,
 };
 
 export function stepTribalBrute(world, player, mob, dt, effects) {
@@ -12,7 +13,7 @@ export function stepTribalBrute(world, player, mob, dt, effects) {
     leashRange: 280,
     chaseDistance: 26,
     windupDuration: 0.48,
-    attackCooldown: 1.55,
+    attackCooldown: 1.85,
     jumpSpeed: 205,
     hopSpeed: 148,
     battleHop: true,
@@ -20,7 +21,7 @@ export function stepTribalBrute(world, player, mob, dt, effects) {
       if (mob.slamFlash > 0) return 0;
       return undefined;
     },
-    onWindupComplete({ active, deltaX, deltaY }) {
+    onWindupComplete({ active }) {
       mob.slamFlash = 0.28;
       effects?.push({
         x: mob.x + mob.facing * 14,
@@ -30,7 +31,7 @@ export function stepTribalBrute(world, player, mob, dt, effects) {
         spread: 64,
         shake: { intensity: 4, duration: 0.22 },
       });
-      if (active && Math.abs(deltaX) <= 44 && Math.abs(deltaY) <= 26) {
+      if (active && !(player.hurt > 0) && inSlamPath(mob, player, 44)) {
         hurtPlayer(
           player,
           tribalBruteSpec.damage,
@@ -39,10 +40,8 @@ export function stepTribalBrute(world, player, mob, dt, effects) {
           '#d95c48',
           effects,
         );
-        if (!player.flightOrigin) {
-          player.dx = mob.facing * 145;
-          player.dy = -85;
-        }
+        player.dx = mob.facing * 145;
+        player.dy = -85;
       }
     },
   });

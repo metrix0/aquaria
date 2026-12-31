@@ -19,19 +19,25 @@ export function parabolicArrowVelocity(deltaX, deltaY, speed) {
   };
 }
 
+// Both bows commit to a lane when the string is drawn. A player can jump
+// over the shot or cross behind the archer without the arrow turning around.
+export function drawEnemyBow({ mob, deltaX, deltaY }, duration) {
+  mob.windup = duration;
+  mob.bowAim = parabolicArrowVelocity(mob.facing * Math.max(1, Math.abs(deltaX)), deltaY, 230);
+}
+
 export function stepSkeletonArcher(world, player, mob, dt, effects) {
   stepCaveEnemyBase(world, player, mob, skeletonArcherSpec, dt, effects, {
     chaseDistance: 90,
     jumpSpeed: 210,
-    onWindupComplete({ active, distance, deltaX, deltaY }) {
-      if (active && distance <= skeletonArcherSpec.reach) {
-        const { dx, dy } = parabolicArrowVelocity(deltaX, deltaY, 230);
+    startAttack(ctx) { drawEnemyBow(ctx, .38); },
+    onWindupComplete({ active, distance }) {
+      if (active && distance <= skeletonArcherSpec.reach && mob.bowAim) {
         world.projectiles.push({
           kind: 'cave-arrow',
           x: mob.x,
           y: mob.y + skeletonArcherSpec.centerY,
-          dx,
-          dy,
+          ...mob.bowAim,
           life: 1.8,
         });
       }

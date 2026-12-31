@@ -4,6 +4,29 @@ import { nearbyShake } from './gameplay/screen-shake.js';
 const MAX_CONTACTS = 12;
 const LIFE = .32;
 
+// Use the mob's existing hit flash clock, including in co-op snapshots.
+export function drawMobDamage(ctx, rect, mob, barX, barY, width, reducedMotion) {
+  if (!(mob.hurt > 0 && mob.hitLoss > 0)) return;
+  const t = Math.max(0, 1 - mob.hurt / LIFE);
+  const fill = Math.ceil(width * mob.health / mob.maxHealth);
+  const trail = Math.ceil(width * Math.min(1, (mob.health + mob.hitLoss * (1 - t * t)) / mob.maxHealth));
+  if (trail > fill) rect(barX + fill, barY, trail - fill, 2, '#ffda92');
+  if (typeof ctx.fillText !== 'function') return;
+  const text = String(Math.round(mob.hitLoss * 10) / 10);
+  const y = barY - (mob.poison > 0 ? 14 : 5) - (reducedMotion ? 0 : Math.round(t * (2 - t) * 7));
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, (1 - t) * 4);
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#141c29';
+  ctx.strokeText?.(text, 0, y);
+  ctx.fillStyle = '#ffe6a5';
+  ctx.fillText(text, 0, y);
+  ctx.restore();
+}
+
 export function createCombatFeedback(shake, reducedMotion) {
   const contacts = [];
   let nextKick, held, pose, release;

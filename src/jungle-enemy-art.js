@@ -1,5 +1,6 @@
 // Pixel-art renderers for the Jungle Island & Sunken Jungle Temple creatures.
 import { drawSeal } from './relic-art.js';
+import { tribalBruteSpec } from './gameplay/enemies/tribal-brute.js';
 
 export function drawTribalBrute(ctx, rect, polygon, mob, time) {
   const airborne = mob.grounded === false;
@@ -66,13 +67,21 @@ export function drawTribalBrute(ctx, rect, polygon, mob, time) {
     rect(-8, -46 - bob, 8, 9, club);
     rect(-9, -44 - bob, 2, 2, bone);
     rect(-1, -43 - bob, 2, 2, bone);
+    if (mob.windup <= tribalBruteSpec.bracedWindup) {
+      rect(-8, -46 - bob, 8, 2, '#ff954a');
+      rect(-8, -46 - bob, 7, 1, '#fff1ac');
+      rect(-2, -44 - bob, 2, 5, '#ffc56e');
+    }
   } else if (slamming) {
     rect(4, -18 - bob, 6, 4, skinLight);
     rect(8, -14 - bob, 14, 4, clubDark);
     rect(16, -16 - bob, 8, 9, club);
     rect(19, -8 - bob, 3, 3, bone);
     rect(23, -14 - bob, 3, 2, bone);
-    rect(12, -5, 16, 4, '#b88c5877');
+    if (mob.slamFlash > .12) {
+      polygon([[6,-1],[16,-5],[22,-2],[28,-7],[34,-2],[40,-4],[44,0],[6,0]], '#f4b87099');
+      rect(13, -2, 22, 2, '#fbe1ab');
+    }
   } else {
     rect(4, -20 - bob, 5, 4, skinLight);
     rect(7, -21 - bob, 4, 14, clubDark);

@@ -77,6 +77,14 @@ export function hurtPlayer(player, damage, direction, message, color, effects) {
   effects.push({ x: player.x, y: player.y + player.height / 2, color, count: 7, spread: 62, message });
 }
 
+// The wave follows a one-block step, but a timed short hop clears its crest.
+export function inSlamPath(mob, player, reach) {
+  const forward = (player.x - mob.x) * mob.facing;
+  const lift = mob.y - (player.y + player.height);
+  return forward >= -player.width / 2 && forward <= reach &&
+    lift >= -TILE && lift <= (player.grounded ? TILE : TILE / 2);
+}
+
 export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks = {}) {
   const playerY = player.y + player.height / 2;
   const deltaX = player.x - mob.x;
@@ -104,6 +112,7 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
   mob.jumpCooldown = Math.max(0, (mob.jumpCooldown ?? 0) - dt);
   let speed = 0;
   const ctx = { world, player, mob, spec, dt, effects, deltaX, deltaY, distance, active };
+  const groundDash = hooks.stepActive === stepCaveDasherActive && mob.dash > 0;
 
   if (mob.flee > 0) {
     mob.windup = 0;
@@ -172,7 +181,7 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
         const landX = mob.x + mob.facing * step * TILE;
         return !hasWaterBelow(world, landX, mob.y) && (onFloor(world, landX, mob.y) || onFloor(world, landX, mob.y + TILE));
       });
-    const playerAbove = active && player.y + player.height <= mob.y - 6 && Math.abs(deltaX) < 6 * TILE
+    const playerAbove = !groundDash && active && player.y + player.height <= mob.y - 6 && Math.abs(deltaX) < 6 * TILE
       && canStand(world, mob.x, mob.y - TILE, spec) && !hasWaterBelow(world, nextX, mob.y);
     const battleHop = active && hooks.battleHop && Math.abs(deltaX) > 36 && Math.abs(deltaX) < 120
       && Math.abs(deltaY) < 28 && !hasWaterBelow(world, mob.x + mob.facing * TILE, mob.y)

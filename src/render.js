@@ -33,6 +33,7 @@ import {
   isDungeonMasonry,
 } from "./world/island-cave.js";
 import { drawCaveEnemy } from "./cave-enemy-art.js";
+import { SHARK_COMMIT_SECONDS } from "./gameplay/enemies/shark.js";
 import { drawCannonballs, drawPirateBlasts, drawPirateCaptain, drawPirateShip, drawPirateSkeleton } from "./pirate-art.js";
 import { drawCaveAmbienceMob } from './cave-ambient-art.js';
 import { createCharacterRenderer } from "./character.js";
@@ -47,7 +48,7 @@ import { drawChampionAim } from "./false-champion-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
 import { drawKrakenRafts, drawKrakenStorm, drawGeysers } from "./kraken-arena-art.js";
-import { drawContacts } from "./combat-feedback.js";
+import { drawContacts, drawMobDamage } from "./combat-feedback.js";
 import { drawBossArrival } from "./boss-hud.js";
 import { INK_CLOUD_DURATION } from "./gameplay/kraken-heart.js";
 import { caveEnemySpecs, jungleEnemySpecs, mobSpec } from "./gameplay/mobs.js";
@@ -4947,8 +4948,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
       } else if (mob.kind === "shark") {
         ctx.scale(mob.facing * 1.3, 1.3);
-        ctx.rotate(clamp(mob.dy * 0.0022, -0.18, 0.18) * mob.facing);
         const dashing = (mob.dash ?? 0) > 0;
+        const committed = mob.windup > 0 && mob.windup <= SHARK_COMMIT_SECONDS;
+        const pitch = (committed || dashing) && Number.isFinite(mob.dashDy)
+          ? Math.atan2(mob.dashDy, Math.abs(mob.dashDx))
+          : clamp(mob.dy * .0022, -.18, .18);
+        ctx.rotate(pitch);
         const lunging = dashing || (mob.windup ?? 0) > 0;
         const swish = Math.round(
           Math.sin(time * (dashing ? 16 : 6.4) + mob.phase) * 2,
@@ -5013,6 +5018,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         rect(9, -2, 2, 2, "#111d2f");
         rect(10, -2, 1, 1, lunging ? "#ff9b80" : "#efc27e");
+        if (committed) {
+          const pull = Math.round(mob.windup / SHARK_COMMIT_SECONDS * 7);
+          rect(7, -2, 7, 1, "#ff895b");
+          rect(10, -3, 1, 3, "#ffecad");
+          rect(13 + pull, -5, 5, 1, "#bfecddbb");
+          rect(11 + pull, 5, 6, 1, "#bfecddbb");
+        }
         rect(4, -2, 1, 3, "#192b3e");
         rect(6, -2, 1, 3, "#192b3e");
         polygon(
@@ -5171,7 +5183,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       }
       if (roots) drawRootBind(polygon, roots, true);
       if (frozen) drawFrozenMob(rect,polygon,spec,mob,true);
-      const barY = mob.kind === "kraken"
+      const barY = mob.kind === "hammer" || mob.kind === "armored-skeleton" || mob.kind === "greatsword"
+        ? -55
+        : mob.kind === "tribal-brute" ? -52
+        : mob.kind === "scorpion" ? -26
+        : mob.kind === "kraken"
         ? KRAKEN_BAR_Y
         : mob.kind === "bone-parasite" ? -20
         : mob.kind === "worm" || mob.kind === "lionfish"
@@ -5230,6 +5246,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           2,
           hostile ? "#e57866" : "#efc27e",
         );
+        if (!overview) drawMobDamage(ctx, rect, mob, barX, barY, barWidth, reducedMotion);
       }
       if (!dyingKraken && (mob.poison ?? 0) > 0) {
         const bob = reducedMotion ? 0 : Math.round(Math.sin(time * 5 + (mob.phase ?? 0)) * 1);

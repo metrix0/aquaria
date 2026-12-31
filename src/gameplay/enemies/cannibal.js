@@ -1,6 +1,6 @@
 import { overlapsMob, toolHitbox } from '../melee.js';
 import { hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
-import { parabolicArrowVelocity } from './skeleton-archer.js';
+import { drawEnemyBow } from './skeleton-archer.js';
 
 const SPEAR_THRUST_DURATION = 0.4;
 
@@ -60,17 +60,15 @@ export function stepCannibalBow(world, player, mob, dt, effects) {
     leashRange: 200,
     chaseDistance: 95,
     jumpSpeed: 205,
-    windupDuration: 0.55,
+    startAttack(ctx) { drawEnemyBow(ctx, .55); },
     attackCooldown: 1.65,
-    onWindupComplete({ active, distance, deltaX, deltaY }) {
-      if (active && distance <= cannibalBowSpec.reach) {
-        const { dx, dy } = parabolicArrowVelocity(deltaX, deltaY, 230);
+    onWindupComplete({ active, distance }) {
+      if (active && distance <= cannibalBowSpec.reach && mob.bowAim) {
         world.projectiles.push({
           kind: 'cave-arrow',
           x: mob.x + mob.facing * 6,
           y: mob.y + cannibalBowSpec.centerY,
-          dx,
-          dy,
+          ...mob.bowAim,
           life: 1.8,
           damage: cannibalBowSpec.damage,
           poisonDuration: 3,
