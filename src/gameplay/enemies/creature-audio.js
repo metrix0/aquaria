@@ -228,6 +228,13 @@ function specialAction(a, b) {
     case 'pink-dolphin':
       if (rose(a,b,'airborne')) return b.naturalBreach ? 'breach' : 'leap';
       break;
+    case 'hollow-king':
+      if (rose(a,b,'shock')) return 'fissure';
+      break;
+    case 'ceiling-stalker':
+      if (rose(a,b,'airborne')) return 'drop';
+      break;
+    case 'crystal-mimic':
     case 'mimic':
       if (rose(a,b,'awakened')) return 'wake';
       break;
@@ -249,6 +256,11 @@ function specialAction(a, b) {
 function attackReleased(a, b) {
   // The Kraken resets its timer at the end of recovery, well after the strike.
   if (b.kind === 'kraken' || peaceful.has(b.kind) || (b.kind === 'pirate-captain' && b.atHelm)) return false;
+  // These enemies also reset timers on wake, landing or interruption.
+  // Reserve their release sounds for the actual attack motion.
+  if (b.kind === 'ceiling-stalker') return rose(a,b,'biteTimer');
+  if (b.kind === 'lantern-keeper') return rose(a,b,'shock');
+  if (b.kind === 'chained-knight' || b.kind === 'hollow-king' || b.kind === 'crystal-mimic') return rose(a,b,'dash');
   if (rose(a,b,'dash') || rose(a,b,'biteTimer') || rose(a,b,'biteFlash') || rose(a,b,'slamFlash') ||
       rose(a,b,'cleaveTimer') || began(a,b,'minerSwing') || began(a,b,'spearThrust') ||
       began(a,b,'clawSlash') || began(a,b,'tongue')) return true;

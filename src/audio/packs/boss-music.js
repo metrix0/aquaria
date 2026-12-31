@@ -1,3 +1,5 @@
+import action from './action.js';
+
 // Original boss scores. The director handles engagement, phase changes and
 // score crossfades for each player. Source files are naturally looping stereo Oggs.
 const bosses = [
@@ -13,7 +15,7 @@ const bosses = [
   'jade-serpent',
 ];
 
-export default Object.fromEntries(bosses.flatMap(id => [
+const scores = Object.fromEntries(bosses.flatMap(id => [
   [`music.boss.${id}`, {
     bus: 'music', files: [`boss-music/${id}.ogg`], gain: 0.9,
   }],
@@ -21,3 +23,10 @@ export default Object.fromEntries(bosses.flatMap(id => [
     bus: 'music', files: [`boss-music/${id}-phase2.ogg`], gain: 0.9,
   }],
 ]));
+
+// Give the royal encounter its own score transitions on the same mixer layer.
+export default {
+  ...scores,
+  'music.boss.hollow-king': action['music.action.underground'],
+  'music.boss.hollow-king.phase2': action['music.action.boss'],
+};

@@ -171,7 +171,30 @@ const eastUnderground = [
   [[134, 562, 4], [137, 567, 5], [132, 575, 5], [127, 578, 4], [122, 586, 5], [117, 594, 5]],
   [[98, 612, 7], [101, 612, 8], [104, 605, 8], [109, 601, 9], [117, 594, 8], [122, 594, 4]],
 ];
+// Two optional crossings tie the old switchbacks together. The bridge floors
+// and the stone suspended from the vault are actual mineable terrain.
+export const PRISON_CELLS = [[32,420,8],[46,415,8],[62,424,10],[79,418,7],[94,423,8]];
+export const HOLLOW_THRONE = Object.freeze({ column: 73, floor: 585 });
+export const HALL_SEAL = Object.freeze({ column: 58, floor: 399 });
+export const crumblingSteps = [10,11,12].map(x => ['false-ground',x,550,{ delay:.42 }]);
+
 const crossGalleries = [
+  // Hanging Prison. A damaged wall behind the gatehouse conceals the warden's
+  // walk. Its ladder comes down between two cells, above the lower crossing.
+  [[59,399,4],[63,399,7],[71,399,6],[74,399,4]],
+  [[60,424,30],[61,424,30]],
+  [[13,433,4],[24,435,7],[32,435,24],[44,435,29],[63,435,31],
+    [80,435,28],[96,435,23],[104,433,9],[115,430,5],[121,424,5]],
+  // A small smuggler's cache below three crumbling steps. Climb out west.
+  [[4,557,4],[9,557,6],[13,557,6],[18,557,4]],
+  [[7,555,8],[8,555,8]],
+  // Inverted Cathedral: enter the choir from the grappling-hook vault.
+  // A second path from the west joins at the foot of the throne.
+  [[29,554,7],[37,554,19],[51,554,29],[67,553,32],[80,552,20],[87,555,6]],
+  [[40,574,5],[48,574,13],[54,574,20],[61,574,32],[72,574,40],[81,574,21],
+    [86,574,12],[93,574,7],[104,574,10],[111,574,5]],
+  [[51,574,25],[59,574,30],[76,574,30],[87,574,21]],
+  [[50,574,6],[56,581,10],[59,585,17],[86,585,17],[95,576,11],[102,574,6]],
   [[47, 345, 4], [53, 347, 4], [59, 352, 5], [65, 357, 5], [80, 357, 8],
     [86, 355, 5], [91, 350, 5], [98, 346, 5]],
   [[62, 459, 4], [67, 455, 5], [72, 451, 5], [76, 451, 4]],
@@ -187,6 +210,17 @@ const crossGalleries = [
 // Solid ledges give tall rooms a second playable level. The narrow ends
 // leave space to jump around them or drop back to the lower floor.
 const rockLedges = [
+  ...PRISON_CELLS.map(([x,y,width]) => [[x,y+1,1],[x+width-1,y+1,1]]),
+  [[24,429,2],[29,429,2]], [[40,428,1],[48,428,1]],
+  [[83,430,2],[90,430,2]], [[101,427,1],[105,427,1]],
+  // Broken ribs and suspended spires. Each jump between the high shelves
+  // can be grappled with the nine-block starter hook.
+  [[32,546,2],[42,546,2],[45,545,1]], [[48,540,2],[54,540,2]],
+  [[56,535,1],[62,535,1]], [[65,541,2],[71,541,2]],
+  [[72,547,2],[77,547,2]], [[61,552,2],[68,552,2]],
+  [[72,559,2],[76,559,2]], [[52,558,2],[58,558,2]], [[63,565,1],[70,565,1]],
+  [[78,567,2],[85,567,2]], [[55,571,1],[59,571,1]],
+  [[91,571,1],[99,571,1]],
   [[-33, 108, 1], [-30, 107, 2], [-25, 106, 2], [-20, 105, 1]],
   [[124, 99, 1], [129, 98, 2], [135, 97, 2], [140, 98, 1]],
   [[49, 62, 1], [54, 61, 2], [64, 61, 2], [68, 62, 1]],
@@ -242,6 +276,12 @@ for (const [x, ledges] of makeBands(rockLedges)) {
   for (const row of ledges) dryBands.get(x)?.delete(row);
 }
 
+// Keep a narrow chute beneath the three removable slabs.
+for (const x of [9, 13]) {
+  dryBands.get(x).delete(551);
+  dryBands.get(x).delete(552);
+}
+
 // Open the stepped banks and keep a stone bed under the river.
 for (let column = groveGallery[0][0]; column <= groveGallery.at(-1)[0]; column++) {
   const rows = dryBands.get(column);
@@ -267,6 +307,9 @@ export const caveClimbs = placeLedgeClimbs([
   [-19, 88, 111, 'rope'], [40, 100, 131, 'rope'], [96, 92, 112, 'rope'],
   [52, 131, 155, 'ladder'], [84, 203, 228, 'rope'], [82, 254, 300, 'rope'],
   [27, 249, 271, 'ladder'],
+  [61,399,435,'ladder',36], [54,415,435,'rope'], [40,420,435,'rope'], [93,423,435,'rope'],
+  [78,418,435,'rope'], [7,550,557,'rope'],
+  [60,551,585,'rope',36], [86,566,585,'rope'],
 ], dryBands);
 const rockShell = new Map();
 const wallThickness = 16;
@@ -311,6 +354,10 @@ export function carveIslandCave(set, { left, right, top, bottom }, westExtension
 export const islandCaches = [
   ['island-cave-cache', 'Survey cache', 54, 33, 'copper', 2],
   ['island-grove-relics', 'Explorer’s satchel', ROOT_GROVE.riverWest - 1, groveFloor(ROOT_GROVE.riverWest - 1), 'root-ring', 1, [{ id: 'explorers-map', count: 1 }]],
+  ['underground-gaoler', 'Jailer’s lockbox', 68, 399, 'ancient-coins', 8, [{ id:'kelp-dressing', count:2 }]],
+  ['underground-cell', 'Prisoner’s effects', 50, 415, 'poison-arrow', 8, [{ id:'iron', count:3 }]],
+  ['underground-spire', 'Cathedral reliquary', 37, 544, 'cobalt', 3, [{id:'ancient-coins',count:12}]],
+  ['underground-stash', 'Smuggler’s cache', 15, 557, 'iron', 5, [{id:'kelp-dressing',count:2}]],
   ['underground-cache', 'Gatehouse cache', 48, 399, 'iron', 3],
   ['underground-vault', 'Underground vault', 122, 560, 'grappling-hook', 1, [{ id: 'iron', count: 4 }]],
 ];
@@ -354,6 +401,9 @@ export const caveStructures = [
   ['headframe', 29, 242], ['lamp', 24, 241], ['cart', 39, 241], ['lamp', 47, 240],
   ['lamp', 57, 273], ['headframe', 70, 272], ['worksite', 80, 279], ['lamp', 83, 249],
   ['lamp', 59, 320], ['cart', 81, 317], ['lamp', 91, 316], ['headframe', 113, 316],
+  ['lamp', 64, 399], ['lamp', 27, 435], ['lamp', 53, 415], ['lamp', 69, 424], ['lamp', 100, 423],
+  ['lamp', 6, 557], ['lamp', 40, 544], ['lamp', 53, 538], ['lamp', 66, 550],
+  ['lamp', 59, 570], ['lamp', 96, 570], ['lamp', 62, 585], ['lamp', 84, 585],
   ['arch', 20, 345], ['gate', 42, 345], ['lamp', 37, 345], ['arch', 69, 357],
   ['arch', 112, 346], ['lamp', 117, 346], ['gate', 124, 346],
   ['pillar', -11, 372], ['lamp', -6, 372], ['lamp', 134, 368],
@@ -363,7 +413,7 @@ export const caveStructures = [
   ['gate', 137, 474], ['lamp', 145, 474], ['pillar', -22, 493], ['lamp', 6, 493],
   ['lamp', 86, 505], ['arch', 25, 520], ['lamp', 48, 520], ['arch', 143, 529], ['lamp', 149, 529],
   ['lamp', -16, 550], ['gate', 116, 560], ['pillar', 123, 560], ['lamp', 118, 560],
-  ['arch', 46, 574], ['lamp', 54, 574], ['lamp', 50, 602], ['lamp', 110, 600],
+  ['arch', 46, 574], ['lamp', 45, 574], ['lamp', 50, 602], ['lamp', 110, 600],
 ];
 
 export const islandTraps = [
@@ -408,7 +458,7 @@ export const islandMobs = [
   ['lower-miner', 'miner', 144, 474, 104],
   ['lower-armored', 'armored-skeleton', 51, 520, 68],
   ['vault-armored', 'armored-skeleton', 114, 560, 80],
-  ['waterway-scorpion', 'scorpion', 51, 574, 58],
+  ['waterway-scorpion', 'scorpion', 42, 574, 58],
   ['mimic-east-gallery', 'mimic', 115, 346, 60],
   ['mimic-gatehouse', 'mimic', 89, 396, 60],
   ['mimic-mid-hall', 'mimic', 98, 451, 60],
@@ -418,9 +468,21 @@ export const islandMobs = [
   ['bat-mid-hall', 'blood-bat', 91, 447, 48],
   ['bat-lower-hall', 'blood-bat', 33, 515, 48],
   ['bat-vault', 'blood-bat', 120, 555, 55],
+  ['prison-knight', 'chained-knight', 61, 435, 96],
+  ['prison-keeper', 'lantern-keeper', 86, 435, 85],
+  ['prison-guard', 'miner', 92, 435, 85],
+  ['hall-keeper', 'lantern-keeper', 27, 399, 85],
+  ['watch-stalker', 'ceiling-stalker', 143, 368, 72],
+  ['prison-stalker', 'ceiling-stalker', 2, 433, 87],
+  ['abyss-stalker', 'ceiling-stalker', 139, 529, 73],
+  ['abyss-knight', 'chained-knight', 91, 505, 95],
+  ['abyss-mimic', 'crystal-mimic', -17, 493, 112],
+  ['choir-mimic', 'crystal-mimic', 48, 554, 112],
+  ['hollow-king', 'hollow-king', HOLLOW_THRONE.column, HOLLOW_THRONE.floor],
 ];
 
 const masonryRooms = [
+  [58,74,393,399], [29,102,412,436], [54,92,570,586],
   [17, 43, 337, 345], [65, 84, 350, 357], [105, 131, 337, 346],
   [-13, 4, 364, 372], [23, 53, 391, 399], [81, 106, 387, 396],
   [-17, -4, 422, 431], [124, 150, 412, 422], [32, 57, 450, 459],

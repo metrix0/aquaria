@@ -165,6 +165,16 @@ function seededRandom(seed) {
   return () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
 }
 
+// The retired third mine stone still consumes a shuffle before the next
+// biome. Keep the old draw order independent of new lamps and landmarks.
+const legacyUndergroundAnchors = [
+  [-11,372],[-6,372],[134,368],[35,399],[45,399],[93,396],[103,396],
+  [-13,431],[2,433],[0,450],[132,422],[148,422],[131,441],[46,459],
+  [54,459],[84,451],[90,451],[137,474],[145,474],[-22,493],[6,493],
+  [86,505],[25,520],[48,520],[143,529],[149,529],[-16,550],[116,560],
+  [123,560],[118,560],[46,574],[54,574],[50,602],[110,600],
+];
+
 // Reproduce the original candidate sequence, including the occasional spare.
 // Skipping those draws would reroll every later location and power offer in saves.
 function drawCandidates(world, seed) {
@@ -173,7 +183,7 @@ function drawCandidates(world, seed) {
   const island = caveStructures.map(([,x,y])=>[x,y]);
   const mainBands = [island.filter(([,y])=>y>=48 && y<=145),
     island.filter(([,y])=>y>=220 && y<320),
-    island.filter(([,y])=>y>360)];
+    legacyUndergroundAnchors];
   const mainCount = 2+Math.floor(random()*2);
   for (let i=0;i<mainCount;i++) reserveStone(world, 'mines', i, mainBands[i], random, sites);
 

@@ -66,10 +66,14 @@ export function stepBloodBat(world, player, mob, dt, effects) {
       mob.dy = -32;
       return;
     }
+    // Peel up after a bite and come back on a dive. Keep tracking the
+    // target in the open, but don't pin it with repeated contact hits.
+    const pullAway = mob.attackTimer > .65 && distance < 48;
     const len = distance || 1;
     const flutter = Math.sin(mob.flyTime * 9 + mob.phase) * 14;
-    targetDx = (deltaX / len) * bloodBatSpec.speed;
-    targetDy = (deltaY / len) * bloodBatSpec.speed + flutter;
+    const speed = bloodBatSpec.speed * (deltaY > 12 && mob.attackTimer < .4 ? 1.42 : 1);
+    targetDx = pullAway ? -mob.facing * 68 : (deltaX / len) * speed;
+    targetDy = pullAway ? -76 : (deltaY / len) * speed + flutter;
   } else {
     const hoverX = mob.homeX + Math.sin(mob.flyTime * 1.4 + mob.phase) * 26;
     const hoverY = mob.homeY + Math.cos(mob.flyTime * 2.1 + mob.phase) * 10;

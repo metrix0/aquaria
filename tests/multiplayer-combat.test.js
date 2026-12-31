@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { createCombatSync, combatTarget } from '../src/multiplayer/combat-sync.js';
 import { stateMobs, statePacket } from '../src/multiplayer/mob-packets.js';
 import { krakenTerritoryX } from '../src/gameplay/enemies/kraken.js';
+import { damageMob, mobSpec, stepMobs } from '../src/gameplay/mobs.js';
+import { bossEncounter } from '../src/gameplay/boss-encounter.js';
 import { stepGatekeeper } from '../src/gameplay/enemies/gatekeeper.js';
-import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
 import { generateMobs, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
@@ -238,6 +239,69 @@ test('both players damage the same gatekeeper; command retries cannot double dam
   assert.equal(late.world.gatekeeperDefeated,true);
   assert.ok(!late.world.mobs.some(m=>m.id===mob.id));
 });
+test('the Hollow King wakes for a guest, shares his attack and defeat, and stays dead for late arrivals', () => {
+  const {host, guest, a, b, messages, deliver} = harness();
+  const king = game => game.world.mobs.find(m => m.kind === 'hollow-king');
+  const original = king(host), replica = king(guest);
+  assert.equal(replica.id, original.id);
+  host.world.mobs = [original];
+  Object.assign(host.player, {x:original.x - 154, y:original.y - host.player.height, grounded:true});
+  Object.assign(guest.player, {x:original.x + 52, y:original.y - guest.player.height, grounded:true});
+  assert.equal(bossEncounter(guest), null);
+  const hp = guest.player.health, dt = 1/60;
+  let windupPacket, sawWave = false;
+  for (let i = 0; i < 135; i++) {
+    const now = 1500 + i * dt * 1000;
+    const peers = [{...guest.player, id:'guest', zone:OVERWORLD_ZONE, combatRows:true, seenAt:i+2}];
+    a.prepare(peers, dt);
+    stepMobs(host.world, host.player, dt, i*dt, null, false, host.enemies, host.effects);
+    a.tick(now, dt, peers);
+    b.tick(now, dt, []);
+    for (const [, packet] of messages) {
+      if (packet.type === 'state' && stateMobs(packet).some(m => m.id === original.id && m.windup > 0)) {
+        windupPacket = packet;
+      }
+    }
+    deliver();
+    if (replica.shock > 0) sawWave = true;
+  }
+  assert.ok(windupPacket && sawWave);
+  assert.equal(bossEncounter(guest).mob, replica);
+  assert.equal(replica.netTarget, 'guest');
+  assert.equal(guest.player.health, hp - mobSpec(original).damage);
+  assert.equal(host.player.health, 100);
+
+  damageMob(host.world, original, original.maxHealth / 2, 0, 0, host.effects, {attacker:host.player});
+  a.tick(4000, dt, []);
+  deliver();
+  assert.equal(bossEncounter(guest).phase, 2);
+  damageMob(guest.world, replica, replica.health, 0, 0, guest.effects, {attacker:guest.player});
+  b.tick(4100, dt, []);
+  const hit = messages.find(([,m]) => m.type === 'hit');
+  assert.ok(hit);
+  messages.push(structuredClone(hit));
+  deliver();
+  a.tick(4250, dt, []);
+  deliver();
+  b.receive('host', windupPacket);
+  for (const game of [host, guest]) {
+    assert.equal(king(game), undefined);
+    assert.equal(game.world.harvested.has(original.id), true);
+    assert.deepEqual(game.world.soulRewards, [{id:original.id, type:'greater'}]);
+  }
+  assert.equal(guest.inventory.count('morningstar'), 1);
+  assert.equal(host.inventory.count('morningstar'), 0);
+
+  const late = createGame();
+  const joining = createCombatSync({peerId:'late', sendCombat() {}}, false, late);
+  a.receive('late', {type:'request'});
+  a.tick(5300, dt, []);
+  for (const [sender, packet] of messages) joining.receive(sender, packet);
+  assert.equal(king(late), undefined);
+  assert.equal(late.world.harvested.has(original.id), true);
+  assert.equal(late.world.soulRewards.length, 0);
+});
+
 test('guest uses host entity identity, including random ocean mobs; replicas do not advance AI',()=>{
   const {host,guest,frame}=harness();
   assert.equal(guest.world.mobs.length,host.world.mobs.length);

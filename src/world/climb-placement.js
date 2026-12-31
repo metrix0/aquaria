@@ -3,7 +3,7 @@
 export function placeLedgeClimbs(climbs, dryBands) {
   const air = (x, y) => Boolean(dryBands.get(x)?.has(y));
   const routes = [];
-  for (const [seedX, seedY, targetY, kind] of climbs) {
+  for (const [seedX, seedY, targetY, kind, maxLength = 30] of climbs) {
     let best = null;
     // Each hint identifies a tier; find the actual nearby cliff lip.
     for (let y = seedY - 18; y <= seedY + 18; y++) {
@@ -20,7 +20,7 @@ export function placeLedgeClimbs(climbs, dryBands) {
           clear++;
         }
         if (clear < 7) continue;
-        const length = Math.min(30, clear);
+        const length = Math.min(maxLength, clear);
         const preferredLength = Math.min(24, Math.max(12, targetY - seedY));
         const score = Math.abs(y - seedY) * 0.85 +
           Math.abs(x - seedX) * 0.25 +

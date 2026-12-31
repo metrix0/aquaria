@@ -1,7 +1,7 @@
 import { TILE, WEST_EXTENSION } from '../world/generation.js';
 import { GATEKEEPER_ARENA } from '../world/island-cave.js';
 
-export const bossIds = Object.freeze(['gatekeeper','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
+export const bossIds = Object.freeze(['gatekeeper','hollow-king','kraken','false-warden','false-wayfarer','false-scholar','captain-ghost','bone-parasite','temple-priest','temple-guardian','jade-serpent']);
 
 export function bossId(mob) {
   const id = mob.kind === 'ghost' && mob.resident ? 'captain-ghost' : mob.kind;
@@ -23,6 +23,9 @@ export function bossEncounter(game, previous = null) {
         active = mob.awakened && (mob.testSpawn ? d < 850 :
           col >= GATEKEEPER_ARENA.left && col <= GATEKEEPER_ARENA.right + 1 &&
           row >= GATEKEEPER_ARENA.top && row <= GATEKEEPER_ARENA.floor + 1);
+        break;
+      case 'hollow-king':
+        active = mob.awakened && d < 310 && Math.abs(mob.y - p.y) < 175;
         break;
       case 'kraken':
         active = d < 600 && (mob.engaged || mob.devour || mob.grabbing);
@@ -77,6 +80,7 @@ export function musicEncounter(game, hud) {
     if (d >= distance) continue;
     const preview = mob.testSpawn && d < 320;
     const engaged = id === 'gatekeeper' && !game.world.gatekeeperDefeated && (inArena || grabbed)
+      || id === 'hollow-king' && mob.awakened && d < 310 && Math.abs(mob.y - p.y) < 175
       || id === 'jade-serpent' && mob.engaged && d < 280
       || id === 'bone-parasite' && mob.parasiteMode && mob.parasiteMode !== 'patrol' && d < 310
       || id === 'temple-priest' && mob.cultAggro && !mob.testSpawn && d < 680

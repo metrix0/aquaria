@@ -18,7 +18,7 @@ function mobOnTrap(world, x, y) {
 
 export function isTrapIntact(world, { tx, ty, kind, dir = 1 }) {
   if (kind === 'false-ground') {
-    return Boolean(tileAt(world, tx, ty)) && tileAt(world, tx, ty - 1) === MATERIAL.air;
+    return !hasTileEdit(world, tx, ty) && Boolean(tileAt(world, tx, ty)) && tileAt(world, tx, ty - 1) === MATERIAL.air;
   }
   if (kind === 'dart') {
     return Boolean(tileAt(world, tx, ty)) && tileAt(world, tx + dir, ty) === MATERIAL.air;
@@ -118,7 +118,7 @@ function crackSiblingFalseGround(world, trap) {
   }
 }
 
-export function stepCaveTraps(world, player, elapsed, dt, effects, hurtMob) {
+export function stepCaveTraps(world, player, elapsed, dt, effects, hurtMob, breakFloor) {
   const feet = player.y + player.height;
   const middle = player.y + player.height / 2;
   for (const trap of world.caveTraps) {
@@ -142,7 +142,7 @@ export function stepCaveTraps(world, player, elapsed, dt, effects, hurtMob) {
       if (trap.state === 'armed') {
         if (steppedOn) {
           trap.state = 'cracking';
-          trap.timer = .14;
+          trap.timer = trap.delay ?? .14;
           crackSiblingFalseGround(world, trap);
         }
         continue;
@@ -151,8 +151,11 @@ export function stepCaveTraps(world, player, elapsed, dt, effects, hurtMob) {
         trap.timer -= dt;
         if (trap.timer <= 0) {
           const mat = tileAt(world, trap.tx, trap.ty) || MATERIAL.stone;
-          editTile(world, trap.tx, trap.ty, MATERIAL.air);
-          trap.state = 'broken';
+          if (breakFloor) breakFloor(trap);
+          else {
+            editTile(world, trap.tx, trap.ty, MATERIAL.air);
+            trap.state = 'broken';
+          }
           effects.push({
             x, y: topY + 8, material: mat, count: 8, spread: 58,
             message: steppedOn ? 'The false floor gave way!' : undefined,

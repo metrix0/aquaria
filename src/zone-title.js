@@ -1,5 +1,11 @@
 import { ZONES } from './world/zones.js';
 
+const titles = {
+  ...ZONES,
+  underground: { ...ZONES.underground, subtitle: 'The Forgotten Halls' },
+  'crystal-abyss': { name: 'The Crystal Abyss', color: '#ffbc85' },
+};
+
 export const ENTRY_DELAY = 650;
 export const GLOBAL_COOLDOWN = 6000;
 export const ZONE_COOLDOWN = 30000;
@@ -19,7 +25,7 @@ export function createZoneTracker(initialZone) {
       }
       if (candidate !== current && now - since >= ENTRY_DELAY) {
         current = candidate;
-        pending = !Object.hasOwn(ZONES, current) || now - (shownAt.get(current) ?? -Infinity) < ZONE_COOLDOWN
+        pending = !Object.hasOwn(titles, current) || now - (shownAt.get(current) ?? -Infinity) < ZONE_COOLDOWN
           ? null : current;
       }
       if (pending && pending === candidate && now - lastTitle >= GLOBAL_COOLDOWN) {
@@ -66,8 +72,8 @@ export function createZoneTitle(container) {
     clear,
     show(zoneOrTitle, options = {}) {
       clear();
-      const entry = Object.hasOwn(ZONES, zoneOrTitle)
-        ? ZONES[zoneOrTitle]
+      const entry = Object.hasOwn(titles, zoneOrTitle)
+        ? titles[zoneOrTitle]
         : { name: String(zoneOrTitle ?? ''), color: options.color ?? '#8de8dc' };
       overlay.style.setProperty('--zone-accent', entry.color);
       overlay.classList.toggle('zone-title--persistent', Boolean(options.persistent));
@@ -77,11 +83,12 @@ export function createZoneTitle(container) {
       name.hidden = !hasTitle;
       rule.hidden = !hasTitle;
       name.textContent = entry.name;
-      if (options.subtitle) {
-        subtitle.textContent = options.subtitle;
+      const caption = options.subtitle ?? entry.subtitle;
+      if (caption) {
+        subtitle.textContent = caption;
         subtitle.hidden = false;
       }
-      overlay.hidden = !hasTitle && !options.subtitle;
+      overlay.hidden = !hasTitle && !caption;
       if (!overlay.hidden && !options.persistent) {
         timer = setTimeout(clear, options.durationMs ?? 4800);
       }

@@ -134,10 +134,14 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     }
     const combat = now < combatUntil && combatArea === area;
     const score = musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival, grove: groveGain > 0 }, registry);
-    const scoreGain = score === 'music.area.root-grove' ? groveGain : 1;
+    // Let the cavern bed gradually come forward below the ruined halls.
+    // Keep one uninterrupted score as the player climbs across the boundary.
+    const depth = area === 'underground' ? Math.max(0, Math.min(1, (p.y / TILE - 465) / 36)) : 0;
+    const scoreGain = score === 'music.area.root-grove' ? groveGain :
+      score === 'music.area.underground' ? 1 - depth * .18 : 1;
     const fade = boss?.phase === 2 ? BOSS_PHASE_FADE_SECONDS : boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS;
     engine.setLoop('score', score, { fade, gain: scoreGain * (playing ? 1 : .65) });
-    engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8 });
+    engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8, gain: 1 + depth * .07 });
     // The ocean and underwater areas already have their own pressure beds.
     // Do not stack an unrelated muffled layer over them.
     engine.setLoop('underwater', null, { fade: .6 });

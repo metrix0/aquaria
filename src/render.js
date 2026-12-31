@@ -56,6 +56,11 @@ import {
   isDryIslandCave,
   isDungeonMasonry,
 } from "./world/island-cave.js";
+import { drawUndergroundEnemy } from './underground-enemy-art.js';
+import { drawUndergroundVista } from './underground-vista.js';
+import { drawUndergroundWeather } from './underground-weather.js';
+import { drawUndergroundLandmarks } from './underground-landmarks.js';
+import { HALL_SEAL } from './world/island-cave.js';
 import { drawCaveEnemy } from "./cave-enemy-art.js";
 import { SHARK_COMMIT_SECONDS } from "./gameplay/enemies/shark.js";
 import { drawCannonballs, drawPirateBlasts, drawPirateCaptain, drawPirateShip, drawPirateSkeleton } from "./pirate-art.js";
@@ -2292,6 +2297,33 @@ export function createRenderer(canvas) {
         }
       }
     }
+    if (rock === MATERIAL.deepstone && !ore && seed >= -52 && seed <= 178 && ty >= 348 && ty <= 610) {
+      // Carved coping in the halls gives way to chipped, coppery basalt in the abyss.
+      if (top && isDryIslandCave(seed, ty - 1)) {
+        const halls = ty < 480;
+        rect(x, y, TILE, 1, halls ? '#b1aec2' : '#bd8471');
+        rect(x, y + 1, TILE, 2, halls ? '#655e7e' : '#785166');
+        const split = 2 + Math.floor(variation * 12);
+        rect(x + split, y, 1, 4, dark);
+        if (halls && isDungeonMasonry(seed, ty - 1)) {
+          rect(x, y + 5, TILE, 2, dark);
+          rect(x + 2, y + 4, 12, 1, '#987655');
+          rect(x + 7, y + 6, 2, 8, dark);
+        } else if (!halls && variation > .56) {
+          rect(x + 3, y + 3, 5, 1, '#c37a53');
+          rect(x + 7, y + 4, 4, 2, '#9e594b');
+          rect(x + 10, y + 6, 2, 3, '#754456');
+        }
+      }
+      if (seed === HALL_SEAL.column && ty >= HALL_SEAL.floor - 4 && ty < HALL_SEAL.floor) {
+        // Light coming through this mortar is the clue to the hidden passage.
+        for (let i = 0; i < 8; i++) {
+          const px = x + 6 + [0,1,1,3,4,3,2,0][i];
+          rect(px - 1, y + i * 2, 4, 2, '#241a30');
+          rect(px, y + i * 2, 1, 2, i % 3 ? '#ffc478' : '#af6c47');
+        }
+      }
+    }
     blendBeachEdge(world, tx, ty, material, target);
     if (material === MATERIAL.sand || material === MATERIAL.soil || material === MATERIAL.reef) {
       // Follow a continuous contour across tile boundaries. Leave top edges readable.
@@ -3486,6 +3518,12 @@ export function createRenderer(canvas) {
       }
     }
 
+    if (!inTemple && !overview && bottom > 348 && top < 611 &&
+        left < WEST_EXTENSION + 178 && right > WEST_EXTENSION - 52) {
+      drawUndergroundVista(ctx, world, camera, bounds);
+      drawUndergroundLandmarks(ctx, world, camera, time, reducedMotion, economy, bounds);
+      drawUndergroundWeather(ctx, world, camera, bounds, time, reducedMotion, economy);
+    }
     if (recordTile) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
     if (!inTemple && !overview) {
       desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
@@ -4513,6 +4551,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
 
   function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow, hudBoss) {
     function paintBody(mob, caveEnemy, ctx, rect, polygon) {
+      if (caveEnemy && drawUndergroundEnemy(ctx, rect, polygon, mob, time, reducedMotion)) return;
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
       } else if (mob.kind === "pirate-skeleton") {
@@ -5249,8 +5288,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
       const dyingFalse = falseChampion && mob.dying;
       if (!dyingKraken && !dyingFalse && (mob.health <= 0 || mob.respawn > 0)) continue;
-      const marginX = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
-      const marginY = mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const longCast = mob.kind === "chained-knight" || mob.kind === "hollow-king";
+      const marginX = longCast ? 168 : mob.kind === "hammer" || mob.kind === "armored-skeleton" ? 110 : mob.kind === "lantern-keeper" ? 72 : mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 680 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" ? 240 : mob.kind === "greatsword" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
+      const marginY = longCast ? 180 : mob.kind === "lantern-keeper" ? 74 : mob.kind === "sawfish" || mob.kind === "volt-angler" ? 92 : mob.kind === "ghost" && mob.resident ? 100 : mob.kind === "kraken" ? 2000 : mob.kind === "worm" || mob.kind === "cave-frog" ? 150 : mob.kind === "false-warden" || mob.kind === "temple-guardian" || mob.kind === "temple-priest" || mob.kind === "giant-spider" ? 64 : 32;
       if (mob.x < camera.x - marginX || mob.x > camera.x + camera.width + marginX) continue;
       if (mob.y < camera.y - marginY || mob.y > camera.y + camera.height + marginY)
         continue;
@@ -5358,6 +5398,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
               : caveEnemy
                 ? mob.kind === "spider"
                   ? -15
+                  : mob.kind === "hollow-king" ? -67
+                  : mob.kind === "chained-knight" || mob.kind === "lantern-keeper" ? -spec.height - 12
                   : mob.kind === "cave-frog" || mob.kind === "mimic"
                     ? -24
                     : -31
@@ -5370,7 +5412,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         mob !== hudBoss && mob.kind !== "kraken" &&
         !dyingKraken &&
         !falseChampion &&
-        !(mob.kind === "mimic" && !mob.awakened) &&
+        !(!mob.awakened && (mob.kind === "mimic" || mob.kind === "crystal-mimic" || mob.kind === "hollow-king")) &&
         mob.maxHealth &&
         !mob.dying && (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
       );
