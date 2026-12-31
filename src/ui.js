@@ -8,6 +8,7 @@ import { ARMOR } from './content.js';
 import { ISLAND_DEEPSTONE_ROW, isDryIslandCave } from './world/island-cave.js';
 import { JUNGLE_CAVE, isDryJungleCave } from './world/jungle-cave.js';
 import { TILE, WEST_EXTENSION } from './world/generation.js';
+import { createCharacterRenderer } from './character.js';
 import { createCharacterEditor } from './character-editor.js';
 import { createCraftingUi } from './crafting-ui.js';
 import { recipes } from './crafting-recipes.js';
@@ -57,6 +58,11 @@ export function createUI(actions, version) {
   });
   createSpawnMenu(byId('spawn-panel'), actions.spawnEnemy);
   const characterEditor = createCharacterEditor(byId('customize-panel'), actions.customize);
+  // The portrait uses the same sprite as the explorer, cropped to the head and shoulders.
+  const portrait = document.documentElement.classList.contains('clean-play')
+    ? byId('explorer-portrait').getContext('2d') : null;
+  const drawPortrait = portrait && createCharacterRenderer(portrait);
+  let portraitAppearance;
   const inventoryUI = createInventoryUi(backpack, {
     getInventory: actions.getInventory,
     getChest: actions.getChest,
@@ -551,7 +557,12 @@ export function createUI(actions, version) {
       updateSpellTimers(game);
       updateHook();
       updateStatusEffects(game);
-       const health = Math.round(game.player.health / MAX_HEALTH * 100);
+      if (portrait && portraitAppearance !== game.player.appearance) {
+        portraitAppearance = game.player.appearance;
+        portrait.clearRect(0, 0, 16, 16);
+        drawPortrait({ x: 8, y: 2, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, portraitAppearance);
+      }
+      const health = Math.round(game.player.health / MAX_HEALTH * 100);
       const healthValue = health + '%';
       const depth = areaDepth(game);
       const { oxygenPercent: air, showOxygen, showDepth } =

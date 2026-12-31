@@ -59,14 +59,13 @@ button:disabled { cursor: wait; opacity: .65; }
 .signed-in-account { display: flex; align-items: center; gap: 12px; }
 #signed-in-email { min-width: 0; overflow-wrap: anywhere; }
 #logout { flex: none; padding: 0 4px; color: var(--aqua); }
-.menu-content { width: min(100%, 350px); min-width: 0; }
-.menu-brand { display: grid; place-items: center; margin: 0 0 clamp(14px, 3.2svh, 36px); }
+.menu-content { width: min(100%, 400px); min-width: 0; }
+.menu-brand { display: grid; place-items: center; margin: 0 0 clamp(6px, 1.6vh, 18px); }
 .brand-logo {
-  display: block;
-  width: min(100%, clamp(146px, 34svh, 318px));
-  height: auto;
-  filter: drop-shadow(0 12px 22px #020b12d9);
+  display: block; width: min(100%, clamp(175px, 40svh, 352px)); height: auto;
+  filter: drop-shadow(0 8px 12px #020b12d9) drop-shadow(0 0 22px #32efd92b);
 }
+.start-menu:has(.continue-card:not([hidden])) .brand-logo { width: min(100%, 35svh, 298px); }
 .menu-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
 .launch {
   position: relative;
@@ -100,54 +99,51 @@ button:disabled { cursor: wait; opacity: .65; }
 }
 .launch::before { left: -6px; }
 .launch::after { right: -6px; }
-.continue-card { display: grid; grid-template-columns: 52px minmax(0,1fr) auto; text-align: left; padding-block: 8px; }
-.continue-card canvas { width: 52px; image-rendering: pixelated; }
-#continue-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.35 Barlow, sans-serif; }
-#start-game { margin-bottom: 14px; }
-.continue-card:not([hidden]) + #start-game {
-  min-height: 46px;
-  margin: 13px 0 4px;
-  font-size: 16px;
-  color: #c4f4e8;
-  border-color: #84c8bf66;
-  background: #072632bc;
-  box-shadow: none;
-  text-shadow: none;
-}
-.continue-card:not([hidden]) + #start-game::before,
-.continue-card:not([hidden]) + #start-game::after { display: none; }
 .menu-button {
-  position: relative;
-  display: grid;
-  grid-template-columns: 26px auto;
-  align-items: center;
-  gap: 15px;
-  padding: 0 8%;
-  min-height: clamp(48px, 7svh, 60px);
-  border: 0;
-  background: linear-gradient(90deg, transparent, #03141fab 18% 82%, transparent);
-  text-align: left;
-  font: 600 clamp(16px, 2.35svh, 19px)/1.25 var(--display);
-  letter-spacing: .02em;
-  text-shadow: 0 2px 5px #000;
+  position: relative; isolation: isolate; display: grid; justify-items: center; align-items: center;
+  border: 0; color: #e7f4ed; min-height: clamp(46px, 7.7svh, 68px); min-width: 0;
+  padding: 6px 12%; background: transparent; text-shadow: 0 2px 3px #02111e, 0 0 12px #02121f;
+  font: 600 clamp(18px, 2.7svh, 23px)/1.15 var(--display);
+  font-variant-caps: small-caps; letter-spacing: .085em;
 }
-.menu-button::after, .menu-utilities::before {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--line) 20% 80%, transparent);
+.menu-button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--selected, 0); scale: var(--stretch, .88) 1;
+  background: url(/src/art/menu-trim.svg) center / 100% 100% no-repeat,
+    radial-gradient(ellipse at center, #32898594, #0b515850 52%, transparent 71%);
+  transition: opacity .18s, scale .28s var(--menu-ease);
 }
-.menu-icon { display: grid; place-items: center; color: var(--aqua); font-size: 19px; }
-.menu-button:is(:focus-visible, :hover) {
-  background: linear-gradient(90deg, transparent, #195057c9 16%, #153f46c9 75%, transparent);
-  color: #ffedc4;
+/* Highlight just one action, defaulting to Continue if the player has a save. */
+.menu-actions:not(:has(button:is(:hover, :focus-visible))) :is(.continue-card:not([hidden]), .continue-card[hidden] + #start-game),
+.menu-actions:not(:has(:focus-visible)) .menu-button:hover,
+.menu-button:focus-visible {
+  --selected: 1; --stretch: 1;
+  color: #ffe6ac; text-shadow: 0 2px 3px #06161d, 0 0 14px #ffd78366;
 }
-.menu-button:is(:focus-visible, :hover) .menu-icon { color: var(--gold); filter: drop-shadow(0 0 6px #ecbd77aa); }
+/* The focus frame is the selection indicator. Keep the OS outline in forced colors. */
+@media (forced-colors: none) {
+  .menu-button:focus-visible { outline-color: transparent; }
+  .menu-button:focus-visible::before { filter: drop-shadow(0 0 4px #a7f5d5aa); }
+}
+.menu-button:active { translate: 0 1px; }
+.continue-card { display: flex; justify-content: center; text-align: left; padding: 9px 16%; }
+.continue-card canvas { flex: none; width: 52px; image-rendering: pixelated; }
+.continue-card > span { min-width: 0; }
+.continue-card strong { font-weight: 600; }
+#continue-name {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #c9e6dc; font: 600 15px/1.35 Barlow, sans-serif; letter-spacing: normal; font-variant: normal;
+}
 .quiet-button { min-height: 44px; border: 0; background: transparent; color: var(--soft); font-weight: 600; }
 .quiet-button:hover { color: #fff6d6; }
-.menu-utilities { position: relative; display: flex; justify-content: center; gap: 10px; min-height: 58px; padding-top: 8px; font-size: 15px; }
-.menu-utilities::before { inset: -1px 0 auto; background: linear-gradient(90deg,transparent,#c7b48a99,transparent); }
+.menu-utilities { position: relative; display: flex; justify-content: center; gap: 10px; min-height: 62px; margin-top: 8px; padding-top: 12px; font-size: 15px; }
+.menu-utilities::before {
+  content: ""; position: absolute; top: 0; width: 70%; height: 1px;
+  background: linear-gradient(90deg, transparent, #e2cb9380, transparent);
+}
+.menu-utilities::after {
+  content: ""; position: absolute; top: -3px; left: calc(50% - 3px); width: 5px; height: 5px;
+  rotate: 45deg; border: 1px solid #f3d395; background: #135059; box-shadow: 0 0 0 3px #061822;
+}
 .menu-utilities .quiet-button { padding: 0 8px; text-shadow: 0 1px 4px #001016; }
 .menu-utilities .sound-prompt {
   display: inline-flex;
@@ -157,13 +153,13 @@ button:disabled { cursor: wait; opacity: .65; }
   min-height: 50px;
   padding: 0 clamp(10px, 3vw, 20px);
   border: 1px solid #ffedc1;
-  border-radius: 6px;
+  border-radius: 2px;
   background: linear-gradient(#ffe8b8, #e7b977);
   color: #102731;
   font-size: clamp(16px, 4.8vw, 20px);
   font-weight: 700;
   text-shadow: none;
-  box-shadow: 0 3px 16px #020e18a6, 0 0 20px #ffcf8338;
+  box-shadow: inset 0 0 0 2px #a57540, 0 3px 16px #020e18a6, 0 0 20px #ffcf8338;
 }
 .sound-prompt .ui-icon { width: 1.25em; height: 1.25em; }
 .sound-prompt:hover { filter: brightness(1.1); text-decoration: none; }
@@ -462,7 +458,7 @@ body:has(#customize-panel[open]) .start-menu { opacity: 0; }
   .world-input { margin-block: var(--row-gap); }
 }
 @media (max-width: 365px) {
-  .menu-button { padding-inline: 5%; font-size: 15px; gap: 10px; }
+  .menu-button { font-size: 15px; }
 }
 @media (max-width: 700px) and (max-height: 750px), (max-width: 365px) {
   .customize-form { padding: max(12px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom)); gap: 5px; }
@@ -498,7 +494,8 @@ body:has(#customize-panel[open]) .start-menu { opacity: 0; }
   .menu-content { width: min(78vw, 660px); display: grid; grid-template-columns: 32% 1fr; gap: 4vw; align-items: center; }
   .brand-logo, .start-menu:has(.continue-card:not([hidden])) .brand-logo { width: min(100%, 56svh); }
   .menu-button { min-height: 42px; font-size: 15px; }
-  #start-game { margin: 5px 0; min-height: 42px; }
+  .continue-card canvas { width: 46px; }
+  .menu-utilities { min-height: 52px; margin-top: 4px; padding-top: 6px; }
   .launch { min-height: 42px; padding-block: 5px; }
   .continue-card { padding-block: 2px; }
   .customize-form { grid-template-columns: minmax(320px, 46%) minmax(0, 1fr); padding: 5px 3vw; }
@@ -519,7 +516,6 @@ body:has(#customize-panel[open]) .start-menu { opacity: 0; }
   #customize-title { position: absolute; width: 1px; height: 1px; overflow: hidden; }
   .character-fields fieldset { gap: 5px; }
   .world-settings { --row-gap: 6px; }
-  .continue-card:not([hidden]) + #start-game { margin: 6px 0 3px; min-height: 42px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

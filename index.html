@@ -36,11 +36,14 @@
   <meta name="twitter:title" content="Aquaria">
   <meta name="twitter:description" content="Explore a mysterious underwater world filled with ancient caves and forgotten secrets.">
   <meta name="twitter:image" content="https://aquaria.johnvitor.com/assets/brand/og-aquaria.jpg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/classes.css">
   <link rel="stylesheet" href="./src/menu-ui.css">
   <link rel="stylesheet" href="./src/runes.css">
+  <link rel="stylesheet" href="./src/play.css">
+  <link rel="stylesheet" href="./src/panels.css">
+  <link rel="stylesheet" href="./src/inventory-theme.css">
   <script type="module">
     import { session } from './src/play-session.js';
     if (session) {
@@ -65,7 +68,18 @@
     </figure>
 
     <nav class="clean-touch-menu" aria-label="Game menus">
-      <button type="button" data-menu="character"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button><button type="button" data-menu="backpack"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button><button type="button" data-menu="craft"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button><button type="button" data-menu="pause"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#pause"/></svg>Pause</button>
+      <button type="button" data-menu="character" aria-haspopup="dialog" aria-controls="customize-panel">
+        <canvas id="explorer-portrait" width="16" height="16" aria-hidden="true"></canvas><span>Character</span>
+      </button>
+      <button type="button" data-menu="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab">
+        <svg aria-hidden="true"><use href="/src/art/hud.svg#pack"/></svg><span>Backpack</span>
+      </button>
+      <button type="button" data-menu="craft" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C">
+        <svg aria-hidden="true"><use href="/src/art/hud.svg#hammer"/></svg><span>Crafting</span>
+      </button>
+      <button type="button" data-menu="pause" aria-haspopup="dialog" aria-controls="pause-panel" aria-keyshortcuts="Escape">
+        <svg aria-hidden="true"><use href="/src/art/hud.svg#pause"/></svg><span>Pause</span>
+      </button>
     </nav>
     <div class="bottom">
       <section id="kraken-boss-bar" class="boss-bar" aria-label="Kraken boss health" hidden>
@@ -104,6 +118,7 @@
         </div>
         <div class="vital-health" aria-label="Health">
           <svg class="health-crest" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6v2h3V5h3v-2h5v2h2v9h-2v3h-3v2h-3v2h-4v-2H7v-2H4v-3H2V7h1Z"/></svg>
+          <svg class="heart-gem" aria-hidden="true" width="0" height="0"><use href="/src/art/hud.svg#heart"/></svg>
           <div class="health-track" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div id="health-fill"></div>
           </div>

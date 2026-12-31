@@ -1,0 +1,90 @@
+/* A common brass frame for the title screen and the in-world menus.
+   Background layers keep the edge clear of drag previews and outboard skill tabs. */
+:is(.clean-play, .title-screen) dialog:is(
+  #account-panel, #world-panel, #backpack-panel, #pause-panel,
+  #room-panel, #bug-report-panel, #developer-contact-panel
+), .clean-play dialog#customize-panel {
+  --cap: linear-gradient(135deg, #ffebb5, #997045);
+  --fillet: inset 0 0 0 3px #071621, inset 0 0 0 4px #65858373;
+  color: #eaf6e9; border-radius: 3px; border: 1px solid #bf985e;
+  background:
+    var(--cap) left top / 21px 3px, var(--cap) left top / 3px 21px,
+    var(--cap) right top / 21px 3px, var(--cap) right top / 3px 21px,
+    var(--cap) left bottom / 21px 3px, var(--cap) left bottom / 3px 21px,
+    var(--cap) right bottom / 21px 3px, var(--cap) right bottom / 3px 21px,
+    radial-gradient(ellipse at 50% 0, #20505a77, transparent 72%),
+    linear-gradient(150deg, #122e39, #071924 62%, #0b2430);
+  background-repeat: no-repeat;
+  box-shadow: var(--fillet), 0 0 0 2px #061320, 0 14px 52px #010812b3;
+  scrollbar-width: thin; scrollbar-color: #627f7c #071621;
+}
+.clean-play dialog:not(:where(#classes-panel, #skilltree-panel))::backdrop, .title-screen .small-panel::backdrop {
+  background: radial-gradient(ellipse at center, #02132066, #010914bf);
+  backdrop-filter: blur(3px);
+}
+.clean-play :is(.dialog-head, .pause-heading) h2, .small-panel h2 {
+  font: 600 clamp(19px, 4vw, 25px)/1.25 var(--display); color: #ffe6ac;
+  letter-spacing: .045em; text-shadow: 0 2px 3px #05141f;
+}
+.clean-play dialog:not(:where(#classes-panel, #skilltree-panel, #rune-panel, #backpack-panel)) .dialog-head {
+  gap: 10px; justify-content: flex-start;
+}
+.clean-play dialog:not(:where(#classes-panel, #skilltree-panel, #rune-panel, #backpack-panel)) .dialog-head::after {
+  content: ""; flex: 1; height: 5px;
+  background: linear-gradient(90deg, #caa86d99, #caa86d22) center / 100% 1px no-repeat;
+}
+.clean-play :is(.dialog-head [data-close], .pause-close), .small-panel .dialog-close {
+  order: 1; flex-shrink: 0; color: #c1dfd7; border: 1px solid #608782; border-radius: 2px;
+  background: linear-gradient(#193d49, #0d242f); box-shadow: inset 0 0 0 2px #081822;
+}
+.clean-play :is(.dialog-head [data-close], .pause-close):hover, .small-panel .dialog-close:hover {
+  color: #fff2be; border-color: #e9c784;
+}
+.small-panel .dialog-close { top: 14px; right: 14px; width: 36px; height: 36px; }
+.small-panel h2 { padding-right: 36px; }
+.clean-play .pause-heading {
+  border-color: #b793596e;
+  background: linear-gradient(90deg, #081e2a 10%, #09232ac2 44%, #051d2e26 77%, #07172373),
+    url(/start/abyssal-ruins.webp) 80% 42% / cover;
+  margin: 5px 5px 0;
+}
+.clean-play .pause-heading h2 { font-size: clamp(23px, 4vw, 30px); }
+.clean-play .pause-heading p { color: #dbe9df; text-shadow: 0 1px 3px #021020; }
+.clean-play :is(.pause-actions button, #preview-walk, .character-fields select), .small-panel :is(.outline-button, .world-row) {
+  border-radius: 2px; border-color: #437072; background: linear-gradient(160deg, #173c47, #0b222f);
+  box-shadow: inset 0 0 0 2px #081c27;
+}
+.clean-play .pause-actions #resume, .clean-play #customize-panel .primary, .title-screen .solid-button {
+  font: 600 16px/1.2 var(--display); letter-spacing: .045em; border-radius: 2px;
+  color: #281e18; border: 1px solid #ffe6ac; background: linear-gradient(#ffe5aa, #c89859);
+  box-shadow: inset 0 0 0 2px #926738, 0 2px #091722;
+}
+.clean-play .pause-actions #resume:hover, .clean-play #customize-panel .primary:hover, .title-screen .solid-button:hover {
+  background: linear-gradient(#fff3c7, #f2c87a);
+}
+.clean-play .pause-actions button:not(.primary):hover, .small-panel :is(.outline-button, .world-row):hover {
+  color: #ffedc2; border-color: #cbab6b;
+}
+.clean-play :is(.pause-support h3, #audio-settings summary), .small-panel :is(legend, h3) {
+  font-family: var(--display); color: #f1d4a0;
+}
+.clean-play #audio-settings { background: #061721a6; border-radius: 2px; border-color: #426569; }
+.clean-play .pause-volume input::-webkit-slider-thumb { border-radius: 2px; rotate: 45deg; width: 12px; height: 12px; margin-top: -3.5px; }
+.clean-play .pause-volume input::-moz-range-thumb { border-radius: 2px; rotate: 45deg; width: 9px; height: 9px; }
+.clean-play .pause-footer { border-top-color: #c1975a55; }
+.clean-play #customize-panel { width: min(550px, calc(100% - 24px)); }
+.clean-play .character-preview-card { align-self: stretch; grid-template-rows: 1fr auto; }
+.clean-play #character-preview {
+  align-self: center; border-radius: 2px; border-color: #749a8d; box-shadow: var(--inset);
+  background: linear-gradient(transparent 40%, #02151da6 82%, #598988 83%, #193e45 86%, #09232f),
+    radial-gradient(ellipse at 50% 60%, #68e9d879, #08263888 75%), url(/start/abyssal-ruins.webp) 76% center / cover;
+}
+.clean-play #preview-walk:is(:hover, [aria-pressed=true]) { border-color: var(--foam); color: var(--foam); }
+.clean-play .character-fields :is(legend, label) { color: #e5dfc3; font-weight: 600; }
+.clean-play .character-swatch input { border-radius: 50%; border: 2px solid #091c28; box-shadow: 0 0 0 1px #5b8384; }
+.clean-play .character-swatch input:checked { box-shadow: 0 0 0 2px #ffe3a2, 0 0 9px #efc6806b; }
+@media (max-width: 580px) {
+  .clean-play .pause-support button { gap: 4px; }
+  .clean-play .pause-support .pause-chevron { display: none; }
+  .clean-play .character-preview-card { align-self: start; }
+}

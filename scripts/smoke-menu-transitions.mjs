@@ -55,7 +55,13 @@ try {
     await settled(page, '#account-panel');
     await page.locator('#skip').click();
     await page.locator('#account-panel').waitFor({ state: 'hidden' });
-    await page.locator('#customize').press('Enter');
+    await page.locator('#multiplayer').press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'customize');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'start-game');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'customize');
+    await page.keyboard.press('Enter');
     await page.locator('#customize-panel[open]').waitFor();
     await checkMotion(page, '#customize-panel', reduced);
     await settled(page, '#customize-panel');
@@ -68,6 +74,7 @@ try {
     assert.equal(await transitionCount(page, 'customize-panel') > openingTransitions, !reduced);
 
     await page.goto(base + '/dev');
+    assert.equal(await page.locator('.clean-touch-menu').isVisible(), false);
     await page.locator('#hotbar-slots .slot').first().waitFor();
     for (const [button, panel] of [
       ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#backpack-panel'],
@@ -117,6 +124,20 @@ try {
     await page.locator('#developer-contact-panel').waitFor({ state: 'hidden' });
 
     await enterWorld(page);
+    assert.equal(await page.locator('footer').isVisible(), false);
+    for (const menu of ['character', 'backpack', 'craft', 'pause']) {
+      const button = page.locator('.clean-touch-menu [data-menu="' + menu + '"]');
+      const panel = '#' + await button.getAttribute('aria-controls');
+      await button.click();
+      await page.locator(panel + '[open]').waitFor();
+      await settled(page, panel);
+      if (menu === 'backpack' || menu === 'craft') {
+        assert.equal(await page.locator(panel).getAttribute('data-pane'), menu === 'craft' ? 'craft' : 'inventory');
+      }
+      await page.keyboard.press('Escape');
+      await page.locator(panel).waitFor({ state: 'hidden' });
+    }
+
     await page.keyboard.press('Tab');
     const inventory = page.locator('#backpack-panel[open]');
     await inventory.waitFor();

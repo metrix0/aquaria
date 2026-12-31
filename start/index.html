@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="title-screen">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
   <link rel="stylesheet" href="/start/start.css">
   <link rel="stylesheet" href="/src/menu-ui.css">
+  <link rel="stylesheet" href="/src/panels.css">
   <script type="module" src="/start/scene.js"></script>
   <script type="module" src="/start/start.js"></script>
 </head>
@@ -25,25 +26,20 @@
     <div class="menu-content">
       <h1 class="menu-brand"><img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="continue-world" class="launch continue-card" type="button" hidden>
+        <button id="continue-world" class="menu-button continue-card" type="button" hidden>
           <canvas width="36" height="33" aria-hidden="true"></canvas>
           <span><strong>Continue</strong><span id="continue-name"></span></span>
-          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
         </button>
-        <button id="start-game" class="launch" type="button">
-          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
+        <button id="start-game" class="menu-button" type="button">
           <span id="solo-label">Play solo</span>
         </button>
         <button id="customize" class="menu-button" type="button">
-          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg></span>
           Customize character
         </button>
         <button id="multiplayer" class="menu-button" type="button">
-          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#users-round"/></svg></span>
           Multiplayer
         </button>
         <button id="load-game" class="menu-button" type="button">
-          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#folder-open"/></svg></span>
           Load Game
         </button>
         <div class="menu-utilities">
@@ -79,7 +75,7 @@
       </fieldset>
       <fieldset><legend>Controls</legend>
         <label><input type="checkbox" data-pref="spaceJump">Use Space or ↑ for jump (disable W)</label>
-        <small>A / D or ← / → to move · E to interact · Tab for backpack</small>
+        <small>A / D or ← / → to move · E to interact · Tab for inventory · C to craft</small>
       </fieldset>
       <h3>Account &amp; saves</h3>
     </section>

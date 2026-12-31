@@ -41,6 +41,20 @@ let muteOnClick = false;
 const soundPrompt = matchMedia('(pointer: coarse)').matches ? 'Tap for sound' : 'Click for sound';
 soundButton.hidden = !(window.AudioContext || window.webkitAudioContext);
 
+// Arrow keys follow the visible title actions. Native Tab and dialog keys stay intact.
+const menuActions = document.querySelector('.menu-actions');
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || leaving ||
+      !['ArrowUp', 'ArrowDown'].includes(event.key) || document.querySelector('dialog[open]')) return;
+  if (event.target !== document.body && !menuActions.contains(event.target)) return;
+  const choices = [...menuActions.querySelectorAll('button:not([hidden], :disabled)')];
+  const index = choices.indexOf(document.activeElement);
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  event.preventDefault();
+  const next = index < 0 ? (step > 0 ? 0 : -1) : (index + step) % choices.length;
+  choices.at(next)?.focus();
+});
+
 function renderSoundButton() {
   const { muted, master } = audio.getSettings();
   muteOnClick = !muted && audio.getState().unlocked;
