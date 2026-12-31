@@ -5,7 +5,7 @@ import { START_WORLD_TIME } from '../src/environment.js';
 import { TILE, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
 import { audio } from '../src/audio/engine.js';
 import { bindAudioControls } from '../src/audio/controls.js';
-import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
+import { account, pendingLosses, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
 import { config } from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
@@ -174,7 +174,13 @@ async function watchAccount() {
   if (!canSignIn) return;
   try {
     const client = await account();
-    client.auth.onAuthStateChange((_event, session) => renderAccount(session));
+    client.auth.onAuthStateChange((_event, session) => {
+      renderAccount(session);
+      // A quick reload or an offline death can interrupt the last cloud write.
+      if (session && pendingLosses(session.user.id)) {
+        setTimeout(() => void syncWorlds().then(renderContinue).catch(() => {}), 0);
+      }
+    });
   } catch {
     // The main menu remains usable when account initialization fails.
   }
@@ -409,7 +415,12 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-const resume = new URLSearchParams(location.search).get('continue');
+const params = new URLSearchParams(location.search);
+if (params.get('room') === 'unavailable') {
+  status('menu-message', 'This room is closed or you have no lives left in it.');
+  history.replaceState(null, '', location.pathname);
+}
+const resume = params.get('continue');
 if (actions.includes(resume)) {
   // Following an older email link must never create a save without a play action.
   void choose(resume === 'start-game' ? 'customize' : resume).then(() => {

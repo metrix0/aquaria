@@ -8,7 +8,7 @@ const browser=await chromium.launch({headless:true,channel:'chrome'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const context=await browser.newContext({hasTouch:process.argv.includes('--mobile'),isMobile:process.argv.includes('--mobile')});
 const errors=[];
-async function open(width=1280,path='/'){
+async function open(width=1280,path='/dev'){
  const page=await context.newPage();
  await page.setViewportSize({width,height:820});
  page.on('pageerror',e=>errors.push(e.message));
@@ -40,7 +40,7 @@ async function open(width=1280,path='/'){
  });
  await page.route('**/src/game.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\n;window.qa={get game(){return game},updateCamera,audio,bosses,teleportPlayer};'})});
  await page.goto(base+path);
- if(path==='/')await page.waitForFunction(()=>window.qa);
+ if(path==='/dev')await page.waitForFunction(()=>window.qa);
  await page.keyboard.press('Digit2');
  return page;
 }

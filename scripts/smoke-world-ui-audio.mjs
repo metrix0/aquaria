@@ -14,7 +14,7 @@ try {
     const page = await browser.newPage({ viewport, isMobile: viewport.width < 500, hasTouch: viewport.width < 500 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(base);
+    await page.goto(base + '/dev');
     await page.waitForFunction(() => document.querySelector('#scene')?.width > 0);
     await page.locator('#scene').click({ position: { x: 100, y: 100 } });
     await page.waitForFunction(async () => (await import('/src/audio/engine.js')).audio.getState().unlocked);

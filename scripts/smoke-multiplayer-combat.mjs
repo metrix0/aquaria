@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-const browser = await chromium.launch({headless:true,channel:'chrome',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+const browser = await chromium.launch({headless:true,...(process.env.AQUARIA_CHROMIUM ? { executablePath:process.env.AQUARIA_CHROMIUM } : {channel:'chrome'}),args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 const base='http://localhost:'+(process.env.PORT ?? 6002), invite='11111111-1111-4111-8111-111111111111';
 const benchmark = process.argv.includes('--benchmark');
 const ctx=await browser.newContext({viewport:{width:1440,height:900}});
@@ -63,7 +63,7 @@ try {
  const host=await ctx.newPage(),guest=await ctx.newPage();
  for(const p of [host,guest])p.on('pageerror',e=>{failures.push(e.message);console.error('PAGE ERROR',e.message);});
  await guest.setViewportSize({width:390,height:844});
- await host.goto(base+'/');await host.waitForFunction(()=>!!globalThis.__mpTest);
+ await host.goto(base+'/dev');await host.waitForFunction(()=>!!globalThis.__mpTest);
  if (benchmark) await sample(host, 'Solo');
  await host.evaluate(()=>__mpTest.enterRoom());
  await host.waitForFunction(()=>__mpTest.hosting&&!!__mpTest.room);
@@ -102,6 +102,7 @@ try {
  for(const p of [host,guest]) await p.waitForFunction(id=>{const g=__mpTest.game;return g.classes.claimed.includes(id)||g.world.soulRewards?.some(r=>r.id===id);},kraken.id);
  console.log('Kraken: shared HP, permanent defeat and souls passed');
  await guest.reload();
+ await guest.waitForFunction(()=>!!globalThis.__mpTest?.room);
  await guest.waitForFunction(()=>__mpTest.game.world.krakenDefeated&&__mpTest.game.world.gatekeeperDefeated);
  console.log('Guest reload: both permanent defeats preserved');
  assert.deepEqual(failures,[]);

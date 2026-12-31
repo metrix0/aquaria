@@ -1,6 +1,8 @@
 # Aquaria
 
-Run `npm ci`, then `npm run dev` and open `http://localhost:4173`. Run `npm test` for the simulation and save compatibility checks and `npm run build` to create the Vercel output.
+Run `npm ci`, then `npm run dev` and open `http://localhost:4173`. The root URL opens the start screen or resumes the current tab’s active world. Open `/dev` for the developer toolbar and its separate sandbox save.
+
+Run `npm test` for the simulation and save compatibility checks and `npm run build` to create the Vercel output.
 
 The pause menu displays the package release version with the Git commit count and abbreviated commit SHA (for example, `v0.1.0 · Build 462 · 87c67c06`). Each commit automatically advances the build number the next time it is built. Shallow Vercel builds resolve the count from GitHub for the deployed commit, falling back to the commit SHA if the full history is unavailable.
 
@@ -15,7 +17,7 @@ For multiplayer in a local or preview build, set `AQUARIA_SUPABASE_URL` and `AQU
 
 In the Aquaria Vercel project, create a Deploy Hook for `main` under **Settings → Git** and save the URL as the sensitive Production variable `AQUARIA_DEPLOY_HOOK_URL`. Deploy `main` manually once to activate the environment variable.
 
-Anyone playing the production build can click **Deploy** to queue a Vercel release of the latest `main`. Git auto-deploy stays disabled.
+On the production site, open `/dev` and click **Deploy** to queue a Vercel release of the latest `main`. Git auto-deploy stays disabled.
 
 ## Bug report email
 

@@ -10,7 +10,7 @@ try {
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     const page=await browser.newPage({viewport});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(base);
+    await page.goto(base + '/dev');
     await page.waitForFunction(()=>document.querySelector('#scene')?.width>0);
     await page.locator('#scene').click({position:{x:100,y:100}});
     await page.waitForFunction(async()=>(await import('/src/audio/engine.js')).audio.getState().unlocked);

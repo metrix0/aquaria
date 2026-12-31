@@ -20,6 +20,20 @@ function transitionCount(page, id) {
   return page.evaluate((id) => window.menuTransitions.filter((target) => target === id).length, id);
 }
 
+async function enterWorld(page) {
+  await page.evaluate(async () => {
+    const { record, selectWorld } = await import('/src/world-library.js');
+    const { queueNewGame } = await import('/src/start-flow.js');
+    const id = crypto.randomUUID();
+    record(id, { name: 'Menu test' });
+    selectWorld(id);
+    queueNewGame({});
+  });
+  await page.goto(base + '/play');
+  await page.locator('#hotbar-slots .slot').first().waitFor();
+  await page.locator('#island-arrival-veil').waitFor({ state: 'detached' });
+}
+
 try {
   for (const reduced of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 1366, height: 677 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
@@ -53,7 +67,7 @@ try {
     await page.locator('#customize-panel').waitFor({ state: 'hidden' });
     assert.equal(await transitionCount(page, 'customize-panel') > openingTransitions, !reduced);
 
-    await page.goto(base + '/');
+    await page.goto(base + '/dev');
     await page.locator('#hotbar-slots .slot').first().waitFor();
     for (const [button, panel] of [
       ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#backpack-panel'],
@@ -102,8 +116,7 @@ try {
     await page.locator('#developer-contact-panel [data-close]').click();
     await page.locator('#developer-contact-panel').waitFor({ state: 'hidden' });
 
-    await page.goto(base + '/play');
-    await page.locator('#hotbar-slots .slot').first().waitFor();
+    await enterWorld(page);
     await page.keyboard.press('Tab');
     const inventory = page.locator('#backpack-panel[open]');
     await inventory.waitFor();
@@ -128,8 +141,8 @@ try {
 
   const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mobile = await touch.newPage();
-  await mobile.goto(base + '/play');
-  await mobile.locator('#hotbar-slots .slot').first().waitFor();
+  await mobile.goto(base + '/start/');
+  await enterWorld(mobile);
   await mobile.locator('.clean-touch-menu').waitFor();
   await mobile.locator('.clean-touch-menu [data-menu="pause"]').tap();
   await mobile.locator('#pause-panel[open]').waitFor();

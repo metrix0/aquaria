@@ -6,6 +6,8 @@
     "deploymentEnabled": false
   },
   "rewrites": [
+    { "source": "/dev", "destination": "/index.html" },
+    { "source": "/dev/", "destination": "/index.html" },
     { "source": "/play", "destination": "/index.html" },
     { "source": "/play/", "destination": "/index.html" },
     { "source": "/playing", "destination": "/index.html" },

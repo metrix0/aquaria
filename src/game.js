@@ -13,7 +13,8 @@ import { audio, playSound } from './audio/engine.js';
 import { createWorldAudio } from './gameplay/world-audio.js';
 import { lootCatalog } from './loot-catalog.js';
 import { bindAudioControls } from './audio/controls.js';
-import {active,saveKey,record,syncWorlds} from './world-library.js';
+import { deselectWorld, eliminated, loseRoom, loseWorld, lostWorld, record, roomKey, roomLost, syncWorlds } from './world-library.js';
+import { session } from './play-session.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
 import { skyCamera } from './sky-camera.js';
 import { nearestDowned } from './gameplay/revival.js';
@@ -46,7 +47,7 @@ import { createRenderer } from './render.js';
 import { createTelescopeOverlay } from './telescope-view.js';
 import { createPerformanceStats } from './performance-stats.js';
 import { encodeSave, decodeSave, createBrowserSave } from './save.js';
-import { consumeNewGame, createIslandReveal } from './start-flow.js';
+import { createIslandReveal } from './start-flow.js';
 import { createUI } from './ui.js';
 import { createZoneTitle, createZoneTracker } from './zone-title.js';
 import { zoneAt } from './world/zones.js';
@@ -55,19 +56,18 @@ import { inWater, worldCols, worldRows, worldTopRow } from './world.js';
 import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
 import { TILE, clamp } from './world/generation.js';
 
+document.documentElement.hidden = false;
 const audioDirector = createAudioDirector();
 const environmentAudio = createEnvironmentAudio();
 const updateWorldAudio = createWorldAudio();
 bindAudioControls();
 const canvas = document.getElementById('scene');
 const renderer = createRenderer(canvas);
-const worldId = active();
-const soloSave = createBrowserSave(saveKey(worldId));
+const { dev, worldId, soloSave, invite, newAppearance } = session;
 let hosting = false;
 let combatSync;
 let runeSync;
 const reducedMotion = reducedEffects();
-const newAppearance = consumeNewGame();
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
 if (arrival) {
   // Resume the shared mixer after navigation when browser policy allows it.
@@ -87,15 +87,17 @@ const zoomLevels = [3, 6, 12.5, 25, 50, 75, 100, 125, 150, 200];
 const flightSpeedLevels = [0.5, 1, 2, 4, 8, 16];
 let zoomIndex = zoomLevels.indexOf(100);
 
-let save = soloSave;
-let game = newAppearance ? createGame() : restore(save);
-if (newAppearance) {
-  save.clear();
-  game.player.appearance = newAppearance;
-  game.dirty = true;
-  save.write(game);
-}
+// Never write a temporary character to a personal slot while joining an invite.
+let save = invite ? null : soloSave;
+let game = createGame(invite ? null : session.snapshot);
 let room;
+let finished = false;
+let closingRoom;
+if (newAppearance) game.player.appearance = newAppearance;
+if (newAppearance || session.migrated) {
+  game.dirty = true;
+  storeProgress();
+}
 let busy = false;
 let editPending = false;
 let mining = null;
@@ -122,9 +124,52 @@ function restore(storage) {
 }
 
 function storeProgress() {
-  const dirty = game.dirty;
+  if (finished || !save) return;
+  if (game.player.downed?.gameOver) {
+    finishGame();
+    return;
+  }
+  if (!game.dirty || (worldId && save === soloSave && lostWorld(worldId))) return;
+  if (room && !hosting && eliminated(room.id)) return;
   save.write(game);
-  if (dirty && !game.dirty && save === soloSave) record(worldId,{modified:Date.now(), ...(worldId === 'legacy' ? {name:'Original world'} : {})});
+  if (!game.dirty && worldId && save === soloSave) {
+    record(worldId, { modified: Date.now(), ...(worldId === 'legacy' ? {name:'Original world'} : {}) });
+  }
+}
+
+function disconnectRoom() {
+  combatSync?.close();
+  combatSync = undefined;
+  room.close();
+  room = undefined;
+  count = 1;
+}
+
+function finishGame() {
+  // Only a completed death is final. A downed teammate can still be revived.
+  finished = true;
+  input.clear();
+  for (const panel of document.querySelectorAll('dialog[open]')) panel.close();
+  const guest = room && !hosting;
+  if (guest) {
+    loseRoom(room.id);
+    document.querySelector('#life-outcome').textContent = 'You have no lives left in this room.';
+  } else if (worldId) {
+    loseWorld(worldId);
+    void syncWorlds().catch(() => {});
+  } else {
+    save.clear();
+  }
+  if (room) {
+    if (hosting) {
+      const host = room;
+      closingRoom = host.endHosting().catch(() => host.endHosting()).catch(() => {
+        document.querySelector('#life-outcome').textContent = 'World lost. Could not confirm the room closed.';
+      });
+    }
+    disconnectRoom();
+    hosting = false;
+  }
 }
 
 function select(slot) {
@@ -243,8 +288,8 @@ async function editTile(action) {
   inventoryChanged();
 }
 
-function inviteLink(id) {
-  const url = new URL(location.href);
+function inviteLink(id, base = '/play') {
+  const url = new URL(base, location.origin);
   url.hash = 'room=' + id;
   return url.href;
 }
@@ -254,10 +299,15 @@ function updateRoomUI() {
 }
 
 async function enterRoom(value) {
-  if (busy || room || !available) return;
+  if (busy || room || !available || finished || game.player.downed) return;
   const invite = value === undefined ? null : roomCode(value);
   if (value !== undefined && !invite) {
     message = 'Enter a valid room link or code.';
+    updateRoomUI();
+    return;
+  }
+  if (invite && roomLost(invite)) {
+    message = 'You have no lives left in this room.';
     updateRoomUI();
     return;
   }
@@ -285,7 +335,7 @@ async function enterRoom(value) {
     room = connection;
     hosting = !invite;
     if (!hosting) {
-      save = createBrowserSave('aquaria.room.' + room.id, { saveTerrain: false });
+      save = createBrowserSave(roomKey(room.id), { saveTerrain: false });
       game = restore(save);
       if (connection.opening) game = createGame(decodeSave({...encodeSave(game), ...connection.opening}));
     }
@@ -294,14 +344,18 @@ async function enterRoom(value) {
     combatSync=createCombatSync(room,hosting,game);
     for (const tile of pendingTiles) applyTerrain(game, ...tile);
     switchView();
-    if (!hosting) history.replaceState(null, '', inviteLink(room.id));
     if (hosting) {
       if (message === 'Connecting…') message = 'Share the invite link to bring friends into this world.';
       if (ui.activePanel() !== 'room-panel') ui.open('room-panel');
     } else {
+      history.replaceState(null, '', inviteLink(room.id, location.href));
       ui.close('room-panel');
     }
   } catch (error) {
+    if (!save) {
+      location.replace('/start/?room=unavailable');
+      return;
+    }
     message = error instanceof Error ? error.message : 'Could not connect to the room. Try again.';
     if (ui.activePanel() !== 'room-panel') ui.open('room-panel');
   } finally {
@@ -327,13 +381,15 @@ async function leaveRoom() {
       updateRoomUI();
     }
   }
-  combatSync?.close();
-  combatSync=undefined;
-  room.close();
-  room = undefined;
-  count = 1;
+  disconnectRoom();
   save = soloSave;
-  if (!hosting) game = restore(save);
+  if (!hosting) {
+    if (!save || (worldId && lostWorld(worldId))) {
+      location.replace('/start/');
+      return;
+    }
+    game = restore(save);
+  }
   hosting = false;
   message = 'Open this world to friends or join with an invite.';
   const url = new URL(location.href);
@@ -1099,7 +1155,12 @@ function updateDrowningWarning(dt) {
 }
 
 window.addEventListener('blur', storeProgress);
-window.addEventListener('pagehide', storeProgress);
+window.addEventListener('pagehide', event => {
+  // A real unload forfeits the pending respawn, just as reloading a downed save does.
+  if (!event.persisted && !finished && save && game.player.downed && game.player.lives === 1) {
+    finishGame();
+  } else storeProgress();
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   input.stopMining();
@@ -1112,16 +1173,42 @@ select(0);
 updateRoomUI();
 
 bindRunes();
-const invite = roomCode(location.hash);
-if (invite && available) void enterRoom(invite);
-else if (sessionStorage.getItem('aquaria.openRoom')) {
+if (invite) void enterRoom(invite);
+else if (!dev && sessionStorage.getItem('aquaria.openRoom')) {
   sessionStorage.removeItem('aquaria.openRoom');
   ui.open('room-panel');
   void enterRoom();
 }
-setInterval(() => { if (save === soloSave) void syncWorlds().catch(() => {}); }, 15000);
+// A death in another tab or on a synced device also invalidates this session.
+async function checkWorld() {
+  if (finished || !save) return;
+  const lost = save === soloSave ? worldId && lostWorld(worldId) : room && eliminated(room.id);
+  if (!lost) return;
+  finished = true;
+  if (save === soloSave) deselectWorld(worldId);
+  if (room) {
+    const closing = hosting && room.endHosting();
+    disconnectRoom();
+    if (closing) await closing.catch(() => {});
+  }
+  location.replace('/start/');
+}
+window.addEventListener('storage', checkWorld);
+window.addEventListener('pageshow', checkWorld);
+if (worldId) setInterval(() => {
+  if (save === soloSave) void syncWorlds().then(checkWorld).catch(() => {});
+}, 15000);
 document.querySelector('#pause-room').onclick = () => { ui.close('pause-panel'); ui.open('room-panel'); };
-document.querySelector('#pause-account').onclick = document.querySelector('#life-menu').onclick = () => { storeProgress(); location.assign('/start/?continue=game-options'); };
+document.querySelector('#pause-account').onclick = document.querySelector('#life-menu').onclick = async () => {
+  storeProgress();
+  if (room) {
+    await leaveRoom();
+    if (room || !soloSave) return;
+  }
+  if (closingRoom) await closingRoom;
+  deselectWorld(worldId);
+  location.replace('/start/');
+};
 
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
 document.addEventListener('visibilitychange', () => performanceStats.reset());
@@ -1165,7 +1252,7 @@ function frame(now) {
     }
   }
   const skyProgress = ui.updateSky(dt);
-  const playing = !document.hidden && !game.world.statueAwakening && (game.player.downed || !ui.activePanel()) && !arrival?.active;
+  const playing = !finished && Boolean(save) && !document.hidden && !game.world.statueAwakening && (game.player.downed || !ui.activePanel()) && !arrival?.active;
   if (playing && !room) {
     game.worldTime += elapsed;
     game.dirty = true;
@@ -1239,6 +1326,7 @@ function frame(now) {
       }
       if (note) showAndSave(note);
       accumulator -= timestep;
+      if (finished) break;
     }
     stepBelfry(game,dt,emitEffect);
     updateParticles(particles, game.world, dt);

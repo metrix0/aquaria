@@ -23,7 +23,7 @@ try {
       const body = await response.text();
       await route.fulfill({ response, body: body + '\n;globalThis.__creatureTest={get game(){return game;}};' });
     });
-    await page.goto(base);
+    await page.goto(base + '/dev');
     await page.waitForFunction(() => document.querySelector('#scene')?.width > 0);
     await page.locator('#scene').click({ position: { x: 100, y: 100 } });
     await page.waitForFunction(async () => (await import('/src/audio/engine.js')).audio.getState().unlocked);

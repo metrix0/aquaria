@@ -10,7 +10,7 @@ try {
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});
   page.setDefaultTimeout(10000); const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(base,{waitUntil:'domcontentloaded'});
+  await page.goto(base + '/dev',{waitUntil:'domcontentloaded'});
   const shortcut=page.locator('#backpack-class');
   const backpack=page.locator('#backpack-panel');
   const tree=page.locator('#skilltree-panel');

@@ -1,9 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="clean-play">
 <head>
   <meta charset="utf-8">
   <base href="/">
-  <script>if (/^\/play(?:ing)?\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("clean") === "1") document.documentElement.classList.add("clean-play");</script>
+  <script>
+    document.documentElement.hidden = true;
+    if (/^\/dev\/?$/.test(location.pathname)) {
+      document.documentElement.classList.remove('clean-play');
+    } else if (!location.hash) {
+      // Let first-time visitors skip the game engine and its assets entirely.
+      let active;
+      try { active = sessionStorage.getItem('aquaria.active'); } catch {}
+      if (!active) location.replace('/start/' + location.search);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#081a24">
   <title>Aquaria</title>
@@ -31,7 +41,16 @@
   <link rel="stylesheet" href="./src/classes.css">
   <link rel="stylesheet" href="./src/menu-ui.css">
   <link rel="stylesheet" href="./src/runes.css">
-  <script type="module" src="./src/game.js"></script>
+  <script type="module">
+    import { session } from './src/play-session.js';
+    if (session) {
+      await import('./src/game.js');
+    } else if (new URLSearchParams(location.hash.slice(1)).has('room')) {
+      location.replace('/start/?room=unavailable');
+    } else {
+      location.replace('/start/' + location.search + location.hash);
+    }
+  </script>
 </head>
 <body>
   <main id="game">
@@ -353,7 +372,7 @@
       <div id="skilltree-content"></div>
     </dialog>
     <div id="life-hearts" hidden aria-live="polite" role="img" aria-label="3 of 3 lives"></div>
-    <div id="life-game-over" hidden><div><p>THE LAST HEART</p><h2>Lost to the depths</h2><p>Your three lives have been consumed.</p><button id="life-menu" class="primary">Main Menu</button></div></div>
+    <div id="life-game-over" hidden><div><p>THE LAST HEART</p><h2>Lost to the depths</h2><p id="life-outcome">Your last heart shattered. This world is lost.</p><button id="life-menu" class="primary">Main Menu</button></div></div>
     <dialog id="pause-panel" aria-labelledby="pause-title">
       <div class="pause-heading">
         <div><h2 id="pause-title">Game paused</h2><p>Your progress is saved in this browser.</p></div>

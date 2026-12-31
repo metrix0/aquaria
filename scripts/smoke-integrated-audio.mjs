@@ -23,11 +23,11 @@ try {
       };
       window.__rms=()=>{const a=window.__audioOutput;if(!a)return 0; const samples=new Float32Array(a.fftSize);a.getFloatTimeDomainData(samples);return Math.sqrt(samples.reduce((s,v)=>s+v*v,0)/samples.length);};
     });
-    for(const [path,selector] of [['/start/','#game-options'],['/','#scene']]) {
+    for(const [path,selector] of [['/start/','#game-options'],['/dev','#scene']]) {
       await page.goto(base+path);
       await page.locator(selector).click({position:{x:20,y:20}});
       await page.waitForFunction(async()=>{const a=(await import('/src/audio/engine.js')).audio;return a.getState().layers.some(l=>l.name==='score'&&l.playing) && window.__rms()>.001;},{},{timeout:20000});
-      if(path==='/') {await page.keyboard.press('Digit2');await page.keyboard.press('Tab');await page.waitForTimeout(500);await page.keyboard.press('Tab');await page.keyboard.down('d');await page.waitForTimeout(1000);await page.keyboard.up('d');}
+      if(selector==='#scene') {await page.keyboard.press('Digit2');await page.keyboard.press('Tab');await page.waitForTimeout(500);await page.keyboard.press('Tab');await page.keyboard.down('d');await page.waitForTimeout(1000);await page.keyboard.up('d');}
       const report=await page.evaluate(async()=>{const {audio}=await import('/src/audio/engine.js');let rms=0;for(let i=0;i<16;i++){rms=Math.max(rms,window.__rms());await new Promise(r=>setTimeout(r,100));}return {rms,state:audio.getState()};});
       console.log(viewport.width,path,JSON.stringify(report));
       assert(report.rms>.001,'Master output is silent');

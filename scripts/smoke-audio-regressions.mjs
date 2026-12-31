@@ -11,7 +11,7 @@ for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
  const page=await browser.newPage({viewport,hasTouch:viewport.width<500,isMobile:viewport.width<500});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/src/game.js',async route=>{const response=await route.fetch();const body=await response.text();await route.fulfill({response,body:body+'\n;window.__qa={get game(){return game},get camera(){return camera},emitEffect,screenShake};'});});
- await page.goto(base);await page.waitForFunction(()=>window.__qa);
+ await page.goto(base + '/dev');await page.waitForFunction(()=>window.__qa);
  await page.locator('#scene').click({position:{x:10,y:10}});
  await page.waitForFunction(async()=>{const {audio}=await import('/src/audio/engine.js');return audio.getState().layers.some(l=>l.name==='score'&&l.playing)});
  await page.waitForTimeout(700);
