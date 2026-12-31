@@ -276,7 +276,11 @@ export class Inventory {
   }
 
   count(id) {
-    return [...this.hotbar, ...this.backpack].reduce((total, stack) => total + (stack?.id === id ? stack.count : 0), 0);
+    // Crafting, ammo and the HUD query the same live stacks each frame.
+    let total = 0;
+    for (const stack of this.hotbar) if (stack?.id === id) total += stack.count;
+    for (const stack of this.backpack) if (stack?.id === id) total += stack.count;
+    return total;
   }
 
   spend(id, count) {

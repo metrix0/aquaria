@@ -132,6 +132,24 @@ test('surface light fades into rock without lighting a sealed pocket', () => {
   assert.equal(light.at(column, ground + 2), beforePan);
 });
 
+test('surface light reaches the side of a steep cliff and follows terrain edits', () => {
+  const world = createWorld();
+  const light = createSurfaceLight();
+  const x = WEST_EXTENSION - 38;
+  const y = groundAt(x) + 1;
+  assert.ok(groundAt(x + 1) > y + 1);
+  const bounds = { left: x - 2, right: x + 3, top: y - 3, bottom: y + 4 };
+  for (let tx = x - 1; tx <= x + 1; tx++) {
+    for (let ty = y - 2; ty <= y + 1; ty++) editTile(world, tx, ty, MATERIAL.stone);
+  }
+  light.update(world, null, bounds);
+  assert.equal(light.at(x + 1, y), 1);
+  assert.equal(light.at(x, y), .8);
+  editTile(world, x + 1, y, MATERIAL.air);
+  light.update(world, null, bounds);
+  assert.equal(light.at(x, y), 1);
+});
+
 test('ore mining requires an open face, including naturally flooded space', () => {
   const game = createGame();
   const column = 230;

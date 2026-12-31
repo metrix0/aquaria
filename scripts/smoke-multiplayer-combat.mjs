@@ -26,17 +26,17 @@ const failures=[];
 
 // Run with --benchmark against the local build. Focus each page separately
 // because Chrome can throttle animation frames in background tabs.
-async function sample(page, role) {
+async function sample(page, role, walk = false) {
   await page.bringToFront();
   await page.waitForTimeout(1500);
-  const stats = await page.evaluate(async () => {
+  const capture = page.evaluate(async () => {
     const { performanceStats, game } = __mpTest;
     const original = performanceStats.sample;
     const frames = [];
     const start = game.elapsed;
     globalThis.measure = {bytes:0};
     performanceStats.sample = (now, update, draw, coords) => {
-      frames.push({now, cost:update+draw});
+      frames.push({now, cost:update+draw, x:game.player.x});
       original(now, update, draw, coords);
     };
     await new Promise(resolve => setTimeout(resolve, 5500));
@@ -45,15 +45,36 @@ async function sample(page, role) {
     delete globalThis.measure;
     if (frames.length < 2 || game.elapsed === start) throw new Error('Game was not advancing');
     const seconds = (frames.at(-1).now - frames[0].now) / 1000;
-    const p95 = values => values.sort((a,b) => a-b)[Math.ceil(values.length*.95)-1].toFixed(1);
+    const gaps = frames.slice(1).map((f,i) => f.now-frames[i].now);
+    const positions = frames.map(f => f.x);
+    const quantile = (values, p) => +values.sort((a,b) => a-b)[Math.ceil(values.length*p)-1].toFixed(1);
     return {
       fps: +((frames.length-1)/seconds).toFixed(1),
-      p95WorkMs: +p95(frames.map(f => f.cost)),
-      p95FrameMs: +p95(frames.slice(1).map((f,i) => f.now-frames[i].now)),
+      p95WorkMs: quantile(frames.map(f => f.cost), .95),
+      p95FrameMs: quantile(gaps, .95),
+      p99FrameMs: quantile(gaps, .99),
+      maxFrameMs: +Math.max(...gaps).toFixed(1),
+      // Allow for timestamp rounding around a 16.67 ms refresh.
+      over17ms: gaps.filter(gap => gap > 17).length,
+      frames: gaps.length,
+      movement: Math.max(...positions) - Math.min(...positions),
       outgoingBytes: bytes,
     };
   });
+  if (walk) {
+    for (const key of ['d', 'a', 'd', 'a']) {
+      await page.keyboard.down(key);
+      try {
+        if (key === 'd') await page.keyboard.press('Space');
+        await page.waitForTimeout(950);
+      } finally {
+        await page.keyboard.up(key);
+      }
+    }
+  }
+  const stats = await capture;
   console.log(role, stats);
+  if (walk) assert.ok(stats.movement > 10, 'The walking sample must move the camera');
 }
 
 try {
@@ -75,12 +96,14 @@ try {
    await host.waitForFunction(()=>__mpTest.game.wayfarerPeers.length===1);
    await sample(host, 'Host');
    await sample(guest, 'Guest');
+   await sample(host, 'Host moving with guest connected', true);
  }
  const pos=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='gatekeeper');return {x:m.x,y:m.y,hp:m.health,id:m.id};});
  await host.evaluate(p=>{const g=__mpTest.game;Object.assign(g.player,{x:p.x-30,y:p.y-30,godMode:true});g.world.mobs.find(m=>m.id===p.id).awakened=true;},pos);
  await guest.evaluate(p=>Object.assign(__mpTest.game.player,{x:p.x+30,y:p.y-30,godMode:true}),pos);
  await guest.waitForFunction(id=>__mpTest.game.world.mobs.find(m=>m.id===id)?.awakened,pos.id);
  await host.waitForTimeout(450);
+ if (benchmark) await sample(host, 'Host during Gatekeeper fight');
  const hit=async(p,damage,id)=>p.evaluate(async({damage,id})=>{const {damageMob}=await import('/src/gameplay/mobs.js');const g=__mpTest.game;damageMob(g.world,g.world.mobs.find(m=>m.id===id),damage,0,0,g.effects,{attacker:g.player});},{damage,id});
  await hit(host,3,pos.id);await hit(guest,4,pos.id);
  await host.waitForFunction(({id,hp})=>__mpTest.game.world.mobs.find(m=>m.id===id)?.health===hp-7,pos);

@@ -246,6 +246,26 @@ test('ground dashers stay below a jumping player and the scorpion leaves venom b
   }
 });
 
+test('confusion picks the first nearest eligible foe strictly inside eight tiles', () => {
+  const { game, world, player, add } = arena(true);
+  const tick = () => stepMobs(world, player, dt, 0, null, false, game.enemies, game.effects);
+  const attacker = add('shark', 0, { scholarConfused: 5 });
+  const bystander = add('fish', 2, { rooted: 1 });
+  const confused = add('shark', 4, { rooted: 1, scholarConfused: 5 });
+  const far = add('shark', 8 * TILE, { rooted: 1 });
+  const initialX = attacker.x;
+  tick();
+  assert.equal(attacker.x, initialX);
+  assert.equal(bystander.health, bystander.maxHealth);
+  assert.equal(confused.health, confused.maxHealth);
+  const first = add('shark', -18, { rooted: 1 });
+  const second = add('shark', 18, { rooted: 1 });
+  tick();
+  assert.ok(first.health < first.maxHealth);
+  assert.equal(second.health, second.maxHealth);
+  assert.equal(far.health, far.maxHealth);
+});
+
 test('sharks hold their bite until release, commit to a lane and recover on a miss', () => {
   const { game, world, player, add } = arena(true);
   const tick = () => stepMobs(world, player, dt, 0, null, false, game.enemies, game.effects);

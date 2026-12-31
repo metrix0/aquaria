@@ -383,6 +383,23 @@ function syncCannibalForms(world, night, effects) {
 const FALSE_CHAMPION_KINDS = new Set(['false-warden', 'false-wayfarer', 'false-scholar']);
 const FALSE_CHAMPION_DISSOLVE_SECONDS = 1.25;
 
+function confusionTarget(mobs, mob) {
+  let nearest, range = 8 * TILE;
+  for (const other of mobs) {
+    const dx = other.x - mob.x;
+    if (Math.abs(dx) >= range || other === mob || !(other.health > 0) || other.respawn || other.scholarConfused) continue;
+    const kind = other.kind;
+    if (!seaEnemySteps[kind] && !caveEnemyModules[kind] && !jungleEnemyModules[kind] && kind !== 'ghost') continue;
+    const distance = Math.hypot(dx, other.y - mob.y);
+    // Keep the first candidate on ties.
+    if (distance < range) {
+      nearest = other;
+      range = distance;
+    }
+  }
+  return nearest;
+}
+
 export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, effects, camera) {
   if (world.combatReplica) return;
   const targets = world.combatTargets?.length ? world.combatTargets : [localPlayer];
@@ -412,9 +429,13 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
     }
   }
   enemies.hitCooldown = Math.max(0, enemies.hitCooldown - dt);
-  const waterborne=new Map(targets.map(p=>[p,playerWaterborne(world,p)]));
+  const waterborne = new Map();
+  for (const target of targets) waterborne.set(target, playerWaterborne(world, target));
+  const inWaterAtStart = p => waterborne.get(p) ?? playerWaterborne(world, p);
+  // An earlier hit can change the target's velocity before a fish or crab reacts.
+  const moving = p => Math.hypot(p.dx || 0, p.dy || 0) > 14 || (p === localPlayer && mining);
   const predators = huntingFish(world.mobs);
-  const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, playerWaterborne(world,player), Math.hypot(player.dx,player.dy)>14||mining, predators);
+  const fishSchools = snapshotFishSchools(world.mobs, player.x, player.y+11, inWaterAtStart(player), Math.hypot(player.dx,player.dy)>14||mining, predators);
   let bite;
 
   for (const mob of [...world.mobs]) {
@@ -439,8 +460,6 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
         infinityHealth: true, remoteCombat: true, inkSplats: [] };
     }
     const px=player.x, py=player.y+11;
-    const playerInWater=waterborne.get(player)??playerWaterborne(world,player);
-    const playerMoving=Math.hypot(player.dx||0,player.dy||0)>14 || (player===localPlayer&&mining);
     mob.hurt = Math.max(0, (mob.hurt ?? 0) - dt);
     if (mob.markedTime > 0) mob.markedTime = Math.max(0, mob.markedTime - dt);
     if (mob.wardenTaunt > 0) {
@@ -578,12 +597,10 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
       mob.scholarConfused = Math.max(0,mob.scholarConfused-dt);
       mob.scholarAttack = Math.max(0,(mob.scholarAttack||0)-dt);
       const spec=mobSpec(mob);
-      const target=world.mobs.filter(other=>other!==mob && other.health>0 && !other.respawn && !other.scholarConfused &&
-        (seaEnemySteps[other.kind] || caveEnemyModules[other.kind] || jungleEnemyModules[other.kind] || other.kind==='ghost'))
-        .map(other=>({other,d:Math.hypot(other.x-mob.x,other.y-mob.y)})).filter(a=>a.d<8*TILE).sort((a,b)=>a.d-b.d)[0];
+      const other = confusionTarget(world.mobs, mob);
       mob.dx=mob.dy=0;
-      if(target && spec) {
-        const other=target.other, os=mobSpec(other), dx=other.x-mob.x,dy=other.y+(os?.centerY||0)-mob.y-spec.centerY;
+      if(other && spec) {
+        const os=mobSpec(other), dx=other.x-mob.x,dy=other.y+(os?.centerY||0)-mob.y-spec.centerY;
         const distance=Math.hypot(dx,dy)||1;
         const reach=(spec.width+(os?.width||12))/2+8;
         let clear=true;
@@ -613,11 +630,12 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
     }
     if (mob.health <= 0) continue;
     mob.flee = Math.max(0, mob.flee - dt);
-    const diffX = mob.x - px;
-    const diffY = (mob.kind === 'crab' ? mob.y - 4 : mob.y) - py;
-    const dist = Math.hypot(diffX, diffY) || 1;
-
-    if (ambientMobSpecs[mob.kind]) {
+    if (mob.kind === 'fish' && mob.schoolId && !mob.enemyType) {
+      if (Math.abs(mob.x - px) < 1000 && Math.abs(mob.y - py) < 800) {
+        const school = fishSchools.get(mob.schoolId);
+        if (school) stepSchoolFish(world, player, mob, dt, time, school);
+      }
+    } else if (ambientMobSpecs[mob.kind]) {
       if (Math.abs(mob.x - px) < 900 && Math.abs(mob.y - py) < 700) stepAmbientMob(world, mob, dt);
     } else if (caveEnemyModules[mob.kind]) {
       stepCaveEnemy(world, player, mob, dt, effects);
@@ -625,31 +643,21 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
       jungleEnemyModules[mob.kind].step(world, player, mob, dt, effects);
     } else if (mob.kind === 'mermaid') {
       stepMermaid(world, player, mob, dt);
-    } else if (mob.kind === 'fish' && mob.schoolId && !mob.enemyType) {
-      const school = fishSchools.get(mob.schoolId);
-      if (school && Math.abs(mob.x - px) < 1000 && Math.abs(mob.y - py) < 800) {
-        stepSchoolFish(world, player, mob, dt, time, school);
-      }
     } else if (mob.kind === 'fish') {
+      const diffX = mob.x - px, diffY = mob.y - py;
       const fishHit = stepFish(world, player, mob, dt, time, enemies, {
-        predators,
-        dist,
-        diffX,
-        diffY,
-        playerInWater,
-        playerMoving,
+        predators, diffX, diffY, dist: Math.hypot(diffX, diffY) || 1,
+        playerInWater: inWaterAtStart(player), playerMoving: moving(player),
       });
       if (fishHit && !bite) bite = { player, mob, hit: fishHit };
     } else if (mob.kind === 'crab') {
-      stepCrab(world, player, mob, dt, time, { dist, diffX, playerMoving }, inWater);
+      const diffX = mob.x - px, dist = Math.hypot(diffX, mob.y - 4 - py) || 1;
+      stepCrab(world, player, mob, dt, time, { dist, diffX, playerMoving: moving(player) }, inWater);
     } else if (mob.kind === 'kraken') {
       stepKraken(world, player, mob, dt, time, effects);
     } else if (seaEnemySteps[mob.kind]) {
       seaEnemySteps[mob.kind].step(world, player, mob, dt, time, effects, {
-        px,
-        py,
-        dist,
-        playerInWater,
+        px, py, dist: Math.hypot(mob.x - px, mob.y - py) || 1, playerInWater: inWaterAtStart(player),
       });
     }
   }

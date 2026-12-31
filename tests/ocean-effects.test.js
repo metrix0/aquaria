@@ -98,18 +98,120 @@ test('swimmer wakes scale with entry speed, stay in world space and reset withou
   assert.deepEqual(wake(world, player, .25, true), []);
 });
 
-test('deep water skips scene copies except for submerged impacts, and reduced motion suppresses distortion', () => {
-  const world = basin();
+function opticsPass() {
   const copies = [], strips = [];
   const ctx = {
-    save() {}, restore() {}, clip() {}, fillRect() {},
+    save() {}, restore() {}, clip() {}, fillRect() {}, translate() {}, scale() {},
     drawImage(...args) { strips.push(args); },
   };
   const canvas = {
     width: 128, height: 128,
     ownerDocument: { createElement: () => ({ getContext: () => ({ drawImage(...args) { copies.push(args); } }) }) },
   };
-  const draw = createOceanEffects(canvas, ctx);
+  return { canvas, copies, strips, draw: createOceanEffects(canvas, ctx) };
+}
+
+function surfacePass(t) {
+  mockPaths(t);
+  const layer = {};
+  const frame = {
+    world: basin(), player: { x: 48, y: WATER + 8, height: 23, dx: 0 },
+    enabled: true, camera: { x: 0, y: WATER - 32, width: 64, height: 64 }, surface: 32,
+    water: {}, conditions: worldConditions(360, 0, 'day'), shake: { x: 0, y: 0 },
+    playerArrows: [], time: 1, elapsed: 1, economy: true, reflection: { layer, x: -12, y: -32 },
+  };
+  return { ...opticsPass(), layer, frame };
+}
+
+test('cached reflections follow a panning sky in camera pixels without copying the scene', t => {
+  const { canvas, copies, strips, draw, layer, frame } = surfacePass(t);
+  frame.shake = { x: 1, y: -2 };
+  canvas.width = canvas.height = 96;
+  draw(frame);
+  assert.equal(copies.length, 0);
+  assert.ok(strips.length > 1 && strips.every(([source]) => source === layer));
+  assert.deepEqual(strips[0].slice(1, 5), [12, 60, 64, 4]);
+  assert.deepEqual(strips[0].slice(-2), [64, 2]);
+  strips.length = 0;
+  frame.camera.x += 16;
+  frame.camera.y -= 5;
+  frame.surface += 5;
+  frame.water = {};
+  frame.reflection = { layer, x: -15, y: -27 };
+  draw(frame);
+  assert.equal(copies.length, 0);
+  assert.deepEqual(strips[0].slice(1, 5), [15, 60, 64, 4]);
+  strips.length = 0;
+  draw({ ...frame, economy: false });
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0][0], canvas);
+  assert.ok(strips.length && strips.every(([source]) => source !== layer));
+});
+
+test('a visible surface still reflects and refracts impacts at zoom levels without a sky layer', t => {
+  const { canvas, copies, strips, draw, frame } = surfacePass(t);
+  delete frame.reflection;
+  draw(frame);
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0][0], canvas);
+  assert.deepEqual(strips[0].slice(1, 5), [0, 56, 128, 8]);
+  assert.deepEqual(strips[0].slice(-3), [-2, 64, 2]);
+  copies.length = strips.length = 0;
+  frame.playerArrows.push({ spellFx: 'firebolt', x: 48, y: WATER + 8, life: .3, duration: .52, radius: 44 });
+  draw(frame);
+  assert.equal(copies.length, 1);
+  assert.ok(strips.some(([, , , , , , , w, h]) => w === 8 && h === 3));
+});
+
+test('dry, distant and expired impacts preserve the cached sky without a scene copy', t => {
+  const { copies, strips, draw, frame, layer } = surfacePass(t);
+  const dry = { x: 48, y: WATER - 8 };
+  const distant = { x: 48, y: WATER + 120 };
+  const near = { x: 48, y: WATER + 8 };
+  frame.playerArrows = [dry, distant, near].map(point => ({
+    ...point, spellFx: 'tidal-pulse', life: point === near ? 0 : .3, duration: .55, radius: 44,
+  }));
+  frame.world.pirates = { blasts: [dry, distant, near].map(point => ({
+    ...point, age: point === near ? 1 : .1, life: 1,
+  })) };
+  draw(frame);
+  assert.equal(copies.length, 0);
+  assert.ok(strips.length && strips.every(([source]) => source === layer));
+  // A blast centered just below the viewport can still ripple across its edge.
+  frame.world.pirates.blasts.push({ x: 48, y: WATER + 36, age: .5, life: 1 });
+  draw(frame);
+  assert.equal(copies.length, 1);
+});
+
+test('underwater spells and cannon blasts use a live pressure wave, then resume cached reflections', t => {
+  const { canvas, copies, strips, draw, layer, frame } = surfacePass(t);
+  const { world } = frame;
+  const impact = { x: 48, y: WATER + 8, life: .3, duration: .52, radius: 44 };
+  for (const kind of ['firebolt', 'tidal-pulse', 'cannon']) {
+    world.pirates = { blasts: kind === 'cannon' ? [{ ...impact, age: .1 }] : [] };
+    frame.playerArrows = kind === 'cannon' ? [] : [{ ...impact, spellFx: kind }];
+    copies.length = strips.length = 0;
+    draw(frame);
+    assert.equal(copies.length, 1, kind);
+    assert.deepEqual(copies[0], [canvas, 0, 0, 128, 128, 0, 0, 128, 128]);
+    assert.ok(strips.every(([source]) => source !== layer));
+    assert.ok(strips.some(([, , , w, h, , , dw, dh]) => w === 16 && h === 6 && dw === 8 && dh === 3), kind);
+    copies.length = strips.length = 0;
+    draw({ ...frame, reducedMotion: true });
+    assert.equal(copies.length, 0);
+    assert.ok(strips.length && strips.every(([source]) => source === layer));
+    world.pirates.blasts = [];
+    frame.playerArrows = [];
+    strips.length = 0;
+    draw(frame);
+    assert.equal(copies.length, 0);
+    assert.ok(strips.length && strips.every(([source]) => source === layer));
+  }
+});
+
+test('deep water skips scene copies except for submerged impacts, and reduced motion suppresses distortion', () => {
+  const world = basin();
+  const { copies, strips, draw } = opticsPass();
   const frame = {
     world, player: { x: 48, y: WATER + 360, height: 23, dx: 0, dy: 0 },
     enabled: true, camera: { x: 0, y: WATER + 340, width: 64, height: 64 }, surface: -340,

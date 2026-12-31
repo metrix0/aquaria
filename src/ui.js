@@ -36,12 +36,19 @@ import { areaDepth, canCraftItem, nearestItem, oxygenCapacity } from './gameplay
 
 import { TELEPORT_DESTINATIONS } from './gameplay/teleport.js';
 
+// The HUD runs every frame. Reassigning hidden can mutate the attribute even
+// when visibility hasn't changed, invalidating styles on the game container.
+function setHidden(element, hidden) {
+  if (element.hidden !== hidden) element.hidden = hidden;
+}
+
 export function createUI(actions, version) {
   const byId = (id) => document.getElementById(id);
   const fields = Object.fromEntries([
     'depth', 'depth-label', 'depth-meter', 'health-label', 'health-fill', 'hud-context', 'air-label', 'air-fill', 'oxygen-meter',
     'interact', 'feedback', 'backpack-chest-label', 'room-status', 'room-invitation', 'room-create', 'room-join', 'room-copy',
-    'room-leave', 'room-join-form', 'multiplayer',
+    'room-leave', 'room-join-form', 'multiplayer', 'breath-warning', 'life-game-over',
+    'mana-meter', 'mana-fill', 'mana-label', 'wayfarer-status',
   ].map((id) => [id, byId(id)]));
   const panels = [...document.querySelectorAll('dialog')];
   const mapPanel = byId('world-map-panel');
@@ -107,19 +114,19 @@ export function createUI(actions, version) {
 
   function renderStatusTooltip() {
     if (!statusTooltip) return;
-    const active = !panels.some((panel) => panel.open) && hoveredEffectId
+    const active = hoveredEffectId && !panels.some((panel) => panel.open)
       ? lastEffects.find((effect) => effect.id === hoveredEffectId)
       : null;
     const node = active && statusNodes.get(active.id);
     if (!active || !node) {
-      statusTooltip.hidden = true;
+      setHidden(statusTooltip, true);
       return;
     }
     const unit = active.seconds === 1 ? 'second' : 'seconds';
     const description = `${active.detail} Duration ${active.seconds} ${unit}.`;
     if (statusTitle.textContent !== active.title) statusTitle.textContent = active.title;
     if (statusDesc.textContent !== description) statusDesc.textContent = description;
-    statusTooltip.hidden = false;
+    setHidden(statusTooltip, false);
     const anchor = node.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = statusTooltip;
     const { clientWidth, clientHeight } = document.documentElement;
@@ -133,6 +140,7 @@ export function createUI(actions, version) {
     if (!statusEffects) return;
     const active = playerStatusEffects(game.player);
     lastEffects = active;
+    if (!active.length && !statusNodes.size) return;
     const activeIds = new Set(active.map((effect) => effect.id));
     for (const [id, node] of statusNodes) {
       if (!activeIds.has(id)) {
@@ -200,7 +208,7 @@ export function createUI(actions, version) {
 
   function updateHook() {
     const item = actions.getOffhand();
-    hookSlot.hidden = !item;
+    setHidden(hookSlot, !item);
     if (!item) return;
     if (hookSlot.dataset.item !== item.id) {
       hookSlot.dataset.item = item.id;
@@ -213,22 +221,30 @@ export function createUI(actions, version) {
 
   const spellSlots = document.querySelectorAll('#hotbar-slots .slot');
   function updateSpellTimers(game) {
+    // Tomes share a cooldown, but each can have a different mana cost.
+    let tomeSeconds;
     spellSlots.forEach((slot, i) => {
       const item = ITEMS[game.inventory.hotbar[i]?.id];
-      const manaReady = item?.form === 'tome' && game.player.skillBonuses?.manaCapacity && game.player.mana >= SPELLS[item.spell]?.cooldown;
-      const remaining = manaReady ? 0 : Math.ceil(spellCooldown(game, item));
+      let label;
       if (item?.id === BREATH_FLASK.id || item?.id === EMPTY_BREATH_FLASK.id) {
         const seconds = breathFlaskCooldown(game);
-        if (seconds > 0) slot.dataset.spellCooldown = breathFlaskTimeLabel(seconds);
-        else delete slot.dataset.spellCooldown;
-      } else if (remaining > 0) slot.dataset.spellCooldown = remaining + 's';
+        if (seconds > 0) label = breathFlaskTimeLabel(seconds);
+      } else if (item?.form === 'tome') {
+        const manaReady = game.player.skillBonuses?.manaCapacity && game.player.mana >= SPELLS[item.spell]?.cooldown;
+        if (!manaReady) {
+          tomeSeconds ??= Math.ceil(spellCooldown(game, item));
+          if (tomeSeconds > 0) label = tomeSeconds + 's';
+        }
+      }
+      if (slot.dataset.spellCooldown === label) return;
+      if (label) slot.dataset.spellCooldown = label;
       else delete slot.dataset.spellCooldown;
     });
   }
 
   function updateRing(game) {
     const equipped = Boolean(actions.getRing());
-    ringSlot.hidden = !equipped;
+    setHidden(ringSlot, !equipped);
     const seconds = equipped ? Math.ceil(ringCooldown(game)) : 0;
     if (equipped && ringWasCharging && !seconds) ringFlashUntil = game.elapsed + .9;
     if (!equipped) ringFlashUntil = 0;
@@ -498,7 +514,9 @@ export function createUI(actions, version) {
     toggleGodModeMenu,
     toggleEmotes,
     dancing(enabled) {
-      danceButton?.setAttribute('aria-pressed', String(enabled));
+      if (danceButton && danceButton.getAttribute('aria-pressed') !== String(enabled)) {
+        danceButton.setAttribute('aria-pressed', String(enabled));
+      }
     },
     setFlightSpeed(multiplier, atMinimum, atMaximum) {
       flightSpeedValue.value = 'Speed ' + multiplier + '×';
@@ -589,10 +607,10 @@ export function createUI(actions, version) {
       const { oxygenPercent: air, showOxygen, showDepth } =
         hudVisibility(game.player.oxygen, oxygenCapacity(game), depth);
       const airValue = air + '%';
-      fields['oxygen-meter'].hidden = !showOxygen;
-      byId('breath-warning').hidden = !showOxygen || game.player.downed || drowning < .06;
-      fields['depth-meter'].hidden = !showDepth;
-      fields['hud-context'].hidden = !showOxygen && !showDepth;
+      setHidden(fields['oxygen-meter'], !showOxygen);
+      setHidden(fields['breath-warning'], !showOxygen || Boolean(game.player.downed) || drowning < .06);
+      setHidden(fields['depth-meter'], !showDepth);
+      setHidden(fields['hud-context'], !showOxygen && !showDepth);
       if (showDepth) setText('depth', depth + ' m');
       const row = Math.floor((game.player.y + game.player.height / 2) / TILE);
       const column = Math.floor(game.player.x / TILE) - WEST_EXTENSION;
@@ -606,14 +624,16 @@ export function createUI(actions, version) {
       const healthTrack = fields['health-fill'].parentElement;
       const player = game.player;
       updateLifeAnimation(game);
-      byId("life-game-over").hidden = !player.downed?.gameOver;
-      const manaBar = byId('mana-meter'), manaCap = player.skillBonuses?.manaCapacity || 0;
-      manaBar.hidden = !manaCap;
+      setHidden(fields['life-game-over'], !player.downed?.gameOver);
+      const manaBar = fields['mana-meter'], manaCap = player.skillBonuses?.manaCapacity || 0;
+      setHidden(manaBar, !manaCap);
       if (manaCap) {
         const mana = Math.max(0,Math.min(manaCap,player.mana ?? manaCap));
-        byId('mana-fill').style.width = (mana/manaCap*100)+'%';
-        byId('mana-label').textContent = Math.floor(mana)+' / '+manaCap;
-        manaBar.setAttribute('aria-valuenow',String(Math.floor(mana)));
+        const value = String(Math.floor(mana));
+        const width = (mana / manaCap * 100) + '%';
+        if (fields['mana-fill'].style.width !== width) fields['mana-fill'].style.width = width;
+        setText('mana-label', value + ' / ' + manaCap);
+        if (manaBar.getAttribute('aria-valuenow') !== value) manaBar.setAttribute('aria-valuenow', value);
       }
       const bloodrush = Boolean(player.skillBonuses?.missingHealthAttack && health < 100);
       fields['health-fill'].classList.toggle('bloodrush', bloodrush);
@@ -622,7 +642,7 @@ export function createUI(actions, version) {
       for (const [index, button] of skillButtons.entries()) {
         const node = equippedSkill(game.classes, index);
         const skill = node && skillDefs.find(def => def.id === node.ability);
-        button.hidden = !skill;
+        setHidden(button, !skill);
         if (!skill) continue;
         const cd = Math.ceil(player.wardenCooldowns?.[skill.id] || 0);
         const active = Math.ceil(player[skill.timer] || 0);
@@ -636,12 +656,12 @@ export function createUI(actions, version) {
           button.setAttribute('aria-label', label);
           button.title = label;
         }
-        button.disabled = Boolean(cd || (skill.id==='hyperBeam' && (player.mana||0)<5));
+        const disabled = Boolean(cd || (skill.id==='hyperBeam' && (player.mana||0)<5));
+        if (button.disabled !== disabled) button.disabled = disabled;
         button.classList.toggle('active', Boolean(active));
       }
-      braceLabel.hidden = !player.bracing;
+      setHidden(braceLabel, !player.bracing);
       if (player.bracing) { visible = true; const text = player.braceTime >= 1.5 ? 'Guarded' : 'Bracing ' + player.braceTime.toFixed(1) + '/1.5s'; if (braceLabel.textContent !== text) braceLabel.textContent = text; }
-      const wayfarerStatus=byId('wayfarer-status');
       const draw=game.bowDraw;
       const labels=[];
       if (draw) labels.push(draw.extra ? 'Overdraw ready' : draw.elapsed>=BOW.drawTime-1e-6 ? (player.skillBonuses?.extraDraw ? 'Ready / Overdraw '+Math.min(100,Math.round((draw.elapsed-BOW.drawTime)*100))+'%' : 'Ready') : 'Drawing '+Math.round(draw.elapsed/BOW.drawTime*100)+'%');
@@ -649,9 +669,9 @@ export function createUI(actions, version) {
       if (player.catching) labels.push('Ready to catch');
       if(player.feastSelecting) labels.push('Feast: '+feastChoice(player)+' (press skill again)');
       const statusText=labels.join(' | ');
-      if(wayfarerStatus.textContent!==statusText)wayfarerStatus.textContent=statusText;
-      wayfarerStatus.hidden=!statusText;
-      wardenSkills.hidden = !visible && !statusText;
+      setText('wayfarer-status', statusText);
+      setHidden(fields['wayfarer-status'], !statusText);
+      setHidden(wardenSkills, !visible && !statusText);
       if (healthTrack.getAttribute('aria-valuenow') !== String(health)) {
         healthTrack.setAttribute('aria-valuenow', String(health));
         fields['health-fill'].style.width = healthValue;
@@ -703,8 +723,8 @@ export function createUI(actions, version) {
         const percent = Math.min(100, Math.floor(state.progress / REVIVE_SECONDS * 100));
         const action = down?.gameOver ? "No lives remaining" : down?.carrier ? 'Being carried · ' + seconds + 's' : down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
           : (state.reviver ? 'Reviving · ' + percent + '% · timer paused' : (touch ? 'Hold Use' : 'Hold E') + ' to revive · ' + seconds + 's');
-        prompt.hidden = false;
-        prompt.querySelector('kbd').hidden = true;
+        setHidden(prompt, false);
+        setHidden(prompt.querySelector('kbd'), true);
         const label = prompt.querySelector('span');
         if (label.textContent !== action) label.textContent = action;
         return;
@@ -712,9 +732,9 @@ export function createUI(actions, version) {
       const waitingForSignText = Boolean(game.readingTempleSign && game.world.signAwakening && !game.world.signAwakening.part2Shown);
       const pistonBusy = Boolean(game.world.coliseumPiston && (game.world.coliseumPiston.status === 'rising' || game.world.coliseumPiston.status === 'lowering'));
       const focusedItem = panels.some((panel) => panel.open) || game.world.statueAwakening || pistonBusy || waitingForSignText ? null : nearestItem(game);
-      prompt.hidden = !focusedItem;
+      setHidden(prompt, !focusedItem);
       if (focusedItem) {
-        prompt.querySelector('kbd').hidden = touch;
+        setHidden(prompt.querySelector('kbd'), touch);
         const label = prompt.querySelector('span');
         const action = game.readingTempleSign && focusedItem.kind === 'temple-sign'
           ? 'Exit sign'

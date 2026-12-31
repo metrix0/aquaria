@@ -1,3 +1,4 @@
+import { createSceneryLayer } from './render-budget.js';
 import { drawOpenSeaPredator, drawMigration } from "./open-sea-art.js";
 import { GREEN_WATER_START } from './world/western-reaches.js';
 import { desertHorizon, desertLandmarks, drawBlueWater, drawDust, drawSwell, drawCacheSign } from './western-art.js';
@@ -391,7 +392,18 @@ const NIGHT_SKIES = {
 };
 
 export function createRenderer(canvas) {
-  const ctx = canvas.getContext("2d", { alpha: false });
+  let ctx = canvas.getContext("2d", { alpha: false });
+  const skyLayer = createSceneryLayer(canvas, .12);
+  const cloudLayer = createSceneryLayer(canvas, 1);
+  const seaLayer = createSceneryLayer(canvas, .35);
+  let economy = false;
+  // Existing painters share rect(), polygon() and gradient(). Route just
+  // the cached pass to a separate surface and restore the scene afterwards.
+  function paintLayer(target, draw) {
+    const main = ctx;
+    ctx = target;
+    try { draw(); } finally { ctx = main; }
+  }
   const oceanEffects = createOceanEffects(canvas, ctx);
   const drawCharacter = createCharacterRenderer(ctx);
   const characterLayer = createSpriteLayer(canvas, ctx, 64);
@@ -470,7 +482,7 @@ export function createRenderer(canvas) {
     const { x, y, width, height } = actor;
     castShadow?.(x, y + height, width ?? 12, height);
     if (!overview) contactShadow(rect, world, x, y + height, width ?? 12);
-    if (overview || !characterLayer || options.attack?.flail) {
+    if (overview || economy || !characterLayer || options.attack?.flail) {
       drawCharacter(actor, actor.appearance, options);
       return;
     }
@@ -666,7 +678,8 @@ export function createRenderer(canvas) {
       }
     }
 
-    const bodyX = skyBodyX(width, skyProgress);
+    const inset = camera.inset ?? 0;
+    const bodyX = inset + skyBodyX(width - 2 * inset, skyProgress);
     if (night) {
       const moonY = Math.round(surface + 12 - 159 * altitude);
       ctx.globalAlpha = darkness * (1 - rain * 0.58) * (atmosphere === "deep" ? .25 : 1);
@@ -707,7 +720,7 @@ export function createRenderer(canvas) {
       }
     }
 
-    drawSkyBanks(ctx, rect, camera, surface, reducedMotion ? 0 : time, conditions);
+    if (!inset) drawSkyBanks(ctx, rect, camera, surface, reducedMotion ? 0 : time, conditions);
     ctx.globalAlpha = (1 - darkness * 0.65) * (atmosphere === "sunny" ? .25 : atmosphere === "cloudy" ? .95 : .55);
     for (let i = -2; i < 18; i++) {
       const span = Math.max(960, width + 260);
@@ -2466,10 +2479,14 @@ export function createRenderer(canvas) {
   function staticWall(world, x, y) {
     if (y <= firstCaveRows[x] || y <= firstCaveRows[x-1] || y <= firstCaveRows[x+1]) return false;
     if (y >= JUNGLE_CAVE.scriptureStartRow && isDryJungleCave(x - WEST_EXTENSION, y)) return false;
-    if (noise(x, y, 91) < .008 || tileAt(world, x, y + 1)) return false;
-    // Ceiling drips can cross up to six rows before a wall occludes them.
+    const detail = noise(x, y, 91);
+    if (detail < .008 || (detail >= .72 && tileAt(world, x, y + 1))) return false;
+    // Only a hanging formation or drip can cross multiple rows. The
+    // nearest solid ceiling blocks anything falling from farther up.
     for (let dy = 1; dy <= 7; dy++) {
-      if (tileAt(world, x, y - dy)) return false;
+      if (!tileAt(world, x, y - dy)) continue;
+      if (dy === 1 || noise(x, y - dy + 1, 91) > .69) return false;
+      break;
     }
     return true;
   }
@@ -2741,14 +2758,29 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Terrain and shadow passes visit the same columns. Reuse the material
+  // scan until the viewport enters another tile or someone edits the world.
+  // Temple machinery can mutate its grid without a terrain revision.
+  let lastTiles;
   function tileBounds(world, camera) {
     const top = Math.max(worldTopRow(world), Math.floor(camera.y / TILE) - 1);
-    return {
-      left: Math.max(0, Math.floor(camera.x / TILE) - 1),
-      right: Math.min(worldCols(world), Math.ceil((camera.x + camera.width) / TILE) + 1),
-      top,
-      bottom: Math.max(top, Math.min(worldRows(world), Math.ceil((camera.y + camera.height) / TILE) + 1)),
-    };
+    const left = Math.max(0, Math.floor(camera.x / TILE) - 1);
+    const right = Math.min(worldCols(world), Math.ceil((camera.x + camera.width) / TILE) + 1);
+    const bottom = Math.max(top, Math.min(worldRows(world), Math.ceil((camera.y + camera.height) / TILE) + 1));
+    const open = world.harvested?.has(CORAL_OPEN_ID);
+    const revision = world.terrainRevision;
+    if (lastTiles?.world === world && !world.grid && lastTiles.revision === revision && lastTiles.open === open &&
+        left === lastTiles.left && right === lastTiles.right && top === lastTiles.top && bottom === lastTiles.bottom) {
+      return lastTiles;
+    }
+    const size = Math.max(0, right - left) * (bottom - top);
+    const materials = lastTiles?.materials.length >= size ? lastTiles.materials : new Uint8Array(size);
+    let i = 0;
+    for (let x = left; x < right; x++) {
+      for (let y = top; y < bottom; y++) materials[i++] = tileAt(world, x, y);
+    }
+    lastTiles = { world, open, revision, left, right, top, bottom, materials };
+    return lastTiles;
   }
 
   function oreOpacityAt(world, player, tx, ty) {
@@ -2759,7 +2791,7 @@ export function createRenderer(canvas) {
 
   const lightOverlayChannel = (channel) => Math.round(128 + channel / 2);
 
-  function shadeUnderground(world, player, { left, right, top, bottom }, overview, darkness, aligned) {
+  function shadeUnderground(world, player, { left, right, top, bottom, materials }, overview, darkness, aligned) {
     const width = right - left;
     const height = bottom - top;
     if (width <= 0 || height <= 0) return;
@@ -2790,12 +2822,13 @@ export function createRenderer(canvas) {
     }
     const shadowClip = allWall ? null : new Path2D();
     let hasShadow = allWall;
+    let colorLeft = right, colorRight = left, colorTop = bottom, colorBottom = top;
     const nightTerrainLight = 1 - clamp(darkness, 0, 1) * .68;
     for (let x = left; x < right; x++) {
       let pixel = (x - left) * 4;
       let shadowTop = null;
       for (let y = top; y < bottom; y++, pixel += width * 4) {
-        const material = tileAt(world, x, y);
+        const material = materials[(x - left) * height + y - top];
         const wall = !inTemple && y >= firstCaveRows[x];
         if (shadowClip) {
           if (material || wall) {
@@ -2842,13 +2875,18 @@ export function createRenderer(canvas) {
         colorLightPixels.data[pixel + 1] = lightOverlayChannel(color.g);
         colorLightPixels.data[pixel + 2] = lightOverlayChannel(color.b);
         colorLightPixels.data[pixel + 3] = Math.round(color.strength * 135);
-        if (!overview) atmosphere.grade(colorLightPixels.data, pixel);
+        if (!overview && !economy) atmosphere.grade(colorLightPixels.data, pixel);
+        if (colorLightPixels.data[pixel + 3]) {
+          colorLeft = Math.min(colorLeft, x);
+          colorRight = Math.max(colorRight, x + 1);
+          colorTop = Math.min(colorTop, y);
+          colorBottom = Math.max(colorBottom, y + 1);
+        }
       }
       if (shadowTop !== null) {
         shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (bottom - shadowTop) * TILE);
       }
     }
-    colorLightCtx.putImageData(colorLightPixels, 0, 0);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     if (hasShadow) {
@@ -2858,14 +2896,19 @@ export function createRenderer(canvas) {
       ctx.drawImage(lightCanvas, left * TILE, top * TILE, width * TILE, height * TILE);
       ctx.restore();
     }
-    ctx.globalCompositeOperation = "overlay";
-    ctx.drawImage(
-      colorLightCanvas,
-      left * TILE,
-      top * TILE,
-      width * TILE,
-      height * TILE,
-    );
+    if (colorLeft < colorRight) {
+      // Overlay blending reads the destination. Limit it to the actual
+      // sources plus a tile for bilinear interpolation at their edges.
+      if (colorRight - colorLeft + 2 < width || colorBottom - colorTop + 2 < height) {
+        ctx.beginPath();
+        ctx.rect((colorLeft - 1) * TILE, (colorTop - 1) * TILE,
+          (colorRight - colorLeft + 2) * TILE, (colorBottom - colorTop + 2) * TILE);
+        ctx.clip();
+      }
+      colorLightCtx.putImageData(colorLightPixels, 0, 0);
+      ctx.globalCompositeOperation = "overlay";
+      ctx.drawImage(colorLightCanvas, left * TILE, top * TILE, width * TILE, height * TILE);
+    }
     ctx.restore();
   }
 
@@ -3026,8 +3069,8 @@ export function createRenderer(canvas) {
         if (east) fillAtmosphereSeam(left + width - east, east, fadeTop, eastTop, camera.height, r, g, b, alpha);
       };
       if (tint.alpha > 0) {
-        ctx.globalCompositeOperation = "overlay";
-        band(tint.r, tint.g, tint.b, tint.alpha * gradeStrength);
+        ctx.globalCompositeOperation = economy ? "source-over" : "overlay";
+        band(tint.r, tint.g, tint.b, tint.alpha * gradeStrength * (economy ? .46 : 1));
       }
       if (nightAlpha > 0) {
         ctx.globalCompositeOperation = "source-over";
@@ -3333,7 +3376,7 @@ export function createRenderer(canvas) {
   }
 
   function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers) {
-    const { left, right, top, bottom } = bounds;
+    const { left, right, top, bottom, materials } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple && !overview) {
       drawSwell(ctx,camera,reducedMotion?0:time,conditions.rain??0);
@@ -3356,10 +3399,10 @@ export function createRenderer(canvas) {
       const base = aligned ? terrainBase : (shakeTerrain ??= createTerrainCache(canvas, paintTerrain));
       wallCached = base(ctx, world, bounds);
     }
-    const recordTile = castShadow && atmosphere.begin(world, bounds);
+    const recordTile = !economy && castShadow && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
-        const material = tileAt(world, x, y);
+        const material = materials[(x - left) * (bottom - top) + y - top];
         if (recordTile) recordTile(x, y, material);
         const ore = ORE_MATERIALS.has(material);
         if (!inTemple && !world.harvested.has(CORAL_OPEN_ID) &&
@@ -3433,7 +3476,7 @@ export function createRenderer(canvas) {
       }
     }
 
-    if (castShadow) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
+    if (recordTile) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
     if (!inTemple && !overview) {
       desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
       drawMarbleRoad(ctx, camera, world);
@@ -5240,7 +5283,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.filter = "saturate(0.32) contrast(1.08) brightness(0.92)";
       }
 
-      if (!overview && creatureLayer && spec && compactSprites.has(mob.kind)) {
+      if (!overview && !economy && creatureLayer && spec && compactSprites.has(mob.kind)) {
         creatureLayer.begin();
         paintBody(mob, caveEnemy, creatureLayer.brush, spriteRect, spritePolygon);
         creatureLayer.finish(spriteLight(world, mob.x, mob.y + spec.centerY, conditions, surfaceLight, caveLight));
@@ -5622,16 +5665,18 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
   }
 
-  function drawInkSplat(cx, cy, baseR, splat) {
-    const step = Math.max(2, Math.round(baseR / 13));
-    const snap = (v) => Math.round(v / step) * step;
-    const ox = snap(cx);
-    const oy = snap(cy);
+  // The shape is fixed for the lifetime of a splat. Only its drips
+  // advance. A resize or zoom can change both the snapped origin and size.
+  const inkBodies = new WeakMap();
+  function inkBody(splat, ox, oy, baseR, step, snap) {
+    const cached = inkBodies.get(splat);
+    if (cached && cached.economy === economy && cached.ox === ox && cached.oy === oy && cached.baseR === baseR) return cached.path;
     const maxCells = Math.ceil((baseR * 1.35) / step);
 
-    ctx.beginPath();
+    const path = new Path2D();
     // Pixel-stepped organic star-splatter body.
     for (let gy = -maxCells; gy <= maxCells; gy++) {
+      let start;
       for (let gx = -maxCells; gx <= maxCells; gx++) {
         const px = gx * step;
         const py = gy * step;
@@ -5642,10 +5687,20 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           0.26 * Math.sin(ang * 5 + noise(1, splat.seed) * 6) +
           0.18 * Math.cos(ang * 3 - noise(2, splat.seed) * 6) +
           0.12 * (noise(gx + 20, gy + 20, splat.seed) - 0.5);
-        if (dist <= baseR * lobe) {
-          ctx.rect(ox + px, oy + py, step, step);
+        // Preserve subpixel antialiasing at full detail.
+        if (!economy) {
+          if (dist <= baseR * lobe) path.rect(ox + px, oy + py, step, step);
+          continue;
+        }
+        // A row of adjacent pixels has one silhouette. Keep holes in the
+        // irregular outline but avoid hundreds of internal path edges.
+        if (dist <= baseR * lobe) start ??= px;
+        else if (start !== undefined) {
+          path.rect(ox + start, oy + py, px - start, step);
+          start = undefined;
         }
       }
+      if (start !== undefined) path.rect(ox + start, oy + gy * step, (maxCells + 1) * step - start, step);
     }
 
     // Pixel-stepped radiating splatter streaks and flung droplets.
@@ -5659,13 +5714,23 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         const sx = ox + snap(cos * d);
         const sy = oy + snap(sin * d);
         const w = d < start + (len - start) * 0.45 ? step * 2 : step;
-        ctx.rect(sx, sy, w, w);
+        path.rect(sx, sy, w, w);
       }
       const dropDist = len + baseR * (0.24 + noise(k + 17, splat.seed) * 0.28);
       const dropS = noise(k + 21, splat.seed) > 0.5 ? step * 2 : step;
-      ctx.rect(ox + snap(cos * dropDist), oy + snap(sin * dropDist), dropS, dropS);
+      path.rect(ox + snap(cos * dropDist), oy + snap(sin * dropDist), dropS, dropS);
     }
 
+    inkBodies.set(splat, { ox, oy, baseR, path, economy });
+    return path;
+  }
+
+  function drawInkSplat(cx, cy, baseR, splat) {
+    const step = Math.max(2, Math.round(baseR / 13));
+    const snap = (v) => Math.round(v / step) * step;
+    const ox = snap(cx);
+    const oy = snap(cy);
+    const path = new Path2D(inkBody(splat, ox, oy, baseR, step, snap));
     // Pixel-stepped vertical ink drips.
     const age = Math.max(0, (splat.duration ?? 7) - splat.time);
     for (let d = 0; d < 3; d++) {
@@ -5675,12 +5740,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         baseR * (0.55 + noise(d + 9, splat.seed) * 0.6) + Math.min(age, 3) * baseR * 0.16,
       );
       for (let y = 0; y < dripLen; y += step) {
-        ctx.rect(dripX, dripTop + y, step, step);
+        path.rect(dripX, dripTop + y, step, step);
       }
-      ctx.rect(dripX - Math.floor(step / 2), dripTop + dripLen, step * 2, step * 2);
+      path.rect(dripX - Math.floor(step / 2), dripTop + dripLen, step * 2, step * 2);
     }
 
-    ctx.fill();
+    ctx.fill(path);
 
     // Wet-ink pixel sheen highlights matching the squid ink bubbles (drawn without outer shadow).
     ctx.save();
@@ -5695,13 +5760,39 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
   }
 
+  let inkLayer, inkBrush, inkStamp, inkWidth, inkHeight;
+  let inkHits = [];
   function inkOverlay(camera, player) {
     const splats = player?.inkSplats;
     if (!splats?.length) return;
+    if (!economy && !player.downed) return paintInk(camera, splats);
+
+    // A downed player's ink clock stops. Reuse the blurred result until
+    // a drip advances or a new hit lands, even while the camera moves.
+    const stamp = Math.floor(splats[0].time * 16);
+    if (stamp !== inkStamp || inkWidth !== camera.width || inkHeight !== camera.height ||
+        inkLayer.width !== canvas.width || inkLayer.height !== canvas.height ||
+        splats.length !== inkHits.length || splats.some((hit, i) => hit !== inkHits[i])) {
+      inkLayer ??= canvas.ownerDocument.createElement("canvas");
+      if (inkLayer.width !== canvas.width) inkLayer.width = canvas.width;
+      if (inkLayer.height !== canvas.height) inkLayer.height = canvas.height;
+      inkWidth = camera.width;
+      inkHeight = camera.height;
+      inkBrush ??= inkLayer.getContext("2d");
+      inkBrush.setTransform(canvas.width / inkWidth, 0, 0, canvas.height / inkHeight, 0, 0);
+      inkBrush.clearRect(0, 0, inkWidth, inkHeight);
+      paintLayer(inkBrush, () => paintInk(camera, splats));
+      inkStamp = stamp;
+      inkHits = splats.slice();
+    }
+    ctx.drawImage(inkLayer, 0, 0, inkWidth, inkHeight);
+  }
+
+  function paintInk(camera, splats) {
     const span = Math.min(camera.width, camera.height);
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
-    ctx.shadowBlur = Math.max(6, Math.round(canvas.height * 0.018));
+    ctx.shadowBlur = economy ? 0 : Math.max(6, Math.round(canvas.height * 0.018));
     ctx.shadowOffsetX = Math.max(2, Math.round(canvas.height * 0.006));
     ctx.shadowOffsetY = Math.max(3, Math.round(canvas.height * 0.008));
     for (const splat of splats) {
@@ -5766,6 +5857,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   }
 
   function draw({
+    renderLoad = 0,
     tossPath,
     world,
     player,
@@ -5819,6 +5911,16 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     lastParallaxCamX = camera.x;
     const scale = canvas.width / camera.width;
     const overview = scale <= 0.25;
+    economy = renderLoad > 1;
+    let reflection;
+    const buffered = renderLoad > 0 && !inTemple && scale >= .6 && scale <= 1.5;
+    // Refresh by animation time, staggered by half a period. Panning is
+    // applied every frame, including on slower displays.
+    const sceneryTime = (worldTime ?? time) * (economy ? 10 : 15);
+    if (economy && scale === 1 && camera.height === canvas.height) {
+      // Keep pixel-art edges and the normal terrain cache during camera shake.
+      shake = { x: Math.round(shake.x), y: Math.round(shake.y) };
+    }
     ctx.setTransform(scale, 0, 0, canvas.height / camera.height, 0, 0);
     const surface = (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
     const aligned = scale === 1 && camera.height === canvas.height &&
@@ -5854,11 +5956,23 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.rect(-32, -32, camera.width + 64, Math.max(0, lowerCeilY - Math.round(camera.y) + 32));
         ctx.clip();
       }
-      sky(camera, skySurface, time, conditions, reducedMotion);
+      if (buffered && skySurface > 0) {
+        reflection = skyLayer(ctx, world, camera, skySurface, null, Math.floor(sceneryTime),
+          (brush, view, horizon) => paintLayer(brush, () => {
+            sky(view, horizon, time, conditions, reducedMotion);
+            // The wrap width and camera must match the buffered stars.
+            starlight(view, horizon, time, conditions, reducedMotion);
+          }));
+        // Near clouds move one pixel per camera pixel. Keeping them in the
+        // distant sky makes them jump on every refresh while running.
+        cloudLayer(ctx, world, camera, skySurface, null, Math.floor(sceneryTime + .25),
+          (brush, view, horizon) => paintLayer(brush, () =>
+            drawSkyBanks(brush, rect, view, horizon, reducedMotion ? 0 : time, conditions)));
+      } else sky(camera, skySurface, time, conditions, reducedMotion);
       if (!inTemple && !overview) drawFarIsland(ctx, rect, camera.width, surface,
         (camera.x + camera.width / 2) / TILE - WEST_EXTENSION, reducedMotion ? 0 : worldTime ?? time, conditions);
       // Keep star halos behind every world layer so they cannot shine through blocks.
-      starlight(camera, skySurface, time, conditions, reducedMotion);
+      if (!reflection) starlight(camera, skySurface, time, conditions, reducedMotion);
       if (!inTemple) desertHorizon(ctx,camera,conditions.night);
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
@@ -5903,7 +6017,16 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         }
         ctx.restore();
       } else {
-        ocean(camera, surface, time, conditions, backdrop, reducedMotion || overview ? 0 : worldTime ?? time);
+        const sighting = reducedMotion || overview ? 0 : worldTime ?? time;
+        if (buffered && backdrop) {
+          // Stagger these two repaints rather than paying for both together.
+          seaLayer(ctx, world, camera, surface, backdrop, Math.floor(sceneryTime + .5),
+            (brush, view, horizon) => paintLayer(brush, () => {
+              const full = new Path2D();
+              full.rect(0, Math.max(0, horizon), view.width, view.height);
+              ocean(view, horizon, time, conditions, full, sighting);
+            }));
+        } else ocean(camera, surface, time, conditions, backdrop, sighting);
       }
     }
     if (!inTemple && water && !overview) drawBlueWater(ctx,camera,surface,water,reducedMotion?0:time);
@@ -6177,7 +6300,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
 
     oceanEffects({ world, player, camera, surface, water, time, elapsed: elapsed ?? time, conditions, shake,
-      reducedMotion, playerArrows, enabled: !overview && !inTemple });
+      reducedMotion, playerArrows, reflection, economy, enabled: !overview && !inTemple });
     if (!inTemple) {
       rain(world, camera, surface, time, conditions);
       shadeAtmosphere(camera, conditions, time,

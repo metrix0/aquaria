@@ -65,12 +65,12 @@ export function sunlitClips(world, camera, surface) {
 
 // A seamless, world-anchored field. Two crossing wave trains bend each
 // other's crests. Calculate one repeat, then attenuate each copy with depth.
-function createCaustics(canvas) {
+function createCaustics(canvas, step = 1) {
   const tile = canvas.ownerDocument.createElement("canvas");
-  tile.width = PERIOD;
-  tile.height = SUNLIT_DEPTH;
+  tile.width = PERIOD / step;
+  tile.height = SUNLIT_DEPTH / step;
   const paint = tile.getContext("2d");
-  const pixels = paint.createImageData?.(PERIOD, SUNLIT_DEPTH);
+  const pixels = paint.createImageData?.(tile.width, tile.height);
   if (pixels) {
     for (let i = 0; i < pixels.data.length; i += 4) {
       pixels.data[i] = 182;
@@ -97,7 +97,7 @@ function createCaustics(canvas) {
     const data = pixels.data;
     const first = (31 - Math.clz32(needed & -needed)) * TILE;
     const end = (32 - Math.clz32(needed)) * TILE;
-    for (let x = first; x < end; x++) {
+    for (let x = first; x < end; x += step) {
       const u = x * TAU / PERIOD;
       const phase = Math.fround(u * 7 + .8 * Math.sin(u * 3 + t) + .45 * Math.sin(u * 9 - t * .8));
       phaseSin[x] = Math.sin(phase);
@@ -105,44 +105,59 @@ function createCaustics(canvas) {
       bend[x] = 1.4 * Math.sin(u * 4 - t * .6) + .5 * Math.sin(u * 9 + t);
     }
     const rows = 112;
-    for (let y = 0; y < rows; y++) {
+    for (let y = 0; y < rows; y += step) {
       const v = y * TAU / rows;
       const drift = 1.1 * Math.sin(2 * v + t * .7) + .45 * Math.sin(5 * v - t);
       const cross = 4 * v + .6 * Math.sin(v - t * .8);
       // sin(column + row) needs only two products per pixel.
       const row = drift + v + t * .4;
       const rowSin = Math.sin(row), rowCos = Math.cos(row);
-      for (let x = first; x < end; x++) {
+      for (let x = first; x < end; x += step) {
         const a = phaseSin[x] * rowCos + phaseCos[x] * rowSin;
         const b = Math.sin(cross + bend[x] + a * .65 - t * .55);
         const ridge = 255 * Math.max(0, 1 - Math.abs(a + b * .87) * 4);
         for (let depth = y; depth < SUNLIT_DEPTH; depth += rows) {
-          const i = (depth * PERIOD + x) * 4;
+          const i = (depth * tile.width + x) * (4 / step);
           data[i + 3] = ridge * falloff[depth];
         }
       }
     }
-    paint.putImageData(pixels, 0, 0, first, 0, end - first, SUNLIT_DEPTH);
+    paint.putImageData(pixels, 0, 0, first / step, 0, (end - first) / step, tile.height);
     return tile;
   };
 }
 
 // Use a single snapshot for all displaced strips. Reading directly from
 // the destination for every strip can feed already shifted pixels back in.
-function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake, reducedMotion, world, playerArrows }, time) {
+function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake, reducedMotion, world, playerArrows, reflection, economy }, time) {
   const { width, height } = camera;
   const reflected = Math.min(48, Math.floor(surface / 2), Math.floor(height - surface));
   const blasts = world.pirates?.blasts ?? [];
   const burst = fx => fx.spellFx === "firebolt" || fx.spellFx === "tidal-pulse";
-  const impacts = !reducedMotion && (blasts.length || playerArrows.some(burst));
+  function visible(fx, radius) {
+    const x = Math.round(fx.x) - Math.round(camera.x);
+    const y = Math.round(fx.y) - Math.round(camera.y);
+    return x >= -radius && x <= width + radius && y >= -radius && y <= height + radius &&
+      inWater(world, fx.x, fx.y);
+  }
+  const impacts = !reducedMotion && (
+    blasts.some(fx => fx.age < fx.life && visible(fx, 42)) ||
+    playerArrows.some(fx => burst(fx) && fx.life > 0 && visible(fx, fx.radius))
+  );
   if (reducedMotion ? reflected <= 0 : surface <= -SUNLIT_DEPTH && !impacts) return;
   const sx = canvas.width / width, sy = canvas.height / height;
-  if (snapshot.width !== canvas.width) snapshot.width = canvas.width;
-  if (snapshot.height !== canvas.height) snapshot.height = canvas.height;
-  const start = impacts ? 0 : Math.max(0, Math.floor((surface + shake.y - 96) * sy));
-  const end = impacts ? canvas.height : Math.min(canvas.height, Math.ceil((surface + shake.y + SUNLIT_DEPTH) * sy));
-  if (end <= start) return;
-  snapshot.getContext("2d").drawImage(canvas, 0, start, canvas.width, end - start, 0, start, canvas.width, end - start);
+  // Avoid forcing the GPU to finish the scene mid-frame under load.
+  // Reuse the sky for the reflected bands. Impacts still sample the live scene.
+  if (economy && !impacts && reflected <= 0) return;
+  const reuse = economy && !impacts && reflection;
+  if (!reuse) {
+    if (snapshot.width !== canvas.width) snapshot.width = canvas.width;
+    if (snapshot.height !== canvas.height) snapshot.height = canvas.height;
+    const start = impacts ? 0 : Math.max(0, Math.floor((surface + shake.y - 96) * sy));
+    const end = impacts ? canvas.height : Math.min(canvas.height, Math.ceil((surface + shake.y + SUNLIT_DEPTH) * sy));
+    if (end <= start) return;
+    snapshot.getContext("2d").drawImage(canvas, 0, start, canvas.width, end - start, 0, start, canvas.width, end - start);
+  }
   const copy = (x, y, w, h, dx, dy) => ctx.drawImage(snapshot,
     (x + shake.x) * sx, (y + shake.y) * sy, w * sx, h * sy, dx, dy, w, h);
 
@@ -159,7 +174,10 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
       const shift = Math.round(wave * (.6 + d * .06) * (1 + conditions.rain * .5));
       const fade = (1 - d / 48) ** 2;
       ctx.globalAlpha = .38 * fade * (.8 + .2 * Math.sin(d * 2 + time * 3));
-      ctx.drawImage(snapshot, shake.x * sx, (surface + shake.y - d * 2 - 4) * sy,
+      const y = surface - d * 2 - 4;
+      if (reuse) ctx.drawImage(reflection.layer, -reflection.x, y - reflection.y,
+        width, 4, shift, -d - 2, width, 2);
+      else ctx.drawImage(snapshot, shake.x * sx, (y + shake.y) * sy,
         canvas.width, 4 * sy, shift, -d - 2, width, 2);
       if (Number.isFinite(bodyX)) {
         const glint = oceanWave(phase + bodyX + d * 23, time);
@@ -169,7 +187,7 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
     }
     ctx.restore();
   }
-  if (reducedMotion) return;
+  if (reducedMotion || reuse) return;
 
   // Refract sparse bands by a single game pixel, leaving silhouettes legible.
   const top = Math.max(0, -surface);
@@ -180,12 +198,12 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
     copy(0, y, width, 2, Math.sign(wave), y);
   }
 
+  if (!impacts) return;
   // Displace only the advancing ring, keeping the center and aim markers stable.
   function pressureFront(fx, progress, radius) {
     const x = Math.round(fx.x) - Math.round(camera.x);
     const y = Math.round(fx.y) - Math.round(camera.y);
-    if (progress >= 1 || x < -radius || x > width + radius || y < -radius || y > height + radius ||
-        !inWater(world, fx.x, fx.y)) return;
+    if (progress >= 1 || !visible(fx, radius)) return;
     const r = Math.round(radius * Math.sqrt(progress));
     ctx.globalAlpha = .78 * (1 - progress);
     for (let dy = -r; dy <= r; dy += 3) {
@@ -253,6 +271,7 @@ function drawWake(ctx, ripples, camera, surface, time, world) {
 export function createOceanEffects(canvas, ctx) {
   const snapshot = canvas.ownerDocument.createElement("canvas");
   const texture = createCaustics(canvas);
+  let coarseTexture;
   const updateWake = createSwimmerWake();
   let sunlight;
   return function draw(frame) {
@@ -274,15 +293,18 @@ export function createOceanEffects(canvas, ctx) {
       const { open, floor, columns } = sunlight;
       // A scaled or subpixel clip can sample across column boundaries.
       const aligned = camera.width === canvas.width && Number.isInteger(frame.shake.x);
-      const tile = (open || floor) && texture(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1);
+      // Sample the moving light field more sparsely under pressure. Keep
+      // the world-space period, temporal rate and floor-edge masks intact.
       const light = oceanLight(conditions);
+      const field = frame.economy ? (coarseTexture ??= createCaustics(canvas, 2)) : texture;
+      const tile = light && (open || floor) && field(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1);
       const start = -(Math.round(camera.x) % PERIOD);
       function project(clip, opacity, rule = "nonzero") {
         if (!clip || !tile || !opacity) return;
         ctx.save();
         ctx.clip(clip, rule);
         ctx.globalAlpha = opacity * light;
-        for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x, surface);
+        for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x, surface, PERIOD, SUNLIT_DEPTH);
         ctx.restore();
       }
       project(open, .13);

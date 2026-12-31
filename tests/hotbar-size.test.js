@@ -24,6 +24,20 @@ test('new inventories have six slots', () => {
   assert.equal(inventory.hotbar.length, HOTBAR_SIZE);
   assert.equal(inventory.hotbar[5], null);
 });
+
+test('item counts include the sixth slot and follow changes in both containers', () => {
+  const inventory = new Inventory({
+    hotbar: [null, null, null, null, null, { id: 'kelp', count: 3 }],
+    backpack: [{ id: 'wood', count: 1 }, null, { id: 'kelp', count: 2 }],
+  });
+  assert.equal(inventory.count('kelp'), 5);
+  inventory.spend('kelp', 4);
+  assert.equal(inventory.count('kelp'), 1);
+  inventory.consume(inventory.hotbar, 5, 1);
+  assert.equal(inventory.count('kelp'), 0);
+  assert.equal(inventory.count('wood'), 1);
+});
+
 test('automatic additions skip an empty sixth slot but manual moves still work', () => {
   const inventory = new Inventory({
     hotbar: ['sand', 'stone', 'wood', 'copper', 'iron'].map(id => ({ id, count: 1 })),

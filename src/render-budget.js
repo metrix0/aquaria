@@ -1,0 +1,65 @@
+// Measure actual presentation gaps as well as CPU time. Compositing may
+// finish after draw() returns, particularly on software-rendered canvases.
+export function createRenderBudget() {
+  let level = 0, misses = 0, spare = 0;
+  const target = 1000 / 60;
+  return function sample(interval, work, playing) {
+    if (!playing || interval > 500 || interval <= 0) {
+      misses = spare = 0;
+    } else if (interval > target * 1.25 || work > target * .95) {
+      spare = Math.max(0, spare - 12);
+      // Four consecutive misses or recurring stalls in a run of otherwise
+      // smooth frames both warrant a lower rendering cost.
+      misses += 12;
+      if (misses >= 40) {
+        level = Math.min(2, level + 1);
+        spare = misses = 0;
+      }
+    } else {
+      misses = Math.max(0, misses - 1);
+      // Leave enough headroom to restore the extra passes without bouncing
+      // between settings while the camera is near a busy shoreline.
+      if (level && work < target * .55) spare++;
+      else spare = Math.max(0, spare - 2);
+      if (spare >= 180) {
+        level = Math.max(0, level - 1);
+        spare = 0;
+      }
+    }
+    return level;
+  };
+}
+
+// Only the distant scenery is buffered. The current water silhouette clips
+// the result on every frame, so edits and the tide never wait for a repaint.
+export function createSceneryLayer(canvas, parallax) {
+  const padX = 12, padY = 32;
+  let layer, brush, last;
+  return function draw(ctx, world, camera, surface, clip, stamp, paint) {
+    const width = Math.ceil(camera.width) + 2 * padX;
+    const height = Math.ceil(camera.height) + 2 * padY;
+    const offset = () => Math.round((last.x - camera.x) * parallax);
+    if (last?.stamp !== stamp || last?.world !== world || layer.width !== width || layer.height !== height ||
+        Math.abs(offset()) > padX || Math.abs(surface - last.surface) > padY) {
+      layer ??= canvas.ownerDocument.createElement('canvas');
+      if (layer.width !== width) layer.width = width;
+      if (layer.height !== height) layer.height = height;
+      brush ??= layer.getContext('2d');
+      brush.clearRect(0, 0, width, height);
+      const view = { x: camera.x - padX, y: camera.y - padY, width, height, inset: padX };
+      paint(brush, view, surface + padY);
+      last = { stamp, world, x: camera.x, surface };
+    }
+    ctx.save();
+    if (clip) ctx.clip(clip);
+    else {
+      ctx.beginPath();
+      ctx.rect(0, 0, camera.width, surface);
+      ctx.clip();
+    }
+    const x = offset() - padX, y = surface - last.surface - padY;
+    ctx.drawImage(layer, x, y);
+    ctx.restore();
+    return { layer, x, y };
+  };
+}

@@ -5,6 +5,7 @@ import { receiveCreatureHealth, receiveCreatureDefeat, pruneCreatureHealth } fro
 import { foodYield } from '../gameplay/scholar.js';
 import { guardReady } from '../gameplay/starter-passives.js';
 import { takeDamage } from '../gameplay/player.js';
+import { MAX_INK_SPLATS } from '../gameplay/enemies/squid.js';
 import { wakeMimic } from '../gameplay/enemies/mimic.js';
 import { spawnEnemyNear } from '../gameplay/enemy-spawner.js';
 import { ringBelfry } from '../gameplay/leviathan-belfry.js';
@@ -62,6 +63,8 @@ export function createCombatSync(room, hosting, game) {
   const sentMobs = new WeakMap();
   const refreshGroups = new WeakMap();
   let nextGroup = 0, refreshGroup = 0;
+  let rosterSeq = 0, roster = [];
+  const rosterAcks = new Set();
   let snapshotRequested = false;
   function queueSoul(reward) {
     if (!reward || !validId(reward.id) || !['lesser','greater'].includes(reward.type)) return;
@@ -157,6 +160,7 @@ export function createCombatSync(room, hosting, game) {
       players.push(shadow);
     }
     for (const id of shadows.keys()) if (!roomPeers.has(id)) shadows.delete(id);
+    for (const id of rosterAcks) if (!roomPeers.has(id)) rosterAcks.delete(id);
     world.combatTargets = players;
   }
 
@@ -188,6 +192,19 @@ export function createCombatSync(room, hosting, game) {
         else { const {expires,...payload}=event; send(payload); }
       }
     }
+  }
+
+  // A roster is reusable only after every current guest has confirmed the
+  // exact list. Old clients and lost acknowledgements keep getting full IDs.
+  function rosterPacket(mobs, peers, seq, compact, full) {
+    if (full || !compact || roster.length !== mobs.length || mobs.some((m,i) => m.id !== roster[i])) {
+      roster = mobs.map(m => m.id);
+      rosterSeq = seq;
+      rosterAcks.clear();
+    }
+    if (!compact) return {ids:roster, full};
+    const confirmed = peers.every(peer => rosterAcks.has(peer.id));
+    return confirmed ? {rosterSeq, full} : {rosterSeq, ids:roster, full};
   }
 
   function sendState(now, peers = []) {
@@ -237,7 +254,7 @@ export function createCombatSync(room, hosting, game) {
     const chest=world.items.find(i=>i.id===KRAKEN_CHEST_ID);
     // Projectiles, pirate ship and boss progression are room state too.
     const pirates=world.pirates;
-    send({type:'meta',seq, ...(manifest?{ids:mobs.map(m=>m.id),full}:{}),
+    send({type:'meta',seq, ...(manifest ? rosterPacket(mobs, peers, seq, compact, full) : {}),
       coral:{ marks:[...coralMarksFor(world)], open:world.harvested.has(CORAL_OPEN_ID) },
       gatekeeper:!!world.gatekeeperDefeated, kraken:!!world.krakenDefeated,
       bell:world.harvested.has('leviathan-bell'), chest:chest?copy(chest):null,
@@ -330,6 +347,7 @@ export function createCombatSync(room, hosting, game) {
     if(!msg || typeof msg!=='object' || sender===room.peerId) return;
     if(hosting) {
       if(msg.type==='request') snapshotRequested=true;
+      else if(msg.type==='roster-ack' && msg.rosterSeq===rosterSeq && roomPeers.has(sender)) rosterAcks.add(sender);
       else if(msg.type==='reward-received') {
         if(rewardsToSend.get(msg.key)?.target===sender) rewardsToSend.delete(msg.key);
       }
@@ -385,7 +403,11 @@ export function createCombatSync(room, hosting, game) {
         if(!(guarded && p.guardFlash > 0) && validNumber(f.dx,-1000,1000)&&validNumber(f.dy,-1000,1000)){p.dx=f.dx;p.dy=f.dy;}
         if(f.clearHook)p.hook=null;
         if(f.clearClimb)p.climb=null;
-        if(Array.isArray(f.inkSplats)) (p.inkSplats??=[]).push(...f.inkSplats.slice(0,10));
+        if (Array.isArray(f.inkSplats)) {
+          const splats = p.inkSplats ??= [];
+          splats.push(...f.inkSplats.slice(-MAX_INK_SPLATS));
+          if (splats.length > MAX_INK_SPLATS) splats.splice(0, splats.length - MAX_INK_SPLATS);
+        }
         if(f.fatal)p.health=0;
         game.dirty=true;
       }
@@ -428,12 +450,25 @@ export function createCombatSync(room, hosting, game) {
         if (initialized) announceCoralOpening();
       }
     }
-    if(Array.isArray(msg.ids)) {
+    if (Array.isArray(msg.ids)) {
+      // A reappearing ID may have a delayed state from before its removal.
+      // Keep newer states that arrived ahead of this manifest.
+      if (lastManifestSeq >= 0) for (const id of msg.ids) {
+        if (!manifestIds.has(id) && validId(id) && (versions.get(id) ?? -1) < lastManifestSeq) versions.set(id, lastManifestSeq);
+      }
+      manifestIds = new Set(msg.ids);
+      rosterSeq = Number.isSafeInteger(msg.rosterSeq) ? msg.rosterSeq : 0;
+      if (rosterSeq > 0) send({type:'roster-ack', rosterSeq});
+    }
+    if (Array.isArray(msg.ids) || (rosterSeq > 0 && msg.rosterSeq === rosterSeq)) {
       lastManifestSeq=msg.seq;
-      const ids=manifestIds=new Set(msg.ids);
+      const ids=manifestIds;
       pruneCreatureHealth(world, ids);
       for(let i=world.mobs.length-1;i>=0;i--) if(!ids.has(world.mobs[i].id)&&(versions.get(world.mobs[i].id)??-1)<=msg.seq)world.mobs.splice(i,1);
       if(msg.full) initialized=true;
+    } else if (initialized && Number.isSafeInteger(msg.rosterSeq) && msg.rosterSeq > 0) {
+      // A guest that lost its local roster must not prune using a different list.
+      send({type:'request'});
     }
     if(msg.gatekeeper&&!world.gatekeeperDefeated||msg.kraken&&!world.krakenDefeated)game.dirty=true;
     world.gatekeeperDefeated=!!msg.gatekeeper;

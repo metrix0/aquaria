@@ -64,7 +64,11 @@ export function createSurfaceLight() {
       const ground = groundAt(tx);
       const westGround = groundAt(tx - 1);
       const eastGround = groundAt(tx + 1);
-      for (let y = 0; y < height; y++) {
+      // Above the edge all four neighbors already receive full daylight.
+      // Only the surface and exposed cliff faces can spread light into rock.
+      const edge = Math.min(ground - 1, westGround, eastGround) - top;
+      const limit = Math.min(height, Math.max(ground + 1, westGround, eastGround) - top);
+      for (let y = 0; y < limit; y++) {
         if (
           !hasDaylight(
             world,
@@ -79,7 +83,7 @@ export function createSurfaceLight() {
           continue;
         const index = y * width + x;
         levels[index] = surfaceReach;
-        queue[end++] = index;
+        if (y >= edge) queue[end++] = index;
       }
     }
 

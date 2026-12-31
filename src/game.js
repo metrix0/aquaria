@@ -1,4 +1,5 @@
 import { cityExposure, cityGateItem, openCityGate } from './gameplay/city-gates.js';
+import { createRenderBudget } from './render-budget.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
 import { ensureCrew } from './multiplayer/crew.js';
@@ -1137,6 +1138,7 @@ function resetCameraFraming() {
   camera.crawlSeconds = 0;
 }
 
+let shortViewport = false;
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
   const boss = game.usingTelescope ? null : bosses.encounter;
@@ -1192,7 +1194,7 @@ function updateCamera(dt, snap = false) {
     : Math.max(0, floorLimit, worldRows(world) * TILE - camera.height);
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
-  const above = canvas.clientHeight <= 500 ? .035 : .12;
+  const above = shortViewport ? .035 : .12;
   const verticalLead = kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
     : (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
   const baseY = clamp(centeredY + verticalLead, worldMinY, maxY);
@@ -1204,6 +1206,7 @@ function updateCamera(dt, snap = false) {
 }
 
 function resize() {
+  shortViewport = canvas.clientHeight <= 500;
   const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight);
   canvas.height = ratio < 0.8 ? 420 : ratio > 2.1 ? 330 : 380;
   canvas.width = Math.max(1, Math.round(canvas.height * ratio));
@@ -1303,6 +1306,8 @@ document.querySelector('#pause-account').onclick = document.querySelector('#life
   location.replace('/start/');
 };
 
+const sampleBudget = createRenderBudget();
+let renderLoad = 0;
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
 document.addEventListener('visibilitychange', () => performanceStats.reset());
 const zoneTitle = createZoneTitle(document.getElementById('game'));
@@ -1518,6 +1523,7 @@ function frame(now) {
   const targetMob = aimedMob();
   const drawStart = performance.now();
   renderer.draw({
+    renderLoad,
     tossPath: throwAim && previewToss(game.world,game.player,{
       x:camera.x+throwAim.x*camera.width, y:camera.y+throwAim.y*camera.height,
     }),
@@ -1532,6 +1538,7 @@ function frame(now) {
     caveShadowsHidden, chests: game.chests, openChestId: ui.openChestId(), shake, drowning,
   });
   const drawEnd = performance.now();
+  renderLoad = sampleBudget(elapsed * 1000, drawEnd - frameStart, playing);
   telescopeOverlay.sync(game, {
     time: reducedMotion ? 0 : time,
     night: conditions?.night ?? 0,

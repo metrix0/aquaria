@@ -122,6 +122,78 @@ test('distant refresh is staggered across roster churn without delaying combat o
   assert.ok(messages.filter(m => m.type === 'state').every(m => m.mobs));
 });
 
+test('unchanged rosters require confirmation from every guest and recover from lost and stale packets', () => {
+  const host = createGame(), guest = createGame(), packets = [], replies = [];
+  const a = createCombatSync({peerId:'host', sendCombat:m => packets.push(m)}, true, host);
+  const b = createCombatSync({peerId:'guest', sendCombat:m => replies.push(m)}, false, guest);
+  const peer = {...guest.player, id:'guest', seenAt:1, combatRows:true};
+  const other = {...peer, id:'other'};
+  let now = 0;
+  function frame(peers = [peer]) {
+    packets.length = replies.length = 0;
+    a.prepare(peers, .016);
+    a.tick(now += 1000, .016, peers);
+    for (const m of packets) b.receive('host', m);
+    return packets.find(m => m.type === 'meta');
+  }
+  const first = frame();
+  const lost = replies[0];
+  assert.equal(lost.type, 'roster-ack');
+  assert.deepEqual(frame().ids, first.ids);
+  a.receive('guest', replies[0]);
+  const shared = frame();
+  assert.equal(shared.ids, undefined);
+  assert.equal(shared.rosterSeq, first.rosterSeq);
+  assert.ok(JSON.stringify(shared).length < JSON.stringify(first).length / 4);
+
+  // Older guests that support rows but never acknowledge still get the list.
+  assert.deepEqual(frame([peer, other]).ids, first.ids);
+  assert.deepEqual(frame([peer, other]).ids, first.ids);
+  const removed = host.world.mobs.pop();
+  const changed = frame();
+  assert.ok(!changed.ids.includes(removed.id));
+  assert.ok(!guest.world.mobs.some(m => m.id === removed.id));
+  a.receive('guest', lost);
+  assert.deepEqual(frame().ids, changed.ids);
+  a.receive('guest', replies[0]);
+  b.receive('host', first);
+  assert.equal(frame().ids, undefined);
+  assert.deepEqual(replies, []);
+
+  // A request always overrides a confirmed list, even before the next tick.
+  a.receive('guest', {type:'request'});
+  const retry = frame();
+  assert.ok(retry.full);
+  assert.deepEqual(retry.ids, changed.ids);
+  assert.deepEqual(replies, []);
+  b.receive('host', {...shared, seq:retry.seq+1});
+  assert.deepEqual(replies, [{type:'request'}]);
+});
+
+test('reappearing IDs ignore states from before their last confirmed absence', () => {
+  const guest = createGame();
+  const fish = guest.world.mobs.find(m => m.kind === 'fish');
+  const sync = createCombatSync({peerId:'guest', sendCombat() {}}, false, guest);
+  const meta = (seq, ids, rosterSeq = seq) => sync.receive('host', {type:'meta', seq, ids, rosterSeq});
+  const state = (seq, health) => sync.receive('host', {type:'state', seq, mobs:[{...fish, health}]});
+  meta(1, [fish.id]);
+  state(1, 1);
+  meta(3, []);
+  meta(5, undefined, 3);
+  meta(7, [fish.id]);
+  state(2, 0);
+  state(4, 0);
+  assert.equal(guest.world.mobs.length, 0);
+  state(6, 1.5);
+  assert.equal(guest.world.mobs[0].health, 1.5);
+
+  meta(8, []);
+  state(10, 2);
+  meta(11, [fish.id]);
+  state(9, 1);
+  assert.equal(guest.world.mobs[0].health, 2);
+});
+
 test('combat targeting keeps locks, active priority, ties and fallback order', () => {
   const player = { x:0, y:0, height:20, health:100, godMode:true, netPeerId:'host' };
   const a = {...player, godMode:false, netPeerId:'a', x:-10};
@@ -298,4 +370,13 @@ test('crew turns share the host coral gate, survive retries, and reach late pass
   for (const [id,msg] of messages) passenger.receive(id, msg);
   assert.equal(open(late), true);
   assert.equal(late.effects.length, 0);
+});
+
+test('consecutive squid hits keep the same ten most recent splats as local combat', () => {
+  const { guest, b } = harness();
+  for (let i = 0; i < 4; i++) {
+    const inkSplats = Array.from({ length: 4 }, (_, j) => ({ seed: 4 * i + j, time: 7 }));
+    b.receive('host', { type: 'player', target: 'guest', seq: 100 + i, fields: { inkSplats } });
+  }
+  assert.deepEqual(guest.player.inkSplats.map(s => s.seed), [6,7,8,9,10,11,12,13,14,15]);
 });

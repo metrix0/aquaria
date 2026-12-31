@@ -8,6 +8,7 @@ import { stepSeaEnemy } from './sea-shared.js';
 
 const paintColors = ['#07080d', '#0d1017', '#141821'];
 const INK_EFFECT_DURATION = 7;
+export const MAX_INK_SPLATS = 10;
 
 export const squidSpec = {
   name: 'reef squid',
@@ -169,8 +170,7 @@ export function stepInkBubble(world, player, bubble, dt, time, effects) {
         });
       }
 
-      // 'while' garante o limite de 10 mesmo adicionando várias de uma vez
-      while (player.inkSplats.length > 10) player.inkSplats.shift();
+      if (player.inkSplats.length > MAX_INK_SPLATS) player.inkSplats.splice(0, player.inkSplats.length - MAX_INK_SPLATS);
     }
     if ((player.hurt ?? 0) <= 0) {
       player.hurt = 0.9;

@@ -98,25 +98,31 @@ export function pruneCreatureHealth(world, ids) {
   }
 }
 
-const fields = [
-  'windup', 'attackTimer', 'cooldown', 'dash', 'shock', 'flee', 'biteTimer', 'biteFlash',
-  'minerSwing', 'spearThrust', 'clawSlash', 'tongue', 'slamFlash', 'cleaveTimer',
-  'webCooldown', 'wasInSolid', 'aggroTimer', 'burstCount', 'venomIn', 'awakened',
-  'cultAggro', 'engaged', 'pufferState', 'airborne', 'naturalBreach', 'breachingUp',
-  'attackMode', 'gatePhase', 'gateKind', 'gateEnraged', 'enraged', 'stance',
-  'territoryWarning', 'strikeImpact', 'grabbing', 'deathImploded', 'parasiteMode', 'parasiteAttack',
-  'leaping', 'rageCast', 'battleTemper', 'counterTime', 'counterFlash', 'markArmed', 'beastDrinkTime',
-  'feastSelecting', 'orbWindup', 'waveWindup', 'blinkFlash', 'pendingBurst',
-  'ghostAttack', 'ghostTimer', 'ghostSummonSerial', 'atHelm', 'respawn', 'health',
-];
-
-function snapshot(mob, near) {
-  const state = { kind: kindFor(mob), near, devour: mob.devour?.phase };
-  for (const field of fields) state[field] = mob[field];
+// Capture the same state on every tick without building a dictionary of
+// dynamic properties for every audible creature.
+function snapshot(mob, kind, near) {
   const attack = mob.wardenAttack ?? mob.wayfarerAttack ?? mob.falseScholarAttack;
-  state.championAttack = attack?.kind;
-  state.championOverdraw = Boolean(attack?.overdraw);
-  return state;
+  return {
+    kind, near, devour: mob.devour?.phase,
+    windup: mob.windup, attackTimer: mob.attackTimer, cooldown: mob.cooldown,
+    dash: mob.dash, shock: mob.shock, flee: mob.flee, biteTimer: mob.biteTimer, biteFlash: mob.biteFlash,
+    minerSwing: mob.minerSwing, spearThrust: mob.spearThrust, clawSlash: mob.clawSlash, tongue: mob.tongue,
+    slamFlash: mob.slamFlash, cleaveTimer: mob.cleaveTimer, webCooldown: mob.webCooldown,
+    wasInSolid: mob.wasInSolid, aggroTimer: mob.aggroTimer, burstCount: mob.burstCount,
+    venomIn: mob.venomIn, awakened: mob.awakened, cultAggro: mob.cultAggro, engaged: mob.engaged,
+    pufferState: mob.pufferState, airborne: mob.airborne, naturalBreach: mob.naturalBreach, breachingUp: mob.breachingUp,
+    attackMode: mob.attackMode, gatePhase: mob.gatePhase, gateKind: mob.gateKind, gateEnraged: mob.gateEnraged,
+    enraged: mob.enraged, stance: mob.stance, territoryWarning: mob.territoryWarning,
+    strikeImpact: mob.strikeImpact, grabbing: mob.grabbing, deathImploded: mob.deathImploded,
+    parasiteMode: mob.parasiteMode, parasiteAttack: mob.parasiteAttack,
+    leaping: mob.leaping, rageCast: mob.rageCast, battleTemper: mob.battleTemper,
+    counterTime: mob.counterTime, counterFlash: mob.counterFlash, markArmed: mob.markArmed,
+    beastDrinkTime: mob.beastDrinkTime, feastSelecting: mob.feastSelecting,
+    orbWindup: mob.orbWindup, waveWindup: mob.waveWindup, blinkFlash: mob.blinkFlash, pendingBurst: mob.pendingBurst,
+    ghostAttack: mob.ghostAttack, ghostTimer: mob.ghostTimer, ghostSummonSerial: mob.ghostSummonSerial,
+    atHelm: mob.atHelm, respawn: mob.respawn, health: mob.health,
+    championAttack: attack?.kind, championOverdraw: Boolean(attack?.overdraw),
+  };
 }
 
 const positive = value => Number(value) > 0;
@@ -291,7 +297,7 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
     const d = Math.sqrt(d2);
     const previous = history.get(mob);
     const near = d < (peaceful.has(kind) ? 110 : 215);
-    const current = snapshot(mob, near);
+    const current = snapshot(mob, kind, near);
     history.set(mob, current);
     if (previous && !switched) {
       const special = specialAction(previous, current);
