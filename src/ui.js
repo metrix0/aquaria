@@ -70,6 +70,7 @@ export function createUI(actions, version) {
     getChest: actions.getChest,
     moveInventoryStack: actions.moveInventoryStack,
     collectChest: actions.collectChest,
+    notify,
     getSnorkel: actions.getSnorkel,
     getFeet: actions.getFeet,
     getRing: actions.getRing,

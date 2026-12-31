@@ -122,7 +122,7 @@ function itemStats(id, item, stack) {
   return '';
 }
 
-export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, getFeet, getRing, getOffhand, getAddon, onMove, onSelect, onThrow, onAim, canMove, moveInventoryStack, collectChest }) {
+export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, getFeet, getRing, getOffhand, getAddon, onMove, onSelect, onThrow, onAim, canMove, moveInventoryStack, collectChest, notify }) {
   const hud = document.getElementById('hotbar-slots');
   const scene = document.getElementById('scene');
   const hudSlots = createSlots(hud, 'hotbar', HOTBAR_SIZE);
@@ -317,9 +317,10 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (!canMove() || gesture) return;
     showTooltip(null);
     pick(null);
-    if (collectChest(chestId)) { onMove(); playSound('sfx.ui.confirm'); }
-    else playSound('sfx.ui.invalid');
-    chestStatus.textContent = collectAll.disabled ? '' : 'Inventory full. Remaining items are in the chest.';
+    if (collectChest(chestId)) onMove();
+    const remaining = getChest(chestId)?.some(Boolean);
+    close.click();
+    if (remaining) notify('Inventory full. Remaining items are in the chest.');
   });
 
   function startDrag(event) {
