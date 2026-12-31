@@ -9,6 +9,7 @@ const movement = {
 
 export function bindInput(canvas, camera, actions) {
   const disableW = preference('spaceJump');
+  const footerShortcuts = !document.documentElement.classList.contains('clean-play');
   const keys = new Set();
   const moveKeys = new Set(Object.values(movement).flat());
   const pointer = { x: 0, y: 0, active: false };
@@ -42,6 +43,7 @@ export function bindInput(canvas, camera, actions) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const panel = actions.blocked();
     if (panel === 'teleport-panel') {
+      if (!footerShortcuts) return;
       if (code === 'KeyT' || code === 'Escape') {
         event.preventDefault();
         if (!event.repeat) actions.teleportMenu?.();
@@ -52,12 +54,12 @@ export function bindInput(canvas, camera, actions) {
       return;
     }
     if (panel === 'items-panel' || panel === 'bug-report-panel' || panel === 'developer-contact-panel') return;
-    if (code === 'Tab' && !event.shiftKey && (!panel || (panel === 'backpack-panel' && !actions.chestOpen()))) {
+    if (footerShortcuts && code === 'Tab' && !event.shiftKey && (!panel || (panel === 'backpack-panel' && !actions.chestOpen()))) {
       event.preventDefault();
       if (!event.repeat) actions.backpack();
       return;
     }
-    if (code === 'KeyV' && !event.repeat && panel !== 'room-panel') {
+    if (footerShortcuts && code === 'KeyV' && !event.repeat && panel !== 'room-panel') {
       event.preventDefault();
       actions.character();
       return;
@@ -83,6 +85,11 @@ export function bindInput(canvas, camera, actions) {
     if (event.repeat) return;
     if (code === 'KeyE') actions.interact();
     if (code === 'KeyF') actions.castRing();
+    if (code === 'KeyQ') actions.castSkill?.(0);
+    if (code === 'KeyR') actions.castSkill?.(1);
+    if (/^Digit[1-6]$/.test(code)) actions.select(Number(code.slice(-1)) - 1);
+
+    if (!footerShortcuts) return;
     if (code === 'KeyG') {
       if (event.shiftKey) actions.cycleFlightSpeed?.();
       else actions.toggleGodMode?.();
@@ -97,9 +104,6 @@ export function bindInput(canvas, camera, actions) {
       else actions.teleportMenu?.();
     }
     if (code === 'KeyB') actions.dance?.();
-    if (code === 'KeyQ') actions.castSkill?.(0);
-    if (code === 'KeyR') actions.castSkill?.(1);
-    if (/^Digit[1-6]$/.test(code)) actions.select(Number(code.slice(-1)) - 1);
   });
   window.addEventListener('keyup', ({ code }) => keys.delete(code));
   window.addEventListener('blur', clear);
