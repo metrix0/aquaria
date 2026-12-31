@@ -1,5 +1,5 @@
 import { WATER, clamp } from './world/generation.js';
-import { KRAKEN_PIXEL as PX, KRAKEN_TENTACLE_ROOT, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, armRadius, bodyArms } from './gameplay/enemies/kraken-pose.js';
+import { KRAKEN_PIXEL as PX, KRAKEN_TENTACLE_ROOT, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, armRadius, bodyArms, inkVolley } from './gameplay/enemies/kraken-pose.js';
 
 export const KRAKEN_BAR_Y = -368;
 
@@ -489,6 +489,48 @@ function krakenStrikeWarning(mob) {
   return mob.windup > 0 || (mob.actionTime > 0 && !mob.strikeImpact && !mob.armRecovering);
 }
 
+function drawInkCharge(ctx, rect, mob) {
+  const charge = clamp(1 - mob.windup / mob.windupTotal, 0, 1);
+  const cy = KRAKEN_TENTACLE_ROOT.y;
+  // Keep the full damage boundary visible from the first frame. The inner
+  // current catches up with that rim on the exact frame the nova goes live.
+  ctx.save();
+  const halo = ctx.createRadialGradient(0, cy, 0, 0, cy, NOVA_RADIUS);
+  halo.addColorStop(0, '#32174a00');
+  halo.addColorStop(.8, '#39194d44');
+  halo.addColorStop(1, '#220c3f9a');
+  ctx.beginPath();
+  ctx.arc(0, cy, NOVA_RADIUS, 0, 2*Math.PI);
+  ctx.fillStyle = halo;
+  ctx.fill();
+  ctx.strokeStyle = mob.enraged ? '#ffb18c' : '#efaae7';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  for (let i=0; i<6; i++) {
+    const arc = i * Math.PI / 3 + charge;
+    ctx.beginPath();
+    ctx.arc(0, cy, NOVA_RADIUS * charge, arc, arc + .68);
+    ctx.strokeStyle = '#fbe4ffa8';
+    ctx.stroke();
+  }
+  // Welling ink traces the actual bolt directions, leaving gaps to swim through.
+  const fan = inkVolley(mob);
+  for (let i=0; i<fan.count; i++) {
+    const angle = fan.angle + i * fan.interval;
+    for (let j=0; j<3; j++) {
+      const radius = 28 + (charge + j/3) % 1 * 77;
+      const x = Math.round(fan.x - mob.x + Math.cos(angle) * radius);
+      const y = Math.round(fan.y - mob.y + Math.sin(angle) * radius);
+      if (y + mob.y < WATER + 8) continue;
+      rect(x-4, y-3, 8, 6, '#170f33');
+      rect(x-3, y-4, 6, 8, '#170f33');
+      rect(x-2, y-3, 4, 2, '#e7a3ed');
+      rect(x+2, y+1, 2, 2, '#8550b8');
+    }
+  }
+  ctx.restore();
+}
+
 function drawKrakenEyes(rect, mob, player) {
   const winding = krakenStrikeWarning(mob);
   const look = winding && mob.aim ? mob.aim : player;
@@ -760,13 +802,7 @@ export function drawKrakenBoss(ctx, rect, polygon, mob, player, time, reducedMot
   ctx.restore();
 
   if (mob.windup > 0 && mob.attackMode === 'ink-burst') {
-    const radius = NOVA_RADIUS * (1 - mob.windup / mob.windupTotal);
-    ctx.save();
-    ctx.fillStyle = '#32174a55';
-    ctx.beginPath();
-    ctx.arc(0, KRAKEN_TENTACLE_ROOT.y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    drawInkCharge(ctx, rect, mob);
   } else if ((mob.sonarTime ?? 0) > 0) {
     const elapsed = 1.2 - mob.sonarTime;
     const headY = (hy - 12) * PX;

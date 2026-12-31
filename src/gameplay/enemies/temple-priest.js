@@ -1,3 +1,4 @@
+import { aimVolley, fireVolley } from './temple-volley.js';
 import { TILE } from '../../world/generation.js';
 import { canStand, clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 import { FROG_PROXIMITY_RANGE, aggroJungleCult, idolFacing } from './frog-cultist.js';
@@ -8,22 +9,9 @@ export const templePriestSpec = {
   noKnockback: true,
 };
 
-function spawnPriestOrbs(world, mob, deltaX, deltaY, count) {
-  const baseAngle = Math.atan2(deltaY, deltaX);
-  const half = Math.floor(count / 2);
-  world.projectiles ??= [];
-  for (let i = -half; i <= half; i++) {
-    const angle = baseAngle + i * 0.22;
-    world.projectiles.push({
-      kind: 'temple-orb',
-      x: mob.x + mob.facing * 8,
-      y: mob.y - 20,
-      dx: Math.cos(angle) * 172,
-      dy: Math.sin(angle) * 172,
-      life: 2.5,
-      damage: 26,
-    });
-  }
+function channelOrbs(mob, player, count) {
+  aimVolley(mob, player, count);
+  mob.orbWindup = mob.enraged ? .46 : .56;
 }
 
 export function stepTemplePriest(world, player, mob, dt, effects) {
@@ -38,7 +26,7 @@ export function stepTemplePriest(world, player, mob, dt, effects) {
   }
 
   mob.blinkFlash = Math.max(0, (mob.blinkFlash ?? 0) - dt);
-  mob.enraged = mob.health <= templePriestSpec.maxHealth * 0.5;
+  mob.enraged = mob.health <= mob.maxHealth * 0.5;
 
   const playerCenterY = player.y + player.height / 2;
   const distToPlayer = Math.hypot(player.x - mob.x, playerCenterY - (mob.y + templePriestSpec.centerY));
@@ -83,12 +71,18 @@ export function stepTemplePriest(world, player, mob, dt, effects) {
     leashRange,
     chaseDistance: 84,
     jumpSpeed: 195,
-    stepActive({ active, distance, deltaX, deltaY }) {
+    attackCooldown: mob.enraged ? .88 : 1.05,
+    onWindupComplete({ active, distance, deltaX }) {
+      if (active && distance <= 40 && deltaX * mob.facing >= 0) {
+        hurtPlayer(player, templePriestSpec.damage, mob.facing, 'Struck by the Idol High Priest!', '#78f5ae', effects);
+      }
+    },
+    stepActive({ active, distance, deltaX }) {
+      if (mob.windup > 0) return undefined;
       if (mob.orbWindup > 0) {
-        mob.facing = deltaX >= 0 ? 1 : -1;
         mob.orbWindup = Math.max(0, mob.orbWindup - dt);
         if (mob.orbWindup === 0) {
-          spawnPriestOrbs(world, mob, deltaX, deltaY, mob.enraged ? 5 : 3);
+          if (active && mob.volley) fireVolley(world, mob);
           mob.attackTimer = cooldown;
         }
         return 0;
@@ -126,8 +120,7 @@ export function stepTemplePriest(world, player, mob, dt, effects) {
       mob.facing = deltaX >= 0 ? 1 : -1;
 
       if (distance <= 36 && mob.attackTimer === 0) {
-        mob.attackTimer = 1.05;
-        hurtPlayer(player, templePriestSpec.damage, mob.facing, 'Struck by the Idol High Priest!', '#78f5ae', effects);
+        mob.windup = mob.enraged ? .4 : .5;
         return 0;
       }
 
@@ -135,7 +128,7 @@ export function stepTemplePriest(world, player, mob, dt, effects) {
         const pattern = mob.attackIndex % 3;
         mob.attackIndex = (mob.attackIndex + 1) % 3;
         if (pattern === 0) {
-          mob.orbWindup = mob.enraged ? 0.34 : 0.44;
+          channelOrbs(mob, player, mob.enraged ? 5 : 3);
           return 0;
         }
         if (pattern === 1) {
@@ -150,17 +143,16 @@ export function stepTemplePriest(world, player, mob, dt, effects) {
           mob.y = mob.homeY;
           mob.blinkFlash = 0.35;
           effects?.push({ x: mob.x, y: mob.y - 16, color: '#a8ffcb', count: 12, spread: 56 });
-          spawnPriestOrbs(world, mob, player.x - mob.x, player.y + player.height / 2 - (mob.y - 20), 2);
-          mob.attackTimer = cooldown;
+          channelOrbs(mob, player, 2);
           return 0;
         }
-        mob.orbWindup = 0.38;
+        channelOrbs(mob, player, mob.enraged ? 5 : 3);
         return 0;
       }
       return undefined;
     },
     startAttack() {
-      mob.orbWindup = 0.38;
+      channelOrbs(mob, player, mob.enraged ? 5 : 3);
     },
   });
 }

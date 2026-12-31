@@ -5,6 +5,8 @@ import { createRenderer } from '../src/render.js';
 import { SPAWN_CATEGORIES, spawnEnemyNear } from '../src/gameplay/enemy-spawner.js';
 import { damageMob, mobSpec } from '../src/gameplay/mobs.js';
 import { TILE, WEST_EXTENSION } from '../src/world/generation.js';
+import { solidAt, waterTileAt } from '../src/world.js';
+import { KRAKEN_ENGAGE_RANGE, KRAKEN_SURFACE_Y } from '../src/gameplay/enemies/kraken.js';
 
 const options = SPAWN_CATEGORIES.flatMap(group => group.entries.map(([id]) => id));
 
@@ -34,6 +36,18 @@ test('Can spawn every enemy near the player with real health and valid targets',
     assert.equal(mob.homeX, mob.x);
     assert.equal(mob.homeY, mob.y);
     assert.equal(mob.testSpawn, true);
+    if (kind === 'kraken') {
+      const spec = mobSpec(mob);
+      assert.equal(mob.y, KRAKEN_SURFACE_Y);
+      assert.ok(Math.abs(mob.x - player.x) <= KRAKEN_ENGAGE_RANGE + spec.width / 2);
+      assert.ok(waterTileAt(world, Math.floor(mob.x / TILE), Math.floor(mob.y / TILE)));
+      const bottom = mob.y + spec.centerY + spec.height / 2;
+      for (let col = Math.floor((mob.x - spec.width / 2) / TILE); col <= (mob.x + spec.width / 2) / TILE; col++) {
+        for (let row = Math.floor((bottom - spec.height) / TILE); row * TILE < bottom; row++) {
+          assert.equal(solidAt(world, col, row), false, 'the Kraken clears the shoreline');
+        }
+      }
+    }
   }
   assert.equal(spawnEnemyNear(world, player, 'nonexistent').error, 'Unknown enemy.');
 });

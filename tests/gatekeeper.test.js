@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame} from '../src/gameplay/simulation.js';
+import {movePlayer} from '../src/gameplay/player.js';
 import {damageMob, resetHostiles} from '../src/gameplay/mobs.js';
 import {stepGatekeeper, gatekeeperBypass} from '../src/gameplay/enemies/gatekeeper.js';
 import {GATEKEEPER_ARENA as A, isDryIslandCave} from '../src/world/island-cave.js';
@@ -65,4 +66,31 @@ test('Gatekeeper remains stationary in both combat phases',()=>{
    for(let i=0;i<300;i++)stepGatekeeper(w,p,m,.02,g.effects);
    assert.equal(m.x,x);assert.equal(m.y,y);
  }
+});
+
+test('Gatekeeper punches can be jumped, spires can be sidestepped, and walls are not safe spots', () => {
+  const { world, player } = createGame();
+  const boss = world.mobs.find(m => m.kind === 'gatekeeper');
+  for (const hot of [false, true]) {
+    const dodge = (distance, input) => {
+      const mob = { ...boss, awakened:true, gateEnraged:hot, gatePhase:'idle',
+        gateAttack: hot && distance === 67 ? 2 : 1 };
+      const p = { ...player, x:mob.x + distance, y:mob.y - player.height, grounded:true };
+      const tick = () => stepGatekeeper(world, p, mob, 1/60, []);
+      tick();
+      assert.equal(mob.gateKind, distance === 67 ? 'fist' : 'eruption');
+      // Start from rest with no special gear and react after 200 ms.
+      for (let i=0; i<60 && mob.gatePhase==='windup'; i++) {
+        movePlayer(world, p, i < 12 ? {} : input, 1/60);
+        tick();
+      }
+      assert.equal(mob.gatePhase, 'impact');
+      return p.health;
+    };
+    assert.equal(dodge(67, {}), hot ? 76 : 83);
+    assert.equal(dodge(67, { jump:true, up:true }), 100);
+    assert.equal(dodge(210, { right:true }), 100);
+    assert.equal(dodge(-390, {}), hot ? 80 : 86);
+    assert.equal(dodge(-390, { right:true }), 100);
+  }
 });

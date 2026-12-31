@@ -14,7 +14,10 @@ const AREA_SETTLE_MS = 1200;
 const BOSS_RELEASE_MS = 1200;
 const COMBAT_HOLD_MS = 8000;
 const SCORE_FADE_SECONDS = 3;
-const BOSS_SCORE_FADE_SECONDS = 2;
+// Scores fade out and then in. Fit both halves inside the reveal, and
+// inside the Gatekeeper's .75s armor break for phase two.
+const BOSS_SCORE_FADE_SECONDS = .55;
+const BOSS_PHASE_FADE_SECONDS = .32;
 const GROVE_MUSIC_REACH = 112;
 const GROVE_MUSIC_HORIZONTAL_REACH = GROVE_MUSIC_REACH + 30;
 const GROVE_MUSIC_FULL_DISTANCE = 9;
@@ -105,18 +108,18 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     groveGain = groveMusicGain(p, candidate);
     if (!area || now - areaSince >= AREA_SETTLE_MS || (leavingGrove && !groveGain)) area = candidate;
 
-    // Brief gaps between enemy attacks can clear the HUD encounter. Retain
-    // the same living boss for these gaps, never across a death or world change.
+    // Follow the HUD, but give previews and pursuits without a HUD the same
+    // grace as a brief gap between attacks. Crossing mobs mustn't loop intros.
     const previousBoss = boss;
     const active = musicEncounter(game, encounter);
-    if (p.downed) {
-      boss = null;
-    } else if (active) {
-      boss = active;
+    const retain = !encounter && boss?.mob?.health > 0 && !(boss.mob.respawn > 0) &&
+      now - lastBossAt < BOSS_RELEASE_MS && game.world.mobs?.includes(boss.mob);
+    if (active && (!retain || active.mob === boss.mob)) {
+      // Lifesteal can take the Warden back over half health mid-phrase.
+      if (!boss || active.mob !== boss.mob || active.phase >= boss.phase) boss = active;
       lastBossAt = now;
       if (boss.id !== previousBoss?.id) void engine.play('sfx.boss.' + boss.id + '.intro');
-    } else if (p.flightOrigin || p.godMode || !boss?.mob || boss.mob.health <= 0 || boss.mob.respawn > 0 ||
-        now - lastBossAt >= BOSS_RELEASE_MS) {
+    } else if (!active && (p.downed || p.flightOrigin || p.godMode || !retain)) {
       boss = null;
     }
 
@@ -132,8 +135,7 @@ export function createAudioDirector(engine = audio, registry = catalog) {
     const combat = now < combatUntil && combatArea === area;
     const score = musicFor({ area, night: conditions.night, boss, combat, downed: p.downed, arrival, grove: groveGain > 0 }, registry);
     const scoreGain = score === 'music.area.root-grove' ? groveGain : 1;
-    // The second Kraken cue has a 1.11s pickup before the breach downbeat.
-    const fade = score === 'music.boss.kraken.phase2' ? .32 : boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS;
+    const fade = boss?.phase === 2 ? BOSS_PHASE_FADE_SECONDS : boss ? BOSS_SCORE_FADE_SECONDS : SCORE_FADE_SECONDS;
     engine.setLoop('score', score, { fade, gain: scoreGain * (playing ? 1 : .65) });
     engine.setLoop('environment', 'ambience.area.' + area, { fade: 1.8 });
     // The ocean and underwater areas already have their own pressure beds.

@@ -1,9 +1,9 @@
-import { clamp } from '../../world/generation.js';
+import { TILE, WATER, clamp } from '../../world/generation.js';
 
 export const KRAKEN_PIXEL = 4;
 export const SURGE_DURATION = 3.1;
 export const SURGE_IMPACT = 1.48;
-export const NOVA_RADIUS = 142;
+export const NOVA_RADIUS = 8 * TILE;
 
 // The four rear and five front arms use the original sprite's pixel grid.
 const arms = [
@@ -40,6 +40,15 @@ function approxCubicLength(p0, p1, p2, p3) {
 }
 
 export const KRAKEN_TENTACLE_ROOT = Object.freeze({ x: -8, y: -96 });
+// The ring is centered on the head. Its ink jets must start underwater,
+// even while surfaced. Lock the fan to the original aim, like the arms.
+export function inkVolley(mob, aim = mob.aim) {
+  const x = mob.x + KRAKEN_TENTACLE_ROOT.x;
+  const y = Math.max(WATER + 38, mob.y + KRAKEN_TENTACLE_ROOT.y);
+  const count = mob.enraged ? 10 : 8;
+  const angle = aim ? Math.atan2(aim.y - y, aim.x - x) : 0;
+  return { x, y, count, angle, interval: 2 * Math.PI / count };
+}
 export const KRAKEN_RELEASE_TIME = .92;
 export const KRAKEN_STRIKES = Object.freeze({
   smash: { windup: .87, drive: .48, liveAt: 1, hold: .18, recover: .63, range: 660 },

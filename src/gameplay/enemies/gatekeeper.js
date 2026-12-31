@@ -6,6 +6,21 @@ import { collides, takeDamage } from '../player.js';
 export const gatekeeperSpec = Object.freeze({ name:'the gatekeeper', width:102, height:120, centerY:-60, radius:61, maxHealth:MOB_HEALTH.gatekeeper, material:MATERIAL.deepstone, noKnockback:true });
 const wx = c => (c + WEST_EXTENSION + .5) * TILE;
 const floor = A.floor * TILE;
+// Ground punches can be jumped. Tall eruptions leave a running lane between spires.
+const gateAttacks = Object.freeze({
+  slam: { reach: 15, height: 24, windup: .64 },
+  fist: { reach: 66, height: 30, windup: .64 },
+  eruption: { reach: 32, height: 62, windup: .75 },
+});
+const enragedAttacks = Object.freeze({
+  slam: { reach: 15, height: 24, windup: .38 },
+  fist: { reach: 78, height: 34, windup: .50 },
+  eruption: { reach: 34, height: 80, windup: .64 },
+});
+export const FIST_OFFSET = 67;
+export function gateMoves(mob) {
+  return mob.gateEnraged ? enragedAttacks : gateAttacks;
+}
 const emit = (effects,x,y,color,count,spread,shake,message) => effects?.push({x,y,color,count,spread,shake,message});
 export function resetGatekeeper(mob) {
   Object.assign(mob,{ awakened:false, gatePhase:'dormant', gateTimer:0, gateAttack:0, gateTarget:0, gateWaves:[], gateMarks:[], gateEnraged:false, x:mob.homeX,y:mob.homeY });
@@ -39,8 +54,7 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     world.gatekeeperGrab = null;
     return;
   }
-  const px=player.x, py=player.y+player.height, col=px/TILE-WEST_EXTENSION;
-  const inside=col>=A.left && col<=A.right+1 && py>=A.top*TILE && py<=floor+2;
+  const px=player.x, py=player.y+player.height;
   if (!mob.testSpawn && !world.gatekeeperGrab && gatekeeperBypass(player)) {
     world.gatekeeperGrab={x:px,y:py,time:0};
     emit(effects,px,py,'#b49b75',28,120,{intensity:9,duration:.75},'The Gatekeeper will not let you pass.');
@@ -63,7 +77,7 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     p.x >= wx(A.left)-TILE/2 && p.x <= wx(A.right)+TILE/2 &&
     p.y+p.height >= A.top*TILE && p.y+p.height <= floor+2;
   const targets = (world.combatTargets ?? [player]).filter(eligible);
-  if (!inside && !targets.length) {
+  if (!targets.length) {
     if (mob.awakened) { mob.gatePhase='idle';mob.gateTimer=.4;mob.gateWaves=[];mob.gateMarks=[]; }
     return;
   }
@@ -79,13 +93,15 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
     emit(effects,mob.x,mob.y-70,'#ffab55',65,180,{intensity:10,duration:.85},'The ancient armor fractures.');
   }
   const hot=mob.gateEnraged;
+  const moves=gateMoves(mob);
+  const waveHit=moves.slam;
   mob.gateWaves ??= [];
   for(const wave of mob.gateWaves) {
     const prev=wave.distance;
     wave.distance+=dt*wave.speed;
     for(const p of targets) {
       const key=p.netPeerId??'local', d=Math.abs(p.x-wave.x);
-      if(!wave.hits.includes(key)&&d>=prev-15&&d<=wave.distance+15&&p.y+p.height>=floor-24) {
+      if(!wave.hits.includes(key)&&d>=prev-waveHit.reach&&d<=wave.distance+waveHit.reach&&p.y+p.height>=floor-waveHit.height) {
         wave.hits.push(key);
         hurt(p,wave.damage,Math.sign(p.x-wave.x)||1,hot?220:180);
       }
@@ -96,18 +112,19 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
   if(mob.gatePhase==='windup') {
     if(mob.gateTimer>0)return;
     const kind=mob.gateKind;
-    const hitX=mob.x+mob.facing*67;
+    const hitX=mob.x+mob.facing*FIST_OFFSET;
+    const {reach,height}=moves[kind];
     emit(effects,kind==='fist'?hitX:mob.x,floor-10,hot?'#ff9354':'#e0aa6d',kind==='slam'?42:25,130,{intensity:kind==='slam'?11:7,duration:.45});
     if(kind==='slam') {
       mob.gateWaves.push({x:mob.x,distance:0,speed:hot?440:320,damage:hot?17:12,hits:[]});
     } else if(kind==='eruption') {
       for(const mark of mob.gateMarks) {
         emit(effects,mark,floor-10,'#ffb16b',14,60);
-        for(const p of targets) if(Math.abs(p.x-mark)<(hot?38:32)&&p.y+p.height>floor-(hot?80:62))
+        for(const p of targets) if(Math.abs(p.x-mark)<reach&&p.y+p.height>floor-height)
           hurt(p,hot?20:14,Math.sign(p.x-mark)||1,205);
       }
     } else {
-      for(const p of targets) if(Math.abs(p.x-hitX)<(hot?78:66)&&p.y+p.height>floor-100)
+      for(const p of targets) if(Math.abs(p.x-hitX)<reach&&p.y+p.height>floor-height)
         hurt(p,hot?24:17,Math.sign(p.x-mob.x)||1,hot?260:210);
     }
     mob.gatePhase='impact';mob.gateTimer=hot?.17:.25;return;
@@ -118,10 +135,15 @@ export function stepGatekeeper(world, player, mob, dt, effects) {
   }
   mob.facing=tx>=mob.x?1:-1;
   const attacks=hot?['slam','eruption','fist','slam','fist','eruption']:['slam','fist','eruption','fist'];
-  let kind=attacks[(mob.gateAttack||0)%attacks.length];
-  mob.gateAttack=(mob.gateAttack||0)+1;
-  if(kind==='fist'&&Math.abs(tx-mob.x)>145)kind='eruption';
-  mob.gateKind=kind;mob.gateTarget=clamp(tx,wx(45),wx(91));
-  mob.gateMarks=kind==='eruption'?(hot?[-92,0,92]:[0]).map(offset=>clamp(mob.gateTarget+offset,wx(45),wx(91))).filter((x,i,a)=>i===0||Math.abs(x-a[i-1])>35):[];
-  mob.gatePhase='windup';mob.gateTimer=hot?(kind==='eruption'?.48:.38):(kind==='eruption'?.75:.64);mob.gateDuration=mob.gateTimer;
+  const index=mob.gateAttack||0;
+  mob.gateAttack=index+1;
+  // At range alternate a jump with a sidestep instead of chaining three eruptions.
+  const distant=Math.abs(tx-mob.x)>=FIST_OFFSET+moves.fist.reach;
+  const kind=distant?(index%2?'eruption':'slam'):attacks[index%attacks.length];
+  mob.gateKind=kind;
+  mob.gateTarget=clamp(tx,wx(A.left),wx(A.right));
+  mob.gateMarks=kind==='eruption'?(hot?[-6*TILE,0,6*TILE]:[0])
+    .map(offset=>mob.gateTarget+offset).filter(x=>x>=wx(A.left)&&x<=wx(A.right)):[];
+  mob.gatePhase='windup';
+  mob.gateTimer=mob.gateDuration=moves[kind].windup;
 }

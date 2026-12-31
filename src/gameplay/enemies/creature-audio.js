@@ -37,12 +37,21 @@ function emitterFor(mob) {
   return emitters.get(mob);
 }
 
-function eventFor(mob, action) {
+function eventFor(mob, action, listener) {
   const kind = kindFor(mob);
   const id = kind === 'mimic' && action === 'wake' ? 'sfx.world.mimic.open' : cueFor(kind, action);
   if (!catalog[id]) return null;
   const atTip = kind === 'kraken' && !mob.devour && (action === 'grab' || action === 'release' || action === 'tackle');
-  const { x, y } = atTip && mob.tentacleTarget ? mob.tentacleTarget : mob;
+  let { x, y } = atTip && mob.tentacleTarget ? mob.tentacleTarget : mob;
+  // At arena edges the caster can be almost inaudible. Localize the warning
+  // to the locked strike, with a single rupture cue per listener.
+  if (kind === 'gatekeeper' && listener && mob.gateKind === 'eruption' && mob.gateMarks?.length &&
+      (action === 'telegraph' || action === 'eruption')) {
+    x = mob.gateMarks.reduce((a, b) => Math.abs(b - listener.x) < Math.abs(a - listener.x) ? b : a);
+  } else if (kind === 'kraken' && action === 'telegraph' && mob.aim &&
+      ['grab', 'tackle', 'smash', 'geysers'].includes(mob.attackMode)) {
+    ({ x, y } = mob.aim);
+  }
   return { id, emitter: emitterFor(mob), position: { x, y }, time: performance.now() };
 }
 
@@ -94,7 +103,7 @@ const fields = [
   'cultAggro', 'engaged', 'pufferState', 'airborne', 'naturalBreach', 'breachingUp',
   'attackMode', 'gatePhase', 'gateKind', 'gateEnraged', 'enraged', 'stance',
   'territoryWarning', 'strikeImpact', 'grabbing', 'deathImploded', 'parasiteMode', 'parasiteAttack',
-  'rageCast', 'battleTemper', 'counterTime', 'counterFlash', 'markArmed', 'beastDrinkTime',
+  'leaping', 'rageCast', 'battleTemper', 'counterTime', 'counterFlash', 'markArmed', 'beastDrinkTime',
   'feastSelecting', 'orbWindup', 'waveWindup', 'blinkFlash', 'pendingBurst',
   'ghostAttack', 'ghostTimer', 'ghostSummonSerial', 'atHelm', 'respawn', 'health',
 ];
@@ -117,6 +126,7 @@ const changedTo = (a, b, key, value) => a[key] !== value && b[key] === value;
 function telegraphed(before, after) {
   if (after.kind === 'pirate-captain' && after.atHelm) return false;
   return rose(before, after, 'windup') || rose(before, after, 'orbWindup') ||
+    (after.kind === 'false-warden' && rose(before, after, 'leaping')) ||
     rose(before, after, 'waveWindup') || changedTo(before, after, 'gatePhase', 'windup') ||
     changedTo(before, after, 'parasiteMode', 'windup') || changedTo(before, after, 'pufferState', 'windup') ||
     (before.ghostAttack !== after.ghostAttack && after.ghostAttack === 'hand');
@@ -286,8 +296,8 @@ export function stepCreatureAudio(game, dt, playing, play = playSound) {
       // Krakens have a delayed implosion after the lethal hit; other dead bodies are silent.
       if (special === 'implosion' || (mob.health > 0 && !mob.respawn && previous.health > 0)) {
         if (previous.kind !== current.kind && current.kind === 'frog') audible(eventFor(mob, 'transform'), player, play);
-        else if (special) audible(eventFor(mob, special), player, play);
-        else if (telegraphed(previous, current)) audible(eventFor(mob, 'telegraph'), player, play);
+        else if (special) audible(eventFor(mob, special, player), player, play);
+        else if (telegraphed(previous, current)) audible(eventFor(mob, 'telegraph', player), player, play);
         else if (attackReleased(previous, current)) audible(eventFor(mob, 'attack'), player, play);
         else if (near && !previous.near && !peaceful.has(kind) &&
                  (current.engaged || current.awakened || current.aggroTimer > 0 || current.cultAggro) && clock >= alertAfter) {

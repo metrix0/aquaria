@@ -1,3 +1,4 @@
+import { aimVolley, fireVolley } from './temple-volley.js';
 import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 export const templeGuardianSpec = {
@@ -39,53 +40,36 @@ export function stepTempleGuardian(world, player, mob, dt, effects) {
     return;
   }
 
+  const enraged = mob.health <= mob.maxHealth / 2;
   stepCaveEnemyBase(world, player, mob, templeGuardianSpec, dt, effects, {
     sightRange: 250,
     leashRange: 260,
     chaseDistance: 24,
-    windupDuration: 0.42,
-    attackCooldown: 1.55,
+    attackCooldown: enraged ? 1.12 : 1.55,
     jumpSpeed: 195,
-    stepActive({ active, distance, deltaX }) {
+    stepActive({ active, distance }) {
       if (mob.cleaveTimer > 0) return 0;
-      if (mob.windup > 0) {
-        mob.facing = deltaX >= 0 ? 1 : -1;
-        return undefined;
-      }
+      if (mob.windup > 0) return undefined;
       if (active && mob.attackTimer === 0 && distance > 55 && distance <= 210) {
-        mob.facing = deltaX >= 0 ? 1 : -1;
+        aimVolley(mob, player, enraged ? 5 : 3);
         mob.pendingBurst = true;
-        mob.windup = 0.44;
+        mob.windup = enraged ? .46 : .54;
         return 0;
       }
       return undefined;
     },
     startAttack() {
       mob.pendingBurst = false;
-      mob.windup = 0.38;
+      mob.windup = enraged ? .42 : .5;
     },
-    onWindupComplete({ active, distance, deltaX, deltaY }) {
+    onWindupComplete({ active, distance, deltaX }) {
       if (mob.pendingBurst) {
         mob.pendingBurst = false;
-        if (!active || distance > 230) return;
-        const baseAngle = Math.atan2(deltaY, deltaX);
-        world.projectiles ??= [];
-        for (const offset of [-0.18, 0, 0.18]) {
-          const angle = baseAngle + offset;
-          world.projectiles.push({
-            kind: 'temple-bolt',
-            x: mob.x + mob.facing * 9,
-            y: mob.y - 18,
-            dx: Math.cos(angle) * 195,
-            dy: Math.sin(angle) * 195,
-            life: 2.0,
-            damage: 24,
-          });
-        }
+        if (active && distance <= 230 && mob.volley) fireVolley(world, mob);
         return;
       }
       mob.cleaveTimer = 0.26;
-      if (active && distance <= 44) {
+      if (active && distance <= 44 && deltaX * mob.facing >= 0) {
         hurtPlayer(
           player,
           templeGuardianSpec.damage,

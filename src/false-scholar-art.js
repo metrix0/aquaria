@@ -383,21 +383,6 @@ export function drawFalseScholar(ctx, rect, polygon, mob, time) {
     rect(Math.round(scepterX) + 3, Math.round(scepterY) - 1, 3, 2, PAL.beastClaw);
   }
 
-  // Hyper Beam windup telegraph line extending out from the forward scepter crystal
-  if (beamWind && ctx.stroke) {
-    const aimX = (atk.angle ? Math.cos(atk.angle) * mob.facing : 1) * 140;
-    const aimY = atk.angle ? Math.sin(atk.angle) * 140 : 0;
-    ctx.save();
-    ctx.globalAlpha = 0.25 + 0.55 * beamCharge;
-    ctx.strokeStyle = PAL.crystalCore;
-    ctx.lineWidth = 1 + beamCharge * 2;
-    ctx.beginPath();
-    ctx.moveTo(20, -31);
-    ctx.lineTo(20 + aimX, -31 + aimY);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // 7. Front interaction: drinking Beast Flask or channeling the Floating Open Codex
   if (drinking) {
     drawBeastFlaskArm(ctx, rect, bob, mob.beastDrinkTime, time);

@@ -223,7 +223,8 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
           if (atk.elapsed >= FALSE_WARDEN_BASH_DURATION) {
             mob.wardenAttack = null;
             mob.dash = 0;
-            mob.attackTimer = FALSE_WARDEN_COOLDOWN * 0.85;
+            // Battle Temper chains the shield charge into a faster follow-up.
+            mob.attackTimer = FALSE_WARDEN_COOLDOWN * (mob.battleTemper ? 0.45 : 0.85);
             mob.momentumDx = atk.facing * FALSE_WARDEN_BASH_END_MOMENTUM;
             bashJustEnded = true;
           }
@@ -240,7 +241,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
           return mob.grounded === false ? (mob.momentumDx ?? 0) : (mob.momentumDx ?? 0) * 0.4;
         }
 
-        // Crescent battleaxe overhead cleave (keeps airborne leap momentum if mid-air)
+        // Crescent battleaxe overhead cleave
         if (!atk.hit && atk.elapsed / FALSE_WARDEN_CLEAVE_DURATION >= 0.34) {
           atk.hit = true;
           const onSide = (player.x - mob.x) * atk.facing >= -6;
@@ -288,7 +289,9 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
         return 0;
       }
 
-      if (active && mob.attackTimer === 0) {
+      // A leap commits to the axe slam. Starting a bash in midair used
+      // to cancel the impact just as the target entered shield range.
+      if (active && !mob.leaping && mob.attackTimer === 0) {
         const dir = deltaX >= 0 ? 1 : -1;
         mob.facing = dir;
         const cycle = mob.wardenCycle ?? 0;
@@ -332,13 +335,6 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
         mob.leaping = true;
         mob.jumpCooldown = FALSE_WARDEN_LEAP_COOLDOWN;
         mob.momentumDx = dir * FALSE_WARDEN_LEAP_SPEED;
-        effects?.push({
-          x: mob.x,
-          y: mob.y - 2,
-          color: '#9db1b8',
-          count: 5,
-          spread: 36,
-        });
         return mob.momentumDx;
       }
 
@@ -352,7 +348,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
       }
       return undefined;
     },
-    onPostMove({ active, deltaX, deltaY }) {
+    onPostMove({ active }) {
       const isGrounded = mob.grounded !== false;
       const momentum = mob.momentumDx ?? 0;
       if (wasGrounded && !isGrounded && mob.dy < 0) {
@@ -379,8 +375,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
         mob.leaping = false;
         mob.momentumDx = approachZero(momentum * 0.65, FALSE_WARDEN_GROUND_DECEL * dt);
         if (wasLeaping && (!mob.wardenAttack || mob.wardenAttack.kind !== 'bash')) {
-          const slamFacing = Math.abs(deltaX) > 2 && active ? (deltaX >= 0 ? 1 : -1) : mob.facing;
-          mob.facing = slamFacing;
+          const slamFacing = mob.facing;
           const impactX = mob.x + slamFacing * FALSE_WARDEN_SLAM_AXE_OFFSET;
           const playerMidY = player.y + player.height / 2;
           const playerFeetY = player.y + player.height;

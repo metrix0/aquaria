@@ -10,7 +10,7 @@ import { sailRaised, raftWindStatus } from "./gameplay/raft-weather.js";
 import { drawBoneParasite } from "./bone-parasite-art.js";
 import { drawCoralLung, drawCoralLungGlow } from './coral-lung-art.js';
 import { coralLungIntact } from './world/coral-lungs.js';
-import { ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
+import { GHOST_HAND_DURATION, GHOST_HAND_CHARGE, ghostHandReach } from './gameplay/enemies/wreck-ghost.js';
 import { drawCoralRuin, drawCoralDial } from "./coral-puzzle-art.js";
 import { drawOceanLandmark, landmarkPixelPainter } from "./ocean-landmark-art.js";
 import { CORAL_OPEN_ID, coralWallColumn, coralWallBounds, coralMarksFor, CORAL_RUIN_RADIUS } from "./world/ocean-layout.js";
@@ -43,6 +43,7 @@ import { jellyfishShockRadius } from "./gameplay/enemies/jellyfish.js";
 import { drawGatekeeper, drawGatekeeperArena, drawGatekeeperGrab } from "./gatekeeper-art.js";
 import { drawFalseWarden, drawFalseWardenOverlay } from "./false-warden-art.js";
 import { drawFalseScholar } from "./false-scholar-art.js";
+import { drawChampionAim } from "./false-champion-art.js";
 import { KRAKEN_MOUTH, KRAKEN_DEATH_DURATION } from "./gameplay/enemies/kraken.js";
 import { KRAKEN_BAR_Y, drawKrakenBoss, drawKrakenCapture, drawKrakenDeath } from "./kraken-art.js";
 import { drawKrakenRafts, drawKrakenStorm, drawGeysers } from "./kraken-arena-art.js";
@@ -4364,7 +4365,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   ctx.restore();
 }
 
-  function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow) {
+  function mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow, hudBoss) {
     function paintBody(mob, caveEnemy, ctx, rect, polygon) {
       if (mob.kind === 'ambient-ant' || mob.kind === 'ambient-spider' || mob.kind === 'ambient-bat' || mob.kind === 'blood-bat') {
         drawCaveAmbienceMob(ctx, mob, time, reducedMotion);
@@ -4378,7 +4379,20 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           const reach = ghostHandReach(mob.ghostTimer);
           ctx.save();
           ctx.rotate(Math.atan2(mob.ghostAimY, mob.ghostAimX));
-          // A stretched spectral wrist and oversized claw, not a targeting marker.
+          if (mob.ghostTimer > GHOST_HAND_DURATION) {
+            // A ghostly afterimage at full reach, fingers drawing together.
+            const remaining = (mob.ghostTimer - GHOST_HAND_DURATION) / GHOST_HAND_CHARGE;
+            const end = ghostHandReach(.28);
+            ctx.globalAlpha *= .48 + (1 - remaining) * .4;
+            for (const side of [-1, 1]) {
+              const spread = side * (6 + remaining * 6);
+              polygon([[10, 0], [end - 8, spread], [end + 8, spread], [end, 0]], "#71ffed55");
+              polygon([[end - 12, spread], [end, spread * 1.15], [end + 8, spread * .45],
+                [end, spread * .8]], "#d1fff1");
+              for (let i = 1; i <= 3; i++) rect(13 + i * 10, spread * i / 4, 4, 1, "#c6fff2");
+            }
+          }
+          // A stretched spectral wrist and oversized claw.
           polygon([[7,-5],[reach-7,-7],[reach-2,0],[reach-7,7],[7,4]], "#82d8d66a");
           polygon([[reach-12,-7],[reach-5,-10],[reach+4,-9],[reach+9,-5],[reach+8,5],[reach+2,10],[reach-7,7]], "#65b5be");
           rect(reach-6,-6,12,12,"#a5e6df");
@@ -5066,7 +5080,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const spriteRect = (x, y, w, h, color) => rect(x, y, w, h, color, creatureLayer.brush);
     const spritePolygon = (points, color) => polygon(points, color, creatureLayer.brush);
     for (const mob of world.mobs ?? []) {
-      if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time); continue; }
+      if (mob.kind === "gatekeeper") { drawGatekeeper(ctx, mob, camera, time, mob !== hudBoss); continue; }
       const caveEnemy = Boolean(caveEnemySpecs[mob.kind] || jungleEnemySpecs[mob.kind]);
       const falseChampion = mob.kind === "false-warden" || mob.kind === "false-wayfarer" || mob.kind === "false-scholar";
       const dyingKraken = mob.kind === "kraken" && (mob.deathTime ?? 0) > 0;
@@ -5180,14 +5194,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
                     ? -18
                     : mob.schoolId ? Math.round(-10 * (mob.fishScale ?? 1)) : -10;
       const showHealthBar = Boolean(
-        mob.kind !== "kraken" &&
+        mob !== hudBoss && mob.kind !== "kraken" &&
         !dyingKraken &&
         !falseChampion &&
         !(mob.kind === "mimic" && !mob.awakened) &&
         mob.maxHealth &&
         !mob.dying && (mob.health < mob.maxHealth || mob.hurt > 0 || mob === targetMob),
       );
-      if (falseChampion && !mob.dying && falseSpec && mob.maxHealth) {
+      if (mob !== hudBoss && falseChampion && !mob.dying && falseSpec && mob.maxHealth) {
         drawFalseChampionHealthBar(ctx, rect, polygon, mob, falseSpec, time, reducedMotion);
       }
       if (showHealthBar) {
@@ -5653,7 +5667,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     targetMob,
     particles,
     contacts,
-    bossIntro,
+    bossIntro, hudBoss,
     contactTime,
     reducedMotion,
     conditions,
@@ -5801,7 +5815,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, raft.wind ?? 0, conditions);
     }
     if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
-    mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow);
+    mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow, hudBoss);
     if (kraken) {
       drawKrakenRafts(ctx, rect, kraken, camera, still);
       drawGeysers(ctx, rect, kraken, still);
@@ -6036,6 +6050,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
 
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+    // The Coliseum shade can obscure the warning even when the beam crosses
+    // the player. Keep the sightline luminous through the final lighting pass.
+    if (!overview) for (const caster of world.mobs ?? []) {
+      const attack = caster.wayfarerAttack ?? caster.falseScholarAttack;
+      if (attack && caster.health > 0 && !caster.respawn) drawChampionAim(ctx, attack);
+    }
     if (lighting) drawMovingLights(ctx, lighting, world, player);
     drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
     if (!overview) for (const lung of world.coralLungs ?? []) {

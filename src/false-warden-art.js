@@ -1,8 +1,12 @@
 import {
+  FALSE_WARDEN_BASH_MAX_RANGE,
+  FALSE_WARDEN_BASH_WINDUP,
   FALSE_WARDEN_CLEAVE_DURATION,
+  FALSE_WARDEN_CLEAVE_WINDUP,
   FALSE_WARDEN_RAGE_CAST_DURATION,
   FALSE_WARDEN_SLAM_DURATION,
   FALSE_WARDEN_SPAWN_DURATION,
+  falseWardenSpec,
 } from './gameplay/enemies/false-warden.js';
 
 const clamp = (x, min = 0, max = 1) => Math.max(min, Math.min(max, x));
@@ -162,6 +166,33 @@ export function drawFalseWardenOverlay(ctx, rect, polygon, mob, time) {
   const rageActive = (mob.rageTime ?? 0) > 0;
   const rageCasting = (mob.rageCast ?? 0) > 0 && !atk;
   const battleTemper = Boolean(mob.battleTemper || (mob.health > 0 && mob.health < (mob.maxHealth ?? 42) * 0.5));
+
+  if (atk?.windup > 0) {
+    ctx.save();
+    ctx.scale(atk.facing, 1);
+    const tint = battleTemper ? '#ff896d' : PAL.rune;
+    if (atk.kind === 'bash') {
+      // Three pairs of shield chevrons light up in order along the charge.
+      const t = 1 - atk.windup / FALSE_WARDEN_BASH_WINDUP;
+      for (let i = 0; i < 3; i++) {
+        const x = Math.round((i + 1) * FALSE_WARDEN_BASH_MAX_RANGE / 3) - 7;
+        ctx.globalAlpha = 0.22 + 0.64 * clamp(3 * t - i);
+        for (const dx of [x - 6, x]) {
+          polygon([[dx, -13], [dx + 6, -8], [dx, -3], [dx + 2, -8]], dx === x ? PAL.runeGlow : tint);
+        }
+      }
+    } else if (atk.kind === 'cleave') {
+      // Trace the edge of the axe's reach as the Warden raises it.
+      const t = 1 - atk.windup / FALSE_WARDEN_CLEAVE_WINDUP;
+      ctx.globalAlpha = 0.32 + 0.52 * t;
+      ctx.strokeStyle = tint;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -26, falseWardenSpec.reach + 4, -0.48, -0.38 + 0.76 * t);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   if (emerging) {
     ctx.save();

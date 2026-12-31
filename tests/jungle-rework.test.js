@@ -268,7 +268,12 @@ test('new jungle and temple enemies fight cleanly and Idol High Priest coordinat
     y: serpent.y - serpentGame.player.height / 2,
     dx: 0, dy: 0, grounded: false, hurt: 0, poison: 0, health: 100, oxygen: 100,
   });
-  for (let i = 0; i < 45 && serpentGame.player.health === 100; i++) stepGame(serpentGame, {}, 1 / 60);
+  // The first dive is locked while the player is falling down the shaft.
+  // It misses, then the serpent circles back and bites on the landing.
+  for (let i = 0; i < 45; i++) stepGame(serpentGame, {}, 1 / 60);
+  assert.equal(serpentGame.player.health, 100);
+  assert.ok(serpent.dash > 0);
+  for (let i = 0; i < 180 && serpentGame.player.health === 100; i++) stepGame(serpentGame, {}, 1 / 60);
   assert.ok(serpentGame.player.health < 100);
   assert.ok(serpentGame.player.poison > 0);
 

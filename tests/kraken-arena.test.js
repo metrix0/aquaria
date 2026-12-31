@@ -4,6 +4,7 @@ import { createGame, stepGame, useWeapon } from '../src/gameplay/simulation.js';
 import { teleportPlayer } from '../src/gameplay/teleport.js';
 import { movePlayer } from '../src/gameplay/player.js';
 import { stepKraken } from '../src/gameplay/enemies/kraken.js';
+import { WATER } from '../src/world/generation.js';
 import { NOVA_RADIUS, KRAKEN_TENTACLE_ROOT } from '../src/gameplay/enemies/kraken-pose.js';
 import { KRAKEN_RAFTS, RISE_TIME, krakenDeckAt, raftHeight, raftReturnTime } from '../src/gameplay/kraken-rafts.js';
 import { getActiveKrakenBoss } from '../src/kraken-art.js';
@@ -126,6 +127,42 @@ test('the ink nova stays centered on the warning ring as the swimmer escapes', (
   assert.deepEqual([boss.x, boss.y], [x, y]);
   assert.equal(player.health, 100);
   assert.ok(world.projectiles.some(p => p.krakenId === boss.id));
+});
+
+test('ink fans lock their bearing at windup and every swimmer in the nova takes a hit', () => {
+  const { world, player } = createGame();
+  const boss = world.mobs.find(m => m.id === 'kraken-east');
+  Object.assign(player, { x:boss.x + 20, y:boss.y - 50 });
+  const near = { ...player, x:boss.x + 30 };
+  const safe = { ...player, x:boss.x - NOVA_RADIUS - 5 };
+  const down = { ...player, downed:true };
+  world.combatTargets = [player, near, safe, down];
+  boss.attackTimer = 0;
+  const step = () => stepKraken(world, player, boss, 1/60, (boss.poseTime ?? 0) + 1/60, []);
+  step();
+  assert.equal(boss.attackMode, 'ink-burst');
+  const angle = Math.atan2(boss.aim.y - Math.max(WATER + 38, boss.y + KRAKEN_TENTACLE_ROOT.y),
+    boss.aim.x - (boss.x + KRAKEN_TENTACLE_ROOT.x));
+  player.x = boss.x + 85;
+  for (let i=0; i<120 && boss.windup; i++) step();
+  assert.deepEqual(world.combatTargets.map(p => p.health), [82,82,100,100]);
+  const first = world.projectiles.find(p => p.krakenId === boss.id);
+  assert.ok(Math.abs(Math.atan2(first.dy, first.dx) - angle) < 1e-6);
+});
+
+test('an unequipped swimmer can clear an enraged nova from the center after a short reaction', () => {
+  const { world, player } = createGame();
+  const boss = world.mobs.find(m => m.id === 'kraken-east');
+  Object.assign(boss, { health:boss.maxHealth * .44, attackTimer:0 });
+  Object.assign(player, { x:boss.x, y:boss.y + KRAKEN_TENTACLE_ROOT.y - player.height/2 });
+  stepKraken(world, player, boss, 1/60, 0, []);
+  assert.equal(boss.attackMode, 'ink-burst');
+  for (let i=0; i<120 && boss.windup; i++) {
+    movePlayer(world, player, { right:i>=12 }, 1/60);
+    stepKraken(world, player, boss, 1/60, (i+1)/60, []);
+  }
+  assert.equal(world.projectiles.filter(p => p.krakenId === boss.id).length, 10);
+  assert.equal(player.health, 100);
 });
 
 

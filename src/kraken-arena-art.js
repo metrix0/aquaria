@@ -83,6 +83,22 @@ export function drawKrakenRafts(ctx, rect, mob, camera, still) {
       }
     }
     drawDeck(rect, raft, y, time);
+    if (mob.attackMode === 'smash' && mob.breakTarget === raft.index && !mob.strikeImpact) {
+      // Foam climbs the ends of the marked deck, even if the attacking arm
+      // is still below the screen. Keep it visible until the actual impact.
+      const charge = mob.windup > 0 ? 1 - mob.windup / mob.windupTotal : 1;
+      const length = Math.round(raft.width / 2 * charge);
+      for (const side of [-1, 1]) {
+        const end = raft.x + side * raft.width / 2;
+        rect(side < 0 ? end : end-length, y, length, 2, '#fff7cf');
+        for (let i=0; i<5; i++) {
+          const lift = charge * (12 + 8 * Math.sin(time * 9 + i*3));
+          const x = end + side * (2 + i*3);
+          rect(x, y + 9 - lift, 3, lift, '#965fd4bc');
+          rect(x, y + 6 - lift, 3, 4, '#f5d8ff');
+        }
+      }
+    }
     if (left > 0) rect(raft.x - raft.width / 2, y, raft.width, 11, '#007ea480');
   }
 }

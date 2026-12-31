@@ -82,10 +82,49 @@ export function drawTribalBrute(ctx, rect, polygon, mob, time) {
   }
 }
 
+// Light directional cues in world space, before the sprite is mirrored.
+function drawVolley(ctx, rect, polygon, mob, remaining) {
+  const { x, y, angles } = mob.volley;
+  const length = 45 - remaining * 32;
+  for (const angle of angles) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    polygon([[0, -2], [length, -1], [length + 6, 0], [length, 1], [0, 2]], '#73edc84d');
+    rect(length - 10, -1, 9, 2, '#84ffc5');
+    polygon([[length - 4, 0], [length, -2], [length + 4, 0], [length, 2]], '#fff6bf');
+    ctx.restore();
+  }
+}
+
+function drawTempleSwing(ctx, polygon, radius, remaining) {
+  const tip = radius - remaining * 14;
+  polygon([[6,-16],[tip-6,-35],[tip,-22],[tip,-11],[tip-6,-2]], '#ffb75d30');
+  polygon([[tip-10,-37],[tip-1,-28],[tip+1,-18],[tip-1,-8],[tip-10,0],
+    [tip-4,-9],[tip-2,-18],[tip-4,-27]], remaining < .2 ? '#ffefaa' : '#ecae71');
+}
+
 export function drawJadeSerpent(ctx, rect, polygon, mob, time) {
   const flap = Math.sin(time * 13 + (mob.phase ?? 0));
   const wingLift = Math.round(flap * 5);
-  const biting = (mob.biteFlash ?? 0) > 0 || (mob.retreatTimer ?? 0) <= 0;
+  const biting = mob.biteFlash > 0 || mob.windup > 0 || mob.dash > 0;
+  const enraged = mob.health <= mob.maxHealth / 2;
+  if (mob.windup > 0 || mob.dash > 0) {
+    ctx.save();
+    ctx.translate(0, -7);
+    ctx.rotate(mob.dashAngle);
+    for (const side of [-1, 1]) {
+      if (mob.windup > 0) {
+        const wing = side * (5 + mob.windup * 18);
+        polygon([[9, 0], [20, wing], [43, 0], [23, wing * .55]], '#aaff8d66');
+        polygon([[20, wing], [30, wing * .72], [37, 0], [28, wing * .4]],
+          mob.windup <= .28 ? '#f4ffab' : '#79ec9e');
+      } else {
+        polygon([[-31, 0], [2, side * 7], [9, 0]], '#a2fc995e');
+      }
+    }
+    ctx.restore();
+  }
 
   ctx.scale(mob.facing, 1);
 
@@ -142,7 +181,8 @@ export function drawJadeSerpent(ctx, rect, polygon, mob, time) {
   rect(2, -13, 9, 7, '#2d6e4a');
   rect(3, -12, 8, 5, '#58c97d');
   polygon([[3, -13], [0, -17], [5, -13]], '#c8a956');
-  rect(7, -11, 2, 2, '#f7ff9c');
+  rect(7, -11, 2, 2, enraged ? '#ff8a48' : '#f7ff9c');
+  if (enraged) polygon([[4,-12],[-3,-17],[0,-13],[-3,-11]], '#ffbe62');
   if (biting) {
     rect(8, -8, 4, 2, '#1d1218');
     rect(10, -7, 1, 2, '#f2fff0');
@@ -156,14 +196,18 @@ export function drawTempleGuardian(ctx, rect, polygon, mob, time) {
   const cleaving = (mob.cleaveTimer ?? 0) > 0;
   const casting = (mob.windup ?? 0) > 0;
   const pulse = 0.55 + 0.35 * Math.sin(time * 4 + (mob.phase ?? 0));
+  const enraged = mob.health <= mob.maxHealth / 2;
+  if (casting && mob.pendingBurst && mob.volley) drawVolley(ctx, rect, polygon, mob, mob.windup);
   const coreGlow = dormant ? '#2c473c' : `rgba(116, 245, 178, ${pulse.toFixed(2)})`;
 
   const dark = '#1d2825';
   const stone = '#30423c';
   const edge = '#4d695e';
-  const gold = '#c89e52';
+  const gold = enraged ? '#ffb04f' : '#c89e52';
 
   ctx.scale(mob.facing, 1);
+  if (casting && !mob.pendingBurst) drawTempleSwing(ctx, polygon, 44, mob.windup);
+  if (cleaving) drawTempleSwing(ctx, polygon, 44, 0);
 
   // Heavy stepped stone legs
   rect(-7 - stride, -10, 5, 10, dark);
@@ -213,7 +257,8 @@ export function drawTemplePriest(ctx, rect, polygon, mob, time) {
   const praying = Boolean(mob.praying && !mob.cultAggro);
   const hover = praying ? Math.round(Math.sin(time * 2.5) * 1.5) : Math.round(Math.sin(time * 4.5) * 2.5);
   const enraged = Boolean(mob.enraged);
-  const casting = (mob.orbWindup ?? 0) > 0 || (mob.waveWindup ?? 0) > 0;
+  const casting = mob.orbWindup > 0 || mob.waveWindup > 0 || mob.windup > 0;
+  if (mob.orbWindup > 0 && mob.volley) drawVolley(ctx, rect, polygon, mob, mob.orbWindup);
   const glow = enraged ? '#a6ffb8' : '#6ef4b2';
 
   const robeDark = '#291a38';
@@ -224,11 +269,26 @@ export function drawTemplePriest(ctx, rect, polygon, mob, time) {
 
   ctx.scale(mob.facing, 1);
 
-  // Eldritch aura halo behind boss
+  if (mob.windup > 0) drawTempleSwing(ctx, polygon, 40, mob.windup);
+  if (mob.waveWindup > 0) {
+    for (const side of [-1, 1]) {
+      const end = side * (56 - mob.waveWindup * 62);
+      rect(Math.min(0, end), -3, Math.abs(end), 2, '#8ef5b7b0');
+      polygon([[end - side * 10, -1], [end - side * 6, -12], [end, -2]], '#ceffc6');
+    }
+  }
   if (!praying) {
+    // A broken, rotating sun disk framed by the horns of the headdress.
     ctx.save();
-    ctx.globalAlpha *= enraged ? 0.34 : 0.22;
-    rect(-16, -38 + hover, 32, 34, enraged ? '#5ce68a' : '#45b87e');
+    ctx.translate(0, -24 + hover);
+    ctx.rotate(time * (enraged ? .55 : .22));
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
+      const r = (enraged ? 24 : 20) + (casting ? 3 : 0);
+      polygon([[-5, -r], [5, -r], [0, -5]], '#78ffbf22');
+      rect(-4, -r, 8, 1, enraged ? '#ffce79' : '#79e7b0ac');
+      if (i % 2 === 0) polygon([[-2, -r-2], [0, -r-7], [2, -r-2], [0, -r]], glow);
+    }
     ctx.restore();
   }
 

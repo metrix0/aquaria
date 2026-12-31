@@ -1,7 +1,7 @@
-import { TILE, WEST_EXTENSION, clamp } from '../../world/generation.js';
+import { TILE, WEST_EXTENSION } from '../../world/generation.js';
 import { WATER_TEMPLE_ZONE } from '../../world/water-temple-interior.js';
 import { isCaveRefuge } from '../../world/island-cave.js';
-import { solidAt } from '../../world.js';
+import { aimChampionBeam, championBeamHitDistance, HYPER_BEAM } from './false-champion-beam.js';
 import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 export const BEAST_DRINK_SECONDS = 0.7;
@@ -13,9 +13,9 @@ export const FALSE_SCHOLAR_STRIKE_WINDUP = 0.4;
 export const FALSE_SCHOLAR_STRIKE_DURATION = 0.26;
 export const FALSE_SCHOLAR_SCEPTER_WINDUP = 0.48;
 export const FALSE_SCHOLAR_CODEX_WINDUP = 0.56;
-export const FALSE_SCHOLAR_HYPER_BEAM_WINDUP = 0.72;
+export const FALSE_SCHOLAR_HYPER_BEAM_WINDUP = HYPER_BEAM.windup;
 export const FALSE_SCHOLAR_HYPER_BEAM_DURATION = 0.65;
-export const FALSE_SCHOLAR_HYPER_BEAM_RANGE = 360;
+export const FALSE_SCHOLAR_HYPER_BEAM_RANGE = HYPER_BEAM.range;
 export const FALSE_SCHOLAR_HYPER_BEAM_COOLDOWN = 11;
 export const FALSE_SCHOLAR_BEAST_DURATION = 10;
 export const FALSE_SCHOLAR_BEAST_COOLDOWN = 40;
@@ -149,11 +149,26 @@ export function selectFalseScholarFeast(world, mob, effects) {
   return food;
 }
 
-function fireScholarBolts(world, mob, player, kind, dir) {
-  const playerMidY = player.y + player.height / 2;
-  const originX = mob.x + dir * (kind === 'scepter' ? 17 : 14);
-  const originY = mob.y - (kind === 'scepter' ? 40 : 28);
-  const baseAngle = Math.atan2(playerMidY - originY, player.x - originX);
+function aimScholarBolts(mob, player, attack) {
+  const scepter = attack.kind === 'scepter';
+  attack.originX = mob.x + attack.facing * (scepter ? 17 : 14);
+  attack.originY = mob.y - (scepter ? 40 : 28);
+  const dx = player.x - attack.originX;
+  if (attack.angle == null || (attack.windup > 0.24 && dx * attack.facing > 0)) {
+    attack.angle = Math.atan2(player.y + player.height / 2 - attack.originY, dx);
+    if (!scepter) {
+      // Scale the spread by range so a normal jump can clear the center
+      // cluster and pass inside the Beast Flask's two additional runes.
+      const inner = Math.min(0.22, Math.atan2(18, Math.abs(dx)));
+      const outer = Math.atan2(110, Math.abs(dx));
+      attack.fan = attack.empowered ? [-outer, -inner, 0, inner, outer] : [-inner, 0, inner];
+    }
+  }
+  return attack;
+}
+
+function fireScholarBolts(world, mob, attack) {
+  const { kind, facing: dir, originX, originY, angle: baseAngle } = attack;
   const mult = falseScholarDamageMultiplier(mob);
 
   if (kind === 'scepter') {
@@ -175,8 +190,8 @@ function fireScholarBolts(world, mob, player, kind, dir) {
     return;
   }
 
-  const speed = 176;
-  for (const offset of [-0.22, 0, 0.22]) {
+  const speed = attack.empowered ? 208 : 176;
+  for (const offset of attack.fan) {
     const angle = baseAngle + offset;
     world.projectiles.push({
       kind: 'scholar-orb',
@@ -195,44 +210,18 @@ function fireScholarBolts(world, mob, player, kind, dir) {
   }
 }
 
-function fireHyperBeam(world, mob, player, angle, dir, effects) {
-  const bx = mob.x + dir * 20;
-  const by = mob.y - 31;
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let reach = FALSE_SCHOLAR_HYPER_BEAM_RANGE;
-  for (let d = 4; d < reach; d += 4) {
-    if (solidAt(world, Math.floor((bx + dx * d) / TILE), Math.floor((by + dy * d) / TILE))) {
-      reach = d;
-      break;
-    }
-  }
+function fireHyperBeam(world, mob, player, atk, effects) {
   mob.hyperBeamTime = FALSE_SCHOLAR_HYPER_BEAM_DURATION;
   mob.hyperBeamCooldown = FALSE_SCHOLAR_HYPER_BEAM_COOLDOWN;
-  mob.hyperBeam = { x: bx, y: by, endX: bx + dx * reach, endY: by + dy * reach };
-
-  const playerMidX = player.x;
-  const playerMidY = player.y + player.height / 2;
-  const vx = playerMidX - bx;
-  const vy = playerMidY - by;
-  const along = vx * dx + vy * dy;
-  const perp = Math.abs(vx * dy - vy * dx);
-  const hitRadius = 14 + player.width / 2;
-  const blockedByWall = along > 0 && !clearPath(world, bx, by, playerMidX, playerMidY);
-  if (
-    !player.flightOrigin &&
-    !refugeProtected(world, player, playerMidY) &&
-    along >= 0 &&
-    along <= reach &&
-    perp <= hitRadius &&
-    !blockedByWall
-  ) {
+  mob.hyperBeam = atk.beam;
+  const along = championBeamHitDistance(world, player, atk, HYPER_BEAM);
+  if (along != null && !refugeProtected(world, player, player.y + player.height / 2)) {
     const damage = Math.round(18 * falseScholarDamageMultiplier(mob));
-    hurtPlayer(player, damage, dx >= 0 ? 1 : -1, "Blasted by False Scholar's Hyper Beam!", '#ceaff2', effects);
+    hurtPlayer(player, damage, atk.facing, "Blasted by False Scholar's Hyper Beam!", '#ceaff2', effects);
   }
   effects?.push({
-    x: bx,
-    y: by,
+    x: atk.beam.x,
+    y: atk.beam.y,
     color: '#ceaff2',
     count: 24,
     spread: 84,
@@ -343,21 +332,18 @@ export function stepFalseScholar(world, player, mob, dt, effects) {
           atk.windup = Math.max(0, atk.windup - dt);
           mob.windup = atk.windup;
           if (atk.kind === 'hyper-beam') {
-            if (atk.windup > 0.28) {
-              const bx = mob.x + atk.facing * 20;
-              const by = mob.y - 31;
-              const playerMidY = player.y + player.height / 2;
-              atk.angle = Math.atan2(playerMidY - by, player.x - bx);
-            }
+            aimChampionBeam(world, mob, player, atk, HYPER_BEAM);
             if (atk.windup === 0) {
-              fireHyperBeam(world, mob, player, atk.angle ?? (atk.facing < 0 ? Math.PI : 0), atk.facing, effects);
+              fireHyperBeam(world, mob, player, atk, effects);
               mob.falseScholarAttack = null;
               mob.attackTimer = FALSE_SCHOLAR_COOLDOWN * 1.15;
             }
             return 0;
           }
-          if (atk.windup === 0 && (atk.kind === 'scepter' || atk.kind === 'codex')) {
-            fireScholarBolts(world, mob, player, atk.kind, atk.facing);
+          if (atk.kind === 'scepter' || atk.kind === 'codex') {
+            aimScholarBolts(mob, player, atk);
+            if (atk.windup > 0) return 0;
+            fireScholarBolts(world, mob, atk);
             effects?.push({
               x: mob.x + atk.facing * 15,
               y: mob.y - (atk.kind === 'scepter' ? 40 : 28),
@@ -418,17 +404,9 @@ export function stepFalseScholar(world, player, mob, dt, effects) {
           distance >= FALSE_SCHOLAR_CAST_MIN_RANGE &&
           distance <= FALSE_SCHOLAR_HYPER_BEAM_RANGE - 24
         ) {
-          const bx = mob.x + dir * 20;
-          const by = mob.y - 31;
-          const playerMidY = player.y + player.height / 2;
-          mob.falseScholarAttack = {
-            kind: 'hyper-beam',
-            facing: dir,
-            windup: FALSE_SCHOLAR_HYPER_BEAM_WINDUP,
-            elapsed: 0,
-            hit: false,
-            angle: Math.atan2(playerMidY - by, player.x - bx),
-          };
+          mob.falseScholarAttack = aimChampionBeam(world, mob, player, {
+            kind: 'hyper-beam', facing: dir, windup: FALSE_SCHOLAR_HYPER_BEAM_WINDUP,
+          }, HYPER_BEAM);
           mob.windup = FALSE_SCHOLAR_HYPER_BEAM_WINDUP;
           return 0;
         }
@@ -448,13 +426,10 @@ export function stepFalseScholar(world, player, mob, dt, effects) {
           const kind = cycle % 2 === 0 ? 'scepter' : 'codex';
           mob.scholarCycle = cycle + 1;
           const windup = kind === 'scepter' ? FALSE_SCHOLAR_SCEPTER_WINDUP : FALSE_SCHOLAR_CODEX_WINDUP;
-          mob.falseScholarAttack = {
-            kind,
-            facing: dir,
-            windup,
-            elapsed: 0,
-            hit: false,
-          };
+          mob.falseScholarAttack = aimScholarBolts(mob, player, {
+            kind, facing: dir, windup,
+            empowered: kind === 'codex' && mob.beastTime > 0,
+          });
           mob.windup = windup;
           return 0;
         }

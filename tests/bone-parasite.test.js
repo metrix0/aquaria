@@ -22,3 +22,18 @@ test('locked lunge can be dodged vertically',()=>{
   const {player,mob,tick}=fixture();mob.parasiteMode='windup';mob.parasiteTimer=.12;mob.parasiteAngle=0;player.y+=85;
   tick(39);assert.equal(player.health,100);
 });
+test('below half health the parasite chains a faster rake with a full warning',()=>{
+  function rakeDelay(health){
+    const {mob,tick}=fixture();
+    mob.health=health;
+    for(let i=0;i<120&&mob.parasiteMode!=='recover';i++)tick();
+    assert.equal(mob.parasiteMode,'recover');
+    let frames=0;
+    while(mob.parasiteMode!=='windup'&&frames<180){tick();frames++;}
+    assert.equal(mob.parasiteMode,'windup');
+    assert.equal(mob.parasiteAttack,'slash');
+    assert.ok(mob.parasiteTimer>=.6);
+    return frames;
+  }
+  assert.ok(rakeDelay(5)<rakeDelay(12));
+});

@@ -37,6 +37,26 @@ export function stepJadeSerpent(world, player, mob, dt, effects) {
   const active = !player.flightOrigin && dist <= 250 && clearPath(world, mob.x, centerY, px, py);
 
   mob.engaged = active;
+  const enraged = mob.health <= mob.maxHealth / 2;
+  // Coil, commit, then fly straight past a dodge. Keep the vector in the
+  // existing dash fields so a respawn or host reset cancels the whole move.
+  if (!active || mob.flee > 0) {
+    mob.windup = mob.dash = 0;
+  } else if (mob.windup > 0) {
+    mob.windup = Math.max(0, mob.windup - dt);
+    if (mob.windup > .28) {
+      mob.dashAngle = Math.atan2(py - centerY, px - mob.x);
+    }
+    if (!mob.windup) {
+      const speed = enraged ? 260 : 218;
+      mob.dashDx = Math.cos(mob.dashAngle) * speed;
+      mob.dashDy = Math.sin(mob.dashAngle) * speed;
+      mob.dash = .38;
+    }
+  } else if (!(mob.dash > 0) && !mob.biteCooldown && !mob.retreatTimer && dist <= 58) {
+    mob.windup = enraged ? .36 : .44;
+    mob.dashAngle = Math.atan2(py - centerY, px - mob.x);
+  }
   let targetX;
   let targetY;
   let speed = jadeSerpentSpec.speed;
@@ -64,9 +84,18 @@ export function stepJadeSerpent(world, player, mob, dt, effects) {
   const desiredDx = (dx / len) * speed;
   const desiredDy = (dy / len) * speed;
   const steer = Math.min(1, dt * 6);
-  mob.dx += (desiredDx - mob.dx) * steer;
-  mob.dy += (desiredDy - mob.dy) * steer;
-  if (Math.abs(mob.dx) > 4) mob.facing = mob.dx >= 0 ? 1 : -1;
+  if (mob.windup > 0) {
+    mob.dx = -Math.cos(mob.dashAngle) * 14;
+    mob.dy = -Math.sin(mob.dashAngle) * 14;
+    mob.facing = Math.sign(Math.cos(mob.dashAngle)) || mob.facing;
+  } else if (mob.dash > 0) {
+    mob.dx = mob.dashDx;
+    mob.dy = mob.dashDy;
+  } else {
+    mob.dx += (desiredDx - mob.dx) * steer;
+    mob.dy += (desiredDy - mob.dy) * steer;
+    if (Math.abs(mob.dx) > 4) mob.facing = mob.dx >= 0 ? 1 : -1;
+  }
 
   const nextX = clamp(mob.x + mob.dx * dt, TILE * 2, (COLS - 2) * TILE);
   if (clearFlightSpot(world, nextX, mob.y)) mob.x = nextX;
@@ -76,14 +105,17 @@ export function stepJadeSerpent(world, player, mob, dt, effects) {
   if (clearFlightSpot(world, mob.x, nextY)) mob.y = nextY;
   else mob.dy = -mob.dy * 0.5;
 
-  if (
-    active &&
-    mob.biteCooldown <= 0 &&
-    mob.retreatTimer <= 0 &&
-    Math.hypot(px - mob.x, py - (mob.y + jadeSerpentSpec.centerY)) <= 20
-  ) {
-    mob.biteCooldown = 1.25;
-    mob.retreatTimer = 0.9;
+  if (!(mob.dash > 0)) return;
+  mob.dash = Math.max(0, mob.dash - dt);
+  const hit = Math.hypot(px - mob.x, py - (mob.y + jadeSerpentSpec.centerY)) <= 20;
+  if (hit || !mob.dash || mob.dx !== mob.dashDx || mob.dy !== mob.dashDy) {
+    mob.dash = 0;
+    mob.dx *= .22;
+    mob.dy *= .22;
+    mob.biteCooldown = enraged ? 1 : 1.25;
+    mob.retreatTimer = enraged ? .68 : .9;
+  }
+  if (hit) {
     mob.biteFlash = 0.25;
     const prevHp = player.health;
     hurtPlayer(

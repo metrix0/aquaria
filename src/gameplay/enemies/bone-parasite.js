@@ -42,6 +42,7 @@ export function stepBoneParasite(world,player,mob,dt,time,effects,ctx){
   if(!mob.parasiteMode||!Number.isFinite(mob.parasiteStroke))resetBoneParasite(mob);
   const {px,py,playerInWater}=ctx,tx=px-mob.x,ty=py-mob.y,dist=Math.hypot(tx,ty)||1;
   const [ux,uy]=unit(tx,ty);
+  const enraged=mob.health<=mob.maxHealth/2;
   const engaged=playerInWater&&!player.downed&&dist<310&&(Math.abs(px-mob.homeX)<480||mob.wardenTaunt>0)&&Math.hypot(mob.x-mob.homeX,mob.y-mob.homeY)<560;
   mob.parasiteTimer=Math.max(0,mob.parasiteTimer-dt);mob.parasiteNext=Math.max(0,mob.parasiteNext-dt);
   let vx=0,vy=0,accel=6;
@@ -61,7 +62,8 @@ export function stepBoneParasite(world,player,mob,dt,time,effects,ctx){
       }
       case 'circle':{
         const turn=mob.parasiteTurn,pull=Math.max(-1,Math.min(1,(dist-65)/45)),tangent=dist<145?.8:.25;
-        vx=(ux*pull-uy*turn*tangent)*78;vy=(uy*pull+ux*turn*tangent)*78;
+        const orbit=enraged?98:78;
+        vx=(ux*pull-uy*turn*tangent)*orbit;vy=(uy*pull+ux*turn*tangent)*orbit;
         if(mob.parasiteNext<=0&&dist<88){
           mob.parasiteAttack=mob.parasiteCombo%2===0?'bite':'slash';mob.parasiteAngle=Math.atan2(ty,tx);
           mob.parasiteHit=false;enter(mob,'windup',WINDUP[mob.parasiteAttack]);
@@ -69,7 +71,7 @@ export function stepBoneParasite(world,player,mob,dt,time,effects,ctx){
         }break;
       }
       case 'windup':{
-        if(mob.parasiteTimer>.20)mob.parasiteAngle=Math.atan2(ty,tx);
+        if(mob.parasiteTimer>.30)mob.parasiteAngle=Math.atan2(ty,tx);
         vx=-Math.cos(mob.parasiteAngle)*22;vy=-Math.sin(mob.parasiteAngle)*22;accel=10;
         if(!mob.parasiteTimer){
           enter(mob,'strike',DURATION[mob.parasiteAttack]);
@@ -82,13 +84,17 @@ export function stepBoneParasite(world,player,mob,dt,time,effects,ctx){
         vx=Math.cos(mob.parasiteAngle)*SPEED[mob.parasiteAttack];vy=Math.sin(mob.parasiteAngle)*SPEED[mob.parasiteAttack];accel=18;break;
       case 'recover':
         vx=-Math.cos(mob.parasiteAngle)*20;vy=-Math.sin(mob.parasiteAngle)*20;accel=7;
-        if(!mob.parasiteTimer){mob.parasiteCombo++;mob.parasiteTurn*=-1;mob.parasiteNext=.38;enter(mob,'circle');}break;
+        if(!mob.parasiteTimer){mob.parasiteCombo++;mob.parasiteTurn*=-1;mob.parasiteNext=enraged?.22:.38;enter(mob,'circle');}break;
     }
   }
   const x=mob.x,y=mob.y,blocked=move(world,player,mob,dt,vx,vy,accel);
   if(mob.parasiteMode==='strike'){
     strike(mob,player,ctx,x,y,effects);
-    if(blocked||!mob.parasiteTimer||mob.parasiteHit)enter(mob,'recover',mob.parasiteAttack==='bite'?.92:.78);
+    if(blocked||!mob.parasiteTimer||mob.parasiteHit){
+      // Chain a faster rake after the bite, then leave the full punish window.
+      const recovery=mob.parasiteAttack==='bite'?(enraged?.42:.92):.78;
+      enter(mob,'recover',recovery);
+    }
   }else if(blocked&&mob.parasiteMode==='circle')mob.parasiteTurn*=-1;
   if(mob.parasiteMode==='windup'||mob.parasiteMode==='strike')mob.facing=Math.cos(mob.parasiteAngle)<0?-1:1;
   else if(Math.abs(mob.dx)>8)mob.facing=mob.dx<0?-1:1;

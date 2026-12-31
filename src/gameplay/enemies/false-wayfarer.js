@@ -1,8 +1,8 @@
-import { solidAt } from '../../world.js';
+import { aimChampionBeam, championBeamHitDistance, HORIZON_SHOT } from './false-champion-beam.js';
 import { TILE, WEST_EXTENSION } from '../../world/generation.js';
 import { WATER_TEMPLE_ZONE } from '../../world/water-temple-interior.js';
 import { isCaveRefuge } from '../../world/island-cave.js';
-import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
+import { canStand, clearPath, hurtPlayer, makeCaveEnemySpec, onFloor, stepCaveEnemyBase } from './cave-shared.js';
 import { parabolicArrowVelocity } from './skeleton-archer.js';
 
 export const FALSE_WAYFARER_BASE_ARROW_SPEED = 275;
@@ -20,9 +20,9 @@ export const FALSE_WAYFARER_SPAWN_HOVER = 0.45;
 export const FALSE_WAYFARER_SLASH_WINDUP = 0.36;
 export const FALSE_WAYFARER_SLASH_DURATION = 0.26;
 export const FALSE_WAYFARER_BOW_WINDUP = 0.5;
-export const FALSE_WAYFARER_HORIZON_WINDUP = 0.65;
+export const FALSE_WAYFARER_HORIZON_WINDUP = HORIZON_SHOT.windup;
 export const FALSE_WAYFARER_HORIZON_DURATION = 0.32;
-export const FALSE_WAYFARER_HORIZON_RANGE = 420;
+export const FALSE_WAYFARER_HORIZON_RANGE = HORIZON_SHOT.range;
 export const FALSE_WAYFARER_HORIZON_COOLDOWN = 20;
 export const FALSE_WAYFARER_COUNTER_DURATION = 3;
 export const FALSE_WAYFARER_COUNTER_COOLDOWN = 20;
@@ -33,6 +33,8 @@ export const FALSE_WAYFARER_MARK_COOLDOWN = 25;
 export const FALSE_WAYFARER_COOLDOWN = 1.25;
 export const FALSE_WAYFARER_BOW_MIN_RANGE = 64;
 export const FALSE_WAYFARER_BOW_MAX_RANGE = 270;
+const BACKSTEP_DURATION = 0.38;
+const BACKSTEP_SPEED = 210;
 
 export const falseWayfarerSpec = Object.freeze({
   ...makeCaveEnemySpec('false-wayfarer', 'False Wayfarer', 26, 48, 62, 12, 56),
@@ -151,45 +153,19 @@ function tickWayfarerAbilities(mob, dt) {
   }
 }
 
-function fireHorizonShot(world, mob, player, angle, dir, effects) {
-  const bx = mob.x + dir * 13;
-  const by = mob.y - 31;
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let reach = FALSE_WAYFARER_HORIZON_RANGE;
-  for (let d = 4; d < reach; d += 4) {
-    if (solidAt(world, Math.floor((bx + dx * d) / TILE), Math.floor((by + dy * d) / TILE))) {
-      reach = d;
-      break;
-    }
-  }
+function fireHorizonShot(world, mob, player, atk, effects) {
   mob.beamTime = FALSE_WAYFARER_HORIZON_DURATION;
   mob.horizonCooldown = FALSE_WAYFARER_HORIZON_COOLDOWN;
-  mob.horizonBeam = { x: bx, y: by, endX: bx + dx * reach, endY: by + dy * reach };
-
-  const playerMidX = player.x;
-  const playerMidY = player.y + player.height / 2;
-  const vx = playerMidX - bx;
-  const vy = playerMidY - by;
-  const along = vx * dx + vy * dy;
-  const perp = Math.abs(vx * dy - vy * dx);
-  const hitRadius = 12 + player.width / 2;
-  const blocked = along > 0 && !clearPath(world, bx, by, playerMidX, playerMidY);
-  if (
-    !player.flightOrigin &&
-    !refugeProtected(world, player, playerMidY) &&
-    along >= 0 &&
-    along <= reach &&
-    perp <= hitRadius &&
-    !blocked
-  ) {
+  mob.horizonBeam = atk.beam;
+  const along = championBeamHitDistance(world, player, atk, HORIZON_SHOT);
+  if (along != null && !refugeProtected(world, player, player.y + player.height / 2)) {
     const distanceFactor = 1 + 1.2 * Math.min(1, along / FALSE_WAYFARER_HORIZON_RANGE);
     const damage = Math.round(10 * distanceFactor);
     strikePlayerWithWayfarer(
       mob,
       player,
       damage,
-      dx >= 0 ? 1 : -1,
+      atk.facing,
       "Pierced by False Wayfarer's Horizon Shot!",
       '#b4dda1',
       effects,
@@ -197,8 +173,8 @@ function fireHorizonShot(world, mob, player, angle, dir, effects) {
     );
   }
   effects?.push({
-    x: bx,
-    y: by,
+    x: atk.beam.x,
+    y: atk.beam.y,
     color: '#b4dda1',
     count: 18,
     spread: 64,
@@ -279,6 +255,19 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
         return 0;
       }
 
+      // At half health, use the slash recovery to open up a bow shot. Keep
+      // facing the player and stop short of walls and ledges.
+      if (mob.backstep > 0 && dt > 0) {
+        const speed = -mob.facing * BACKSTEP_SPEED;
+        const step = Math.min(dt, mob.backstep);
+        const x = mob.x + speed * step;
+        if (mob.grounded && canStand(world, x, mob.y, falseWayfarerSpec) && onFloor(world, x, mob.y)) {
+          mob.backstep -= step;
+          return speed * step / dt;
+        }
+        mob.backstep = 0;
+      }
+
       // Counterstance: active 3s parry window triggers a lethal counterstrike upon taking damage.
       if ((mob.counterTime ?? 0) > 0) {
         if (mob.health < (mob.counterHealth ?? mob.health)) {
@@ -337,11 +326,13 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
             });
             mob.wayfarerAttack = null;
             mob.attackTimer = FALSE_WAYFARER_COOLDOWN / FALSE_WAYFARER_QUICKDRAW_RELOAD;
-          } else if (atk.windup === 0 && atk.kind === 'horizon') {
-            const aimAngle = Math.atan2(playerMidY - (mob.y - 31), player.x - (mob.x + atk.facing * 13));
-            fireHorizonShot(world, mob, player, aimAngle, atk.facing, effects);
-            mob.wayfarerAttack = null;
-            mob.attackTimer = FALSE_WAYFARER_COOLDOWN;
+          } else if (atk.kind === 'horizon') {
+            aimChampionBeam(world, mob, player, atk, HORIZON_SHOT);
+            if (atk.windup === 0) {
+              fireHorizonShot(world, mob, player, atk, effects);
+              mob.wayfarerAttack = null;
+              mob.attackTimer = FALSE_WAYFARER_COOLDOWN;
+            }
           }
           return 0;
         }
@@ -381,6 +372,13 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
           if (atk.elapsed >= FALSE_WAYFARER_SLASH_DURATION) {
             mob.wayfarerAttack = null;
             mob.attackTimer = FALSE_WAYFARER_COOLDOWN * 0.85;
+            if (mob.health <= mob.maxHealth * 0.5 && mob.grounded && active && distance < FALSE_WAYFARER_BOW_MIN_RANGE &&
+                deltaX * atk.facing > 0) {
+              mob.backstep = BACKSTEP_DURATION;
+              mob.jumpCooldown = Math.max(mob.jumpCooldown, BACKSTEP_DURATION + 0.05);
+              mob.attackTimer = BACKSTEP_DURATION + 0.18;
+              effects?.push({ x: mob.x, y: mob.y - 3, color: '#b4dda1', count: 9, spread: 40 });
+            }
           }
           return 0;
         }
@@ -408,14 +406,9 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
 
         // Horizon Shot: telegraphed wide high-velocity shot scaling with distance.
         if ((mob.horizonCooldown ?? 0) <= 0 && distance >= 96 && distance <= FALSE_WAYFARER_HORIZON_RANGE) {
-          mob.wayfarerAttack = {
-            kind: 'horizon',
-            facing: dir,
-            windup: FALSE_WAYFARER_HORIZON_WINDUP,
-            elapsed: 0,
-            hit: false,
-            angle: Math.atan2(playerMidY - (mob.y - 31), player.x - (mob.x + dir * 13)),
-          };
+          mob.wayfarerAttack = aimChampionBeam(world, mob, player, {
+            kind: 'horizon', facing: dir, windup: FALSE_WAYFARER_HORIZON_WINDUP,
+          }, HORIZON_SHOT);
           mob.windup = FALSE_WAYFARER_HORIZON_WINDUP;
           return 0;
         }

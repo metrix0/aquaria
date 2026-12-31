@@ -2,6 +2,7 @@ import { solidAt, waterTileAt } from '../world.js';
 import { COLS, ROWS, TILE, generateMobs } from '../world/generation.js';
 import { mobSpec } from './mobs.js';
 import { pickEnemyType } from './enemies/enemy-fish.js';
+import { KRAKEN_ENGAGE_RANGE, KRAKEN_SURFACE_Y, KRAKEN_VERTICAL_REACH } from './enemies/kraken.js';
 import { FALSE_SCHOLAR_SPAWN_DURATION } from './enemies/false-scholar.js';
 import { FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
 import { SPAWN_CATEGORIES } from './spawn-catalog.js';
@@ -53,6 +54,20 @@ function spawnLocation(world, player, kind, spec) {
       const wet = waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE));
       // First prefer the intended habitat, but allow free testing anywhere.
       candidates.push({ x, y, wet, cost: Math.abs(distance) + Math.abs(delta) * 0.65 });
+    }
+  }
+  // The island spawn is too high for the Kraken's full stance to fit in
+  // the ordinary search. Look along the waterline for the nearest clear bay.
+  if (!candidates.length && kind === 'kraken' && Math.abs(center - KRAKEN_SURFACE_Y) <= KRAKEN_VERTICAL_REACH) {
+    const y = KRAKEN_SURFACE_Y;
+    for (let d = 4 * TILE; d <= KRAKEN_ENGAGE_RANGE + spec.width / 2; d += TILE) {
+      for (const side of [facing, -facing]) {
+        const x = player.x + side * d;
+        if (x < spec.width / 2 || x + spec.width / 2 >= COLS * TILE) continue;
+        if (waterTileAt(world, Math.floor(x / TILE), Math.floor(y / TILE)) && clearSpace(world, x, y, spec)) {
+          return { x, y, wet:true };
+        }
+      }
     }
   }
   if (!candidates.length) return null;

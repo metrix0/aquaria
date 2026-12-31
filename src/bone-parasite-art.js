@@ -5,6 +5,19 @@ export function drawBoneParasite(ctx,rect,poly,mob,time,reducedMotion=false){
   const angle=mob.parasiteAngle??0,face=mob.facing??1;
   const pitch=charging||attacking?Math.atan2(Math.sin(angle),Math.abs(Math.cos(angle))):Math.max(-.55,Math.min(.55,(mob.dy??0)/100));
   ctx.save();ctx.rotate(pitch*face);ctx.scale(face,1);
+  const enraged=mob.health<=mob.maxHealth/2;
+  if(charging){
+    // The closing mandible silhouettes follow the same bearing as the strike.
+    const slash=mob.parasiteAttack==='slash';
+    const spread=(slash?13:7)+mob.parasiteTimer*13;
+    const color=mob.parasiteTimer<=.30?'#ffe2b9':'#ffac73';
+    for(const side of [-1,1]){
+      const y=side*spread;
+      poly([[22,0],[37,y],[51,y],[35,y*.58]],'#ea995940');
+      poly([[34,y],[45,y],[52,y*.45],[44,y*.68]],color);
+      if(slash)poly([[27,y],[37,y*1.2],[42,y],[36,y*1.04]],color);
+    }
+  }
   const coil=charging?.62:attacking?1.1:recovering?.87:1;
   const points=Array.from({length:8},(_,i)=>[10-i*5*coil,Math.sin(phase-i*.68)*(charging?5:attacking?1.2:3.3)*(i/7)]);
   for(let i=points.length-1;i>=0;i--){
@@ -18,6 +31,7 @@ export function drawBoneParasite(ctx,rect,poly,mob,time,reducedMotion=false){
     poly([[x-4,y],[x-3,y-h],[x+3,y-h-1],[x+5,y],[x+3,y+h+1],[x-3,y+h]],shell[0]);
     poly([[x-3,y-1],[x-2,y-h+1],[x+2,y-h],[x+4,y],[x+2,y+h-1],[x-2,y+h-1]],shell[2]);
     rect(x-2,y-h+1,4,2,shell[4]);rect(x-2,y+h-2,4,1,shell[1]);
+    if(enraged && i%2===0)rect(x-1,y-1,3,2,'#ff9257');
     if(i<5)poly([[x-2,y-h],[x-5,y-h-4],[x+2,y-h]],shell[3]);
   }
   const [tailX,tailY]=points.at(-1);

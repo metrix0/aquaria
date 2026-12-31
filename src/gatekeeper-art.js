@@ -1,5 +1,6 @@
 import { TILE, WEST_EXTENSION } from './world/generation.js';
 import { GATEKEEPER_ARENA as A } from './world/island-cave.js';
+import { FIST_OFFSET, gateMoves } from './gameplay/enemies/gatekeeper.js';
 const wx=c=>(c+WEST_EXTENSION+.5)*TILE, floor=A.floor*TILE;
 function poly(ctx,points,fill,stroke){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke();}}
 function rect(ctx,x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
@@ -7,13 +8,37 @@ function visible(camera,x,y,r){return x+r>=camera.x&&x-r<=camera.x+camera.width&
 function stone(ctx,p,x,y,w,h,highlight='#71695d'){ctx.save();ctx.translate(x,y);poly(ctx,p.map(([a,b])=>[a*w,b*h]),'#332f31','#1d1b22');poly(ctx,[[0,0],[w*.65,0],[w*.82,h*.22],[w*.25,h*.35],[0,h*.22]],highlight);poly(ctx,[[w*.25,h*.35],[w*.82,h*.22],[w*.93,h*.7],[w*.3,h*.88]],'#4d4644');ctx.restore();}
 export function drawGatekeeperArena(ctx,world,camera,time){
  if(!visible(camera,wx(A.center),floor-120,520))return;
+ const keeper=world.mobs?.find(m=>m.kind==='gatekeeper'&&m.health>0);
+ const hot=keeper?.gateEnraged;
+ const pulse=hot&&keeper.gatePhase==='awakening'?Math.sin(Math.PI*keeper.gateTimer/.75):0;
  ctx.save();
  for(const [i,c] of [48,56,79,88].entries()){
   const x=wx(c), h=[132,192,174,111][i];ctx.translate(x,floor);
   poly(ctx,[[-21,0],[-17,-9],[-12,-h+10],[-17,-h+7],[-9,-h-4],[11,-h-1],[17,-h+12],[12,-h+18],[15,-12],[25,0]],'#302e32','#1e1d24');
   for(let y=-13;y>-h+14;y-=19){rect(ctx,-12,y-14,4,12,'#62554e');rect(ctx,-8,y-13,15,2,'#494145');rect(ctx,8,y-14,3,11,'#242229');}
   rect(ctx,-22,-10,44,5,'#50443f');
-  const gy=-h*.52;ctx.strokeStyle=world.gatekeeperDefeated?'#695d4b':'#ffd38b';ctx.fillStyle=world.gatekeeperDefeated?'#50443f':'#bd7740';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,gy-10);ctx.lineTo(6,gy);ctx.lineTo(-5,gy+10);ctx.lineTo(1,gy);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.save();
+  ctx.translate(0,-h*.52);
+  ctx.scale(c<A.center?1:-1,1);
+  if(hot){
+    // The armor and the chamber fracture on the same beat.
+    const r=48+pulse*62;
+    const aura=ctx.createRadialGradient(0,0,4,0,0,r);
+    aura.addColorStop(0,'#ff943bcc');
+    aura.addColorStop(1,'#ff712000');
+    ctx.globalAlpha=.44+.54*pulse;
+    rect(ctx,-r,-r,r*2,r*2,aura);
+    ctx.globalAlpha=1;
+    for(const side of [-1,1]){
+      const bend=(i%2?1:-1)*side;
+      poly(ctx,[[-4,side*9],[bend*4,side*17],[-bend*3,side*21],
+        [bend*7,side*34],[-bend,side*21],[bend*6,side*17]],'#ff9050');
+    }
+  }
+  poly(ctx,[[-5,-10],[6,0],[-5,10],[1,0]],
+    world.gatekeeperDefeated?'#50443f':hot?'#ff8b3d':'#bd7740',
+    world.gatekeeperDefeated?'#695d4b':hot?'#ffedbc':'#ffd38b');
+  ctx.restore();
   ctx.translate(-x,-floor);
  }
  for(const [i,c] of [46,52,60,74,84,91].entries()){
@@ -21,23 +46,89 @@ export function drawGatekeeperArena(ctx,world,camera,time){
  }
  ctx.restore();
 }
-export function drawGatekeeper(ctx,mob,camera,time){
+// The bright seam fills to both edges as the rock breaks. Its width stays
+// fixed, so a player can pick a gap as soon as the warning appears.
+function drawFault(ctx, x, move, charge, erupt, glow, bright) {
+ const {reach, height} = move;
+ const lit = Math.round(reach * charge);
+ ctx.save();
+ ctx.translate(x, 0);
+ const heat = ctx.createLinearGradient(0, 0, 0, -height);
+ heat.addColorStop(0, glow + '9a');
+ heat.addColorStop(1, glow + '00');
+ rect(ctx, -reach, -height, 2*reach, height, heat);
+ rect(ctx, -reach, -4, 2*reach, 4, '#3a2425');
+ rect(ctx, -reach, -3, 2*reach, 2, glow);
+ rect(ctx, -lit, -3, 2*lit, 2, bright);
+ for (const side of [-1,1]) {
+   const edge = side * (reach - 2);
+   rect(ctx, edge-1, -9, 3, 9, bright);
+   for (let i=0; i<4; i++) {
+     const fx = side * Math.round((i+.5)*reach/4);
+     const lift = charge * charge * height * (.28 + (i*7%5)*.1);
+     rect(ctx, fx-1, -6-lift, 3, erupt ? 5 : 2, i%2 ? glow : bright);
+   }
+ }
+ ctx.restore();
+}
+function drawGateAttacks(ctx, mob, charge, glow, bright) {
+ const {gatePhase:phase, gateKind:kind} = mob;
+ const moves = gateMoves(mob);
+ const {height, reach} = moves.slam;
+ for (const wave of mob.gateWaves ?? []) {
+   for (const side of [-1,1]) {
+     ctx.save();
+     ctx.translate(wave.x-mob.x+side*wave.distance, 0);
+     ctx.scale(side, 1);
+     // A broken wake and a lit leading edge show the direction of travel.
+     for (let i=1; i<=3; i++) {
+       const x=-i*13, h=(4-i)*4;
+       poly(ctx, [[x-13,0],[x,-h],[x+4,0]], '#685247', glow);
+     }
+     poly(ctx, [[-reach,0],[0,-height],[reach,-6],[reach,0]], glow, '#422e31');
+     poly(ctx, [[0,-height],[reach,-6],[reach,0],[9,-6]], bright);
+     rect(ctx, -reach,-3,2*reach,3,bright);
+     ctx.restore();
+   }
+ }
+ if (phase==='windup' && kind==='slam') {
+   for (const side of [-1,1]) {
+     for (let i=0; i<3; i++) {
+       const x=side*(44+charge*38+i*16);
+       poly(ctx, [[x,-6],[x-side*9,-12],[x-side*5,-6],[x-side*9,0]], i===0 ? bright : glow);
+     }
+   }
+ }
+ if (phase==='windup' && kind==='fist') {
+   drawFault(ctx, mob.facing*FIST_OFFSET, moves.fist, charge, false, glow, bright);
+ }
+ if (kind!=='eruption' || (phase!=='windup' && phase!=='impact')) return;
+ const spire = moves.eruption;
+ for (const mark of mob.gateMarks ?? []) {
+   const x = mark - mob.x;
+   if (phase==='windup') {
+     drawFault(ctx, x, spire, charge, true, glow, bright);
+     continue;
+   }
+   const r=spire.reach/5;
+   for (let i=-2; i<=2; i++) {
+     const b=x+i*r*2, tip=b+i*2;
+     const h=(spire.height-Math.abs(i)*12)*Math.min(1, mob.gateTimer*12);
+     poly(ctx, [[b-r,0],[tip,-h],[b+r,-8],[b+r,0]], '#534244', glow);
+     poly(ctx, [[b-r,0],[tip,-h],[b+1,-h*.35]], '#a36a52');
+     poly(ctx, [[b+1,-h*.35],[tip,-h],[b+4,-h*.4]], bright);
+   }
+ }
+}
+export function drawGatekeeper(ctx,mob,camera,time,showBar=true){
  if(mob.health<=0||!visible(camera,mob.x,mob.y-70,900))return;
  const x=mob.x,y=mob.y,active=mob.awakened,hot=mob.gateEnraged,phase=mob.gatePhase,kind=mob.gateKind;
  const glow=hot?'#ff894a':'#d5a86b',bright=hot?'#ffdf9d':'#f9dfae';
  ctx.save();ctx.translate(x,y);
- for(const wave of mob.gateWaves??[]){for(const side of [-1,1]){const a=wave.x-x+side*wave.distance;poly(ctx,[[a-24,0],[a-16,-14],[a-5,-28],[a+5,-12],[a+22,0]],glow,'#5c493e');rect(ctx,a-15,-3,30,3,bright);}}
- if(phase==='windup'&&(kind==='slam'||kind==='fist')){
-   const reach=kind==='slam'?90:hot?78:66, center=kind==='slam'?0:mob.facing*67;
-   ctx.globalAlpha=.45+.3*Math.sin(time*18);rect(ctx,center-reach,-3,reach*2,3,glow);ctx.globalAlpha=1;
- }
- if((phase==='windup'||phase==='impact')&&kind==='eruption'){
-   for(const mark of mob.gateMarks??[]){
-     const tx=mark-x, reach=hot?38:32;
-     if(phase==='windup'){ctx.globalAlpha=.55+.25*Math.sin(time*16);rect(ctx,tx-reach,-3,reach*2,3,glow);for(let i=-2;i<=2;i++)rect(ctx,tx+i*13,-8,2,5,bright);ctx.globalAlpha=1;}
-     else for(let i=-2;i<=2;i++){const b=tx+i*13;poly(ctx,[[b-11,0],[b-3,-(hot?65:45)+Math.abs(i)*8],[b+6,-10],[b+11,0]],'#66564e',glow);}
-   }
- }
+ const charge=phase==='windup'?1-mob.gateTimer/mob.gateDuration:0;
+ const lift=1-(1-charge)**3;
+ const drop=Math.max(0,(charge-.76)/.24)**2;
+ ctx.save();
  const dormant=active?0:9, rise=phase==='awakening'?Math.min(1,(mob.gateTimer||0)/1.5)*12:0;
  ctx.translate(0,dormant+rise);
  // Angular, layered basalt armor, uneven silhouette and deep cracks.
@@ -47,8 +138,12 @@ export function drawGatekeeper(ctx,mob,camera,time){
   stone(ctx,shape,8,-46,29,45);
   stone(ctx,shape,3,-63,43,28,'#817462');
   let ax=34,ay=-95,handY=-48,handX=51;
-  if(phase==='windup'&&kind==='slam')handY=-128;
-  if((phase==='windup'||phase==='impact')&&kind==='fist'&&s===mob.facing){handX=phase==='impact'?95:66;handY=phase==='impact'?-45:-80;}
+  if(kind==='slam'||(kind==='fist'&&s===mob.facing)){
+    const height=kind==='slam'?88:55;
+    handX+=16*lift;
+    handY+=-height*lift+(height+29)*drop;
+    if(phase==='impact'){handX=FIST_OFFSET;handY=-19;}
+  }
   poly(ctx,[[ax,ay],[ax+17,ay-8],[handX+14,handY-12],[handX,handY+11],[ax-7,ay+31]],'#3d3839','#201e25');
   stone(ctx,shape,ax-5,ay-9,35,33,'#817362');
   stone(ctx,shape,handX-13,handY-16,30,32,'#887766');
@@ -69,7 +164,9 @@ export function drawGatekeeper(ctx,mob,camera,time){
  const cracks=[[[-27,-103],[-18,-100],[-22,-92],[-12,-88]],[[23,-110],[17,-99],[24,-93],[18,-84]], [[-10,-63],[-4,-58],[-7,-52]],[[14,-135],[7,-130],[9,-125]]];
  ctx.strokeStyle=hot?glow:'#29262d';ctx.lineWidth=2;for(const pts of cracks){ctx.beginPath();pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();}
  ctx.restore();
- if(active){ctx.save();ctx.translate(x,y-163);rect(ctx,-61,0,122,7,'#211d24');rect(ctx,-59,2,118,3,'#554449');rect(ctx,-59,2,118*mob.health/mob.maxHealth,3,glow);ctx.restore();}
+ drawGateAttacks(ctx, mob, charge, glow, bright);
+ ctx.restore();
+ if(active&&showBar){ctx.save();ctx.translate(x,y-163);rect(ctx,-61,0,122,7,'#211d24');rect(ctx,-59,2,118,3,'#554449');rect(ctx,-59,2,118*mob.health/mob.maxHealth,3,glow);ctx.restore();}
 }
 export function drawGatekeeperGrab(ctx,world,player){
  const g=world.gatekeeperGrab;if(!g)return;

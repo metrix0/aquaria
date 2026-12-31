@@ -15,7 +15,7 @@ function isChampionMidAction(mob) {
   if (mob.kind === 'false-warden') return Boolean(mob.wardenAttack);
   if (mob.kind === 'false-wayfarer') return Boolean(mob.wayfarerAttack);
   if (mob.kind === 'false-scholar') {
-    return Boolean(mob.scholarAttack || (mob.beastDrinkTime ?? 0) > 0 || (mob.scholarSpawn ?? 0) > 0);
+    return Boolean(mob.falseScholarAttack || (mob.beastDrinkTime ?? 0) > 0 || (mob.scholarSpawn ?? 0) > 0);
   }
   return false;
 }

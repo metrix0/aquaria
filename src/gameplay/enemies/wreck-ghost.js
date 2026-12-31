@@ -15,7 +15,8 @@ export const captainGhostSpec = {
 export { CREW_CUTLASS_CHANCE } from '../../loot.js';
 export const GHOST_SUMMON_COOLDOWN = 40;
 export const GHOST_MINION_LIMIT = 2;
-export const GHOST_HAND_DURATION = .7;
+export const GHOST_HAND_DURATION = .7; // extension and retraction
+export const GHOST_HAND_CHARGE = .34;
 export function ghostHandReach(timer) {
   const elapsed = Math.max(0, Math.min(GHOST_HAND_DURATION, GHOST_HAND_DURATION - timer));
   return 13 + 57 * (elapsed < .42 ? elapsed / .42 : (GHOST_HAND_DURATION - elapsed) / .28);
@@ -88,6 +89,7 @@ export function stepWreckGhost(world, player, ghost, dt, time, effects) {
   ghost.cooldown = Math.max(0, (ghost.cooldown || 0) - dt);
   ghost.flee = Math.max(0, (ghost.flee || 0) - dt);
   if (boss) {
+    ghost.engaged = chasing;
     ghost.ghostSummonCooldown = Math.max(0, (ghost.ghostSummonCooldown || 0) - dt);
     if (chasing && ghost.health <= ghost.maxHealth * .5 && !ghost.ghostSummonCooldown) summonCrew(world, ghost, effects);
   }
@@ -100,6 +102,7 @@ export function stepWreckGhost(world, player, ghost, dt, time, effects) {
     ghost.ghostTimer -= dt;
     if (ghost.ghostAttack === 'hand') {
       ghost.dx = ghost.dy = 0;
+      if (ghost.ghostTimer > GHOST_HAND_DURATION) return;
       const reach = ghostHandReach(ghost.ghostTimer);
       const previousReach = ghostHandReach(previousTimer);
       const peakCrossed = previousTimer > GHOST_HAND_DURATION - .42 && ghost.ghostTimer <= GHOST_HAND_DURATION - .42;
@@ -111,7 +114,7 @@ export function stepWreckGhost(world, player, ghost, dt, time, effects) {
         strike(player, ghost, dx, dy, 25, 4, effects);
       }
       if (ghost.ghostTimer <= 0) {
-        ghost.ghostAttack = 'recover'; ghost.ghostTimer = .45; ghost.cooldown = 2.3;
+        ghost.ghostAttack = 'recover'; ghost.ghostTimer = .45; ghost.cooldown = ghost.health <= ghost.maxHealth / 2 ? 1.72 : 2.3;
       }
       return;
     }
@@ -136,7 +139,7 @@ export function stepWreckGhost(world, player, ghost, dt, time, effects) {
   }
   if (chasing && !ghost.flee && !ghost.cooldown && distance < (boss ? 77 : 65)) {
     ghost.ghostAttack = boss ? 'hand' : 'dash';
-    ghost.ghostTimer = boss ? GHOST_HAND_DURATION : .48;
+    ghost.ghostTimer = boss ? GHOST_HAND_DURATION + GHOST_HAND_CHARGE : .48;
     ghost.ghostAimX = distance > .01 ? dx / distance : (ghost.facing || 1);
     ghost.ghostAimY = distance > .01 ? dy / distance : 0;
     ghost.ghostHit = false;

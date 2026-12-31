@@ -208,6 +208,20 @@ export function waterTempleLightSources(world, time = 0) {
       { id: 'wayfarer', tx: colCenter, r: 180, g: 221, b: 161, color: '#b4dda1' },
       { id: 'scholar', tx: colCenter + 12, r: 206, g: 175, b: 242, color: '#ceaff2' },
     ];
+    // A champion carries the light of its own crest between the braziers.
+    for (const mob of world.mobs ?? []) {
+      if (!(mob.health > 0) || mob.respawn > 0 || !mob.kind?.startsWith('false-')) continue;
+      const emblem = emblemLights.find(light => mob.kind === 'false-' + light.id);
+      if (!emblem) continue;
+      const tx = Math.floor(mob.x / TILE);
+      const ty = Math.floor((mob.y - 26) / TILE);
+      const charging = mob.windup > 0 || mob.leaping;
+      sources.push({ tx, ty, floor: ty + 1, emitter: {
+        r: emblem.r, g: emblem.g, b: emblem.b, color: emblem.color,
+        offsetX: mob.x - (tx + .5) * TILE, offsetY: mob.y - 26 - (ty + 1) * TILE,
+        level: charging ? 60 : 45, radius: TILE * 4, alpha: charging ? .26 : .15,
+      } });
+    }
     for (const emblem of emblemLights) {
       const intensity = coliseumSymbolLevel(world, emblem.id);
       if (intensity <= 0) continue;

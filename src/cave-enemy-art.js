@@ -724,17 +724,6 @@ function drawFalseWayfarerBody(ctx, rect, polygon, mob, time, stride, moving, sp
       ctx.stroke();
       ctx.restore();
     }
-    if (horizonAiming) {
-      ctx.save();
-      ctx.globalAlpha = 0.45 + 0.35 * Math.sin(time * 24);
-      ctx.strokeStyle = '#b4dda1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(bowX + 13, -31 + bob);
-      ctx.lineTo(bowX + 68, -31 + bob);
-      ctx.stroke();
-      ctx.restore();
-    }
   } else {
     rect(bowX - 2, -43 + bob, 1, 25, '#c8d6cc');
   }

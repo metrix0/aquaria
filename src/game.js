@@ -1058,9 +1058,12 @@ function resetCameraFraming() {
 
 function updateCamera(dt, snap = false) {
   const { player, world } = game;
-  const kraken = !game.usingTelescope && bosses.encounter?.id === 'kraken' ? bosses.encounter.mob : null;
-  // Keep the player's escape route and the Kraken's eyes in the same shot.
-  const view = kraken ? clamp(425 / canvas.width, 1.23, 2.35) : 1;
+  const boss = game.usingTelescope ? null : bosses.encounter;
+  const kraken = boss?.id === 'kraken' ? boss.mob : null;
+  // A fixed minimum width keeps ranged attackers visible on portrait screens
+  // without zooming in and out as they move or changing the player's aim.
+  const view = kraken ? clamp(425 / canvas.width, 1.23, 2.35)
+    : boss ? clamp(348 / canvas.width, 1, 1.85) : 1;
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   const width = canvas.width * view * 100 / zoomLevels[zoomIndex];
   const nextWidth = Math.abs(width - camera.width) < .1 ? width : camera.width + (width - camera.width) * factor;
@@ -1099,9 +1102,13 @@ function updateCamera(dt, snap = false) {
   camera.crawlSeconds = crawling ? Math.min(1, camera.crawlSeconds + dt) : 0;
   const crawlOffset = camera.crawlSeconds >= 1 ? camera.height * 0.25 : 0;
   const inUpperChamber = world.zone === WATER_TEMPLE_ZONE && standingY + PLAYER_SIZE.height <= WATER_TEMPLE_INTERIOR.upperFloorRow * TILE + 28;
+  // On tall phones the lower arena has only six tiles beneath its floor.
+  // Leave room for the hotbar and touch controls below the duel.
+  const arena = boss && world.zone === WATER_TEMPLE_ZONE && !inUpperChamber;
+  const floorLimit = arena ? WATER_TEMPLE_INTERIOR.lowerFloorRow * TILE - camera.height * .64 : 0;
   const maxY = inUpperChamber
     ? Math.max(0, (WATER_TEMPLE_INTERIOR.upperFloorRow + 6) * TILE - camera.height)
-    : Math.max(0, worldRows(world) * TILE - camera.height);
+    : Math.max(0, floorLimit, worldRows(world) * TILE - camera.height);
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
   const above = canvas.clientHeight <= 500 ? .035 : .12;
@@ -1400,7 +1407,8 @@ function frame(now) {
   const allPeers = room ? Array.from(room.tick(now, dt, game.player, snorkel, reviveTarget, held, activeZone)) : [];
   const peers = room ? allPeers.filter((peer) => (peer.zone ?? OVERWORLD_ZONE) === activeZone) : allPeers;
   ui.update(game, conditions, bosses.encounter, drowning);
-  showBoss(playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null);
+  const visibleBoss = playing && !game.readingTempleSign && !game.usingTelescope ? bosses.encounter : null;
+  showBoss(visibleBoss);
   game.wayfarerPeers = peers;
   game.wayfarerPeersAll = allPeers;
   combatSync?.tick(now,dt,allPeers);
@@ -1422,7 +1430,8 @@ function frame(now) {
     aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : combatFeedback.attack(game.attack),
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
     contacts: combatFeedback.contacts, contactTime: time,
-    bossIntro: playing && !reducedMotion && !game.usingTelescope && !game.readingTempleSign && !game.player.hurt
+    hudBoss: visibleBoss?.mob,
+    bossIntro: visibleBoss && !reducedMotion && !game.player.hurt
       ? bossArrival(bosses.encounter, time - bosses.enteredAt) : null,
     targetMob, particles, peers, reducedMotion, conditions, worldTime, weatherSeed: game.weatherSeed, stormStrike: game.stormStrike,
     caveShadowsHidden, chests: game.chests, openChestId: ui.openChestId(), shake, drowning,

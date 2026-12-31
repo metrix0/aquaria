@@ -1,4 +1,4 @@
-import { KRAKEN_TENTACLE_ROOT, KRAKEN_RELEASE_TIME, KRAKEN_STRIKES, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, strikeArms } from './kraken-pose.js';
+import { KRAKEN_TENTACLE_ROOT, KRAKEN_RELEASE_TIME, KRAKEN_STRIKES, NOVA_RADIUS, SURGE_DURATION, SURGE_IMPACT, inkVolley, strikeArms } from './kraken-pose.js';
 import { breakKrakenDeck, krakenDeckAt, KRAKEN_RAFTS } from '../kraken-rafts.js';
 import { KRAKEN_CHEST_ID, MATERIAL } from '../../content.js';
 import { KRAKEN_CHEST_LOOT } from '../../loot.js';
@@ -472,15 +472,12 @@ function eruptGeysers(world, mob, player, effects) {
   }
 }
 
-function unleashInkBurst(world, mob, player, px, py, effects) {
+function unleashInkBurst(world, mob, player, effects) {
   const projectiles = world.projectiles ?? (world.projectiles = []);
-  const ox = mob.x + KRAKEN_TENTACLE_ROOT.x;
-  const oy = Math.max(WATER + 38, mob.y + KRAKEN_TENTACLE_ROOT.y);
-  const boltCount = mob.enraged ? 10 : 8;
-  const baseAngle = Math.atan2(py - oy, px - ox);
+  const { x: ox, y: oy, count, angle: baseAngle, interval } = inkVolley(mob);
   const colors = ['#07080d', '#141821', '#261435'];
-  for (let i = 0; i < boltCount; i++) {
-    const angle = baseAngle + (i / boltCount) * Math.PI * 2;
+  for (let i = 0; i < count; i++) {
+    const angle = baseAngle + i * interval;
     const speed = i % 2 === 0 ? 190 : 162;
     projectiles.push({
       kind: 'paint-bubble',
@@ -495,17 +492,18 @@ function unleashInkBurst(world, mob, player, px, py, effects) {
       color: colors[i % colors.length],
     });
   }
-  const dist = Math.hypot(px - mob.x, py - (mob.y + KRAKEN_TENTACLE_ROOT.y));
-  if (!player.flightOrigin && !player.godMode && !player.hurt && dist <= NOVA_RADIUS) {
-    const away = px >= mob.x ? 1 : -1;
-    player.hurt = Math.max(player.hurt ?? 0, 0.9);
-    player.dx = away * 195;
-    player.dy = -65;
-    const loss = takeDamage(player, 18);
-    if (playerWaterborne(world, player)) player.oxygen = Math.max(0, player.oxygen - 4);
+  for (const p of world.combatTargets ?? [player]) {
+    if (p.flightOrigin || p.godMode || p.hurt || p.downed || !(p.health > 0)) continue;
+    const cy = p.y + p.height / 2;
+    if (Math.hypot(p.x - mob.x, cy - (mob.y + KRAKEN_TENTACLE_ROOT.y)) > NOVA_RADIUS) continue;
+    p.hurt = .9;
+    p.dx = (p.x >= mob.x ? 1 : -1) * 195;
+    p.dy = -65;
+    const loss = takeDamage(p, 18);
+    if (playerWaterborne(world, p)) p.oxygen = Math.max(0, p.oxygen - 4);
     effects.push({
-      x: px, y: py, color: '#261435', count: 16, spread: 72,
-      message: `Ink nova −${loss} health`,
+      x: p.x, y: cy, color: '#261435', count: 16, spread: 72,
+      message: p.remoteCombat ? null : `Ink nova −${loss} health`,
     });
   }
   effects.push({
@@ -728,7 +726,7 @@ export function stepKraken(world, player, mob, dt, time, effects) {
         mob.tentacleReach = 0;
         mob.attackTimer = 1.9 * tempo;
       } else if (mob.attackMode === 'ink-burst') {
-        unleashInkBurst(world, mob, player, px, py, effects);
+        unleashInkBurst(world, mob, player, effects);
         mob.attackMode = 'idle';
         mob.tentacleReach = 0;
         mob.attackTimer = 1.5 * tempo;
@@ -799,6 +797,15 @@ export function stepKraken(world, player, mob, dt, time, effects) {
     mob.aim = mode === 'smash' ? { x: deck.x, y: deck.top } : { x: px, y: py };
     mob.strikeImpact = false;
     mob.windup = mode === 'geysers' ? .98 : (KRAKEN_STRIKES[mode]?.windup ?? .9) * tempo;
+    if (mode === 'ink-burst') {
+      // A close swimmer needs time to accelerate and clear the blast at
+      // base swim speed. The volley still pressures distant players immediately.
+      for (const p of world.combatTargets ?? [player]) {
+        if (p.flightOrigin || p.godMode || p.downed || !(p.health > 0)) continue;
+        const escape = NOVA_RADIUS - Math.hypot(p.x - mob.x, p.y + p.height/2 - originY);
+        mob.windup = Math.max(mob.windup, .45 + escape / 102);
+      }
+    }
     mob.windupTotal = mob.windup;
     if (mode === 'summon') mob.sonarTime = 1.2;
   }

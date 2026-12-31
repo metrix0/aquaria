@@ -89,9 +89,12 @@ test('False Scholar focuses highest damage normally and lowest HP during Beast F
   recordFalseChampionThreat(scholar, farHighDps, 12);
   assert.equal(selectFalseChampionTarget(world, scholar, nearLowHp), farHighDps);
 
-  // Activate Beast Flask and expire lock: switches to lowest-HP player
+  // A spell that is already winding up keeps its target through lock expiry.
+  scholar.falseScholarAttack = { kind: 'hyper-beam', windup: 0.25 };
   scholar.beastTime = 8;
   advanceFalseChampionTargeting(scholar, FALSE_CHAMPION_TARGET_LOCK_SECONDS + 0.1);
+  assert.equal(selectFalseChampionTarget(world, scholar, nearLowHp), farHighDps);
+  scholar.falseScholarAttack = null;
   assert.equal(selectFalseChampionTarget(world, scholar, nearLowHp), nearLowHp);
 });
 

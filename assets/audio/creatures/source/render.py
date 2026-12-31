@@ -63,6 +63,12 @@ PROFILES = {
 }
 BOSSES = ['bone-parasite','jade-serpent','temple-guardian','temple-priest','captain-ghost',
           'false-warden','false-wayfarer','false-scholar','gatekeeper','kraken','giant-spider','pirate-captain']
+# Keep quieter windups clear over the score. Kraken's warning is already loud.
+WARNING_GAIN = {
+    'gatekeeper': .88, 'temple-guardian': .88, 'false-warden': .88, 'false-wayfarer': .88,
+    'temple-priest': .76, 'jade-serpent': .76, 'captain-ghost': .76, 'bone-parasite': .76,
+    'false-scholar': .76, 'kraken': .64,
+}
 SPECIAL = {
     'kraken': 'tackle grab ink-burst summon devour-lash devour-pull devour-bite enrage breach dive implosion territory release',
     'gatekeeper': 'slam fist eruption grab enrage',
@@ -357,7 +363,10 @@ def main():
             radius=760
         gain=.82 if boss and action not in {'hit','idle'} else .55 if action in {'idle','flee'} else .72 if action in {'attack','death'} else .64
         cooldown=4.5 if action=='idle' else .75 if action=='alert' else .12 if action=='hit' else .28
-        registry[f'sfx.{namespace}.{kind}.{action}']={'bus':'sfx','files':files,'gain':gain,'pitchVariance':.025 if boss else .045,'cooldown':cooldown,'radius':radius,'priority':3 if boss else 1 if action in {'idle','flee'} else 2}
+        priority=3 if boss else 1 if action in {'idle','flee'} else 2
+        if action == 'telegraph' and kind in WARNING_GAIN:
+            gain, radius, priority = WARNING_GAIN[kind], max(radius, 680), 3
+        registry[f'sfx.{namespace}.{kind}.{action}']={'bus':'sfx','files':files,'gain':gain,'pitchVariance':.025 if boss else .045,'cooldown':cooldown,'radius':radius,'priority':priority}
         # Director intros are intentionally non-positional.
         for i in range(1,count+1):tasks.append((kind,action,i,folder,boss))
     for kind in PROFILES:

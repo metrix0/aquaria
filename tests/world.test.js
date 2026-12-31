@@ -1487,7 +1487,9 @@ test('the western wreck has hostile dashing spirits, spectral hands and distinct
   stepWreckGhost(world, player, captain, 1 / 60, 0, effects);
   assert.equal(captain.ghostAttack, 'hand');
   assert.equal(player.health, health);
-  stepWreckGhost(world, player, captain, .1, 1, effects);
+  stepWreckGhost(world, player, captain, .3, .3, effects);
+  assert.equal(player.health, health, 'even a point-blank strike gives time to dodge');
+  stepWreckGhost(world, player, captain, .1, .4, effects);
   assert.equal(player.health, health - 25);
   Object.assign(player, { x: sailor.x - 32, y: sailor.y - player.height / 2, hurt: 0 });
   stepWreckGhost(world, player, sailor, 1 / 60, 0, effects);
