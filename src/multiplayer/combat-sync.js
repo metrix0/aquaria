@@ -1,5 +1,6 @@
 import { playSound } from '../audio/engine.js';
 import { itemCue } from '../audio/packs/items.js';
+import { incomingContact } from '../combat-feedback.js';
 import { damageMob, mobSpec, raiseShade } from '../gameplay/mobs.js';
 import { receiveCreatureHealth, receiveCreatureDefeat, pruneCreatureHealth } from '../gameplay/enemies/creature-audio.js';
 import { foodYield } from '../gameplay/scholar.js';
@@ -394,6 +395,7 @@ export function createCombatSync(room, hosting, game) {
       if(playerEvents.size>1024) playerEvents.delete(playerEvents.keys().next().value);
       const p=game.player;
       if(!p.godMode&&!p.flightOrigin) {
+        const { health, hurt } = p;
         const guarded = guardReady(p);
         for(const [damage,fractional] of Array.isArray(msg.damage)?msg.damage.slice(0,40):[]) if(validNumber(damage,0,1000)) takeDamage(p,damage,fractional===true);
         if(validNumber(msg.air,0,100)) p.oxygen=Math.max(0,p.oxygen-msg.air);
@@ -409,6 +411,9 @@ export function createCombatSync(room, hosting, game) {
           if (splats.length > MAX_INK_SPLATS) splats.splice(0, splats.length - MAX_INK_SPLATS);
         }
         if(f.fatal)p.health=0;
+        // Host damage arrives between simulation ticks, after the last local hit check.
+        const contact = incomingContact(p, health, hurt);
+        if (contact) game.effects.push({ x: contact.x, y: contact.y, count: 0, contact });
         game.dirty=true;
       }
       return;

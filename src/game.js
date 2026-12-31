@@ -10,7 +10,7 @@ import { RUNE_BREAK_SECONDS } from './rune-art.js';
 import { createAudioDirector } from './audio/director.js';
 import { bossArrival, cameraLead, createBossHud, createBossTracker } from './boss-hud.js';
 import { emitBreath, emitBurst, emitStride, updateParticles } from './particles.js';
-import { createCombatFeedback } from './combat-feedback.js';
+import { createCombatFeedback, incomingContact } from './combat-feedback.js';
 import { createEnvironmentAudio } from './world/environment-audio.js';
 import { stepCreatureAudio } from './gameplay/enemies/creature-audio.js';
 import { reducedEffects } from './display-preferences.js';
@@ -1412,11 +1412,8 @@ function frame(now) {
         camera,
       }, timestep);
       stepCreatureAudio(game, timestep, true);
-      if (game.player === previousPlayer && previousPlayer.hurt > hurt && previousPlayer.health < health) {
-        const p = previousPlayer;
-        combatFeedback.hit({ x: p.x, y: p.y + p.height / 2, incoming: true,
-          angle: Math.atan2(p.dy, p.dx || -p.facing), heavy: health - p.health >= 12 }, game, camera, time);
-      }
+      const incoming = game.player === previousPlayer && incomingContact(previousPlayer, health, hurt);
+      if (incoming) combatFeedback.hit(incoming, game, camera, time);
       flushEffects();
       if (game.player.downed && !previousPlayer.wasDowned) {
         input.clear();

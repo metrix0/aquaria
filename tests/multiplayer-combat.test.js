@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createCombatSync, combatTarget } from '../src/multiplayer/combat-sync.js';
 import { stateMobs, statePacket } from '../src/multiplayer/mob-packets.js';
 import { krakenTerritoryX } from '../src/gameplay/enemies/kraken.js';
+import { stepGatekeeper } from '../src/gameplay/enemies/gatekeeper.js';
 import { damageMob, stepMobs } from '../src/gameplay/mobs.js';
 import { createGame, resetRoomProgress } from '../src/gameplay/simulation.js';
 import { OVERWORLD_ZONE } from '../src/world/water-temple-interior.js';
@@ -264,6 +265,34 @@ test('authority transfers enemy damage to the targeted guest, not the host',()=>
   frame(1750);
   assert.equal(guest.player.health,hp-12);
   assert.equal(host.player.health,hh);
+});
+
+test('a Gatekeeper crush creates one impact on the guest even if the hit is delivered twice', () => {
+  const { host, guest, a, b, messages, deliver } = harness();
+  const boss = host.world.mobs.find(m => m.kind === 'gatekeeper');
+  Object.assign(boss, { gatePhase: 'idle', gateAttack: 1, gateTimer: 0 });
+  Object.assign(guest.player, { x: boss.x, y: boss.y - guest.player.height });
+  a.prepare([{ ...guest.player, id: 'guest', seenAt: 2 }], 1/60);
+  const target = host.world.combatTargets.find(p => p.remoteCombat);
+  stepGatekeeper(host.world, target, boss, 1/60, host.effects);
+  assert.equal(boss.gateKind, 'crush');
+  stepGatekeeper(host.world, target, boss, boss.gateDuration, host.effects);
+  a.tick(1500, 1/60, []);
+  const hit = messages.find(([, msg]) => msg.type === 'player')[1];
+  deliver();
+  b.receive('host', hit);
+  assert.equal(guest.player.health, 83);
+  const contacts = guest.effects.filter(e => e.contact?.incoming);
+  assert.equal(contacts.length, 1);
+  assert.deepEqual(contacts[0].contact, {
+    incoming: true, heavy: true, x: boss.x, y: boss.y - guest.player.height / 2,
+    angle: Math.atan2(guest.player.dy, guest.player.dx),
+  });
+  guest.player.hurt = 0;
+  guest.player.wardShield = 30;
+  b.receive('host', { ...hit, seq: hit.seq + 1 });
+  assert.equal(guest.player.health, 83);
+  assert.equal(guest.effects.filter(e => e.contact?.incoming).length, 1);
 });
 
 test('a Kraken boundary pull returns a guest to the fight with ordinary damage', () => {

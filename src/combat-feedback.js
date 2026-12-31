@@ -4,6 +4,15 @@ import { nearbyShake } from './gameplay/screen-shake.js';
 const MAX_CONTACTS = 12;
 const LIFE = .32;
 
+export function incomingContact(player, previousHealth, previousHurt) {
+  if (!(player.hurt > previousHurt && player.health < previousHealth)) return null;
+  return {
+    x: player.x, y: player.y + player.height / 2, incoming: true,
+    angle: Math.atan2(player.dy, player.dx || -player.facing),
+    heavy: previousHealth - player.health >= 12,
+  };
+}
+
 // Use the mob's existing hit flash clock, including in co-op snapshots.
 export function drawMobDamage(ctx, rect, mob, barX, barY, width, reducedMotion) {
   if (!(mob.hurt > 0 && mob.hitLoss > 0)) return;
