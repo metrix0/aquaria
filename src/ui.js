@@ -15,7 +15,6 @@ import { TILE, WEST_EXTENSION } from './world/generation.js';
 import { createCharacterRenderer } from './character.js';
 import { createCharacterEditor } from './character-editor.js';
 import { createCraftingUi } from './crafting-ui.js';
-import { recipes } from './crafting-recipes.js';
 import { createDeployUi } from './deploy-ui.js';
 import { createInventoryUi, setItemIcon } from './inventory-ui.js';
 import { GRAPPLING_HOOK, HOOKS, ITEMS } from './inventory.js';
@@ -34,7 +33,7 @@ import { MAX_HEALTH, playerHeadInWater, playerStatusEffects } from './gameplay/p
 import { formatBossHp, getActiveKrakenBoss } from './kraken-art.js';
 import { hudVisibility } from './hud-state.js';
 import { nearestDowned, REVIVE_SECONDS } from './gameplay/revival.js';
-import { areaDepth, canCraftItem, nearestItem, oxygenCapacity } from './gameplay/simulation.js';
+import { areaDepth, nearestItem, oxygenCapacity } from './gameplay/simulation.js';
 
 import { TELEPORT_DESTINATIONS } from './gameplay/teleport.js';
 
@@ -57,14 +56,6 @@ export function createUI(actions, version) {
   const worldMap = createWorldMap(mapPanel, actions.getGame);
   const backpack = byId('backpack-panel');
   const craftingUI = createCraftingUi(backpack, actions);
-  const playerView = document.documentElement.classList.contains('clean-play');
-  const craftHint = byId('craft-hint');
-  const handRecipes = recipes.filter(({ recipe }) => !recipe.station);
-
-  function updateCraftHint(game) {
-    const available = !game.progress.craftHintDismissed && !game.player.downed && handRecipes.some(({ recipe }) => canCraftItem(game, recipe));
-    if (craftHint.hidden === available) craftHint.hidden = !available;
-  }
   const itemsMenu = createItemsMenu(byId('items-panel'), actions.giveItem);
   createDropsUI(byId('drops-content'));
   const classesUI = createClassesUI(byId('classes-panel'), byId('skilltree-panel'), {
@@ -318,10 +309,7 @@ export function createUI(actions, version) {
     backpack.dataset.pane = pane;
     inventoryFocus.setAttribute('aria-pressed', String(pane === 'inventory'));
     craftFocus.setAttribute('aria-pressed', String(pane === 'craft'));
-    if (pane === 'craft') {
-      inventoryUI.clearSelection();
-      actions.dismissCraftHint();
-    }
+    if (pane === 'craft') inventoryUI.clearSelection();
   }
   function focusPane(pane) {
     selectPane(pane);
@@ -395,7 +383,6 @@ export function createUI(actions, version) {
   byId('backpack').addEventListener('click', () => openInventory('inventory'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => openInventory('craft'));
-  craftHint.addEventListener('click', () => openInventory('craft'));
   byId('items').addEventListener('click', () => open('items-panel'));
   byId('teleport').addEventListener('click', actions.teleportMenu);
   for (const [index, destination] of TELEPORT_DESTINATIONS.entries()) {
@@ -411,26 +398,24 @@ export function createUI(actions, version) {
     byId('teleport-destinations').append(button);
   }
   byId('spawn').addEventListener('click', () => open('spawn-panel'));
-  if (!playerView) byId('kill-nearest-boss').addEventListener('click', actions.killNearestBoss);
+  if (actions.dev) byId('kill-nearest-boss').addEventListener('click', actions.killNearestBoss);
   byId('drops').addEventListener('click', () => open('drops-panel'));
   byId('classes').addEventListener('click', () => open('classes-panel'));
   byId('skilltree').addEventListener('click', () => open('skilltree-panel'));
   byId('backpack-class').addEventListener('click', () => open('skilltree-panel'));
   byId('debug-souls').addEventListener('click', actions.grantDebugSouls);
   byId('pause')?.addEventListener('click', () => open('pause-panel'));
-  if (playerView) {
-    const customize = byId('pause-customize');
-    customize.hidden = false;
-    customize.addEventListener('click', () => open('customize-panel'));
-    document.querySelector('[data-menu="backpack"]').addEventListener('click', () => openInventory('inventory'));
-    document.querySelector('[data-menu="pause"]').addEventListener('click', () => open('pause-panel'));
-    // Keep the summary under the pointer while the mixer folds up or down.
-    const pause = byId('pause-panel');
-    byId('audio-settings').querySelector('summary').addEventListener('click', () => {
-      pause.style.setProperty('--pause-top', getComputedStyle(pause).marginBlockStart);
-    });
-    window.addEventListener('resize', () => pause.style.removeProperty('--pause-top'));
-  }
+  const customize = byId('pause-customize');
+  customize.hidden = false;
+  customize.addEventListener('click', () => open('customize-panel'));
+  document.querySelector('[data-menu="backpack"]').addEventListener('click', () => openInventory('inventory'));
+  document.querySelector('[data-menu="pause"]').addEventListener('click', () => open('pause-panel'));
+  // Keep the summary under the pointer while the mixer folds up or down.
+  const pause = byId('pause-panel');
+  byId('audio-settings').querySelector('summary').addEventListener('click', () => {
+    pause.style.setProperty('--pause-top', getComputedStyle(pause).marginBlockStart);
+  });
+  window.addEventListener('resize', () => pause.style.removeProperty('--pause-top'));
   byId('multiplayer').addEventListener('click', () => open('room-panel'));
   byId('resume').addEventListener('click', () => closePanel(byId('pause-panel')));
   byId('reset-world').addEventListener('click', actions.restart);
@@ -486,13 +471,17 @@ export function createUI(actions, version) {
   flightSlower.addEventListener('click', () => actions.adjustFlightSpeed(-1));
   flightFaster.addEventListener('click', () => actions.adjustFlightSpeed(1));
   const weatherValue = byId('weather-value');
+  let lastWeather;
   byId('weather-prev').addEventListener('click', () => actions.adjustWeather(-1));
   byId('weather-next').addEventListener('click', () => actions.adjustWeather(1));
   const shadows = byId('hide-cave-shadows');
-  shadows.addEventListener('click', () => {
-    const hidden = shadows.getAttribute('aria-pressed') !== 'true';
+  function setCaveShadowsHidden(hidden) {
     shadows.setAttribute('aria-pressed', String(hidden));
+    shadows.textContent = hidden ? 'Shadows off' : 'Shadows on';
     actions.hideCaveShadows(hidden);
+  }
+  if (actions.dev) shadows.addEventListener('click', () => {
+    setCaveShadowsHidden(shadows.getAttribute('aria-pressed') !== 'true');
   });
   byId('room-create').addEventListener('click', () => actions.enterRoom());
   byId('room-join-form').addEventListener('submit', (event) => {
@@ -503,6 +492,7 @@ export function createUI(actions, version) {
   byId('room-leave').addEventListener('click', actions.leaveRoom);
   for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closePanel(button.closest('dialog')));
   return {
+    setCaveShadowsHidden,
     open,
     openInventory,
     setZoom(percent, atMinimum, atMaximum) {
@@ -533,8 +523,12 @@ export function createUI(actions, version) {
       flightSlower.disabled = atMinimum;
       flightFaster.disabled = atMaximum;
     },
-    setWeather(label) {
-      weatherValue.value = label;
+    setWeather(mode, conditions) {
+      const auto = mode.id === 'auto';
+      const current = auto ? (conditions.rain > 0 ? 'rain' : conditions.atmosphere) : mode.label;
+      if (lastWeather === current) return;
+      lastWeather = current;
+      weatherValue.value = auto ? 'Auto · ' + current[0].toUpperCase() + current.slice(1) : current;
     },
     close: (id) => closePanel(byId(id), false, true),
     activePanel: () => panels.find((panel) => panel.open)?.id,
@@ -606,7 +600,6 @@ export function createUI(actions, version) {
     },
     update(game, conditions, encounter, drowning = 0) {
       if (mapPanel.open) worldMap.update();
-      if (!playerView) updateCraftHint(game);
       updateRing(game);
       updateSpellTimers(game);
       updateHook();

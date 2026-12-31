@@ -137,7 +137,16 @@ try {
     assert.equal(await transitionCount(page, 'customize-panel') > openingTransitions, !reduced);
 
     await page.goto(base + '/dev');
-    assert.equal(await page.locator('.clean-touch-menu').isVisible(), false);
+    await page.locator('[data-menu="pause"]').waitFor();
+    assert.equal(await page.locator('[data-menu="backpack"]').isVisible(), true);
+    assert.equal(await page.locator('.bottom > footer').isVisible(), true);
+    await page.waitForFunction(() => document.querySelector('#weather-value').value.startsWith('Auto · '));
+    await page.locator('#weather-next').click();
+    await page.waitForFunction(() => document.querySelector('#weather-value').value === 'Clear Day');
+    await page.locator('#weather-prev').click();
+    await page.waitForFunction(() => document.querySelector('#weather-value').value.startsWith('Auto · '));
+    assert.ok(await page.evaluate(() => document.querySelector('#scene').getBoundingClientRect().bottom <=
+      document.querySelector('.bottom > footer').getBoundingClientRect().top + 1));
     await page.locator('#hotbar-slots .slot').first().waitFor();
     await page.keyboard.press('Tab');
     await settled(page, '#backpack-panel');
@@ -185,7 +194,7 @@ try {
     }
 
     await page.locator('#pause').click();
-    assert.ok(await page.locator('#pause-customize').isHidden());
+    assert.ok(await page.locator('#pause-customize').isVisible());
     await page.locator('#audio-settings summary').click();
     await page.locator('#audio-settings:not([open])').waitFor();
     await page.locator('#audio-settings summary').click();

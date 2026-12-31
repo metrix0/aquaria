@@ -445,6 +445,10 @@ export function createRenderer(canvas) {
   const lightCtx = lightCanvas.getContext("2d");
   const colorLightCanvas = canvas.ownerDocument.createElement("canvas");
   const colorLightCtx = colorLightCanvas.getContext("2d");
+  // Drawing-only contexts can still paint sprites and dynamic lights without
+  // the pixel buffers used by both the atmospheric and underground maps.
+  const canPaintLightmaps = typeof lightCtx.createImageData === "function" &&
+    typeof lightCtx.putImageData === "function";
   const tileCanvas = canvas.ownerDocument.createElement("canvas");
   tileCanvas.width = tileCanvas.height = TILE;
   const tileCtx = tileCanvas.getContext("2d");
@@ -2845,7 +2849,7 @@ export function createRenderer(canvas) {
   const lightOverlayChannel = (channel) => Math.round(128 + channel / 2);
 
   let lightUploaded = false;
-  function shadeUnderground(world, player, bounds, overview, darkness, aligned) {
+  function shadeUnderground(world, player, bounds, overview, darkness, aligned, hideCaveShadows) {
     const { left, right, top, bottom, materials } = bounds;
     const width = right - left;
     const height = bottom - top;
@@ -2928,7 +2932,9 @@ export function createRenderer(canvas) {
         }
         const color = caveLight.colorAt(x, y);
         const prior = lightPixels.data[pixel + 3];
-        lightPixels.data[pixel + 3] = (1 - light) * (1 - ambient) * 218;
+        // The debug switch only lifts underground darkness. Biome color,
+        // surface shading, emitters and the temple's scripted lighting stay live.
+        lightPixels.data[pixel + 3] = hideCaveShadows && wall ? 0 : (1 - light) * (1 - ambient) * 218;
         const alpha = lightPixels.data[pixel + 3];
         if (prior !== alpha) lightUploaded = false;
         if (alpha) hasDarkness = true;
@@ -3481,7 +3487,7 @@ export function createRenderer(canvas) {
       const base = aligned ? terrainBase : (shakeTerrain ??= createTerrainCache(canvas, paintTerrain));
       wallCached = base(ctx, world, bounds);
     }
-    const recordTile = castShadow && atmosphere.begin(world, bounds);
+    const recordTile = canPaintLightmaps && !overview && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
         const material = materials[(x - left) * (bottom - top) + y - top];
@@ -6039,7 +6045,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       Number.isInteger(shake.x) && Number.isInteger(shake.y);
     const { water, shore, backdrop } = city ? {} : waterClips(world, camera, overview, aligned);
     const bounds = tileBounds(world, camera);
-    const lighting = !city && !overview && (!caveShadowsHidden || inTemple)
+    const lighting = !city && !overview
       ? movingLights(world, playerArrows, bounds, reducedMotion ? 0 : time) : null;
     const castShadow = lighting && ((x, feet, width, height) => {
       const outdoor = outside && feet <= WATER && feet <= firstCaveRows[Math.floor(x/TILE)]*TILE;
@@ -6426,7 +6432,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     for (const bit of particles) {
       if (bit.bubbleRadius) breathBubble(bit);
     }
-    if (!city && (!caveShadowsHidden || inTemple)) shadeUnderground(world, player, bounds, overview, conditions.darkness ?? 0, aligned);
+    if (!city && canPaintLightmaps) shadeUnderground(world, player, bounds, overview, conditions.darkness ?? 0, aligned, caveShadowsHidden);
     ctx.restore();
 
     if (city && conditions.darkness) {
@@ -6549,5 +6555,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
   }
 
-  return { draw };
+  // Match a freshly loaded view after a teleport, respawn or world swap.
+  // Ordinary walking keeps the shelter fade and parallax transitions.
+  function resetView() {
+    caveLight.resetShelter();
+    jungleParallaxMix = null;
+    activeLightningAnchor = activeDistantAnchor = null;
+  }
+
+  return { draw, resetView };
 }

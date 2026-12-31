@@ -439,3 +439,28 @@ test('player cave illumination fades in and out over three seconds and reverses 
   assert.equal(sample(outside, 7), partial);
   assert.equal(sample(outside, 8), 0);
 });
+
+test('a camera cut restores the destination light immediately, including the temple sanctuary', async () => {
+  const { teleportPlayer } = await import('../src/gameplay/teleport.js');
+  const game = createGame();
+  const light = createCaveLight();
+  const sample = () => {
+    const { world, player } = game;
+    light.update(world, player, null, 0, game.elapsed);
+    const x = Math.floor(player.x / TILE);
+    const y = Math.floor((player.y + player.height / 2) / TILE);
+    return [light.at(x, y), light.colorAt(x, y).strength];
+  };
+  const arrive = id => {
+    assert.ok(teleportPlayer(game, id));
+    light.resetShelter();
+    return sample();
+  };
+  assert.equal(sample()[0], 0);
+  assert.ok(arrive('undergrounds')[0] > .4);
+  assert.equal(arrive('starting-island')[0], 0);
+  assert.ok(arrive('statues')[0] > .4);
+  game.player.glowSeconds = 30;
+  const [brightness, color] = sample();
+  assert.ok(brightness > .9 && color > .5);
+});

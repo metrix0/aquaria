@@ -32,11 +32,11 @@ async function selectedWorld(worldId, invite) {
 async function openSession() {
   const invite = roomCode(location.hash);
   if (invite && (!config.url || !config.publishableKey || roomLost(invite))) return null;
-  if (!document.documentElement.classList.contains('clean-play')) {
+  if (document.documentElement.classList.contains('dev-tools')) {
     const soloSave = createBrowserSave('aquaria.dev');
-    const { snapshot } = soloSave.load();
+    const { snapshot, migrated } = soloSave.load();
     if (snapshot?.player.lives === 0) soloSave.clear();
-    return { dev: true, invite, soloSave, snapshot: snapshot?.player.lives ? snapshot : null };
+    return { dev: true, invite, soloSave, migrated, snapshot: snapshot?.player.lives ? snapshot : null };
   }
 
   // A previous save is a Continue option, not an active session in a new tab.

@@ -5,7 +5,7 @@ import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
 import { jungleVillageStructures } from "./jungle-village.js";
 import { waterTempleBraziers } from "./water-temple.js";
-import { WATER_TEMPLE_INTERIOR, coliseumSymbolLevel, sanctuaryBrazierLevel } from "./water-temple-interior.js";
+import { WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE, coliseumSymbolLevel, sanctuaryBrazierLevel } from "./water-temple-interior.js";
 import {
   activeGemGrowth,
   hasOpenFace,
@@ -508,9 +508,11 @@ export function createUndergroundLight() {
     const dx = offsetX < 0 ? -1 : 1;
     const dy = offsetY < 0 ? -1 : 1;
     // Only the player's light fades; environmental emitters stay unchanged.
-    const inShelter =
-      hasBackgroundWall(playerTx, playerTy) ||
-      solidAt(world, playerTx, playerTy - 1, player);
+    // The temple has its own coordinate system. Overworld ground heights
+    // would leave the lower sanctuary dark even with an active glowshroom.
+    const inShelter = world.zone === WATER_TEMPLE_ZONE
+      ? playerTy > WATER_TEMPLE_INTERIOR.upperFloorRow + 1
+      : hasBackgroundWall(playerTx, playerTy) || solidAt(world, playerTx, playerTy - 1, player);
     if (elapsed === null || lastShelterTime === null || shelterWorld !== world || elapsed < lastShelterTime) {
       shelterProgress = Number(inShelter);
     } else {
@@ -769,5 +771,9 @@ export function createUndergroundLight() {
     };
   }
 
-  return { update, at, colorAt };
+  function resetShelter() {
+    lastShelterTime = null;
+  }
+
+  return { update, at, colorAt, resetShelter };
 }

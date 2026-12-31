@@ -44,7 +44,7 @@ import { spawnPirateShip } from './gameplay/pirates.js';
 import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
-import { START_WORLD_TIME, WEATHER_MODES, worldConditions } from './environment.js';
+import { WEATHER_MODES, worldConditions } from './environment.js';
 import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useCityLift, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
@@ -483,6 +483,7 @@ function switchView() {
   input.pointer.active = false;
   miningSwing = null;
   ui.godMode(false);
+  ui.setCaveShadowsHidden(false);
   ui.setCheats(game.cheats);
   ui.toggleGodModeMenu(false);
   particles.length = 0;
@@ -514,7 +515,6 @@ function restart() {
     Object.assign(game,resetRoomProgress(game,true),{zone:OVERWORLD_ZONE,overworldReturn:null});
   } else game=createGame();
   weatherModeIndex = 0;
-  ui.setWeather(WEATHER_MODES[0].label);
   switchView();
   game.dirty = true;
   storeProgress();
@@ -536,6 +536,7 @@ const pauseSave = bindPauseSave({
 });
 
 const ui = createUI({
+  dev,
   beforePanel(id, source) {
     input.clear();
     if (id === 'backpack-panel') {
@@ -560,12 +561,6 @@ const ui = createUI({
     if (id === 'customize-panel') ui.updateCustomize(game);
     if (id === 'pause-panel') void pauseSave();
     else storeProgress();
-  },
-  dismissCraftHint() {
-    if (game.progress.craftHintDismissed) return;
-    game.progress.craftHintDismissed = true;
-    game.dirty = true;
-    storeProgress();
   },
   leaveRune: () => runeSync?.cancel(),
   select, enterRoom, leaveRoom, copyRoom, restart, inventoryChanged,
@@ -610,7 +605,6 @@ const ui = createUI({
   adjustWeather(step) {
     weatherModeIndex = (weatherModeIndex + step + WEATHER_MODES.length) % WEATHER_MODES.length;
     const mode = WEATHER_MODES[weatherModeIndex];
-    ui.setWeather(mode.label);
     ui.notify('Weather: ' + mode.label + (mode.id === 'auto' ? ' (natural cycle)' : ''));
   },
   getGame: () => game,
@@ -761,6 +755,7 @@ function useCityService(item) {
 }
 
 const input = bindInput(canvas, camera, {
+  dev,
   throwItem,
   blocked: ui.activePanel,
   worldMap() {
@@ -1213,6 +1208,7 @@ function toggleDance() {
 }
 
 function resetCameraFraming() {
+  renderer.resetView();
   combatFeedback.clear();
   bosses.reset();
   screenShake.clear();
@@ -1352,6 +1348,17 @@ document.addEventListener('visibilitychange', () => {
   input.stopMining();
   storeProgress();
 });
+if (dev) {
+  const toolbar = document.querySelector('.bottom > footer');
+  const fitToolbar = () => {
+    const height = toolbar.offsetHeight + 'px';
+    if (gameView.style.getPropertyValue('--toolbar-height') === height) return;
+    gameView.style.setProperty('--toolbar-height', height);
+    resize();
+  };
+  fitToolbar();
+  new ResizeObserver(fitToolbar).observe(toolbar);
+}
 window.addEventListener('resize', resize);
 setInterval(storeProgress, 4000);
 resize();
@@ -1394,7 +1401,7 @@ document.querySelector('#pause-account').onclick = document.querySelector('#life
   }
   if (closingRoom) await closingRoom;
   deselectWorld(worldId);
-  if (!dev && !reducedMotion) {
+  if (!reducedMotion) {
     // Keep the modal open (and simulation paused) while the screen fades.
     document.documentElement.classList.add('returning');
     await new Promise(resolve => setTimeout(resolve, 180));
@@ -1461,14 +1468,11 @@ function frame(now) {
     game.dirty = true;
   }
   const worldTime = game.worldTime;
-  if (!game.progress.craftHintDismissed &&
-      Math.max(0, (room?.worldStart ?? worldTime) - START_WORLD_TIME) + roomAge >= 5 * 60) {
-    game.progress.craftHintDismissed = true;
-    game.dirty = true;
-  }
-  const conditions = worldConditions(worldTime, game.weatherSeed, WEATHER_MODES[weatherModeIndex].id);
+  const weatherMode = WEATHER_MODES[weatherModeIndex];
+  const conditions = worldConditions(worldTime, game.weatherSeed, weatherMode.id);
   if (game.zone === MARBLE_CITY_ZONE) conditions.rain = 0;
   else if (conditions.rain && game.zone !== WATER_TEMPLE_ZONE) conditions.rain *= cityExposure(game.player.x);
+  if (dev) ui.setWeather(weatherMode, conditions);
   let shake = { x: 0, y: 0 };
   if (!playing) {
     if (game.attack) game.attack.followUp = null;
@@ -1651,7 +1655,7 @@ function frame(now) {
   if (firstPaint) {
     firstPaint = false;
     gameView.style.removeProperty('visibility');
-    if (!dev && !newAppearance && !reducedMotion) gameView.classList.add('resuming');
+    if (!newAppearance && !reducedMotion) gameView.classList.add('resuming');
     arrival?.reveal();
   }
   if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {

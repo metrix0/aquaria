@@ -10,7 +10,7 @@ const movement = {
 
 export function bindInput(canvas, camera, actions) {
   const disableW = preference('spaceJump');
-  const footerShortcuts = !document.documentElement.classList.contains('clean-play');
+  const footerShortcuts = actions.dev;
   const keys = new Set();
   const moveKeys = new Set(Object.values(movement).flat());
   const pointer = { x: 0, y: 0, active: false };

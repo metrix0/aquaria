@@ -10,7 +10,6 @@ function withKeyboard(cleanPlay, run) {
   const node = { addEventListener() {} };
   globalThis.window = { addEventListener: (type, fn) => handlers.set(type, fn) };
   globalThis.document = {
-    documentElement: { classList: { contains: name => name === 'clean-play' && cleanPlay } },
     querySelectorAll: () => [],
     getElementById: () => node,
   };
@@ -18,6 +17,7 @@ function withKeyboard(cleanPlay, run) {
     const calls = [];
     let panel = null;
     const input = bindInput(node, {}, {
+      dev: !cleanPlay,
       blocked: () => panel,
       chestOpen: () => false,
       backpack: () => calls.push('backpack'),

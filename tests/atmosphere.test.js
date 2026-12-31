@@ -376,7 +376,14 @@ test('dodging away, diving below y <= 15, non-storm rain, or roof shelter preven
   assert.equal(sheltered.player.stun, 0);
 });
 
-test('surface lightning warning telegraph and impact bolt render to the target surface coordinate', () => {
+test('surface lightning warning telegraph and impact bolt render to the target surface coordinate', t => {
+  // Hiding cave shadows still composites the surface and weather lightmaps.
+  const previousPath = globalThis.Path2D;
+  globalThis.Path2D = class { rect() {} addPath() {} };
+  t.after(() => {
+    if (previousPath === undefined) delete globalThis.Path2D;
+    else globalThis.Path2D = previousPath;
+  });
   const seed = 17;
   const { strikeTime } = findStormStrike(seed, true);
   const game = createSeededGame(seed);

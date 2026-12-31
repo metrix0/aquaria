@@ -51,10 +51,10 @@ for(const viewport of [{width:1113,height:595},{width:390,height:844}]){
  // Compare identical scenes, isolating the sky from moving characters and waves.
  // The lower strip includes terrain and cloud shadows but stops above reflections.
  const camera={x:SPAWN.x-300+.3,y:-28,width:canvas.width,height:canvas.height};
- const frame=(target,mode,renderLoad,time=0,worldTime=360,weatherSeed=6)=>{
+ const frame=(target,mode,renderLoad,time=0,worldTime=360,weatherSeed=6,caveShadowsHidden=false)=>{
    const conditions=worldConditions(worldTime,weatherSeed,mode);
    target.draw({world:game.world,player:game.player,camera,time,elapsed:1,particles:[],playerArrows:[],
-     conditions,worldTime,weatherSeed,reducedMotion:false,peers:[],renderLoad});
+     conditions,worldTime,weatherSeed,reducedMotion:false,peers:[],renderLoad,caveShadowsHidden});
    return window.afterGrade.data;
  };
  function compare(label,a,b,rows,tolerance){
@@ -88,8 +88,26 @@ for(const viewport of [{width:1113,height:595},{width:390,height:844}]){
    compare('twilight '+seed,frame(renderer,'auto',0,1,boundary-.001,seed),
      frame(renderer,'auto',0,1,boundary,seed),100,.001);
  }
+ // A low frame rate at the spawn beach must still apply the overcast tint.
+ camera.x=(WEST_EXTENSION+56)*TILE-camera.width/2;
+ camera.y=0;
+ const cloudy=frame(renderer,'auto',2,0,360,2);
+ const skyPixel=4*(canvas.width+10);
+ {
+   const before=window.beforeGrade.data;
+   if(cloudy[skyPixel+2]-before[skyPixel+2]<5 || cloudy[skyPixel]>=before[skyPixel]) {
+     results.push({label:'cloudy daylight overlay missing'});
+   }
+ }
+ // The dev command may lift underground darkness, never the ocean or weather grade.
+ camera.x=(WEST_EXTENSION+200)*TILE-camera.width/2;
+ camera.y=0;
+ for(const mode of ['sunny','rain','aurora']){
+   const normal=frame(renderer,mode,2);
+   compare(mode+' shadow toggle',normal,frame(renderer,mode,2,0,360,6,true),320,.001);
+ }
  // Changing detail must leave underwater scenery and cave lighting in place.
- for(const [col,row,level] of [[200,23,0],[55,412,1],[73,570,1]]){
+ for(const [col,row,level] of [[200,23,0],[55,50,1],[53,344,1],[67,482,1]]){
    camera.x=(WEST_EXTENSION+col)*TILE-camera.width/2;
    camera.y=row*TILE-camera.height/2;
    compare('depth '+row,frame(renderer,'sunny',level,2,364),

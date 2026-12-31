@@ -6,7 +6,7 @@
   <script>
     document.documentElement.hidden = true;
     if (/^\/dev\/?$/.test(location.pathname)) {
-      document.documentElement.classList.remove('clean-play');
+      document.documentElement.classList.add('dev-tools');
     } else if (!location.hash) {
       // Let first-time visitors skip the game engine and its assets entirely.
       let active;
@@ -96,10 +96,6 @@
         </div>
       </section>
       <section class="inventory" aria-label="Hotbar">
-        <button id="craft-hint" class="craft-hint" type="button" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C" hidden>
-          <span class="craft-hint-keyboard">Press <kbd>C</kbd> to craft</span>
-          <span class="craft-hint-touch">Tap to craft</span>
-        </button>
       <div class="hud-above-hotbar" aria-label="Player status">
         <div id="status-effects" class="status-effects" aria-label="Active status effects"></div>
         <div id="breath-warning" role="status" hidden>LOW AIR · SURFACE!</div>
@@ -192,7 +188,7 @@
           <button id="customize" class="customize" aria-haspopup="dialog" aria-controls="customize-panel" aria-keyshortcuts="V"><kbd>V</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg>Character</button>
           <button id="backpack" class="backpack" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="Tab"><kbd>Tab</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#backpack"/></svg>Backpack</button>
           <button id="craft" class="craft" aria-haspopup="dialog" aria-controls="backpack-panel" aria-keyshortcuts="C"><kbd>C</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#hammer"/></svg>Crafting</button>
-          <button id="hide-cave-shadows" class="shadows" type="button" aria-label="Hide cave shadows" aria-pressed="false">Shadows</button>
+          <button id="hide-cave-shadows" class="shadows" type="button" aria-label="Hide cave shadows" aria-pressed="false">Shadows on</button>
           <div class="god-mode-anchor">
             <button id="god-mode" class="god-mode" type="button" aria-pressed="false" aria-keyshortcuts="G"><kbd>G</kbd> <svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#shield"/></svg>God mode</button>
             <button id="god-mode-more" class="god-mode-more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="god-mode-menu" aria-label="God mode options"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-up"/></svg></button>
