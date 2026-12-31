@@ -1,5 +1,6 @@
 import { APPEARANCE, normalizeAppearance, WALK_CYCLE_DISTANCE } from './content.js';
 import { createCharacterRenderer } from './character.js';
+import { reducedEffects } from './display-preferences.js';
 
 const fieldsByPart = {
   body: { label: 'Body' },
@@ -10,7 +11,7 @@ const fieldsByPart = {
   pants: { label: 'Pants color', color: 'front' },
 };
 
-export function createCharacterEditor(panel, onApply) {
+export function createCharacterEditor(panel, onApply, { visualChoices = false } = {}) {
   const form = panel.querySelector('form');
   const fields = form.querySelector('.character-fields');
   const canvas = form.querySelector('canvas');
@@ -19,12 +20,14 @@ export function createCharacterEditor(panel, onApply) {
   const ctx = canvas.getContext('2d');
   const drawCharacter = createCharacterRenderer(ctx);
   const preview = { x: 18, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 };
+  const portraits = [];
   let draft;
   let frame = 0;
+  let lastPaint = 0;
 
   for (const [name, { label, color }] of Object.entries(fieldsByPart)) {
     const choices = APPEARANCE[name];
-    if (!color) {
+    if (!color && !visualChoices) {
       const container = document.createElement('label');
       container.textContent = label;
       const select = document.createElement('select');
@@ -36,34 +39,50 @@ export function createCharacterEditor(panel, onApply) {
     }
 
     const group = document.createElement('fieldset');
+    group.dataset.part = name;
     const legend = document.createElement('legend');
     legend.textContent = label;
     group.append(legend);
     for (const [index, choice] of choices.entries()) {
       const swatch = document.createElement('label');
-      swatch.className = 'character-swatch';
+      swatch.className = color ? 'character-swatch' : 'character-option';
       swatch.title = choice.name;
       const input = document.createElement('input');
       input.type = 'radio';
       input.name = name;
       input.value = index;
       input.setAttribute('aria-label', label + ': ' + choice.name);
-      input.style.setProperty('--swatch', choice[color]);
+      if (color) input.style.setProperty('--swatch', choice[color]);
+      else if (name === 'hair') {
+        const portrait = document.createElement('canvas');
+        portrait.width = 16;
+        portrait.height = 10;
+        portrait.setAttribute('aria-hidden', 'true');
+        const context = portrait.getContext('2d');
+        const draw = createCharacterRenderer(context);
+        portraits.push(() => {
+          context.clearRect(0, 0, portrait.width, portrait.height);
+          draw({ ...preview, x: 9, y: 0, dx: 0 }, { ...draft, hair: index }, { reducedMotion: true });
+        });
+        swatch.append(portrait);
+      } else swatch.textContent = choice.name;
       swatch.append(input);
       group.append(swatch);
     }
     fields.append(group);
   }
 
-  function paint() {
+  function paint(time = 0) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawCharacter(preview, draft);
+    drawCharacter(preview, draft, { time });
   }
 
   function animate(now) {
-    preview.walkPhase = (now * 0.08 / WALK_CYCLE_DISTANCE) % 1;
-    paint();
     frame = requestAnimationFrame(animate);
+    if (!preview.dx && now - lastPaint < 65) return;
+    lastPaint = now;
+    preview.walkPhase = preview.dx ? (now * 0.08 / WALK_CYCLE_DISTANCE) % 1 : 0;
+    paint(now / 1000);
   }
 
   function stopPreview() {
@@ -73,39 +92,47 @@ export function createCharacterEditor(panel, onApply) {
     walkButton.setAttribute('aria-pressed', 'false');
   }
 
-  function open(appearance) {
+  function setAppearance(appearance) {
     draft = normalizeAppearance(appearance);
     for (const [name, value] of Object.entries(draft)) form.elements.namedItem(name).value = String(value);
-    stopPreview();
-    walkButton.hidden = reducedMotion.matches;
+    for (const draw of portraits) draw();
     paint();
   }
 
+  function open(appearance) {
+    stopPreview();
+    walkButton.hidden = reducedEffects();
+    setAppearance(appearance);
+    if (visualChoices && !walkButton.hidden) frame = requestAnimationFrame(animate);
+  }
+
+  form.querySelector('#randomize')?.addEventListener('click', () => {
+    const next = Object.entries(APPEARANCE).map(([part, choices]) =>
+      [part, Math.floor(Math.random() * choices.length)]);
+    setAppearance(Object.fromEntries(next));
+  });
+
   walkButton.addEventListener('click', () => {
-    if (preview.dx) {
-      stopPreview();
-      paint();
-      return;
-    }
-    preview.dx = 80;
-    walkButton.setAttribute('aria-pressed', 'true');
-    frame = requestAnimationFrame(animate);
+    const walking = !preview.dx;
+    stopPreview();
+    preview.dx = walking ? 80 : 0;
+    walkButton.setAttribute('aria-pressed', String(walking));
+    paint();
+    if (walking || visualChoices) frame = requestAnimationFrame(animate);
   });
 
   reducedMotion.addEventListener('change', () => {
-    walkButton.hidden = reducedMotion.matches;
-    stopPreview();
-    if (panel.open) paint();
+    if (panel.open) open(draft);
   });
 
-  form.addEventListener('input', () => {
+  fields.addEventListener('input', () => {
     draft = normalizeAppearance(Object.fromEntries(Array.from(new FormData(form), ([part, value]) => [part, Number(value)])));
+    for (const draw of portraits) draw();
     paint();
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    onApply(draft);
-    panel.close();
+    if (onApply(draft) !== false) panel.close();
   });
   panel.addEventListener('close', () => {
     if (!panel.open) stopPreview();

@@ -19,6 +19,10 @@ try {
     }));
     await page.goto(base + '/start/');
     await page.locator('#signed-in-account').waitFor({state:'hidden'});
+    await page.locator('#sign-in').click();
+    await page.locator('#account-form').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#account-panel').waitFor({state:'hidden'});
     await page.evaluate(() => {
       localStorage.setItem('test-session','1');
       localStorage.setItem('aquaria.world.private', JSON.stringify({id:'private',owner:'test-owner',name:'Private world'}));
@@ -28,6 +32,7 @@ try {
     });
     await page.reload();
     await page.getByText(address,{exact:true}).waitFor();
+    assert.equal(await page.locator('#sign-in').isVisible(), false);
     const fits = await page.locator('#signed-in-account').evaluate(el => {
       const r = el.getBoundingClientRect(), menu = document.querySelector('.menu-content').getBoundingClientRect();
       return r.left >= 0 && r.right <= innerWidth && r.bottom <= menu.top;
@@ -40,9 +45,9 @@ try {
     await page.evaluate(() => localStorage.removeItem('test-fail'));
     await page.getByRole('button',{name:'Log out',exact:true}).click();
     await page.locator('#signed-in-account').waitFor({state:'hidden'});
+    await page.locator('#sign-in').waitFor();
     await page.reload();
-    await page.getByRole('button',{name:'Load Game',exact:true}).click();
-    await page.getByRole('button',{name:'Skip and play as guest'}).click();
+    await page.locator('#load-game').click();
     await page.getByRole('button',{name:/^Guest world/}).waitFor();
     assert.equal(await page.getByRole('button',{name:/^Private world/}).count(),0);
     assert.equal(await page.evaluate(() => localStorage.getItem('aquaria.slot.private')),'{}');

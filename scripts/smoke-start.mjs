@@ -8,8 +8,12 @@ try {
     { name: 'desktop', width: 1366, height: 677 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    const context = await browser.newContext({ viewport: { width: device.width, height: device.height } });
+    const touch = device.name === 'mobile';
+    const context = await browser.newContext({
+      viewport: { width: device.width, height: device.height }, hasTouch: touch, isMobile: touch,
+    });
     const page = await context.newPage();
+    const activate = locator => touch ? locator.tap() : locator.click();
     const errors = [];
     let landfallRequests = 0;
     page.on('response', response => {
@@ -38,31 +42,44 @@ try {
     await page.locator('#volume-music').press('ArrowRight');
     assert.equal(await page.locator('output[for="volume-music"]').innerText(), '1%');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Load Game', exact: true }).click();
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await activate(page.locator('#load-game'));
     await page.getByText('No saved worlds yet.').waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0), true);
 
-    await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
-    await page.getByRole('heading', { name: 'Create a multiplayer world' }).waitFor();
+    const creator = page.locator('#customize-panel[open]');
+    await activate(page.locator('#multiplayer'));
+    await creator.getByRole('heading').first().waitFor();
+    assert.match(await creator.innerText(), /multiplayer|host/i);
     assert.equal(await page.locator('#singleplayer-notice').isVisible(), false);
     assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true,
       device.name + ': multiplayer customization fits without scrolling');
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
-    await page.getByRole('heading', { name: 'Create a singleplayer world' }).waitFor();
-    await page.getByText('You can open this world to multiplayer at any time from the pause menu.', { exact: true }).waitFor();
+    await activate(page.locator('#customize'));
+    await creator.getByRole('heading').first().waitFor();
+    await page.locator('#singleplayer-notice').waitFor();
+    assert.match(await page.locator('#singleplayer-notice').innerText(), /multiplayer|friends/i);
     assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true,
       device.name + ': singleplayer customization fits without scrolling');
     assert.equal(await page.locator('#customize-panel [name="gender"]').count(), 0, device.name + ': no gender field');
-    await page.getByLabel('World name').fill('Deep Reef');
-    await page.getByLabel('Hairstyle').selectOption('2');
-    await page.getByLabel('Hair color: Teal').check();
-    await page.getByRole('button', { name: 'Create world', exact: true }).click();
+    await page.locator('#world-name').fill('Deep Reef');
+    await activate(page.locator('#randomize'));
+    assert.equal(await page.locator('#world-name').inputValue(), 'Deep Reef');
+    assert.equal(await creator.locator('input[type="radio"]:checked').count(), 6);
+    const slim = page.getByLabel('Body: Slim');
+    const bob = page.getByLabel('Hairstyle: Bob');
+    if (touch) {
+      await slim.tap();
+      await bob.tap();
+    } else {
+      await slim.press('Space');
+      await page.getByLabel('Hairstyle: Cropped').press('ArrowRight');
+    }
+    assert.equal(await slim.isChecked(), true);
+    assert.equal(await bob.isChecked(), true);
+    await activate(page.getByLabel('Hair color: Teal'));
+    await activate(page.locator('#enter-world'));
     await page.waitForURL(base + '/play', { timeout: 15000 });
     await page.locator('#scene').waitFor();
     await page.locator('#hotbar-slots .slot').first().waitFor();
@@ -72,10 +89,11 @@ try {
     assert.equal(await veil.locator('.landfall-light').count(), 1);
     await veil.waitFor({ state: 'detached', timeout: 7000 });
     assert.equal(landfallRequests, 1, device.name + ': new-world motif loaded');
-    const appearance = await page.evaluate(() => {
+    const { id: customId, appearance } = await page.evaluate(() => {
       const id = sessionStorage.getItem('aquaria.active');
-      return JSON.parse(localStorage.getItem('aquaria.slot.' + id))?.appearance;
+      return { id, appearance: JSON.parse(localStorage.getItem('aquaria.slot.' + id))?.appearance };
     });
+    assert.equal(appearance.body, 1, device.name + ': body saved');
     assert.equal(appearance.hair, 2, device.name + ': hairstyle saved');
     assert.equal(appearance.hairColor, 5, device.name + ': hair color saved');
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -84,29 +102,56 @@ try {
     await page.goto(base + '/start');
     const resume = page.locator('#continue-world');
     assert.match(await resume.innerText(), /Deep Reef/);
-    await resume.click();
+    // Resume must ignore requests left behind by an interrupted new game.
+    await page.evaluate(() => {
+      sessionStorage.setItem('aquaria.pending-new-game', JSON.stringify({ appearance: {}, timestamp: Date.now() }));
+      sessionStorage.setItem('aquaria.openRoom', '1');
+    });
+    await activate(resume);
     await page.waitForURL(base + '/play');
     assert.equal(await page.locator('#island-arrival-veil').count(), 0);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('aquaria.active')), customId);
+    assert.equal(await page.locator('#room-panel[open]').count(), 0);
+
+    // One action starts a new solo save even when a previous world is available.
     await page.goto(base + '/start');
-    await page.getByRole('button', { name: 'Load Game', exact: true }).click();
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await activate(page.locator('#start-game'));
+    await page.waitForURL(base + '/play', { timeout: 15000 });
+    await page.locator('#hotbar-slots .slot').first().waitFor();
+    const quick = await page.evaluate(() => {
+      const id = sessionStorage.getItem('aquaria.active');
+      return {
+        id, last: localStorage.getItem('aquaria.last'),
+        name: JSON.parse(localStorage.getItem('aquaria.world.' + id))?.name,
+        saved: Boolean(JSON.parse(localStorage.getItem('aquaria.slot.' + id))?.player),
+      };
+    });
+    assert.notEqual(quick.id, customId);
+    assert.equal(quick.id, quick.last);
+    assert.ok(quick.name?.trim() && quick.saved, device.name + ': quick play created a named save');
+    assert.equal(await page.locator('#room-panel[open]').count(), 0, device.name + ': quick play stays solo');
+
+    await page.goto(base + '/start');
+    assert.ok((await resume.innerText()).includes(quick.name));
+    await activate(page.locator('#load-game'));
     await page.getByRole('button', { name: /^Deep Reef/ }).click();
     await page.waitForURL(base + '/play');
     await page.locator('#scene').waitFor();
     await page.locator('#hotbar-slots .slot').first().waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('aquaria.active')), customId);
+    assert.deepEqual(await page.evaluate(id => JSON.parse(localStorage.getItem('aquaria.slot.' + id)).appearance, customId), appearance);
     assert.equal(await page.locator('footer').isVisible(), false, device.name + ': player footer hidden');
     await page.goto(base + '/');
     await page.locator('#hotbar-slots .slot').first().waitFor();
     assert.equal(await page.locator('footer').isVisible(), true, device.name + ': developer footer visible');
     await page.goto(base + '/start/');
-    await page.getByRole('button', { name: 'Multiplayer', exact: true }).click();
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
-    await page.getByRole('button', { name: 'Create and host world' }).click();
+    await activate(page.locator('#multiplayer'));
+    await activate(page.locator('#enter-world'));
     await page.waitForURL(base + '/play');
     await page.locator('#room-panel[open]').waitFor();
     assert.equal(await page.locator('footer').isVisible(), false, device.name + ': multiplayer footer hidden');
     assert.deepEqual(errors, [], device.name + ': browser exceptions');
-    console.log(device.name + ': guest sign-in skip, create world, customize, reload and load game passed');
+    console.log(device.name + ': quick play, customize, reload, continue, load game and host passed');
     await context.close();
   }
 } finally {

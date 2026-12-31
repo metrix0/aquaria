@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 452" fill="none">
+  <defs>
+    <radialGradient id="aura">
+      <stop stop-color="#7fffe5" stop-opacity=".76"/>
+      <stop offset=".55" stop-color="#17b9c2" stop-opacity=".28"/>
+      <stop offset=".79" stop-color="#002733" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#002733" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool">
+      <stop stop-color="#7effea"/>
+      <stop offset=".55" stop-color="#269c9b"/>
+      <stop offset=".89" stop-color="#123e50"/>
+      <stop offset="1" stop-color="#276c70"/>
+    </radialGradient>
+    <linearGradient id="stone">
+      <stop stop-color="#081c2f"/>
+      <stop offset=".22" stop-color="#1c424d"/>
+      <stop offset=".54" stop-color="#102f3a"/>
+      <stop offset=".78" stop-color="#25515a"/>
+      <stop offset="1" stop-color="#061729"/>
+    </linearGradient>
+    <linearGradient id="brass">
+      <stop stop-color="#675241"/>
+      <stop offset=".27" stop-color="#d5a565"/>
+      <stop offset=".5" stop-color="#fff1bd"/>
+      <stop offset=".68" stop-color="#d8a564"/>
+      <stop offset="1" stop-color="#765641"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-90%" width="220%" height="280%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <path id="star" d="M0-16 3-3 11 0 3 3 0 16-3 3-11 0-3-3Z" fill="#fff6cf"/>
+    <g id="crest" stroke="url(#brass)" stroke-width="2">
+      <path fill="#0d2b38" d="M-28 0 0-6 28 0 0 14Z"/>
+      <path fill="#102734" d="M-15 0 0-15 15 0 0 20Z"/>
+      <path fill="#7dfff1" d="M-6 0 0-9 6 0 0 11Z"/>
+    </g>
+  </defs>
+  <!-- Compass behind the explorer -->
+  <circle cx="260" cy="205" r="207" fill="url(#aura)"/>
+  <g transform="translate(260 201)">
+    <g stroke="#fce6ad">
+      <circle r="171" opacity=".54"/>
+      <circle r="163" opacity=".8" stroke-dasharray="1 7" stroke-width="4"/>
+      <circle r="155" opacity=".42"/>
+      <path d="M-170-19-189 0-170 19-151 0ZM170-19 189 0 170 19 151 0ZM-28-169 0-189 28-169 0-149Z" fill="#124251" stroke-width="1.5"/>
+      <path d="M-74-154Q-28-171 0-133Q28-171 74-154M-212 0H-189M189 0H212"/>
+    </g>
+    <use href="#star" y="-169"/>
+    <use href="#star" x="-170"/>
+    <use href="#star" x="170"/>
+    <circle r="145" stroke="#9cfff8" stroke-opacity=".55" stroke-dasharray="3 35" stroke-width="3"/>
+  </g>
+  <!-- Submerged stone steps and the rim of a luminous pool -->
+  <ellipse cx="260" cy="396" rx="221" ry="37" fill="#001120" opacity=".78" filter="url(#glow)"/>
+  <path d="M52 360h416v17a208 47 0 0 1-416 0Z" fill="url(#stone)"/>
+  <ellipse cx="260" cy="360" rx="208" ry="47" fill="#0a2330" stroke="url(#brass)" stroke-width="3"/>
+  <path d="M69 336v24a191 42 0 0 0 382 0v-24Z" fill="url(#stone)" stroke="#081c25" stroke-width="3"/>
+  <path d="M69 355a191 42 0 0 0 382 0" stroke="url(#brass)" stroke-width="2"/>
+  <path d="M88 356v22m40-7v21m59-12v22m146-22v22m59-31v21m40-36v22" stroke="#041827" stroke-width="4"/>
+  <ellipse cx="260" cy="335" rx="198" ry="46" fill="url(#pool)" stroke="url(#brass)" stroke-width="4"/>
+  <g stroke="#9cfff6">
+    <ellipse cx="260" cy="335" rx="181" ry="40" stroke-width="4" filter="url(#glow)"/>
+    <ellipse cx="260" cy="335" rx="181" ry="40" stroke-width="2"/>
+    <ellipse cx="260" cy="335" rx="170" ry="35" stroke-width="2" stroke-dasharray="2 10" opacity=".8"/>
+    <ellipse cx="260" cy="335" rx="148" ry="31" opacity=".75"/>
+  </g>
+  <ellipse cx="260" cy="335" rx="82" ry="12" fill="#072536" opacity=".85" filter="url(#glow)"/>
+  <use href="#crest" transform="translate(260 390)"/>
+  <use href="#crest" transform="translate(157 383) scale(.55)"/>
+  <use href="#crest" transform="translate(363 383) scale(.55)"/>
+</svg>

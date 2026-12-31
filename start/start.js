@@ -9,7 +9,7 @@ import { account, worlds, record, saveKey, selectWorld, syncWorlds } from '../sr
 import { config } from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
-import { queueNewGame } from '../src/start-flow.js';
+import { consumeNewGame, queueNewGame } from '../src/start-flow.js';
 
 bindAudioControls();
 audio.setLoop('score', 'music.menu', { fade: 2 });
@@ -20,7 +20,6 @@ const gate = byId('account-panel');
 const worldPanel = byId('world-panel');
 const form = byId('account-form');
 const send = byId('send-link');
-const skip = byId('skip');
 const email = byId('account-email');
 const name = byId('world-name');
 const soundButton = byId('menu-sound');
@@ -32,7 +31,7 @@ for (const control of document.querySelectorAll('[data-pref]')) {
     window.dispatchEvent(new Event('aquaria-preferences'));
   });
 }
-const actions = ['start-game', 'multiplayer', 'load-game', 'game-options'];
+const actions = ['start-game', 'customize', 'multiplayer', 'load-game', 'game-options', 'sign-in'];
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let mode;
 let checking = false;
@@ -122,6 +121,7 @@ function lastWorld() {
 
 function renderContinue() {
   resumeButton.hidden = true;
+  byId('solo-label').textContent = 'Play solo';
   try {
     const world = lastWorld();
     if (!world) return;
@@ -139,7 +139,8 @@ function renderContinue() {
       details.push(minutes < 1 ? '<1 min solo' : minutes + ' min solo');
     }
     byId('continue-name').textContent = world.name;
-    byId('continue-detail').textContent = details.join(' · ');
+    resumeButton.title = [world.name, ...details].join(' · ');
+    byId('solo-label').textContent = 'New solo game';
     const canvas = resumeButton.querySelector('canvas');
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     drawExplorer({ x: 18, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, normalizeAppearance(snapshot.appearance));
@@ -149,8 +150,7 @@ function renderContinue() {
 resumeButton.addEventListener('click', () => {
   const world = lastWorld();
   if (!world || !localStorage.getItem(saveKey(world.id))) { renderContinue(); return; }
-  selectWorld(world.id);
-  enterGame();
+  resumeWorld(world.id);
 });
 window.addEventListener('storage', renderContinue);
 window.addEventListener('pageshow', event => {
@@ -167,6 +167,7 @@ function renderAccount(session) {
   const address = session?.user?.email;
   byId('signed-in-email').textContent = address || '';
   byId('signed-in-account').hidden = !address;
+  byId('sign-in').hidden = !canSignIn || Boolean(session);
 }
 
 async function watchAccount() {
@@ -197,37 +198,73 @@ byId('logout').addEventListener('click', async () => {
     button.disabled = false;
   }
 });
+byId('sign-in').hidden = !canSignIn;
 void watchAccount();
 
 function enterGame() {
   if (leaving) return;
   leaving = true;
+  if (worldPanel.open) worldPanel.close();
   playSound('sfx.movement.water-enter', { gain: .85 });
   byId('page-fade').classList.add('visible');
   setTimeout(() => location.assign('/play'), reducedEffects() ? 0 : 520);
 }
 
-const editor = createCharacterEditor(panel, (appearance) => {
-  if (leaving) return;
+function resumeWorld(id) {
+  if (checking || leaving) return;
   try {
-    const id = crypto.randomUUID();
-    record(id, { name: name.value.trim() || 'My island' });
+    // A canceled navigation can leave a new-game request in this tab.
+    consumeNewGame();
+    sessionStorage.removeItem('aquaria.openRoom');
     selectWorld(id);
-    if (!queueNewGame(appearance)) throw new Error('Session storage unavailable.');
-    if (mode === 'multiplayer') sessionStorage.setItem('aquaria.openRoom', '1');
     enterGame();
   } catch {
-    playSound('sfx.ui.invalid');
-    status('menu-message', 'Could not start the game. Check that browser storage is enabled.');
+    status(worldPanel.open ? 'world-status' : 'menu-message', 'Could not load the game. Check your browser storage.');
   }
-});
+}
+
+function defaultName() {
+  const base = 'My island';
+  try {
+    const names = new Set(worlds().filter(world => !world.owner || world.owner === menuSession?.user.id)
+      .map(world => world.name));
+    let title = base;
+    for (let i = 2; names.has(title); i++) title = base + ' ' + i;
+    return title;
+  } catch {
+    return base;
+  }
+}
+
+function startWorld(appearance, title, multiplayer) {
+  if (checking || leaving) return false;
+  try {
+    const id = crypto.randomUUID();
+    sessionStorage.removeItem('aquaria.openRoom');
+    if (!queueNewGame(appearance)) throw new Error('Session storage unavailable.');
+    record(id, { name: title });
+    selectWorld(id);
+    if (multiplayer) sessionStorage.setItem('aquaria.openRoom', '1');
+    enterGame();
+  } catch {
+    consumeNewGame();
+    playSound('sfx.ui.invalid');
+    status(panel.open ? 'creator-status' : 'menu-message', 'Could not start the game. Check that browser storage is enabled.');
+    return false;
+  }
+}
+
+const editor = createCharacterEditor(panel, appearance =>
+  startWorld(appearance, name.value.trim() || name.placeholder, mode === 'multiplayer'),
+  { visualChoices: true });
 
 function openCreator() {
   const multiplayer = mode === 'multiplayer';
-  byId('customize-title').textContent = multiplayer ? 'Create a multiplayer world' : 'Create a singleplayer world';
-  byId('enter-world').textContent = multiplayer ? 'Create and host world' : 'Create world';
+  byId('enter-world').querySelector('span').textContent = multiplayer ? 'Host world'
+    : resumeButton.hidden ? 'Play solo' : 'Create & play';
   byId('singleplayer-notice').hidden = multiplayer;
-  name.value = 'My island';
+  status('creator-status');
+  name.value = name.placeholder = defaultName();
   editor.open(normalizeAppearance());
   panel.showModal();
 }
@@ -250,21 +287,25 @@ function renderWorlds(session) {
       ? 'Last saved ' + dateFormat.format(modified) : 'Browser save';
     button.append(title, details);
     button.insertAdjacentHTML('beforeend', '<svg class="ui-icon world-row-arrow" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>');
-    button.addEventListener('click', () => {
-      selectWorld(world.id);
-      enterGame();
-    });
+    button.addEventListener('click', () => resumeWorld(world.id));
     list.append(button);
   }
   byId('empty-create').hidden = saved.length > 0;
+  byId('load-sign-in').hidden = !canSignIn || Boolean(session);
   if (!saved.length) list.textContent = 'No saved worlds yet.';
 }
 
 async function loadWorlds(session) {
   const request = ++listRequest;
-  renderWorlds(session);
-  status('world-status', session ? 'Checking for cloud saves…' : '');
   worldPanel.showModal();
+  try {
+    renderWorlds(session);
+  } catch {
+    byId('world-list').replaceChildren();
+    status('world-status', 'Could not read saved worlds. Check your browser storage.');
+    return;
+  }
+  status('world-status', session ? 'Checking for cloud saves…' : '');
   if (!session) return;
   try {
     await syncWorlds();
@@ -276,40 +317,41 @@ async function loadWorlds(session) {
   }
 }
 
-function proceed(session) {
-  gate.close();
-  if (mode === 'load-game') void loadWorlds(session);
-  else if (mode !== 'game-options') openCreator();
-}
-
 async function choose(action) {
   if (checking || leaving || gate.open) return;
   mode = action;
   playSound('sfx.ui.confirm');
-  checking = true;
-  status('menu-message', canSignIn ? 'Checking sign-in…' : '');
-  let session;
-  try {
-    if (canSignIn) session = (await (await account()).auth.getSession()).data.session;
-  } catch {
-    // Keep guest access available if the account service fails.
-  } finally {
-    checking = false;
-    status('menu-message');
-  }
-  const options = action === 'game-options';
-  if (session && !options) {
-    proceed(session);
+  status('menu-message');
+  if (action === 'start-game') {
+    startWorld(normalizeAppearance(), defaultName(), false);
     return;
   }
+  if (action === 'customize' || action === 'multiplayer') {
+    openCreator();
+    return;
+  }
+  // The initial session can still be resolving on a sign-in link. Don't block
+  // Play or reopen a dialog if the player has since picked another action.
+  let session = menuSession;
+  if (canSignIn && session === undefined) {
+    status('menu-message', 'Checking sign-in…');
+    try {
+      session = (await (await account()).auth.getSession()).data.session;
+    } catch {
+      // Local saves and settings remain available offline.
+    }
+    if (leaving || checking || mode !== action || gate.open || worldPanel.open) return;
+    status('menu-message');
+  }
+  if (action === 'load-game') return loadWorlds(session);
+  const options = action === 'game-options';
   byId('start-settings').hidden = !options;
   byId('account-title').textContent = options ? 'Options' : 'Save across devices';
   byId('account-description').textContent = session ? 'Signed in as ' + session.user.email
-    : 'Sign in by email to sync your worlds. Guest saves stay in this browser.';
+    : canSignIn ? 'Sign in to sync worlds. Guest saves stay in this browser.' : 'Saves stay in this browser.';
   form.hidden = !canSignIn || Boolean(session);
-  skip.textContent = options ? 'Back to menu' : 'Skip and play as guest';
   send.textContent = 'Send sign-in link';
-  status('auth-status', canSignIn ? '' : 'Email sign-in is unavailable in this build.');
+  status('auth-status');
   gate.showModal();
   if (!session) return;
   status('auth-status', 'Syncing your worlds…');
@@ -323,6 +365,8 @@ async function choose(action) {
 
 for (const action of actions) byId(action).addEventListener('click', () => void choose(action));
 byId('preview-walk').addEventListener('click', () => playSound('sfx.ui.navigate'));
+byId('randomize').addEventListener('click', () => playSound('sfx.ui.confirm'));
+panel.querySelector('.character-fields').addEventListener('change', () => playSound('sfx.ui.navigate'));
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => {
     playSound('sfx.ui.cancel');
@@ -330,11 +374,14 @@ for (const button of document.querySelectorAll('[data-close]')) {
   });
 }
 for (const dialog of [panel, gate, worldPanel]) dialog.addEventListener('cancel', () => playSound('sfx.ui.cancel'));
-skip.addEventListener('click', () => { playSound(mode === 'game-options' ? 'sfx.ui.cancel' : 'sfx.ui.confirm'); proceed(); });
+byId('load-sign-in').addEventListener('click', () => {
+  worldPanel.close();
+  void choose('sign-in');
+});
 byId('empty-create').addEventListener('click', () => {
   worldPanel.close();
   playSound('sfx.ui.navigate');
-  mode = 'start-game';
+  mode = 'customize';
   openCreator();
 });
 
@@ -347,7 +394,7 @@ form.addEventListener('submit', async (event) => {
   status('auth-status', 'Sending your sign-in link…');
   try {
     const redirect = new URL('/start/', location.origin);
-    redirect.searchParams.set('continue', action);
+    redirect.searchParams.set('continue', action === 'sign-in' ? 'load-game' : action);
     const { error } = await (await account()).auth.signInWithOtp({
       email: address, options: { emailRedirectTo: redirect.href },
     });
@@ -364,7 +411,8 @@ form.addEventListener('submit', async (event) => {
 
 const resume = new URLSearchParams(location.search).get('continue');
 if (actions.includes(resume)) {
-  void choose(resume).then(() => {
+  // Following an older email link must never create a save without a play action.
+  void choose(resume === 'start-game' ? 'customize' : resume).then(() => {
     if (!location.hash) history.replaceState(null, '', location.pathname);
   });
 }

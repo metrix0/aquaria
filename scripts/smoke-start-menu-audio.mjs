@@ -3,7 +3,8 @@ import { chromium } from 'playwright';
 
 const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:4173';
 const browser = await chromium.launch({
-  headless: true, channel: 'chrome', args: ['--autoplay-policy=document-user-activation-required'],
+  headless: true, args: ['--autoplay-policy=document-user-activation-required'],
+  ...(process.env.AQUARIA_CHROMIUM ? { executablePath: process.env.AQUARIA_CHROMIUM } : { channel: 'chrome' }),
 });
 
 async function openMenu(touch = false) {
@@ -13,6 +14,8 @@ async function openMenu(touch = false) {
     isMobile: touch,
   });
   await page.addInitScript(() => {
+    // Keep software rendering from starving the 20 ms audio sampler.
+    localStorage.setItem('aquaria.preference.stillScene', 'true');
     // Isolate UI cues while retaining the real mixer and default UI volume.
     if (!localStorage.getItem('aquaria.audio.v1')) {
       localStorage.setItem('aquaria.audio.v1', JSON.stringify({ music: 0 }));
@@ -68,7 +71,8 @@ try {
   await playCue(page, () => sound.click(), 'Enable sound');
   assert.equal(await page.locator('.sound-prompt').count(), 0);
   assert.equal((await sound.innerText()).trim(), 'Mute sound');
-  await playCue(page, () => page.locator('#start-game').hover(), 'Singleplayer hover');
+  await playCue(page, () => page.locator('#start-game').hover(), 'Quick play hover');
+  await playCue(page, () => page.locator('#customize').hover(), 'Customize hover');
   await playCue(page, () => page.locator('#multiplayer').hover(), 'Multiplayer hover');
   await playCue(page, () => page.locator('#load-game').hover(), 'Load Game hover');
   await playCue(page, () => page.locator('#game-options').hover(), 'Options hover');
@@ -94,11 +98,11 @@ try {
 
   const touch = await openMenu(true);
   assert.equal(await touch.locator('#menu-sound').innerText(), 'Tap for sound');
-  await playCue(touch, () => touch.locator('#start-game').tap(), 'First mobile tap');
+  await playCue(touch, () => touch.locator('#customize').tap(), 'First mobile tap');
   assert.equal(await touch.locator('.sound-prompt').count(), 0);
-  await touch.locator('#account-panel[open]').waitFor();
-  await playCue(touch, () => touch.locator('#skip').tap(), 'Guest setup tap');
   await touch.locator('#customize-panel[open]').waitFor();
+  await playCue(touch, () => touch.locator('#preview-walk').tap(), 'Walk preview tap');
+  assert.equal(await touch.locator('#preview-walk').getAttribute('aria-pressed'), 'true');
   await touch.close();
 } finally {
   await browser.close();

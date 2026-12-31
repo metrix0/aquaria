@@ -34,14 +34,18 @@ try {
     });
 
     await page.goto(base + '/start');
-    await page.waitForFunction(() => document.querySelector('.menu-icon svg use').getBBox().width > 0);
-    await page.getByRole('button', { name: 'Singleplayer', exact: true }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.menu-actions svg use')].some(icon => icon.getBBox().width > 0));
+    await page.locator('#game-options').click();
     await page.locator('#account-panel[open]').waitFor();
     await checkMotion(page, '#account-panel', reduced);
     await settled(page, '#account-panel');
-    await page.getByRole('button', { name: 'Skip and play as guest' }).click();
+    await page.locator('#skip').click();
+    await page.locator('#account-panel').waitFor({ state: 'hidden' });
+    await page.locator('#customize').press('Enter');
     await page.locator('#customize-panel[open]').waitFor();
+    await checkMotion(page, '#customize-panel', reduced);
     await settled(page, '#customize-panel');
+    assert.equal(await page.locator('#preview-walk').isVisible(), !reduced);
     assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true);
     const openingTransitions = await transitionCount(page, 'customize-panel');
     assert.equal(openingTransitions > 0, !reduced);

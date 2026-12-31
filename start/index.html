@@ -22,26 +22,29 @@
     <canvas class="ocean"></canvas>
   </div>
   <main class="start-menu" id="menu">
-    <aside class="signed-in-account" id="signed-in-account" aria-label="Signed-in account" hidden>
-      <span id="signed-in-email"></span>
-      <button id="logout" class="quiet-button" type="button">Log out</button>
-    </aside>
     <div class="menu-content">
       <h1 class="menu-brand"><img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="continue-world" class="menu-button continue-card" type="button" hidden>
+        <button id="continue-world" class="launch continue-card" type="button" hidden>
           <canvas width="36" height="33" aria-hidden="true"></canvas>
-          <span><small>Continue</small><strong id="continue-name"></strong><small id="continue-detail"></small></span>
-          <svg class="ui-icon action-glyph" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
+          <span><strong>Continue</strong><span id="continue-name"></span></span>
+          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
         </button>
-        <button id="start-game" class="menu-button primary" type="button" aria-labelledby="solo-label" aria-describedby="solo-detail">
-          <span class="menu-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#user-round"/></svg></span><span><strong id="solo-label">Singleplayer</strong><small id="solo-detail">Start a private world</small></span><svg class="ui-icon action-glyph" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>
+        <button id="start-game" class="launch" type="button">
+          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
+          <span id="solo-label">Play solo</span>
         </button>
-        <button id="multiplayer" class="menu-button" type="button" aria-labelledby="multi-label" aria-describedby="multi-detail">
-          <span class="menu-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#users-round"/></svg></span><span><strong id="multi-label">Multiplayer</strong><small id="multi-detail">Create a world for you and your friends</small></span><svg class="ui-icon action-glyph" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>
+        <button id="customize" class="menu-button" type="button">
+          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg></span>
+          Customize character
         </button>
-        <button id="load-game" class="menu-button" type="button" aria-labelledby="load-label" aria-describedby="load-detail">
-          <span class="menu-icon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#folder-open"/></svg></span><span><strong id="load-label">Load Game</strong><small id="load-detail">Return to a saved world</small></span><svg class="ui-icon action-glyph" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg>
+        <button id="multiplayer" class="menu-button" type="button">
+          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#users-round"/></svg></span>
+          Multiplayer
+        </button>
+        <button id="load-game" class="menu-button" type="button">
+          <span class="menu-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#folder-open"/></svg></span>
+          Load Game
         </button>
         <div class="menu-utilities">
           <button id="game-options" class="quiet-button" type="button"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#settings"/></svg>Options</button>
@@ -50,6 +53,13 @@
       </nav>
       <p id="menu-message" class="panel-status" role="status" hidden></p>
     </div>
+    <button id="sign-in" class="quiet-button" type="button" hidden>
+      <svg class="ui-icon with-label" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg>Sign in
+    </button>
+    <aside class="signed-in-account" id="signed-in-account" aria-label="Signed-in account" hidden>
+      <span id="signed-in-email"></span>
+      <button id="logout" class="quiet-button" type="button">Log out</button>
+    </aside>
   </main>
 
   <dialog id="account-panel" class="small-panel" aria-labelledby="account-title">
@@ -80,7 +90,7 @@
       <button id="send-link" class="solid-button" type="submit">Send sign-in link</button>
     </form>
     <p id="auth-status" class="panel-status" role="status" hidden></p>
-    <button type="button" class="outline-button" id="skip">Skip and play as guest</button>
+    <button type="button" class="outline-button" id="skip" data-close>Back</button>
   </dialog>
 
   <dialog id="world-panel" class="small-panel world-panel" aria-labelledby="world-title">
@@ -88,33 +98,43 @@
     <h2 id="world-title">Load Game</h2>
     <p id="world-status" class="panel-status" role="status" hidden></p>
     <div id="world-list" class="world-list"></div>
+    <button id="load-sign-in" class="quiet-button" type="button" hidden>Sign in for cloud saves</button>
     <button id="empty-create" class="solid-button" type="button" hidden>Create a world</button>
   </dialog>
   <dialog id="customize-panel" aria-labelledby="customize-title">
-    <div class="customize-layout">
-      <header class="customize-heading">
-        <button id="back-menu" type="button" class="quiet-button" data-close><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-left"/></svg>Main menu</button>
-        <h2 id="customize-title">Create a world</h2>
-        <p id="singleplayer-notice" class="singleplayer-notice" hidden>You can open this world to multiplayer at any time from the pause menu.</p>
-      </header>
-      <form class="customize-form">
-        <div class="character-customizer">
-          <div class="character-preview-card">
-            <div class="character-stage"><canvas id="character-preview" width="36" height="33" role="img" aria-label="Preview of your explorer"></canvas></div>
-            <button id="preview-walk" type="button" aria-pressed="false"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#footprints"/></svg>Preview walk</button>
-          </div>
-          <div class="world-settings">
-            <label for="world-name">World name</label>
-            <input id="world-name" required maxlength="60" value="My island">
-            <h3>Explorer appearance</h3>
-            <div class="character-fields" aria-label="Character appearance"></div>
-          </div>
+    <form class="customize-form">
+      <button id="back-menu" type="button" class="quiet-button" data-close autofocus>
+        <svg class="ui-icon with-label" aria-hidden="true"><use href="/assets/ui/lucide.svg#chevron-left"/></svg>Back
+      </button>
+      <div class="character-preview">
+        <div class="character-stage">
+          <canvas id="character-preview" width="36" height="33" role="img" aria-label="Your explorer"></canvas>
         </div>
-        <div class="customize-footer">
-          <button type="submit" id="enter-world" class="solid-button">Create world</button>
+        <div class="preview-actions">
+          <button id="preview-walk" type="button" aria-pressed="false">
+            <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#footprints"/></svg>Walk
+          </button>
+          <button id="randomize" type="button">
+            <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="3"/></svg>Randomize
+          </button>
         </div>
-      </form>
-    </div>
+      </div>
+      <div class="world-settings">
+        <h2 id="customize-title">Your explorer</h2>
+        <div class="character-fields" aria-label="Character appearance"></div>
+        <label class="world-input" for="world-name">
+          World name
+          <input id="world-name" maxlength="60" autocomplete="off" placeholder="My island">
+          <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1 1-5ZM14 6l4 4"/></svg>
+        </label>
+        <p id="creator-status" class="panel-status" role="status" hidden></p>
+        <button type="submit" id="enter-world" class="launch">
+          <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#play"/></svg>
+          <span>Play solo</span>
+        </button>
+        <p id="singleplayer-notice">Invite friends later from the pause menu.</p>
+      </div>
+    </form>
   </dialog>
   <div id="page-fade" class="page-fade" aria-hidden="true"></div>
 </body>
