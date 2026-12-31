@@ -9,8 +9,7 @@
   scrollbar-width: thin; scrollbar-color: #627f7c #071621;
 }
 .clean-play dialog:not(:where(#classes-panel, #skilltree-panel))::backdrop, .title-screen .small-panel::backdrop {
-  background: radial-gradient(ellipse at center, #02132066, #010914bf);
-  backdrop-filter: blur(3px);
+  background: #0312209c;
 }
 .clean-play :is(.dialog-head, .pause-heading) h2, .small-panel h2 {
   font: 600 clamp(19px, 4vw, 25px)/1.25 var(--display); color: #ffe6ac;

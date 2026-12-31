@@ -40,7 +40,7 @@ async function sample(page, role, walk = false, simultaneous = false) {
     if (document.hidden) throw new Error('Cannot sample a hidden page');
     globalThis.measure = {bytes:0};
     performanceStats.sample = (now, update, draw, coords) => {
-      frames.push({now, cost:update+draw, x:game.player.x, remote:game.wayfarerPeers?.[0]?.x});
+      frames.push({now, update, draw, x:game.player.x, remote:game.wayfarerPeers?.[0]?.x});
       original(now, update, draw, coords);
     };
     if (simultaneous) await new Promise(resolve => { measure.stop = resolve; });
@@ -54,9 +54,19 @@ async function sample(page, role, walk = false, simultaneous = false) {
     const positions = frames.map(f => f.x);
     const peers = frames.map(f => f.remote).filter(Number.isFinite);
     const quantile = (values, p) => +values.sort((a,b) => a-b)[Math.ceil(values.length*p)-1].toFixed(1);
+    const mean = key => +(frames.reduce((total, frame) => total + frame[key], 0) / frames.length).toFixed(2);
+    const canvas = document.getElementById('scene');
     return {
+      viewport: [innerWidth, innerHeight],
+      canvas: [canvas.width, canvas.height],
       fps: +((frames.length-1)/seconds).toFixed(1),
-      p95WorkMs: quantile(frames.map(f => f.cost), .95),
+      // Browser rasterization can continue after draw returns. Keep the
+      // callback timings separate from actual gaps between frames.
+      meanUpdateMs: mean('update'),
+      meanDrawMs: mean('draw'),
+      p95UpdateMs: quantile(frames.map(f => f.update), .95),
+      p95DrawMs: quantile(frames.map(f => f.draw), .95),
+      p95WorkMs: quantile(frames.map(f => f.update + f.draw), .95),
       p95FrameMs: quantile(gaps, .95),
       p99FrameMs: quantile(gaps, .99),
       maxFrameMs: +Math.max(...gaps).toFixed(1),
@@ -128,6 +138,15 @@ async function stressRoom(host, guest, touch) {
 }
 
 try {
+ if (benchmark || stress) {
+   const session = await browser.newBrowserCDPSession();
+   const { gpu } = await session.send('SystemInfo.getInfo');
+   await session.detach();
+   console.log('Local multiplayer with simulated transport', {
+     chromium: browser.version(), renderer: gpu.devices[0]?.deviceString,
+     compositing: gpu.featureStatus?.gpu_compositing, simultaneous: stress,
+   });
+ }
  await ctx.route('**/src/config.js',r=>r.fulfill({contentType:'application/javascript',body:"export const config={url:'https://mock.invalid',publishableKey:'sb_publishable_test'};"}));
  await ctx.route('**/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:mock}));
  await ctx.route('**/src/game.js',async r=>{const response=await r.fetch();const body=await response.text();await r.fulfill({response,body:body+'\n;globalThis.__mpTest={get game(){return game;},get room(){return room;},get hosting(){return hosting;},enterRoom,ui,performanceStats};'});});

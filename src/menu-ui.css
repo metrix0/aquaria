@@ -1,5 +1,5 @@
 :root {
-  --menu-duration: 180ms;
+  --menu-duration: 100ms;
   --menu-ease: cubic-bezier(.2, .75, .25, 1);
 }
 
@@ -21,7 +21,7 @@
 /* The constellation screens already have their own world-to-sky transition. */
 dialog:not(:where(#classes-panel, #skilltree-panel)) {
   opacity: 0;
-  transform: var(--menu-closed-transform, translateY(8px) scale(.99));
+  transform: var(--menu-closed-transform, translateY(4px));
   transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease);
   transition: opacity var(--menu-duration) ease, transform var(--menu-duration) var(--menu-ease),
     display var(--menu-duration) allow-discrete, overlay var(--menu-duration) allow-discrete;
@@ -46,6 +46,13 @@ dialog:not(:where(#classes-panel, #skilltree-panel))::backdrop {
 
 dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: 1; }
 
+/* Drop to the exit fade on the first paint. A busy world can otherwise
+   keep the fully opaque panel on screen for another frame after dismissal. */
+dialog:not([open]):not(:where(#classes-panel, #skilltree-panel)),
+dialog:not([open]):not(:where(#classes-panel, #skilltree-panel))::backdrop {
+  transition-delay: -32ms;
+}
+
 .menu-content { animation: menu-arrive 240ms var(--menu-ease) both; }
 @keyframes menu-arrive {
   from { opacity: 0; transform: translateY(8px); }
@@ -67,12 +74,13 @@ dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: 
 }
 
 @starting-style {
+  /* Show the panel on the first paint even when the next frame is late. */
   dialog:not(:where(#classes-panel, #skilltree-panel))[open] {
-    opacity: 0;
-    transform: var(--menu-closed-transform, translateY(8px) scale(.99));
+    opacity: .55;
+    transform: var(--menu-closed-transform, translateY(4px));
   }
 
-  dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: 0; }
+  dialog:not(:where(#classes-panel, #skilltree-panel))[open]::backdrop { opacity: .4; }
 
   :is(.god-mode-menu, .emote-bar):not([hidden]) { opacity: 0; transform: translateY(5px); }
 }

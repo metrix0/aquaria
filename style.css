@@ -600,7 +600,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   background: radial-gradient(ellipse at top left, #23434b 0, transparent 45%), #10242e;
   box-shadow: 0 24px 90px #02090de0, inset 0 1px #95cec729;
 }
-#pause-panel::backdrop { background: #031019c4; backdrop-filter: blur(3px); }
+#pause-panel::backdrop { background: #031019c4; }
 .pause-heading {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding: 24px 26px 20px; border-bottom: 1px solid var(--line);

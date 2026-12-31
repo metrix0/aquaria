@@ -223,7 +223,7 @@ dialog {
   background: linear-gradient(150deg, #15333c, #091b26);
   box-shadow: 0 24px 96px #000b;
 }
-dialog::backdrop { background: #020a10b8; backdrop-filter: blur(5px); }
+dialog::backdrop { background: #020a10b8; }
 dialog h2 { margin: 0; font: 600 clamp(20px, 4vw, 28px)/1.25 var(--display); color: #f0f2e5; }
 .small-panel {
   width: min(460px, calc(100% - 32px));

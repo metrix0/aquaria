@@ -16,6 +16,46 @@ async function checkMotion(page, selector, reduced) {
   assert.equal(duration.split(',').every((value) => parseFloat(value) === 0), reduced, selector + ': motion preference');
 }
 
+async function checkDialogEffects(page, selector) {
+  const { filter, duration } = await page.locator(selector).evaluate(panel => {
+    const backdrop = getComputedStyle(panel, '::backdrop');
+    const milliseconds = value => parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
+    const endTimes = style => {
+      const delays = style.transitionDelay.split(',').map(milliseconds);
+      return style.transitionDuration.split(',').map((value, i) => milliseconds(value) + delays[i % delays.length]);
+    };
+    return { filter: backdrop.backdropFilter, duration: Math.max(...endTimes(getComputedStyle(panel)), ...endTimes(backdrop)) };
+  });
+  assert.doesNotMatch(filter, /blur\(/, selector + ': dialog backdrop must not blur the world');
+  assert.ok(duration < 150, selector + ': panel and backdrop transitions should finish within 150ms, got ' + duration + 'ms');
+}
+
+async function checkPausedScene(page) {
+  const result = await page.locator('#scene').evaluate(async canvas => {
+    const ctx = canvas.getContext('2d');
+    const original = ctx.setTransform;
+    let draws = 0;
+    ctx.setTransform = function (...args) {
+      draws++;
+      return original.apply(this, args);
+    };
+    const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    try {
+      await frames();
+      draws = 0;
+      await frames();
+      const idle = draws;
+      // Resizing clears the canvas, even when the dimensions are unchanged.
+      window.dispatchEvent(new Event('resize'));
+      await frames();
+      return { idle, repainted: draws > idle };
+    } finally {
+      delete ctx.setTransform;
+    }
+  });
+  assert.deepEqual(result, { idle: 0, repainted: true }, 'paused solo scene should repaint only after invalidation');
+}
+
 function transitionCount(page, id) {
   return page.evaluate((id) => window.menuTransitions.filter((target) => target === id).length, id);
 }
@@ -111,6 +151,7 @@ try {
     await page.locator('#game-options').click();
     await page.locator('#account-panel[open]').waitFor();
     await checkMotion(page, '#account-panel', reduced);
+    await checkDialogEffects(page, '#account-panel');
     await settled(page, '#account-panel');
     await page.locator('#skip').click();
     await page.locator('#account-panel').waitFor({ state: 'hidden' });
@@ -127,6 +168,7 @@ try {
     await page.keyboard.press('Enter');
     await page.locator('#customize-panel[open]').waitFor();
     await checkMotion(page, '#customize-panel', reduced);
+    await checkDialogEffects(page, '#customize-panel');
     await settled(page, '#customize-panel');
     assert.equal(await page.locator('#preview-walk').isVisible(), !reduced);
     assert.equal(await page.locator('#customize-panel').evaluate((panel) => panel.scrollHeight <= panel.clientHeight), true);
@@ -165,6 +207,7 @@ try {
       await page.locator(button).click();
       await page.locator(panel + '[open]').waitFor();
       await checkMotion(page, panel, reduced);
+      await checkDialogEffects(page, panel);
       await settled(page, panel);
       const openingTransitions = await transitionCount(page, panel.slice(1));
       assert.equal(openingTransitions > 0, !reduced);
@@ -217,7 +260,9 @@ try {
       assert.deepEqual(await button.boundingBox(), bounds, 'hover must keep the control in place');
       await button.click();
       await page.locator(panel + '[open]').waitFor();
+      await checkDialogEffects(page, panel);
       await settled(page, panel);
+      await checkPausedScene(page);
       if (menu === 'backpack') {
         assert.equal(await page.locator('#backpack-panel .dialog-head [aria-controls]:visible').count(), 0);
         assert.ok((await packBounds(page)).offset < 1);
@@ -258,6 +303,16 @@ try {
     assert.deepEqual(await packBounds(page), original, 'recipe selection must not shift the inventory');
     await page.keyboard.press('c');
     assert.equal(await inventory.count(), 0);
+    // Send a burst in one task so rendering speed cannot hide a dropped shortcut.
+    const panes = await page.locator('#backpack-panel').evaluate(panel =>
+      ['Tab', 'Tab', 'KeyC', 'Tab', 'Tab'].map(code => {
+        const key = code === 'Tab' ? 'Tab' : 'c';
+        for (const type of ['keydown', 'keyup']) {
+          document.activeElement.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true }));
+        }
+        return panel.open ? panel.dataset.pane : null;
+      }));
+    assert.deepEqual(panes, ['inventory', null, 'craft', 'inventory', null], 'each shortcut must take effect immediately');
     if (!reduced) await checkSnorkelPreview(page);
     assert.deepEqual(errors, []);
     console.log((reduced ? 'Reduced motion' : 'Default motion') + ': menus, popovers, icons, and navigation passed');
@@ -274,6 +329,7 @@ try {
     buttons.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44)));
   await mobile.locator('.clean-touch-menu [data-menu="pause"]').tap();
   await mobile.locator('#pause-panel[open]').waitFor();
+  await checkDialogEffects(mobile, '#pause-panel');
   await settled(mobile, '#pause-panel');
   await checkMixerLayout(mobile, true);
   await mobile.locator('#pause-customize').tap();
@@ -283,6 +339,7 @@ try {
   await mobile.locator('#pause-panel').waitFor({ state: 'hidden' });
   await mobile.locator('[data-menu="backpack"]').tap();
   await mobile.locator('#inventory-pane').waitFor();
+  await checkDialogEffects(mobile, '#backpack-panel');
   assert.ok(await mobile.locator('#craft-panel').isHidden());
   const bounds = await packBounds(mobile);
   assert.ok(bounds.offset < 1);

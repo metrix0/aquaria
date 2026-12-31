@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOceanEffects, createSwimmerWake, oceanLight, sunlitClips } from '../src/ocean-effects.js';
 import { worldConditions } from '../src/environment.js';
-import { WATER, WATER_ROW, TILE } from '../src/world/generation.js';
+import { editTile } from '../src/world.js';
+import { WATER, WATER_ROW, TILE, WEST_EXTENSION } from '../src/world/generation.js';
 import { MATERIAL } from '../src/content.js';
 
 function basin() {
@@ -237,6 +238,48 @@ test('deep water skips scene copies except for submerged impacts, and reduced mo
   assert.deepEqual(clips, [frame.water]);
   assert.ok(strips.length > 1);
   assert.ok(strips.every(([, , , w, h, , , dw, dh]) => w === 2 * dw && h === 2 * dh));
+});
+
+test('sub-tile pans reuse sunlight masks and keep floor edges aligned until an edit', t => {
+  mockPaths(t);
+  const brush = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData() {},
+  };
+  const canvas = { width: 40, height: 64, ownerDocument: { createElement: () => ({ getContext: () => brush }) } };
+  const tx = WEST_EXTENSION + 140;
+  for (const width of [40, 40.25]) {
+    const world = { chunks: new Map(), edits: new Map(), harvested: new Set() };
+    editTile(world, tx, WATER_ROW + 2, MATERIAL.stone);
+    const clips = [], shifts = [], draws = [];
+    const draw = createOceanEffects(canvas, {
+      save() {}, restore() {}, clip(path) { clips.push(path); },
+      translate(x, y) { shifts.push([x, y]); },
+      drawImage(tile, x, y) { draws.push([x, y]); },
+    });
+    function sample(pan) {
+      clips.length = shifts.length = draws.length = 0;
+      const camera = { x: tx * TILE + pan + .25, y: WATER + pan, width, height: 64 };
+      draw({ world, camera, surface: -pan, water: {}, player: { x: 0, y: 0, height: 23 },
+        shake: { x: 0, y: 0 }, enabled: true, reducedMotion: true, economy: true, conditions: {} });
+    }
+    sample(2);
+    const [open, floor] = clips;
+    assert.ok(open && floor);
+    const first = draws.slice();
+    world.recentChunk = null;
+    sample(5);
+    assert.equal(world.recentChunk, null);
+    assert.equal(clips[0], open);
+    assert.equal(clips[1], floor);
+    assert.deepEqual(shifts, clips.map(() => [-3, -3]));
+    assert.deepEqual(draws, first);
+    editTile(world, tx, WATER_ROW + 1, MATERIAL.stone);
+    sample(5);
+    assert.notEqual(clips[0], open);
+    assert.notEqual(clips[1], floor);
+    assert.equal(clips[1].rects[0][1], TILE - 5);
+  }
 });
 
 test('caustics fill newly visible columns during a pan in the same animation frame', t => {

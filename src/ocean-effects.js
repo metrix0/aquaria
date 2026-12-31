@@ -1,5 +1,6 @@
 import { inWater, tileAt, waterTileAt } from "./world.js";
 import { clamp, noise, TILE, WATER, WATER_ROW, WEST_EXTENSION } from "./world/generation.js";
+import { CORAL_OPEN_ID } from "./world/ocean-layout.js";
 import { oceanWave } from "./raft-motion-art.js";
 
 const SUNLIT_DEPTH = 320;
@@ -313,7 +314,7 @@ export function createOceanEffects(canvas, ctx) {
   const texture = createCaustics(canvas);
   let coarseTexture;
   const updateWake = createSwimmerWake();
-  let sunlight;
+  let lastSunlight;
   return function draw(frame) {
     const { world, player, camera, surface, water, time, elapsed, conditions, reducedMotion, enabled } = frame;
     const ripples = updateWake(world, player, elapsed, enabled && !!water && !reducedMotion && !player.flightOrigin);
@@ -330,10 +331,20 @@ export function createOceanEffects(canvas, ctx) {
       const aligned = camera.width === canvas.width && Number.isInteger(frame.shake.x);
       const alignedY = camera.height === canvas.height && Number.isInteger(frame.shake.y);
       const merge = !!frame.economy && aligned && alignedY;
-      if (sunlight?.water !== water || sunlight.width !== camera.width ||
-          sunlight.height !== camera.height || sunlight.merge !== merge) {
-        sunlight = { water, width: camera.width, height: camera.height, merge,
+      // The water path moves every pixel, but the sunlight trace only changes
+      // when a column or a whole row of water enters or leaves the view.
+      const ox = Math.round(camera.x);
+      const left = Math.floor(ox / TILE), right = Math.ceil((ox + camera.width) / TILE);
+      const firstRow = Math.max(0, Math.floor(-surface / TILE));
+      const lastRow = Math.ceil(Math.min(SUNLIT_DEPTH, camera.height - surface) / TILE);
+      const coral = world.harvested?.has(CORAL_OPEN_ID);
+      let sunlight = lastSunlight;
+      if (world.grid || sunlight?.world !== world || sunlight.revision !== world.terrainRevision ||
+          sunlight.coral !== coral || sunlight.merge !== merge || sunlight.left !== left ||
+          sunlight.right !== right || sunlight.firstRow !== firstRow || sunlight.lastRow !== lastRow) {
+        sunlight = { world, revision: world.terrainRevision, coral, merge, left, right, firstRow, lastRow, ox, surface,
           ...sunlitClips(world, camera, surface, merge) };
+        lastSunlight = world.grid ? null : sunlight;
       }
       const { open, floor, columns, maxDepth } = sunlight;
       // Sample the moving light field more sparsely under pressure. Keep
@@ -347,13 +358,17 @@ export function createOceanEffects(canvas, ctx) {
       const bottom = Math.min(SUNLIT_DEPTH / TILE, (maxDepth + pad) / TILE, Math.ceil((camera.height - horizon) / TILE));
       const tile = light && top < bottom && (open || floor) &&
         field(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1, top, bottom);
-      const start = -(Math.round(camera.x) % PERIOD);
+      const start = -(ox % PERIOD);
+      const dx = sunlight.ox - ox, dy = surface - sunlight.surface;
       function project(clip, opacity, rule = "nonzero") {
         if (!clip || !tile || !opacity) return;
         ctx.save();
+        // Draw in the original mask's coordinates, keeping the wave phase
+        // anchored to the world even across a texture repeat.
+        if (dx || dy) ctx.translate(dx, dy);
         ctx.clip(clip, rule);
         ctx.globalAlpha = opacity * light;
-        for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x, surface, PERIOD, SUNLIT_DEPTH);
+        for (let x = start; x < camera.width; x += PERIOD) ctx.drawImage(tile, x - dx, sunlight.surface, PERIOD, SUNLIT_DEPTH);
         ctx.restore();
       }
       project(open, .13);

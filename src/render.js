@@ -3080,7 +3080,7 @@ export function createRenderer(canvas) {
 
   // Keep the existing vertical fade, but join adjacent stepped bands across a
   // narrow shoulder instead of cutting the shadow at the tile boundary.
-  function fillAtmosphereSeam(left, width, startTop, endTop, height, r, g, b, alpha) {
+  function fillAtmosphereSeam(left, width, startTop, endTop, height, r, g, b, alpha, scaleY) {
     if (alpha <= 0 || width <= 0) return;
     const fade = TILE * 2;
     const end = Math.min(height, Math.max(startTop, endTop) + fade);
@@ -3088,7 +3088,6 @@ export function createRenderer(canvas) {
     // Use the exact same solid color as the neighboring flat bands above
     // the fade. Canvas gradients can quantize even their constant stops
     // differently from solid fills, leaving stripes all the way into the sky.
-    const scaleY = canvas.height / height;
     const solidEnd = Math.min(height, Math.max(0, Math.floor(Math.min(startTop, endTop) * scaleY) / scaleY));
     if (solidEnd > 0) {
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
@@ -3104,6 +3103,9 @@ export function createRenderer(canvas) {
     ctx.fillRect(left, solidEnd, width, end - solidEnd);
   }
 
+  const gradeLayer = canvas.ownerDocument.createElement("canvas");
+  const gradeBrush = gradeLayer.getContext("2d");
+  let gradeCache;
   function shadeAtmosphere(camera, conditions, time, flash = 0, aligned = true) {
     // Release the entire scene from its storm grade and darkness during a flash.
     const gradeStrength = 1 - clamp(flash, 0, 1) * .46;
@@ -3115,6 +3117,40 @@ export function createRenderer(canvas) {
     const transform = ctx.getTransform?.();
     const originX = Math.round(camera.x) - (transform?.e ?? 0) / scaleX;
     const originY = Math.round(camera.y) - (transform?.f ?? 0) / scaleY;
+    // The native-resolution daytime grade is attached to the cave silhouette.
+    // Cache its color and fade in world space and blend with the live scene once.
+    const pad = TILE * 2;
+    if (gradeBrush?.clearRect && aligned && !conditions.darkness && !flash && !conditions.rain &&
+        jungleMixAt(originX - pad - TILE) === jungleMixAt(originX + camera.width + pad + TILE)) {
+      const tint = atmosphereTint(conditions, jungleMixAt(originX), time);
+      const width = camera.width + 2 * pad, height = camera.height + 2 * pad;
+      const key = [tint.r, tint.g, tint.b, tint.alpha].join(":");
+      if (!gradeCache || gradeCache.key !== key || gradeLayer.width !== width || gradeLayer.height !== height ||
+          Math.abs(originX - gradeCache.x) > pad || Math.abs(originY - gradeCache.y) > pad) {
+        if (gradeLayer.width !== width) gradeLayer.width = width;
+        if (gradeLayer.height !== height) gradeLayer.height = height;
+        gradeBrush.clearRect(0, 0, width, height);
+        let bottom;
+        paintLayer(gradeBrush, () => {
+          bottom = paintGrade({ width, height }, originX - pad, originY - pad,
+            1, 1, conditions, time, gradeStrength, aligned, true);
+        });
+        gradeCache = { key, x: originX, y: originY, bottom };
+      }
+      const sx = originX - gradeCache.x + pad, sy = originY - gradeCache.y + pad;
+      const rows = Math.min(camera.height, gradeCache.bottom - sy);
+      if (rows <= 0) return;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = "overlay";
+      ctx.drawImage(gradeLayer, sx, sy, camera.width, rows, 0, 0, camera.width, rows);
+      ctx.restore();
+      return;
+    }
+    paintGrade(camera, originX, originY, scaleX, scaleY, conditions, time, gradeStrength, aligned, false);
+  }
+
+  function paintGrade(camera, originX, originY, scaleX, scaleY, conditions, time, gradeStrength, aligned, mask) {
     const first = Math.floor(originX / TILE);
     const last = Math.ceil((originX + camera.width) / TILE);
     const nightAlpha = nightShadeAlpha(conditions) * gradeStrength;
@@ -3125,7 +3161,7 @@ export function createRenderer(canvas) {
       const top = firstCaveRows[clamp(tx, 0, COLS - 1)] * TILE - originY;
       return Math.round(top * scaleY) / scaleY;
     };
-    let lastMix, tint;
+    let lastMix, tint, bottom = 0;
     ctx.save();
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     for (let tx = first; tx <= last; tx++) {
@@ -3138,7 +3174,9 @@ export function createRenderer(canvas) {
       // across a long beach. Preserve every column in a biome transition.
       while (aligned && tx < last && fadeAt(tx + 1) === fadeTop && jungleMixAt((tx + 1.5) * TILE) === mix) tx++;
       const eastTop = (fadeAt(tx + 1) + fadeTop) / 2;
-      if (Math.max(westTop, fadeTop, eastTop) + TILE * 2 <= 0) continue;
+      const end = Math.max(westTop, fadeTop, eastTop) + TILE * 2;
+      if (end <= 0) continue;
+      bottom = Math.max(bottom, end);
       const left = snapX(firstColumn * TILE - originX);
       const right = snapX((tx + 1) * TILE - originX);
       const width = right - left;
@@ -3152,13 +3190,13 @@ export function createRenderer(canvas) {
         // Adjacent fills must share device-pixel boundaries at fractional zoom.
         const west = westTop === fadeTop ? 0 : snapX(left + shoulder) - left;
         const east = eastTop === fadeTop ? 0 : right - snapX(right - shoulder);
-        if (west) fillAtmosphereSeam(left, west, westTop, fadeTop, camera.height, r, g, b, alpha);
+        if (west) fillAtmosphereSeam(left, west, westTop, fadeTop, camera.height, r, g, b, alpha, scaleY);
         if (width > west + east) fillAtmosphereBand(left + west, width - west - east, fadeTop, fadeBottom, camera.height, r, g, b, alpha);
-        if (east) fillAtmosphereSeam(left + width - east, east, fadeTop, eastTop, camera.height, r, g, b, alpha);
+        if (east) fillAtmosphereSeam(left + width - east, east, fadeTop, eastTop, camera.height, r, g, b, alpha, scaleY);
       };
       if (tint.alpha > 0) {
         // Keep the same blend as the lightmap when adaptive buffering kicks in.
-        ctx.globalCompositeOperation = "overlay";
+        if (!mask) ctx.globalCompositeOperation = "overlay";
         band(tint.r, tint.g, tint.b, tint.alpha * gradeStrength);
       }
       if (nightAlpha > 0) {
@@ -3167,6 +3205,7 @@ export function createRenderer(canvas) {
       }
     }
     ctx.restore();
+    return bottom;
   }
 
 

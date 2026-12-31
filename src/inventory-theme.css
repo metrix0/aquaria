@@ -15,7 +15,7 @@
   box-shadow: 0 16px 72px #010a13a6; overflow: visible;
 }
 :root #backpack-panel.pack[open] { display: block; }
-#backpack-panel.pack::backdrop { background: #020f1a82; backdrop-filter: blur(5px); }
+#backpack-panel.pack::backdrop { background: #020f1a9c; }
 #backpack-panel.pack .dialog-head {
   position: absolute; inset: 0 0 auto; height: 44px; border: none;
   background: transparent; display: flex; align-items: center; justify-content: center;
@@ -173,7 +173,7 @@
   .pack .gear-slots { gap: 4px; }
   .pack #backpack-hotbar { margin-bottom: 9px; }
   .pack .backpack-slots { gap: 4px; }
-  :root:not(.reduce-effects) .pack[open] :is(#craft-panel, #inventory-pane) { animation: pack-pane 160ms ease-out; }
+  :root:not(.reduce-effects) .pack[open] :is(#craft-panel, #inventory-pane) { animation: pack-pane var(--menu-duration) ease-out; }
 }
 @keyframes pack-pane { from { opacity: .15; } to { opacity: 1; } }
 @media (max-width: 899px) and (min-height: 501px), (max-width: 539px) {

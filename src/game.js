@@ -85,6 +85,7 @@ let throwAim;
 const reducedMotion = reducedEffects();
 document.documentElement.classList.toggle('reduce-effects', reducedMotion);
 let firstPaint = true;
+let pausedScene;
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
 if (arrival) {
   // Resume the shared mixer after navigation when browser policy allows it.
@@ -199,6 +200,7 @@ function finishGame() {
 
 function select(slot) {
   if (selected !== slot) {
+    pausedScene = null;
     if (game.attack) game.attack.followUp = null;
     input.stopMining();
     miningSwing = null;
@@ -255,6 +257,7 @@ function craftingStation() {
 }
 
 function inventoryChanged() {
+  pausedScene = null;
   ui.select(selected);
   if (ui.activePanel() === 'backpack-panel') {
     ui.updateBackpack(game);
@@ -538,6 +541,7 @@ const pauseSave = bindPauseSave({
 const ui = createUI({
   dev,
   beforePanel(id, source) {
+    pausedScene = null;
     input.clear();
     if (id === 'backpack-panel') {
       craftingBench = source?.kind === 'chest' ? undefined : source;
@@ -594,7 +598,7 @@ const ui = createUI({
     return error;
   },
   zoomBy,
-  hideCaveShadows: (hidden) => { caveShadowsHidden = hidden; },
+  hideCaveShadows: (hidden) => { caveShadowsHidden = hidden; pausedScene = null; },
   toggleGodMode: toggleGodModeState,
   toggleCheat: toggleCheatState,
   emitEmoji,
@@ -603,6 +607,7 @@ const ui = createUI({
   teleportMenu,
   teleportTo,
   adjustWeather(step) {
+    pausedScene = null;
     weatherModeIndex = (weatherModeIndex + step + WEATHER_MODES.length) % WEATHER_MODES.length;
     const mode = WEATHER_MODES[weatherModeIndex];
     ui.notify('Weather: ' + mode.label + (mode.id === 'auto' ? ' (natural cycle)' : ''));
@@ -1206,6 +1211,7 @@ function toggleDance() {
 }
 
 function resetCameraFraming() {
+  pausedScene = null;
   renderer.resetView();
   combatFeedback.clear();
   bosses.reset();
@@ -1301,6 +1307,7 @@ function resize() {
 }
 
 function updateViewport() {
+  pausedScene = null;
   const zoom = zoomLevels[zoomIndex] / 100;
   camera.width = canvas.width / zoom;
   camera.height = canvas.height / zoom;
@@ -1623,6 +1630,16 @@ function frame(now) {
   if (room) { receiveFeasts(game); receiveMends(game); }
   if (room && !game.player.downed) updateWardenAllies(game, peers.filter(peer => !peer.downed));
   else game.player.allyAegis = false;
+  // Solo time and camera are stopped behind these panels. Keep the last
+  // canvas after one clean frame, but keep UI, audio and room updates live.
+  const panel = !playing && !room && !finished && !arrival?.active && !throwAim &&
+    !game.usingTelescope && !game.player.downed && ui.activePanel();
+  const still = panel === 'pause-panel' || panel === 'backpack-panel';
+  if (still && pausedScene === game) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  pausedScene = still ? game : null;
   const targetMob = aimedMob();
   const drawStart = performance.now();
   renderer.draw({
@@ -1654,7 +1671,8 @@ function frame(now) {
     if (!newAppearance && !reducedMotion) gameView.classList.add('resuming');
     arrival?.reveal();
   }
-  if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {
+  if (still) performanceStats.reset();
+  else if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {
     x: Math.floor(game.player.x / TILE),
     y: Math.floor((game.player.y + Math.ceil(game.player.height / 2)) / TILE),
   });
