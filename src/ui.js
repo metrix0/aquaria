@@ -72,7 +72,7 @@ export function createUI(actions, version) {
   });
   createSpawnMenu(byId('spawn-panel'), actions.spawnEnemy);
   const characterEditor = createCharacterEditor(byId('customize-panel'), actions.customize);
-  const explorer = playerView && byId('gear-explorer').getContext('2d');
+  const explorer = byId('gear-explorer').getContext('2d');
   const drawExplorer = explorer && createCharacterRenderer(explorer);
   const inventoryUI = createInventoryUi(backpack, {
     getInventory: actions.getInventory,
@@ -344,7 +344,7 @@ export function createUI(actions, version) {
       if (!leavingChest) return;
     }
     const chest = source?.kind === 'chest' ? source : undefined;
-    backpack.classList.toggle('pack', playerView && !chest);
+    backpack.classList.toggle('pack', !chest);
     inventoryUI.showChest(chest);
     inventoryFocus.hidden = Boolean(chest);
     craftFocus.hidden = Boolean(chest);

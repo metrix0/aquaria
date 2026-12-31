@@ -62,7 +62,7 @@ export function createCraftingUi(panel, { makeItem }) {
       status.textContent = '';
       render(game, station);
       if (changed) info.scrollTop = 0;
-      if (changed && document.documentElement.matches('.clean-play:not(.reduce-effects)')) {
+      if (changed && !document.documentElement.classList.contains('reduce-effects')) {
         info.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
       }
     });

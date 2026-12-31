@@ -139,6 +139,15 @@ try {
     await page.goto(base + '/dev');
     assert.equal(await page.locator('.clean-touch-menu').isVisible(), false);
     await page.locator('#hotbar-slots .slot').first().waitFor();
+    await page.keyboard.press('Tab');
+    await settled(page, '#backpack-panel');
+    const devPack = await packBounds(page);
+    const explorer = page.locator('#gear-explorer');
+    assert.ok(await explorer.isVisible());
+    assert.ok(await explorer.evaluate(canvas =>
+      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean)));
+    await page.keyboard.press('Tab');
+    await page.locator('#backpack-panel').waitFor({ state: 'hidden' });
     for (const [button, panel] of [
       ['#customize', '#customize-panel'], ['#backpack', '#backpack-panel'], ['#craft', '#backpack-panel'],
       ['#items', '#items-panel'], ['#teleport', '#teleport-panel'], ['#spawn', '#spawn-panel'],
@@ -188,7 +197,7 @@ try {
     await page.locator('#developer-contact-panel').waitFor({ state: 'hidden' });
 
     await enterWorld(page);
-    assert.equal(await page.locator('footer').isVisible(), false);
+    assert.equal(await page.locator('.bottom > footer').isVisible(), false);
     assert.equal(await page.locator('[data-menu="character"], [data-menu="craft"], #craft-hint:visible').count(), 0);
     for (const menu of ['backpack', 'pause']) {
       const button = page.locator('.clean-touch-menu [data-menu="' + menu + '"]');
@@ -223,6 +232,7 @@ try {
     assert.ok(await inventory.locator('#craft-panel').isVisible());
     const openings = await transitionCount(page, 'backpack-panel');
     const original = await packBounds(page);
+    assert.deepEqual(devPack, original, 'Tab must use the same layout in /dev and /play');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowLeft');
     assert.ok(await inventory.locator('#backpack-head-slot:focus').isVisible());
@@ -277,6 +287,14 @@ try {
   assert.deepEqual(await packBounds(mobile), bounds);
   await mobile.locator('#backpack-panel [data-close]').tap();
   await mobile.locator('#backpack-panel').waitFor({ state: 'hidden' });
+  await mobile.goto(base + '/dev');
+  await mobile.locator('#hotbar-slots .slot').first().waitFor();
+  await mobile.locator('#backpack').tap();
+  await settled(mobile, '#backpack-panel');
+  assert.deepEqual(await packBounds(mobile), bounds, 'The dev toolbar must open the same mobile inventory');
+  await mobile.locator('#craft-focus').tap();
+  await mobile.locator('#craft-panel').waitFor();
+  assert.ok(await mobile.locator('#inventory-pane').isHidden());
   console.log('Touch screen: icon menu and dialog transition passed');
   await touch.close();
 } finally {

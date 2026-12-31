@@ -1,4 +1,4 @@
-html.clean-play { --display: Cinzel, Georgia, serif; --foam: #94efdc; }
+html.clean-play, #backpack-panel.pack { --display: Cinzel, Georgia, serif; --foam: #94efdc; }
 
 /* Keep the hit areas generous even when the icons recede into the scene. */
 html.clean-play .clean-touch-menu {
@@ -81,8 +81,9 @@ html.clean-play .clean-touch-menu {
 }
 
 /* Keep the gameplay HUD in place during a fade, without showing a second hotbar. */
-.clean-play :is(.bottom, .clean-touch-menu) { transition: opacity var(--menu-duration) ease; }
-.clean-play #game:has(dialog[open]) > :is(.bottom, .clean-touch-menu) { opacity: 0; }
+:is(.bottom, .clean-touch-menu) { transition: opacity var(--menu-duration) ease; }
+.clean-play #game:has(dialog[open]) > :is(.bottom, .clean-touch-menu),
+#game:has(#backpack-panel.pack[open]) > .bottom { opacity: 0; }
 .clean-play #game.resuming::after, .clean-play.returning #game::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 110;
   opacity: 0; background: #04131e; animation: reveal-world 320ms ease-out;
@@ -91,5 +92,6 @@ html.clean-play .clean-touch-menu {
 .clean-play.returning #game::after { animation: leave-world 180ms ease-in both; pointer-events: auto; }
 @keyframes leave-world { to { opacity: 1; } from { opacity: 0; } }
 .clean-play.returning #pause-panel, .clean-play.returning #pause-panel::backdrop { opacity: 0; pointer-events: none; }
-.clean-play.reduce-effects :is(dialog, .bottom, .clean-touch-menu), .clean-play.reduce-effects dialog::backdrop,
+.reduce-effects :is(.bottom, #backpack-panel.pack), .reduce-effects #backpack-panel.pack::backdrop,
+.clean-play.reduce-effects :is(dialog, .clean-touch-menu), .clean-play.reduce-effects dialog::backdrop,
 .clean-play.reduce-effects #audio-settings::details-content { transition: none !important; }

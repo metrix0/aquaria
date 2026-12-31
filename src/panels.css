@@ -19,10 +19,10 @@
 .clean-play dialog:not(:where(#classes-panel, #skilltree-panel, #rune-panel, #backpack-panel)) .dialog-head {
   gap: 10px; justify-content: space-between;
 }
-.clean-play :is(.dialog-head [data-close], .pause-close), .small-panel .dialog-close {
+:is(.clean-play, .pack) :is(.dialog-head [data-close], .pause-close), .small-panel .dialog-close {
   order: 1; flex-shrink: 0; color: #c1dfd7; border: 0; border-radius: 50%; background: transparent;
 }
-.clean-play :is(.dialog-head [data-close], .pause-close):hover, .small-panel .dialog-close:hover {
+:is(.clean-play, .pack) :is(.dialog-head [data-close], .pause-close):hover, .small-panel .dialog-close:hover {
   color: #fff2be; border-color: #e9c784;
 }
 .small-panel .dialog-close { top: 14px; right: 14px; width: 36px; height: 36px; }

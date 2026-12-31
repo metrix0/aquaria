@@ -1,7 +1,7 @@
 /* The central six columns stay on the viewport axis. Gear and recipes have
    equal space on either side. Chest storage retains its own transfer layout. */
 #gear-explorer { display: none; }
-.clean-play #backpack-panel.pack {
+#backpack-panel.pack {
   --pack: clamp(288px, 28vw, 348px);
   --wing: clamp(234px, 21vw, 264px);
   --gap: clamp(18px, 2.45vw, 34px);
@@ -14,185 +14,185 @@
   border: 1px solid #739d9c59; border-radius: 12px;
   box-shadow: 0 16px 72px #010a13a6; overflow: visible;
 }
-.clean-play #backpack-panel.pack[open] { display: block; }
-.clean-play #backpack-panel.pack::backdrop { background: #020f1a82; backdrop-filter: blur(5px); }
-.clean-play #backpack-panel.pack .dialog-head {
+:root #backpack-panel.pack[open] { display: block; }
+#backpack-panel.pack::backdrop { background: #020f1a82; backdrop-filter: blur(5px); }
+#backpack-panel.pack .dialog-head {
   position: absolute; inset: 0 0 auto; height: 44px; border: none;
   background: transparent; display: flex; align-items: center; justify-content: center;
 }
-.clean-play #backpack-panel.pack .dialog-head [aria-controls] { display: none; }
-.clean-play #backpack-panel.pack .dialog-head [data-close] { right: 5px; width: 38px; height: 38px; }
-.clean-play #backpack-panel.pack #inventory-pane, .clean-play #backpack-panel.pack #craft-panel {
+#backpack-panel.pack .dialog-head [aria-controls] { display: none; }
+#backpack-panel.pack .dialog-head [data-close] { right: 5px; width: 38px; height: 38px; }
+#backpack-panel.pack #inventory-pane, #backpack-panel.pack #craft-panel {
   position: absolute; top: 44px; height: var(--height); border: none; padding: 0;
 }
-.clean-play #backpack-panel.pack #inventory-pane {
+#backpack-panel.pack #inventory-pane {
   left: var(--pad); width: calc(var(--wing) + var(--gap) + var(--pack)); outline: none;
   display: grid; align-items: center;
 }
-.clean-play .pack .backpack-layout {
+.pack .backpack-layout {
   display: grid; grid-template-columns: var(--wing) var(--pack); gap: var(--gap);
   align-items: center;
 }
-.clean-play .pack .backpack-storage { grid-column: 2; grid-row: 1; }
-.clean-play .pack .backpack-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-.clean-play .pack #backpack-hotbar { margin-bottom: 15px; }
-.clean-play .pack .backpack-equipment {
+.pack .backpack-storage { grid-column: 2; grid-row: 1; }
+.pack .backpack-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.pack #backpack-hotbar { margin-bottom: 15px; }
+.pack .backpack-equipment {
   grid-column: 1; grid-row: 1; grid-template-columns: var(--slot) minmax(0, 1fr) var(--slot);
   align-items: start; gap: 0;
 }
-.clean-play .pack #gear-explorer {
+.pack #gear-explorer {
   display: block; align-self: center; width: 100%; height: auto; image-rendering: pixelated;
   background: radial-gradient(ellipse at 50% 83%, #021018c9 0%, #03142373 16%, transparent 25%) center 84% / 90% 19% no-repeat,
     radial-gradient(ellipse, #61d4c62b, transparent 71%);
 }
-.clean-play .pack .gear-slots { gap: 7px; }
-.clean-play .pack .gear-slots li { position: relative; display: block; }
-.clean-play .pack .backpack-extras {
+.pack .gear-slots { gap: 7px; }
+.pack .gear-slots li { position: relative; display: block; }
+.pack .backpack-extras {
   position: absolute; left: calc(var(--wing) + var(--gap)); width: var(--pack); top: 100%;
   margin: 6px 0 0; align-items: center; justify-content: center; gap: 8px;
 }
-.clean-play .pack #backpack-class {
+.pack #backpack-class {
   color: #b6e4d9; background: none; border: none; font: 600 15px/1.2 var(--display);
 }
-.clean-play .pack #backpack-class:is(:hover, :focus-visible) { color: #ffe1a5; }
+.pack #backpack-class:is(:hover, :focus-visible) { color: #ffe1a5; }
 /* Keep unlocked runes in one row. Their tips are positioned relative to
    the extras container so the scrollable row won't clip them. */
-.clean-play .pack #rune-inventory:not([hidden]) {
+.pack #rune-inventory:not([hidden]) {
   position: static; min-width: 0; flex-wrap: nowrap; overflow-x: auto;
   scrollbar-width: thin; scrollbar-color: #547979 transparent; overscroll-behavior-x: contain;
 }
-.clean-play .pack .rune-token { position: static; flex: none; }
-.clean-play .pack .rune-tip { left: auto; right: 0; max-width: min(100%, 205px); }
-.clean-play .pack .dialog-head kbd { display: none; }
-.clean-play .pack :is(.backpack-layout h3, .gear-slots li > span:not(.slot), .recipe-label,
+.pack .rune-token { position: static; flex: none; }
+.pack .rune-tip { left: auto; right: 0; max-width: min(100%, 205px); }
+.pack .dialog-head kbd { display: none; }
+.pack :is(.backpack-layout h3, .gear-slots li > span:not(.slot), .recipe-label,
   #recipe-list-title, .craft-detail h4, .dialog-head [aria-controls] span) {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
-.clean-play #backpack-panel.pack .slot, .clean-play .pack .recipe-tile {
+#backpack-panel.pack .slot, .pack .recipe-tile {
   border: 1px solid #72929247; border-radius: 5px;
   background: #03131e8c; box-shadow: inset 0 1px 3px #02111c73;
   transition: border-color 120ms, background-color 120ms;
 }
-.clean-play #backpack-panel.pack .slot:is([data-filled], [data-item]), .clean-play .pack .recipe-tile[data-ready] {
+#backpack-panel.pack .slot:is([data-filled], [data-item]), .pack .recipe-tile[data-ready] {
   background: #163341; border-color: #6b999884;
 }
-.clean-play #backpack-panel.pack button.slot:is(:hover, :focus-visible),
-.clean-play .pack .recipe-tile:is(:hover, :focus-visible) { border-color: #8ddbd0; background: #1a3e49; }
-.clean-play #backpack-panel.pack button.slot[aria-pressed=true], .clean-play .pack .recipe-tile[aria-pressed=true] {
+#backpack-panel.pack button.slot:is(:hover, :focus-visible),
+.pack .recipe-tile:is(:hover, :focus-visible) { border-color: #8ddbd0; background: #1a3e49; }
+#backpack-panel.pack button.slot[aria-pressed=true], .pack .recipe-tile[aria-pressed=true] {
   border-color: #f0c67d; background: #40382c; box-shadow: inset 0 0 0 1px #f1c57b44;
 }
-.clean-play #backpack-panel.pack button.slot:is([data-picked], [data-drop-target], [data-compatible]) {
+#backpack-panel.pack button.slot:is([data-picked], [data-drop-target], [data-compatible]) {
   border-color: #8ddbd0; background: #205357; box-shadow: inset 0 0 0 1px #8ddbd0;
 }
-.clean-play .pack .slot b { font-size: 12px; color: #fff4d7; text-shadow: 0 1px 3px #010910; }
-.clean-play .pack .slot kbd { color: #b5cbc9; }
+.pack .slot b { font-size: 12px; color: #fff4d7; text-shadow: 0 1px 3px #010910; }
+.pack .slot kbd { color: #b5cbc9; }
 /* Soul sprites already have art. Exclude the old text-only fallback. */
-.clean-play .item-sprite.item-lesser-soul { background-image: url(art/items/lesser-soul.png) !important; }
-.clean-play .item-sprite.item-greater-soul { background-image: url(art/items/greater-soul.png) !important; }
+:is(.clean-play, .pack) .item-sprite.item-lesser-soul { background-image: url(art/items/lesser-soul.png) !important; }
+:is(.clean-play, .pack) .item-sprite.item-greater-soul { background-image: url(art/items/greater-soul.png) !important; }
 
 /* Empty sockets show faded impressions of actual equipment. */
-.clean-play .pack .gear-slots .slot:not([data-filled], [data-item])::before {
+.pack .gear-slots .slot:not([data-filled], [data-item])::before {
   content: ""; position: absolute; inset: 14%; pointer-events: none; image-rendering: pixelated;
   background: var(--silhouette) center / contain no-repeat;
   filter: grayscale(1) sepia(.7) hue-rotate(132deg) saturate(1.4); opacity: .56;
 }
-html.clean-play #backpack-head-slot { --silhouette: url("/src/art/items/copper-snorkel.png"); }
-.clean-play .pack .gear-slots .slot:has(#backpack-armor) { --silhouette: url("/src/art/items/copper-breastplate.png"); }
-.clean-play .pack .gear-slots li:nth-child(3) .slot { --silhouette: url("/src/art/items/padded-leg-wraps.png"); }
-html.clean-play #backpack-feet-slot { --silhouette: url("/src/art/items/diving-fin.png"); }
-html.clean-play #backpack-ring-slot { --silhouette: url("/src/art/items/root-ring.png"); }
-html.clean-play #backpack-offhand-slot { --silhouette: url("/src/art/items/wooden-shield.png"); }
-html.clean-play #backpack-addon-head-slot { --silhouette: url("/src/art/items/parrot-pet.png"); }
-html.clean-play #backpack-addon-chest-slot { --silhouette: url("/src/art/items/prospectors-brooch.png"); }
-html.clean-play #backpack-addon-feet-slot { --silhouette: url("/src/art/items/explorers-anklet.png"); }
-html.clean-play #backpack-addon-hands-slot { --silhouette: url("/src/art/items/scrappers-gloves.png"); }
+.pack #backpack-head-slot { --silhouette: url("/src/art/items/copper-snorkel.png"); }
+.pack .gear-slots .slot:has(#backpack-armor) { --silhouette: url("/src/art/items/copper-breastplate.png"); }
+.pack .gear-slots li:nth-child(3) .slot { --silhouette: url("/src/art/items/padded-leg-wraps.png"); }
+.pack #backpack-feet-slot { --silhouette: url("/src/art/items/diving-fin.png"); }
+.pack #backpack-ring-slot { --silhouette: url("/src/art/items/root-ring.png"); }
+.pack #backpack-offhand-slot { --silhouette: url("/src/art/items/wooden-shield.png"); }
+.pack #backpack-addon-head-slot { --silhouette: url("/src/art/items/parrot-pet.png"); }
+.pack #backpack-addon-chest-slot { --silhouette: url("/src/art/items/prospectors-brooch.png"); }
+.pack #backpack-addon-feet-slot { --silhouette: url("/src/art/items/explorers-anklet.png"); }
+.pack #backpack-addon-hands-slot { --silhouette: url("/src/art/items/scrappers-gloves.png"); }
 
 
 /* The recipe shelf scrolls separately. Selection, counts and success messages
    never resize the dialog, move the slots or push the craft action down. */
-.clean-play #backpack-panel.pack #craft-panel {
+#backpack-panel.pack #craft-panel {
   display: block; width: var(--wing); right: var(--pad);
 }
-.clean-play .pack .craft-layout {
+.pack .craft-layout {
   height: 100%; min-height: 0; grid-template-columns: 100%; grid-template-rows: 36% minmax(0, 1fr);
   gap: 12px;
 }
-.clean-play .pack :is(.craft-library, .craft-detail) {
+.pack :is(.craft-library, .craft-detail) {
   border: 0; border-radius: 0; padding: 0; min-width: 0; min-height: 0; background: none;
   scrollbar-width: thin; scrollbar-color: #547979 transparent;
 }
-.clean-play .pack .craft-recipes {
+.pack .craft-recipes {
   height: 100%; padding: 0; gap: 5px;
   grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(40px, 44%); scrollbar-color: inherit;
 }
-.clean-play .pack .recipe-tile { display: grid; grid-template-rows: 1fr; padding: 0; min-height: 0; }
-.clean-play .pack .recipe-tile:not([data-ready], [aria-pressed=true]) .item { opacity: .62; }
-.clean-play .pack .recipe-tile[data-ready]::after { width: 4px; height: 4px; top: 4px; right: 4px; }
-.clean-play .pack .craft-detail { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 38px; gap: 8px; }
-.clean-play .pack .craft-info { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: inherit; }
-.clean-play .pack .craft-preview { align-items: center; gap: 10px; }
-.clean-play .pack .craft-preview-icon { display: none; }
-.clean-play .pack #recipe-title { color: #fae5bb; font: 600 18px/1.25 var(--display); }
-.clean-play .pack .craft-preview p { color: #bdd1d1; font-size: 14px; margin: 4px 0; line-height: 1.3; }
-.clean-play .pack #recipe-cost { margin: 6px 0 0; gap: 2px; }
-.clean-play .pack #recipe-cost li { background: none; padding: 2px 0; gap: 6px; font-size: 14px; }
-.clean-play .pack #craft-recipe { min-height: 38px; padding: 3px 8px; border-radius: 5px; }
-.clean-play .pack #craft-recipe:disabled { color: #99b3b8; background: #30495555; border-color: transparent; font-weight: 500; }
-.clean-play .pack #craft-status { position: absolute; inset: 100% 0 auto; font-size: 13px; text-align: center; }
-.clean-play .pack .stew-ingredients { height: 100%; overflow: auto; }
-.clean-play .pack .stew-ingredients select { flex: 1 1 100%; }
+.pack .recipe-tile { display: grid; grid-template-rows: 1fr; padding: 0; min-height: 0; }
+.pack .recipe-tile:not([data-ready], [aria-pressed=true]) .item { opacity: .62; }
+.pack .recipe-tile[data-ready]::after { width: 4px; height: 4px; top: 4px; right: 4px; }
+.pack .craft-detail { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 38px; gap: 8px; }
+.pack .craft-info { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: inherit; }
+.pack .craft-preview { align-items: center; gap: 10px; }
+.pack .craft-preview-icon { display: none; }
+.pack #recipe-title { color: #fae5bb; font: 600 18px/1.25 var(--display); }
+.pack .craft-preview p { color: #bdd1d1; font-size: 14px; margin: 4px 0; line-height: 1.3; }
+.pack #recipe-cost { margin: 6px 0 0; gap: 2px; }
+.pack #recipe-cost li { background: none; padding: 2px 0; gap: 6px; font-size: 14px; }
+.pack #craft-recipe { min-height: 38px; padding: 3px 8px; border-radius: 5px; }
+.pack #craft-recipe:disabled { color: #99b3b8; background: #30495555; border-color: transparent; font-weight: 500; }
+.pack #craft-status { position: absolute; inset: 100% 0 auto; font-size: 13px; text-align: center; }
+.pack .stew-ingredients { height: 100%; overflow: auto; }
+.pack .stew-ingredients select { flex: 1 1 100%; }
 
 /* On small screens the two icon tabs share a single, fixed frame. */
 @media (max-width: 899px), (max-height: 430px) {
-  .clean-play #backpack-panel.pack {
+  #backpack-panel.pack {
     --pad: 14px; --gap: 12px; --slot: 36px;
     width: min(600px, 100vw - 18px); height: min(440px, 100dvh - 18px);
     --height: calc(100% - 92px);
   }
-  .clean-play #backpack-panel.pack .dialog-head [aria-controls] {
+  #backpack-panel.pack .dialog-head [aria-controls] {
     display: grid; place-items: center; width: 64px; height: 42px; padding: 0; gap: 0; font-size: 20px;
   }
-  .clean-play #backpack-panel.pack .dialog-head [aria-pressed=true] {
+  #backpack-panel.pack .dialog-head [aria-pressed=true] {
     color: #ffe1a5; background: transparent; box-shadow: inset 0 -2px #dab67f;
   }
-  .clean-play #backpack-panel.pack #inventory-pane, .clean-play #backpack-panel.pack #craft-panel {
+  #backpack-panel.pack #inventory-pane, #backpack-panel.pack #craft-panel {
     top: 52px; left: var(--pad); right: var(--pad); width: auto;
   }
-  .clean-play #backpack-panel.pack[data-pane=inventory] #craft-panel,
-  .clean-play #backpack-panel.pack[data-pane=craft] #inventory-pane { display: none; }
-  .clean-play .pack .backpack-layout {
+  #backpack-panel.pack[data-pane=inventory] #craft-panel,
+  #backpack-panel.pack[data-pane=craft] #inventory-pane { display: none; }
+  .pack .backpack-layout {
     grid-template-columns: 1fr min(58%, 300px) 1fr; gap: var(--gap);
   }
-  .clean-play .pack .backpack-equipment { display: contents; }
-  .clean-play .pack .backpack-equipment section { justify-self: center; width: var(--slot); }
-  .clean-play .pack #gear-explorer { display: none; }
-  .clean-play .pack .backpack-extras { left: 0; width: 100%; margin: 3px 0 0; }
-  .clean-play .pack .craft-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 100%; gap: 16px; }
-  .clean-play .pack .craft-recipes { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 46px; }
-  .clean-play .pack .gear-slots { gap: 4px; }
-  .clean-play .pack #backpack-hotbar { margin-bottom: 9px; }
-  .clean-play .pack .backpack-slots { gap: 4px; }
-  .clean-play:not(.reduce-effects) .pack[open] :is(#craft-panel, #inventory-pane) { animation: pack-pane 160ms ease-out; }
+  .pack .backpack-equipment { display: contents; }
+  .pack .backpack-equipment section { justify-self: center; width: var(--slot); }
+  .pack #gear-explorer { display: none; }
+  .pack .backpack-extras { left: 0; width: 100%; margin: 3px 0 0; }
+  .pack .craft-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 100%; gap: 16px; }
+  .pack .craft-recipes { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 46px; }
+  .pack .gear-slots { gap: 4px; }
+  .pack #backpack-hotbar { margin-bottom: 9px; }
+  .pack .backpack-slots { gap: 4px; }
+  :root:not(.reduce-effects) .pack[open] :is(#craft-panel, #inventory-pane) { animation: pack-pane 160ms ease-out; }
 }
 @keyframes pack-pane { from { opacity: .15; } to { opacity: 1; } }
 @media (max-width: 899px) and (min-height: 501px), (max-width: 539px) {
-  .clean-play #backpack-panel.pack { width: min(402px, 100vw - 16px); height: min(552px, 120vw + 92px, 100dvh - 16px); }
-  .clean-play .pack .backpack-layout { grid-template-columns: 100%; gap: 16px; }
-  .clean-play .pack .backpack-storage { grid-column: 1; grid-row: 1; }
-  .clean-play .pack .backpack-equipment { display: grid; grid-row: 2; grid-template-columns: 100%; gap: 5px; }
-  .clean-play .pack .backpack-equipment section { width: 100%; }
-  .clean-play .pack .gear-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-  .clean-play .pack .craft-layout { grid-template-columns: 100%; grid-template-rows: 36% minmax(0, 1fr); }
-  .clean-play .pack .craft-recipes { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
+  #backpack-panel.pack { width: min(402px, 100vw - 16px); height: min(552px, 120vw + 92px, 100dvh - 16px); }
+  .pack .backpack-layout { grid-template-columns: 100%; gap: 16px; }
+  .pack .backpack-storage { grid-column: 1; grid-row: 1; }
+  .pack .backpack-equipment { display: grid; grid-row: 2; grid-template-columns: 100%; gap: 5px; }
+  .pack .backpack-equipment section { width: 100%; }
+  .pack .gear-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .pack .craft-layout { grid-template-columns: 100%; grid-template-rows: 36% minmax(0, 1fr); }
+  .pack .craft-recipes { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; }
 }
 @media (max-height: 379px) and (min-width: 540px) {
-  .clean-play #backpack-panel.pack { --slot: 30px; --height: calc(100% - 88px); }
-  .clean-play #backpack-panel.pack .backpack-storage .slot { height: 36px; aspect-ratio: auto; }
+  #backpack-panel.pack { --slot: 30px; --height: calc(100% - 88px); }
+  #backpack-panel.pack .backpack-storage .slot { height: 36px; aspect-ratio: auto; }
 }
 @media (max-height: 535px) and (max-width: 539px) {
-  .clean-play .pack .backpack-layout { width: min(100%, 79dvh - 82px); justify-self: center; gap: 8px; }
-  .clean-play .pack .craft-layout { grid-template-rows: 32% minmax(0, 1fr); }
+  .pack .backpack-layout { width: min(100%, 79dvh - 82px); justify-self: center; gap: 8px; }
+  .pack .craft-layout { grid-template-rows: 32% minmax(0, 1fr); }
 }
 
 /* Keep the panel's hit area steady while the player aims past its edge. */
