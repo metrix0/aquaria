@@ -454,8 +454,36 @@ body:has(#customize-panel[open], #page-fade.visible) .start-menu { opacity: 0; }
 }
 .character-option:has(:checked) { color: #f8e5bc; background: #255056; border-color: #e5c693; box-shadow: inset 0 -2px #d9b480; }
 .character-option:hover { border-color: var(--aqua); }
-[data-part="hair"] .character-option { height: 52px; }
-.character-option canvas { width: min(100%, 54px); image-rendering: pixelated; pointer-events: none; }
+.character-fields [data-part="hair"] { gap: 3px; }
+[data-part="hair"] legend { flex: none; margin-right: 4px; }
+[data-part="hair"] button {
+  flex: 0 0 27px;
+  align-self: stretch;
+  padding: 0;
+  background: #0b2734be;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--aqua);
+  font: 24px/1 sans-serif;
+}
+[data-part="hair"] button:disabled { opacity: .4; cursor: default; }
+[data-part="hair"] button:enabled:hover { border-color: var(--aqua); }
+.hair-strip {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 12px) / 5);
+  gap: 3px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.hair-strip::-webkit-scrollbar { display: none; }
+[data-part="hair"] .character-option { height: 52px; scroll-snap-align: start; }
+.hair-strip input:focus-visible { outline-offset: -2px; }
+.character-option canvas { width: min(100%, 50px); height: auto; max-height: 100%; image-rendering: pixelated; pointer-events: none; }
 .character-swatch { width: var(--swatch-size); aspect-ratio: 1; border-radius: 50%; }
 .character-swatch input {
   border: 2px solid #071b24;
@@ -590,7 +618,7 @@ body:has(#customize-panel[open], #page-fade.visible) .start-menu { opacity: 0; }
   .character-fields fieldset, .world-input { font-size: 13px; }
   #customize-title { font-size: 20px; margin-bottom: 8px; }
   .character-option, [data-part="hair"] .character-option { height: 32px; }
-  .character-option canvas { width: min(100%, 43px); }
+  .character-option canvas { width: min(100%, 30px); }
   .world-input { margin-block: 7px; }
   #world-name { min-height: 34px; padding-block: 4px; }
   #singleplayer-notice { font-size: 12px; margin-top: 6px; }

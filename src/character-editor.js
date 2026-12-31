@@ -11,6 +11,30 @@ const fieldsByPart = {
   pants: { label: 'Pants color', color: 'front' },
 };
 
+// Keep the hairstyle choices in one row even on short landscape screens.
+// The buttons page through it, while touch and radio-key navigation stay native.
+function hairstyleStrip(group) {
+  const strip = document.createElement('div');
+  strip.className = 'hair-strip';
+  function arrow(direction, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.textContent = direction < 0 ? '‹' : '›';
+    button.onclick = () => strip.scrollBy({ left: direction * strip.clientWidth });
+    return button;
+  }
+  const previous = arrow(-1, 'Previous hairstyles');
+  const next = arrow(1, 'More hairstyles');
+  previous.disabled = true;
+  strip.addEventListener('scroll', () => {
+    previous.disabled = strip.scrollLeft < 1;
+    next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+  });
+  group.append(previous, strip, next);
+  return strip;
+}
+
 export function createCharacterEditor(panel, onApply, { visualChoices = false } = {}) {
   const form = panel.querySelector('form');
   const fields = form.querySelector('.character-fields');
@@ -43,6 +67,7 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
     const legend = document.createElement('legend');
     legend.textContent = label;
     group.append(legend);
+    const options = name === 'hair' ? hairstyleStrip(group) : group;
     for (const [index, choice] of choices.entries()) {
       const swatch = document.createElement('label');
       swatch.className = color ? 'character-swatch' : 'character-option';
@@ -55,19 +80,20 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
       if (color) input.style.setProperty('--swatch', choice[color]);
       else if (name === 'hair') {
         const portrait = document.createElement('canvas');
-        portrait.width = 16;
-        portrait.height = 10;
+        portrait.width = 20;
+        portrait.height = 20;
         portrait.setAttribute('aria-hidden', 'true');
         const context = portrait.getContext('2d');
         const draw = createCharacterRenderer(context);
         portraits.push(() => {
           context.clearRect(0, 0, portrait.width, portrait.height);
-          draw({ ...preview, x: 9, y: 0, dx: 0 }, { ...draft, outfit: 0, hair: index }, { reducedMotion: true });
+          draw({ ...preview, x: 12, y: 4, dx: 0 },
+            { ...draft, outfit: 0, accessory: null, hair: index }, { reducedMotion: true });
         });
         swatch.append(portrait);
       } else swatch.textContent = choice.name;
       swatch.append(input);
-      group.append(swatch);
+      options.append(swatch);
     }
     fields.append(group);
   }
@@ -96,6 +122,9 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
     draft = normalizeAppearance(appearance);
     preview.y = draft.outfit ? 8 : 5;
     for (const name of Object.keys(fieldsByPart)) form.elements.namedItem(name).value = String(draft[name]);
+    if (visualChoices) requestAnimationFrame(() => {
+      if (panel.open) fields.querySelector('[name="hair"]:checked')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     for (const draw of portraits) draw();
     paint();
   }
@@ -126,10 +155,10 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
     if (panel.open) open(draft);
   });
 
-  fields.addEventListener('input', () => {
+  fields.addEventListener('input', event => {
     const choices = Object.fromEntries(Array.from(new FormData(form), ([part, value]) => [part, Number(value)]));
     draft = normalizeAppearance({ ...draft, ...choices });
-    for (const draw of portraits) draw();
+    if (event.target.name !== 'hair') for (const draw of portraits) draw();
     paint();
   });
   form.addEventListener('submit', (event) => {

@@ -17,14 +17,18 @@ test('normalizing a saved or shared outfit preserves the original clothes and re
     assert.deepEqual(normalizeAppearance({ ...dressed, outfit: 0 }), base);
   }
   for (const outfit of [9999, -1, 2.5, '1', null]) assert.deepEqual(normalizeAppearance({ ...base, outfit }), base);
+  for (const accessory of ['none', '__proto__', 'missing', 1, null]) {
+    assert.deepEqual(normalizeAppearance({ ...base, accessory }), base);
+  }
 });
 
-test('a city save keeps every owned silk and the worn outfit through the gate', () => {
+test('a city save keeps every owned outfit, hairstyle, dye and accessory through the gate', () => {
   const game = createGame();
   transitionZone(game, MARBLE_CITY_ZONE);
   const owned = CITY_OUTFITS.map(item => item.outfit);
   game.progress.cityOutfits = owned;
-  game.player.appearance = normalizeAppearance({ outfit: Math.max(...owned), hair: 2, shirt: 3, pants: 4 });
+  game.player.appearance = { ...normalizeAppearance({ shirt: 3, pants: 4 }),
+    outfit: Math.max(...owned), hair: 14, hairColor: 6, accessory: 'satchel' };
   const saved = JSON.parse(JSON.stringify(encodeSave(game)));
   saved.progress.cityOutfits.push(4, 0, '5', 2.5, -1, 9999, null);
   const copy = createGame(decodeSave(saved));

@@ -1,3 +1,5 @@
+import { CITY_ACCESSORIES } from './city-accessories.js';
+import { HAIR_STYLES } from './hair.js';
 import { CITY_OUTFIT_BY_ID } from './city-outfits.js';
 
 export const MATERIAL = Object.freeze({ air: 0, sand: 1, stone: 2, reef: 3, wood: 5, bedrock: 6, soil: 7, copper: 8, iron: 9, cobalt: 10, door: 11, deepstone: 12, workbench: 13, fireplace: 14, cauldron: 15, yellowGem: 16, orangeGem: 17 });
@@ -250,7 +252,7 @@ export const CHARACTER_BODIES = [
 
 export const APPEARANCE = {
   body: ['Regular', 'Slim', 'Broad'].map((name) => ({ name })),
-  hair: ['Side-swept', 'Cropped', 'Bob', 'Ponytail', 'Shaved'].map((name) => ({ name })),
+  hair: HAIR_STYLES,
   skin: [
     { name: 'Sunlit', face: '#e1ae82', shade: '#ad725d', arm: '#f2c59b', hand: '#d29372' },
     { name: 'Seashell', face: '#efd0b8', shade: '#c28e83', arm: '#fae4cd', hand: '#e0b298' },
@@ -291,5 +293,7 @@ export function normalizeAppearance(appearance) {
   }));
   // Tailored clothes layer over the editor's choices and travel with the avatar.
   if (CITY_OUTFIT_BY_ID.has(appearance?.outfit)) result.outfit = appearance.outfit;
+  if (appearance?.accessory && appearance.accessory !== 'none' &&
+      CITY_ACCESSORIES.some(item => item.id === appearance.accessory)) result.accessory = appearance.accessory;
   return result;
 }

@@ -1,3 +1,6 @@
+import { drawHairBack, drawHairFront } from './hair.js';
+import { drawCityAccessory } from './city-accessories.js';
+import { drawEveryday } from './city-everyday-art.js';
 import { CITY_OUTFIT_BY_ID } from './city-outfits.js';
 import { drawCityHeadwear } from './city-headwear.js';
 import { drawCostumeBack, drawCostume } from './city-costume-art.js';
@@ -14,7 +17,6 @@ const sole = '#554851';
 const boot = '#8b6353';
 const bootLight = '#b78a69';
 const turn = 2 * Math.PI;
-const hairStyles = ['swept', 'cropped', 'bob', 'ponytail', 'shaved'];
 
 function walkFoot(phase, weight, restX, direction) {
   const stance = 0.55;
@@ -101,7 +103,7 @@ export function createCharacterRenderer(ctx) {
     }
   }
 
-  function leg(hip, foot, pants, far, swimming, feetGear = null) {
+  function leg(hip, foot, pants, far, swimming, feetGear, bareSkin) {
     const [x, y, bend = 0] = foot;
     const ankle = [x, y - 1];
     let knee = [Math.round((hip[0] + x) / 2) + 1, Math.min(19, y - 2)];
@@ -111,11 +113,14 @@ export function createCharacterRenderer(ctx) {
       const offset = bend / Math.hypot(dx, dy);
       knee = [hip[0] + dx / 2 + dy * offset, hip[1] + dy / 2 - dx * offset];
     }
-    pixelLine(hip, knee, 3, pants.back);
-    pixelLine(knee, ankle, 3, pants.back);
+    const back = bareSkin?.shade ?? pants.back;
+    const front = bareSkin?.face ?? pants.front;
+    const light = bareSkin?.arm ?? pants.light;
+    pixelLine(hip, knee, 3, back);
+    pixelLine(knee, ankle, 3, back);
     const trimWidth = far ? 1 : 2;
-    pixelLine(hip, knee, trimWidth, far ? pants.front : pants.light);
-    pixelLine(knee, ankle, trimWidth, pants.front);
+    pixelLine(hip, knee, trimWidth, far ? front : light);
+    pixelLine(knee, ankle, trimWidth, front);
     if (feetGear) {
       const [finShade, finMain, finLight] = feetGear.colors;
       if (swimming) {
@@ -208,9 +213,9 @@ export function createCharacterRenderer(ctx) {
 
   function bentArm(shoulder, elbow, hand, skin, shirt, far, ring = false, venom) {
     pixelLine(shoulder, elbow, 3, shirt.wet);
-    pixelLine(elbow, hand, 3, skin.shade);
+    pixelLine(elbow, hand, 3, shirt.longSleeves ? shirt.wet : skin.shade);
     pixelLine(shoulder, elbow, 2, far ? shirt.wet : shirt.base);
-    pixelLine(elbow, hand, 2, far ? skin.shade : skin.face);
+    pixelLine(elbow, hand, 2, shirt.longSleeves ? (far ? shirt.wet : shirt.base) : (far ? skin.shade : skin.face));
     if (!far) {
       rect(elbow[0], elbow[1], 1, 1, shirt.light);
       rect(hand[0], hand[1] - 1, 1, 1, skin.arm);
@@ -224,9 +229,10 @@ export function createCharacterRenderer(ctx) {
       [x + swing, y + 5 - Math.floor(Math.abs(swing) / 2)], skin, shirt, far, ring, venom);
   }
 
-  function head(style, hair, skin, x, y, sway, blink, costume) {
+  function head(style, hair, skin, x, y, sway, blink, costume, accessory) {
     ctx.save();
     ctx.translate(x, y);
+    drawHairBack(rect, style, hair, sway);
     if (style === 'ponytail') {
       rect(-7, 4, 4, 5, hair.shade);
       rect(-8 + sway, 6, 4, 4, hair.shade);
@@ -263,7 +269,9 @@ export function createCharacterRenderer(ctx) {
       rect(-4, 4, 1, 3, hair.light);
     }
     if (style === 'shaved') rect(-2, 1, 5, 1, skin.face);
+    drawHairFront(rect, style, hair, sway);
     if (costume) drawCityHeadwear(rect, costume, sway);
+    if (accessory) drawCityAccessory(rect, accessory, sway, true);
     ctx.restore();
   }
 
@@ -330,8 +338,8 @@ export function createCharacterRenderer(ctx) {
     const hand = [x + 4 + Math.round(sway * .4), y + (crawling ? 3 : 5)];
     pixelLine(shoulder, elbow, 3, shirt.wet);
     pixelLine(shoulder, elbow, 2, shirt.base);
-    pixelLine(elbow, hand, 3, skin.shade);
-    pixelLine(elbow, hand, 2, skin.face);
+    pixelLine(elbow, hand, 3, shirt.longSleeves ? shirt.wet : skin.shade);
+    pixelLine(elbow, hand, 2, shirt.longSleeves ? shirt.base : skin.face);
 
     ctx.save();
     ctx.translate(hand[0], hand[1]);
@@ -350,7 +358,7 @@ export function createCharacterRenderer(ctx) {
     ctx.rotate(pickaxePose(phase, angle, tier, PLAYER_SWING_ARC_SCALE).angle - tilt);
     rect(-2, -2, 6, 4, shirt.wet);
     rect(-1, -1, 4, 3, shirt.base);
-    rect(2, -1, 5, 3, skin.face);
+    rect(2, -1, 5, 3, shirt.longSleeves ? shirt.base : skin.face);
     if (tier) pickaxeGrip(tier, skin);
     else rect(5, -1, 2, 2, skin.arm);
     if (ring) rect(6, 0, 1, 1, '#a8f184');
@@ -387,14 +395,14 @@ export function createCharacterRenderer(ctx) {
     rect(-2, -2, 6, 4, shirt.wet);
     rect(-1, -1, 4, 3, shirt.base);
     if (weapon === 'melee' && !attack.tier) {
-      rect(2, -1, 5 + melee.thrust, 3, skin.face);
+      rect(2, -1, 5 + melee.thrust, 3, shirt.longSleeves ? shirt.base : skin.face);
       rect(5 + melee.thrust, -2, 2, 4, skin.arm);
       if (ring) rect(6 + melee.thrust, 0, 1, 1, '#a8f184');
       venom?.(6 + melee.thrust, 0);
       ctx.restore();
       return;
     }
-    rect(2, -1, 5, 3, skin.face);
+    rect(2, -1, 5, 3, shirt.longSleeves ? shirt.base : skin.face);
     if (weapon === 'melee') pickaxeGrip(attack.tier, skin);
     else rect(5, -1, 2, 2, skin.arm);
     const blade = ITEMS[weapon]?.weapon?.blade;
@@ -551,10 +559,13 @@ export function createCharacterRenderer(ctx) {
     const { shoulder, waist } = CHARACTER_BODIES[appearance.body];
     const skin = APPEARANCE.skin[appearance.skin];
     const hair = APPEARANCE.hairColor[appearance.hairColor];
-    const silk = CITY_OUTFIT_BY_ID.get(appearance.outfit);
-    const costume = silk?.cut ? silk : null;
-    const shirt = silk ?? APPEARANCE.shirt[appearance.shirt];
-    const pants = costume?.leggings ?? APPEARANCE.pants[silk?.pants ?? appearance.pants];
+    const style = APPEARANCE.hair[appearance.hair].id;
+    const outfit = CITY_OUTFIT_BY_ID.get(appearance.outfit);
+    const costume = outfit?.cut ? outfit : null;
+    const silk = outfit && !costume && !outfit.everyday ? outfit : null;
+    const shirt = outfit ?? APPEARANCE.shirt[appearance.shirt];
+    const pants = outfit?.leggings ?? APPEARANCE.pants[silk?.pants ?? appearance.pants];
+    const bareSkin = outfit?.bareLegs ? skin : null;
     const { x: shoulderX, y: shoulderY } = frontShoulder(player, appearance);
     const walkDirection = player.dx * facing < 0 ? -1 : 1;
     const rising = player.dy < -35;
@@ -750,14 +761,17 @@ export function createCharacterRenderer(ctx) {
       rect(-6, 7, shoulder, 6, shirt.wet);
       rect(-5, 8, shoulder - 2, 4, swimming ? shirt.wet : shirt.base);
       rect(-5, 8, shoulder - 3, 1, shirt.light);
-      if (silk) {
-        rect(-9 - shuffle, 7, 7, 2, silk.base);
-        rect(-9 - shuffle, 7, 2, 2, silk.trim);
-        rect(-5, 9, 1, 4, silk.trim);
+      if (outfit?.everyday) {
+        rect(-6, 8, 2, 5, outfit.trim);
+        rect(-2, 8, 1, 3, outfit.light);
+      } else if (outfit) {
+        rect(-9 - shuffle, 7, 7, 2, outfit.base);
+        rect(-9 - shuffle, 7, 2, 2, outfit.trim);
+        rect(-5, 9, 1, 4, outfit.trim);
       }
       if (armor) chestArmor(-6, 7, shoulder, armor);
       chestRelic(-2, 8, player.addons?.chest, reducedMotion ? 0 : time);
-      head(hairStyles[appearance.hair], hair, skin, 3, 2, Math.sign(shuffle), false, costume);
+      head(style, hair, skin, 3, 2, Math.sign(shuffle), false, costume, appearance.accessory);
       if (gear) divingSnorkel(3, 2, gear);
       drawFrontArm(2 - shuffle, 9);
       drawMuscles(9);
@@ -767,7 +781,7 @@ export function createCharacterRenderer(ctx) {
       return;
     }
     if (swimming && (!climb || attack || miningSwing)) ctx.rotate(tilt);
-    const flutter = costume && !reducedMotion ? Math.round(Math.sin(time * 5) * (.65 + strideWeight + swimEffort)) : 0;
+    const flutter = outfit && !silk && !reducedMotion ? Math.round(Math.sin(time * 5) * (.65 + strideWeight + swimEffort)) : 0;
     if (costume) {
       drawCostumeBack(rect, costume, flutter);
     } else if (silk) {
@@ -780,8 +794,8 @@ export function createCharacterRenderer(ctx) {
       rect(-7 - lift, 20, 5, 1, '#f3c276');
       rect(-5, 10, 2, 7, '#ac96df');
     }
-    leg([-2, 17], climb ? climbFoot(-1, firstRung) : farFoot, pants, true, swimming && !climb, feetGear);
-    if (strideWeight) leg([1, 17], nearFoot, pants, false, swimming, feetGear);
+    leg([-2, 17], climb ? climbFoot(-1, firstRung) : farFoot, pants, true, swimming && !climb, feetGear, bareSkin);
+    if (strideWeight) leg([1, 17], nearFoot, pants, false, swimming, feetGear, bareSkin);
     if (climb) drawClimbArm(-1, secondRung);
     else arm(-shoulderX, 11, swimming ? 1 - kick : armSwing, skin, shirt, true);
 
@@ -796,7 +810,7 @@ export function createCharacterRenderer(ctx) {
     rect(-1, 13 - inhale, 2, 1, shirt.light);
     rect(-(waist - 3) / 2, 16, waist - 2, 1, '#5e4946');
     rect(-1, 16, 2, 1, '#d9ac75');
-    if (!strideWeight) leg([1, 17], climb ? climbFoot(1, secondRung) : nearFoot, pants, false, swimming && !climb, feetGear);
+    if (!strideWeight) leg([1, 17], climb ? climbFoot(1, secondRung) : nearFoot, pants, false, swimming && !climb, feetGear, bareSkin);
     if (player.addons?.feet === 'sandwalkers-boots' && !feetGear && !climb) {
       for (const [x, y] of [farFoot, nearFoot]) {
         rect(x - 1, y - 2, 3, 2, '#eab764');
@@ -807,21 +821,10 @@ export function createCharacterRenderer(ctx) {
     const sway = swimming ? -Math.sign(kick) : resting ? Math.round(Math.sin(time*1.8)*.7) : 0;
     rect(-2, 8, 5, 2, skin.face);
     rect(-2, 10, 2, 1, skin.shade);
-    head(hairStyles[appearance.hair], hair, skin, 0, 0, sway, blink, player.addons?.head === 'pharaohs-mask' ? null : costume);
-    if (player.addons?.head === 'pharaohs-mask') {
-      rect(-5, 1, 11, 2, '#eac36f');
-      rect(-5, 3, 3, 6, '#327c94');
-      rect(-5, 5, 3, 1, '#eac36f');
-      rect(-5, 8, 3, 1, '#eac36f');
-      rect(0, 3, 5, 5, '#e2ac54');
-      rect(1, 4, 3, 1, '#2a3457');
-      rect(2, 0, 2, 3, '#71e6d4');
-    }
-    if (gear) divingSnorkel(0, 0, gear);
-
+    if (outfit?.everyday) drawEveryday(rect, outfit, waist, flutter, skin);
+    head(style, hair, skin, 0, 0, sway, blink, player.addons?.head === 'pharaohs-mask' ? null : costume);
     if (costume) drawCostume(rect, costume, waist, flutter);
-    if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
-    if (silk && !costume) {
+    if (silk) {
       if (appearance.outfit === 2) {
         pixelLine([-3, 10], [1, 15], 2, silk.trim);
         rect(-4, 15, 7, 1, silk.light);
@@ -834,6 +837,19 @@ export function createCharacterRenderer(ctx) {
         rect(-1, 15, 2, 2, silk.light);
       }
     }
+    if (appearance.accessory) drawCityAccessory(rect, appearance.accessory, sway);
+    if (player.addons?.head === 'pharaohs-mask') {
+      rect(-5, 1, 11, 2, '#eac36f');
+      rect(-5, 3, 3, 6, '#327c94');
+      rect(-5, 5, 3, 1, '#eac36f');
+      rect(-5, 8, 3, 1, '#eac36f');
+      rect(0, 3, 5, 5, '#e2ac54');
+      rect(1, 4, 3, 1, '#2a3457');
+      rect(2, 0, 2, 3, '#71e6d4');
+    }
+    if (gear) divingSnorkel(0, 0, gear);
+
+    if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
     chestRelic(-2, 11, player.addons?.chest, reducedMotion ? 0 : time);
     if (climb && !attack && !miningSwing && !(player.beastDrinkTime > 0)) drawClimbArm(1, firstRung);
     else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11);

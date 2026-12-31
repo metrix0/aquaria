@@ -1,12 +1,16 @@
 import { WARES } from './charts.js';
-import { INTERACTION_RANGE } from './content.js';
+import { APPEARANCE, INTERACTION_RANGE } from './content.js';
 import { ITEMS, Inventory } from './inventory.js';
 import { MAX_HEALTH } from './gameplay/player.js';
 import { createCharacterRenderer } from './character.js';
-import { CITY_OUTFITS } from './city-outfits.js';
+import { CITY_ACCESSORIES } from './city-accessories.js';
+import { CITY_OUTFITS, CITY_OUTFIT_BY_ID } from './city-outfits.js';
 import { playSound } from './audio/engine.js';
 
 const coins = 'ancient-coins';
+const hairColors = APPEARANCE.hairColor.map(({ name, base }, value) => ({
+  id: 'dye-' + value, name, shade: base, part: 'hairColor', value, price: 0,
+}));
 const shops = {
   trader: {
     name: 'Caravan Exchange',
@@ -28,14 +32,33 @@ const shops = {
   tailor: {
     name: 'Silk House',
     offers: [
-      ...CITY_OUTFITS,
       { id: 'remove-outfit', name: 'Original clothes', outfit: 0, price: 0 },
+      ...CITY_OUTFITS,
+      ...APPEARANCE.hair.map(({ name, id }, value) => ({
+        id: 'hair-' + id, name, part: 'hair', value, price: 0,
+      })),
+      ...hairColors,
+      ...CITY_ACCESSORIES.map(({ id, name, shade }) => ({
+        id: 'extra-' + id, name, shade, part: 'accessory', value: id, price: 0,
+      })),
     ],
   },
 };
 
 function priceOf(game, offer) {
   return offer.outfit && game.progress.cityOutfits?.includes(offer.outfit) ? 0 : offer.price;
+}
+
+function wearing(appearance, offer) {
+  if (offer.part === 'accessory') return (appearance.accessory ?? 'none') === offer.value;
+  if (offer.part) return appearance[offer.part] === offer.value;
+  return (appearance.outfit ?? 0) === offer.outfit;
+}
+
+function tryOn(appearance, offer) {
+  const next = { ...appearance, [offer.part ?? 'outfit']: offer.value ?? offer.outfit };
+  if (next.accessory === 'none') delete next.accessory;
+  return next;
 }
 
 // Derive price and stock from the nearby fixture, never from the clicked row.
@@ -50,9 +73,9 @@ export function buyCityOffer(game, vendor, key) {
   if (inventory.count(coins) < price) return 'Not enough coins.';
 
   if (vendor.shop === 'tailor') {
-    if ((player.appearance.outfit ?? 0) === offer.outfit) return 'Already wearing this.';
+    if (wearing(player.appearance, offer)) return 'Already wearing this.';
     if (price) (progress.cityOutfits ??= []).push(offer.outfit);
-    player.appearance = { ...player.appearance, outfit: offer.outfit };
+    player.appearance = tryOn(player.appearance, offer);
   } else if (key === 'palm-nectar') {
     if (player.health >= MAX_HEALTH) return 'Already at full health.';
     player.health = Math.min(MAX_HEALTH, player.health + 35);
@@ -89,17 +112,23 @@ function symbol(id) {
 }
 
 function icon(game, offer) {
-  if (offer.outfit === 0) return null;
   if (offer.ingredients) return symbol('stew');
   if (offer.count) return symbol(offer.id);
   const canvas = element('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
-  if (offer.outfit) {
-    canvas.width = 32;
-    canvas.height = 34;
-    createCharacterRenderer(ctx)({ x: 16, y: 8, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 },
-      { ...game.player.appearance, outfit: offer.outfit }, { reducedMotion: true });
+  if (offer.outfit !== undefined || offer.part) {
+    const look = tryOn(game.player.appearance, offer);
+    const hair = offer.part === 'hair';
+    if (hair) {
+      // Keep the haircut visible under hats without taking them off the player.
+      if (CITY_OUTFIT_BY_ID.get(look.outfit)?.cut) look.outfit = 0;
+      delete look.accessory;
+    }
+    canvas.width = hair ? 24 : 32;
+    canvas.height = hair ? 24 : 34;
+    createCharacterRenderer(ctx)({ x: hair ? 14 : 16, y: hair ? 6 : 8, height: 23,
+      grounded: true, facing: 1, dx: 0, walkPhase: 0 }, look, { reducedMotion: true });
   } else {
     canvas.width = canvas.height = 20;
     const tea = offer.id === 'sun-tea';
@@ -126,37 +155,55 @@ function icon(game, offer) {
   return canvas;
 }
 
+const sections = {
+  Everyday: offer => offer.everyday,
+  Costumes: offer => offer.outfit && !offer.everyday,
+  Hair: offer => offer.part === 'hair',
+  Extras: offer => offer.part === 'accessory',
+  Owned: (offer, game) => offer.outfit !== undefined && !priceOf(game, offer),
+};
+
 export function renderCityShop(game, vendor, changed) {
   const panel = document.getElementById('city-shop-panel');
   const body = document.getElementById('city-shop-body');
   const purse = document.getElementById('city-purse');
   const status = document.getElementById('city-shop-status');
   const shop = shops[vendor.shop];
+  const tailor = vendor.shop === 'tailor';
   panel.dataset.shop = vendor.shop;
   document.getElementById('city-shop-title').textContent = shop.name;
-  const rows = [];
   panel.querySelector('.silk-tools')?.remove();
-  body.replaceChildren();
-  body.scrollTop = 0;
-  status.textContent = vendor.shop === 'tailor' ? 'Buy once to wear. Switch here for free.' : '';
+  const rows = [];
+  const filters = new Map();
+  let section, dyes;
 
-  let ownedOnly = false;
-  let controls, all, owned;
-  if (vendor.shop === 'tailor') {
-    controls = element('div');
+  if (tailor) {
+    const controls = element('div');
     controls.className = 'silk-tools';
-    all = element('button');
-    owned = element('button');
-    for (const filter of [all, owned]) {
-      filter.type = 'button';
-      filter.setAttribute('aria-controls', body.id);
-      filter.onclick = () => {
-        ownedOnly = filter === owned;
-        body.scrollTop = 0;
-        refresh();
-      };
-      controls.append(filter);
+    const tabs = element('div');
+    tabs.className = 'silk-tabs';
+    for (const name of Object.keys(sections)) {
+      const button = element('button', name);
+      button.type = 'button';
+      button.setAttribute('aria-controls', body.id);
+      button.onclick = () => show(name);
+      filters.set(name, button);
+      tabs.append(button);
     }
+    dyes = element('div');
+    dyes.className = 'hair-colors';
+    dyes.setAttribute('role', 'group');
+    dyes.setAttribute('aria-label', 'Hair color');
+    for (const offer of hairColors) {
+      const button = element('button');
+      button.type = 'button';
+      button.title = offer.name;
+      button.setAttribute('aria-label', 'Hair color: ' + offer.name);
+      button.style.setProperty('--dye', offer.shade);
+      button.onclick = () => choose(offer);
+      dyes.append(button);
+    }
+    controls.append(tabs, dyes);
     body.before(controls);
   }
 
@@ -164,63 +211,79 @@ export function renderCityShop(game, vendor, changed) {
     const balance = game.inventory.count(coins);
     purse.replaceChildren(symbol(coins), document.createTextNode(balance));
     purse.title = balance + ' ancient coins';
-    if (controls) {
-      const count = game.progress.cityOutfits?.length ?? 0;
-      owned.textContent = 'Owned · ' + count;
-      owned.disabled = !count;
-      all.setAttribute('aria-pressed', String(!ownedOnly));
-      owned.setAttribute('aria-pressed', String(ownedOnly));
+    if (section === 'Hair') {
+      for (const [i, button] of [...dyes.children].entries()) {
+        button.setAttribute('aria-pressed', String(i === game.player.appearance.hairColor));
+      }
     }
     for (const { button, cost, offer } of rows) {
       const price = priceOf(game, offer);
-      const worn = offer.outfit === (game.player.appearance.outfit || 0);
+      const worn = tailor && wearing(game.player.appearance, offer);
       button.disabled = worn || price > balance;
-      button.hidden = offer.outfit === 0 ? worn : ownedOnly && price > 0;
-      if (offer.outfit !== undefined) button.setAttribute('aria-pressed', String(worn));
+      if (tailor) button.setAttribute('aria-pressed', String(worn));
       if (price) cost.replaceChildren(symbol(coins), document.createTextNode(price));
-      else cost.textContent = worn ? 'Wearing' : offer.outfit ? 'Wear' : '';
+      else if (offer.part) cost.textContent = worn ? 'Selected' : 'Free';
+      else cost.textContent = worn ? 'Wearing' : 'Wear';
       button.setAttribute('aria-label', [offer.name, offer.count > 1 ? '× ' + offer.count : '', offer.detail,
         price ? price + ' ancient coins' : cost.textContent].filter(Boolean).join(', '));
     }
   }
 
-  for (const offer of shop.offers) {
-    if (offer.earned && !game.progress.cityOutfits?.includes(offer.outfit)) continue;
-    const button = element('button');
-    button.type = 'button';
-    button.dataset.offer = offer.id;
-    if (offer.shade) button.style.setProperty('--silk', offer.shade);
-    const image = icon(game, offer);
-    if (image) button.append(image);
-    const label = element('span', offer.name);
-    if (offer.count > 1) label.append(element('small', ' × ' + offer.count));
-    if (offer.detail) label.append(element('small', offer.detail));
-    const cost = element('b');
-    button.append(label, cost);
-    rows.push({ button, offer, cost });
-    // Keep the original clothes accessible even at the end of the catalogue.
-    (offer.outfit === 0 ? controls : body).append(button);
-    // An interaction on the game canvas may open this dialog on pointerdown.
-    // Require a fresh press so that releasing that tap cannot buy an item.
-    let pressed = false;
-    button.onpointerdown = () => { pressed = true; };
-    button.onpointercancel = () => { pressed = false; };
-    button.onclick = event => {
-      if (event.detail && !pressed) return;
-      pressed = false;
-      const error = buyCityOffer(game, vendor, offer.id);
-      if (!error) {
-        changed();
-        refresh();
+  function choose(offer) {
+    if (tailor && wearing(game.player.appearance, offer)) return;
+    const error = buyCityOffer(game, vendor, offer.id);
+    if (!error) {
+      changed();
+      if (offer.part === 'hairColor') {
+        for (const row of rows) row.button.firstChild.replaceWith(icon(game, row.offer));
       }
-      playSound(error ? 'sfx.ui.invalid' : 'sfx.ui.confirm');
-      status.textContent = error ?? (offer.outfit === 0 ? 'Original clothes restored.'
-        : offer.outfit ? 'Wearing ' + offer.name
-        : offer.id === 'sun-tea' ? 'Cave light for 90 seconds.'
-        : offer.id === 'palm-nectar' ? 'Health restored.'
-        : 'Packed ' + offer.name + (offer.count > 1 ? ' × ' + offer.count : ''));
-    };
+      refresh();
+    }
+    playSound(error ? 'sfx.ui.invalid' : 'sfx.ui.confirm');
+    status.textContent = error ?? (offer.outfit === 0 ? 'Original clothes restored.'
+      : offer.part === 'hairColor' || offer.part === 'hair' ? 'Hair · ' + offer.name
+      : offer.value === 'none' ? 'Accessory removed.'
+      : tailor ? 'Wearing ' + offer.name
+      : offer.id === 'sun-tea' ? 'Cave light for 90 seconds.'
+      : offer.id === 'palm-nectar' ? 'Health restored.'
+      : 'Packed ' + offer.name + (offer.count > 1 ? ' × ' + offer.count : ''));
   }
-  if (all) all.textContent = 'All · ' + body.childElementCount;
-  refresh();
+
+  function show(name) {
+    section = name;
+    for (const [key, filter] of filters) filter.setAttribute('aria-pressed', String(key === name));
+    if (dyes) dyes.hidden = name !== 'Hair';
+    rows.length = 0;
+    body.replaceChildren();
+    body.scrollTop = 0;
+    status.textContent = !tailor ? '' : name === 'Hair' ? 'Change your cut and color for free.'
+      : name === 'Extras' ? 'Choose one accessory to wear with any outfit.'
+      : name === 'Owned' ? 'Switch outfits for free.' : 'Buy once and switch for free in Owned.';
+    for (const offer of shop.offers) {
+      if (tailor && !sections[name](offer, game)) continue;
+      if (offer.earned && !game.progress.cityOutfits?.includes(offer.outfit)) continue;
+      const button = element('button');
+      button.type = 'button';
+      button.dataset.offer = offer.id;
+      if (offer.shade) button.style.setProperty('--silk', offer.shade);
+      const label = element('span', offer.name);
+      if (offer.count > 1) label.append(element('small', ' × ' + offer.count));
+      if (offer.detail) label.append(element('small', offer.detail));
+      const cost = element('b');
+      button.append(icon(game, offer), label, cost);
+      rows.push({ button, cost, offer });
+      body.append(button);
+      // Opening on the game canvas can happen on pointerdown. Don't buy on release.
+      let pressed = false;
+      button.onpointerdown = () => { pressed = true; };
+      button.onpointercancel = () => { pressed = false; };
+      button.onclick = event => {
+        if (event.detail && !pressed) return;
+        pressed = false;
+        choose(offer);
+      };
+    }
+    refresh();
+  }
+  show(tailor ? 'Everyday' : null);
 }

@@ -5,7 +5,8 @@ import { buyCityOffer } from '../src/city-shops.js';
 import { CITY_OUTFITS } from '../src/city-outfits.js';
 import { MARBLE_CITY_ZONE, createMarbleCityWorld } from '../src/world/marble-city.js';
 import { Inventory } from '../src/inventory.js';
-import { normalizeAppearance, stewRecipe } from '../src/content.js';
+import { APPEARANCE, normalizeAppearance, stewRecipe } from '../src/content.js';
+import { CITY_ACCESSORIES } from '../src/city-accessories.js';
 
 function visit(shop, coins = 20) {
   const world = createMarbleCityWorld();
@@ -75,6 +76,40 @@ test('the tailor charges once per outfit, preserves appearance and allows switch
   assert.deepEqual(player.appearance, { ...original, outfit: 1 });
   assert.equal(buy('remove-outfit'), null);
   assert.deepEqual(player.appearance, { ...original, outfit: 0 });
+});
+
+test('hair, color and accessories are independent, free, and limited to the tailor', () => {
+  const { game, player, inventory, buy } = visit('tailor', 2);
+  assert.equal(buy('white-tee'), null);
+  const dressed = { ...player.appearance };
+  assert.equal(inventory.count('ancient-coins'), 0);
+  for (const [hair, style] of APPEARANCE.hair.entries()) {
+    assert.equal(buy('hair-' + style.id), null);
+    assert.deepEqual(player.appearance, { ...dressed, hair });
+  }
+  assert.equal(buy('hair-braid'), null);
+  assert.equal(buy('dye-2'), null);
+  const styled = { ...dressed, hair: 9, hairColor: 2 };
+  for (const { id } of CITY_ACCESSORIES.filter(item => item.id !== 'none')) {
+    assert.equal(buy('extra-' + id), null);
+    assert.deepEqual(player.appearance, { ...styled, accessory: id });
+  }
+  const accessory = player.appearance.accessory;
+  assert.equal(buy('remove-outfit'), null);
+  assert.equal(buy('dye-0'), null);
+  assert.equal(buy('hair-swept'), null);
+  assert.equal(buy('white-tee'), null);
+  assert.equal(player.appearance.accessory, accessory);
+  assert.equal(buy('extra-none'), null);
+  const final = { ...dressed, hair: 0 };
+  assert.deepEqual(player.appearance, final);
+  assert.deepEqual(game.progress.cityOutfits, [dressed.outfit]);
+  for (const id of ['hair-unknown', 'extra-unknown', 'dye-99']) assert.ok(buy(id));
+  player.x += 100;
+  assert.ok(buy('extra-pearls'));
+  assert.ok(visit('trader').buy('hair-bun'));
+  assert.deepEqual(player.appearance, final);
+  assert.equal(inventory.count('ancient-coins'), 0);
 });
 
 test('the silk exchange and each terrace service are inside the gate', () => {
