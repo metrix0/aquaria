@@ -1,6 +1,6 @@
 import { hasMaps } from './chart-ui.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
-import { createTossSync } from './multiplayer/toss.js';
+import { createTossSync, previewToss } from './multiplayer/toss.js';
 import { ensureCrew } from './multiplayer/crew.js';
 import { toggleCarry, checkCarry } from './gameplay/carry.js';
 import { renderRuneOffers } from './rune-ui.js';
@@ -72,6 +72,7 @@ let hosting = false;
 let combatSync;
 let runeSync;
 let throws;
+let throwAim;
 const reducedMotion = reducedEffects();
 document.documentElement.classList.toggle('reduce-effects', reducedMotion);
 if (!dev && !newAppearance && !reducedMotion) document.getElementById('game').classList.add('resuming');
@@ -589,6 +590,10 @@ const ui = createUI({
   getInventory: () => game.inventory,
   getChest: (id) => game.chests.get(id),
   canMoveInventory: () => !editPending,
+  aimThrow: point => { throwAim = point; },
+  throwFromSlot(source, point, fromPanel) {
+    return throwItem(source, dragAim(point), fromPanel);
+  },
   moveInventoryStack: (id, from, to) => moveInventoryStack(game, id, from, to),
   collectChest: (id) => collectChest(game, id),
   getSnorkel: () => equippedSnorkel(game),
@@ -664,17 +669,23 @@ function carry() {
   if (room && !ui.activePanel() && !game.usingTelescope && !game.readingTempleSign) toggleCarry(game);
 }
 document.getElementById('carry').addEventListener('click',carry);
+function dragAim(point) {
+  return {x:point.x*camera.width, y:point.y*camera.height};
+}
+function throwItem(source = selected, point, fromPanel = false) {
+  const panel = ui.activePanel();
+  if (finished || !save || busy || editPending || (fromPanel ? panel !== 'backpack-panel' : panel) ||
+      game.usingTelescope || game.readingTempleSign || game.world.statueAwakening ||
+      game.attack || game.player.spellDraw || game.bowDraw || game.morningstarDraw) return false;
+  const aim = point ? {x:point.x+camera.x,y:point.y+camera.y} : null;
+  if (!throws.toss(source,aim,performance.now())) return false;
+  input.stopMining();
+  if (fromPanel) ui.close('backpack-panel');
+  playSound('sfx.ui.hotbar');
+  return true;
+}
 const input = bindInput(canvas, camera, {
-  carry,
-  throwItem(slot = selected,point) {
-    if (finished || !save || busy || editPending || ui.activePanel() || game.usingTelescope || game.readingTempleSign ||
-        game.world.statueAwakening || game.attack || game.player.spellDraw || game.bowDraw || game.morningstarDraw) return;
-    const aim = point ? {x:point.x+camera.x,y:point.y+camera.y} : null;
-    if (throws.toss(slot,aim,performance.now())) {
-      input.stopMining();
-      playSound('sfx.ui.hotbar');
-    }
-  },
+  throwItem,
   blocked: ui.activePanel,
   maps: () => { if (!game.player.downed && hasMaps(game)) ui.open('folio-panel'); },
   chestOpen: ui.openChestId,
@@ -1492,6 +1503,9 @@ function frame(now) {
   const targetMob = aimedMob();
   const drawStart = performance.now();
   renderer.draw({
+    tossPath: throwAim && previewToss(game.world,game.player,{
+      x:camera.x+throwAim.x*camera.width, y:camera.y+throwAim.y*camera.height,
+    }),
     world: game.world, player: game.player, activeClass: game.classes.active, snorkel, ring: Boolean(equippedRing(game)), camera: skyCamera(camera, skyProgress), time: reducedMotion ? 0 : time, elapsed: game.elapsed,
     aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : combatFeedback.attack(game.attack),
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,

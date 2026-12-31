@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
 import { createGame, stepGame } from '../src/gameplay/simulation.js';
 import { decodeCrew, ensureCrew } from '../src/multiplayer/crew.js';
-import { createTossSync } from '../src/multiplayer/toss.js';
+import { createTossSync, previewToss } from '../src/multiplayer/toss.js';
 import { checkCarry, toggleCarry } from '../src/gameplay/carry.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 
@@ -35,12 +36,45 @@ function together() {
   b.player.x=a.player.x+80;
   return [a,b];
 }
+test('throw preview matches the actual arc and stops on the ground',()=>{
+  const game=fresh();
+  const aim={x:game.player.x-48,y:game.player.y+80};
+  const {points:path,landed}=previewToss(game.world,game.player,aim);
+  assert.equal(landed,true);
+  assert.ok(path.length>0 && path.length<18);
+  assert.equal(game.progress.crew,undefined);
+  const client=createTossSync({game,changed:()=>{game.dirty=false;},notice:()=>{},send:()=>{}});
+  assert.ok(client.toss(3,aim,0));
+  for (const [i,point] of path.entries()) {
+    for (let frame=0;frame<3;frame++) client.tick(i*50+frame*1000/60,1/60);
+    const {x,y}=game.world.tosses[0];
+    assert.deepEqual(point,{x,y});
+  }
+  assert.equal(game.world.tosses[0].vy,0);
+  assert.equal(game.world.tosses[0].vx,0);
+});
+test('a high arc continues until landing, while a deep-water preview has no false landing mark',()=>{
+  const game=fresh(), {player:p,world}=game;
+  const upward=previewToss(world,p,{x:p.x-55,y:p.y-180});
+  assert.ok(upward.points.length>18);
+  assert.equal(upward.landed,true);
+  p.x=(WEST_EXTENSION-2000)*TILE;
+  p.y=WATER+10*TILE;
+  const far=previewToss(world,p,{x:p.x+90,y:p.y});
+  assert.equal(far.landed,false);
+  assert.equal(far.points.length,30);
+});
 test('a storage failure aborts a throw before broadcast and corrupt entries cannot mint items',()=>{
   const game=fresh(), events=[];
   const local=createTossSync({game,changed:()=>{},send:msg=>events.push(msg),notice:()=>{}});
   game.inventory.hotbar[3]={id:'iron-sword',quality:'perfect',count:1};
   assert.equal(local.toss(3,null,0),false);
   assert.deepEqual(game.inventory.hotbar[3],{id:'iron-sword',quality:'perfect',count:1});
+  const stack=game.inventory.backpack[23]={id:'cobalt',count:4};
+  assert.equal(local.toss({group:'backpack',index:23,stack},null,0),false);
+  assert.equal(game.inventory.backpack[23],stack);
+  assert.equal(stack.count,4);
+  assert.equal(game.progress.crew.outbox.length,0);
   local.tick(100,1/60);
   assert.deepEqual(events,[]);
   const valid={id:crypto.randomUUID(),stack:{id:'wood',count:1}};
@@ -49,6 +83,59 @@ test('a storage failure aborts a throw before broadcast and corrupt entries cann
     {id:crypto.randomUUID(),stack:{id:'greater-soul',count:1}}]};
   assert.deepEqual(decodeCrew(raw),{id:raw.id,outbox:[valid]});
   assert.equal(decodeCrew({id:'invalid'}),undefined);
+});
+test('dragging from either inventory row throws one item from exactly that stack',()=>{
+  for (const [group,index] of [['hotbar',5],['backpack',23]]) {
+    const [a,b]=together();
+    const {a:client,tick}=link(a,b);
+    const stack=a.inventory[group][index]={id:'stew',ingredients:['raw-fish','raw-crab'],count:3};
+    const other=a.inventory.hotbar[2]={id:'stew',ingredients:['raw-fish','raw-crab'],count:2};
+    assert.equal(client.toss({group,index,stack},b.player,0),true);
+    assert.equal(stack.count,2);
+    assert.equal(other.count,2);
+    assert.deepEqual(a.progress.crew.outbox[0].origin,{group,index});
+    tick(1);
+    assert.equal(a.progress.crew.outbox.length,0);
+    assert.equal(b.inventory.count('stew'),1);
+    assert.deepEqual(b.inventory.backpack.find(s=>s?.id==='stew').ingredients.sort(),['raw-crab','raw-fish']);
+  }
+});
+test('invalid, stale, chest, equipped and bound drags never debit inventory or send a throw',()=>{
+  const [a,b]=together();
+  const {a:client,tick,messages}=link(a,b);
+  const stack={id:'cobalt',count:3};
+  const drag={group:'backpack',index:1,stack};
+  a.inventory.backpack[1]={...stack};
+  assert.equal(client.toss(drag,b.player,0),false);
+  a.inventory.backpack[1]=stack;
+  for(const source of [null,-1,'1',{}, {...drag,stack:undefined},
+    {...drag,group:'chest'}, {...drag,group:'feet'}, {...drag,group:'constructor'},
+    {...drag,index:-1}, {...drag,index:24}, {...drag,index:1.5}]) {
+    assert.equal(client.toss(source,b.player,0),false);
+  }
+  for(const id of ['lesser-soul','greater-soul','raft-log-recipe']) {
+    const bound=a.inventory.backpack[2]={id,count:1};
+    assert.equal(client.toss({group:'backpack',index:2,stack:bound},b.player,0),false);
+    assert.equal(a.inventory.count(id),1);
+  }
+  tick(1);
+  assert.equal(a.inventory.count('cobalt'),3);
+  assert.deepEqual(messages,[]);
+});
+test('missed backpack throws return to the source after reload without displacing newer items',()=>{
+  for(const occupied of [false,true]) {
+    let [a,b]=together();
+    const stack=a.inventory.backpack[20]={id:'iron-sword',quality:'perfect',count:1};
+    assert.ok(link(a,b).a.toss({group:'backpack',index:20,stack},null,0));
+    assert.equal(a.inventory.backpack[20],null);
+    if (occupied) a.inventory.backpack[20]={id:'iron',count:2};
+    a=reload(a);
+    link(a,b).tick(.1);
+    assert.deepEqual(a.inventory.backpack[20],occupied?{id:'iron',count:2}:{id:'iron-sword',quality:'perfect',count:1});
+    assert.equal(a.inventory.count('iron-sword'),1);
+    assert.equal(a.inventory.backpack.find(s=>s?.id==='iron-sword').quality,'perfect');
+    assert.equal(a.progress.crew.outbox.length,0);
+  }
 });
 test('aimed perfect-weapon toss removes the source first and repeated deliveries grant one item across reload',()=>{
   let [a,b]=together();

@@ -1,14 +1,23 @@
-import { ITEMS, normalizeItemStack } from '../inventory.js';
+import { ITEMS, moveStack, normalizeItemStack, sameItemVariant } from '../inventory.js';
 import { solidAt, inWater } from '../world.js';
 import { TILE, clamp } from '../world/generation.js';
 import { raftCollides } from '../gameplay/raft-body.js';
-import { canToss, ensureCrew, validMember } from './crew.js';
+import { canToss, ensureCrew, tossOrigin, validMember } from './crew.js';
 
 const radius = 1.1*TILE;
 const timeout = 12;
 
 function blocked(world,x,y) {
   return solidAt(world,Math.floor(x/TILE),Math.floor(y/TILE)) || raftCollides(world,x,y-1,2,2);
+}
+
+function launch(player,aim) {
+  const x = player.x, y = player.y + player.height*.4;
+  const delta = clamp((aim?.x ?? x+player.facing*6*TILE)-x,-9*TILE,9*TILE);
+  const t = .38 + Math.abs(delta)/620;
+  const vx = delta/t * 1.1;
+  const vy = clamp(((aim?.y ?? y)-y)/t - 192*t,-225,110);
+  return {x,y,vx,vy,age:0};
 }
 
 function fly(world,item,dt) {
@@ -30,6 +39,20 @@ function fly(world,item,dt) {
   }
 }
 
+// One dot per three physics frames. Sample the same gravity, water resistance
+// and terrain collisions as the live throw, without touching inventory.
+export function previewToss(world,player,aim) {
+  const item = launch(player,aim);
+  const points = [];
+  for (let i=0;i<30;i++) {
+    const falling = item.vy >= 0;
+    for (let frame=0;frame<3;frame++) fly(world,item,1/60);
+    points.push({x:item.x,y:item.y});
+    if (falling && item.vx === 0 && item.vy === 0) return {points, landed:true};
+  }
+  return {points, landed:false};
+}
+
 function near(actor,item,range) {
   return Math.hypot((actor.targetX ?? actor.x)-item.x,(actor.targetY ?? actor.y)+actor.height/2-item.y) <= range;
 }
@@ -43,6 +66,16 @@ function canReach(world,actor,item,range = radius) {
     if (blocked(world,item.x+dx*i/steps,item.y+dy*i/steps)) return false;
   }
   return true;
+}
+
+function recover(inventory,{origin,stack}) {
+  if (origin) {
+    const slots = inventory[origin.group];
+    const current = slots[origin.index];
+    // Never swap out an item placed in the source slot during flight.
+    if ((!current || sameItemVariant(stack,current)) && moveStack([stack],0,slots,origin.index)) return true;
+  }
+  return inventory.add(stack.id,1,{...stack,preferHotbar:origin?.group !== 'backpack'});
 }
 
 // One writer per throw. Before leaving the hand it is debited into the
@@ -114,30 +147,30 @@ export function createTossSync({ game, send, changed, notice }) {
   }
   function toss(slot,aim,now) {
     const p = game.player;
-    const source = game.inventory.hotbar[slot];
-    if (!source || p.downed || p.flightOrigin || p.health <= 0 || now-last < 220 || stash().length >= 12) return false;
+    const shortcut = Number.isInteger(slot);
+    const origin = tossOrigin(shortcut ? {group:'hotbar',index:slot} : slot);
+    if (!origin || p.downed || p.flightOrigin || p.health <= 0 || now-last < 220 || stash().length >= 12) return false;
+    const slots = game.inventory[origin.group];
+    const source = slots[origin.index];
+    // Catching, consuming or moving items can change the slot during a drag.
+    if (!source || (!shortcut && slot.stack !== source) || !Number.isSafeInteger(source.count) || source.count < 1) return false;
     if (!canToss(source.id)) { notice('This item is bound to you.'); return false; }
     const crew = ensureCrew(game);
     const stack = normalizeItemStack({...source,count:1});
     if (!stack) return false;
-    const entry = {id:crypto.randomUUID(), stack};
+    const entry = {id:crypto.randomUUID(), stack, origin};
     (crew.outbox ??= []).push(entry);
-    game.inventory.consume(game.inventory.hotbar,slot,1);
+    game.inventory.consume(slots,origin.index,1);
     if (!store()) {
       crew.outbox.pop();
-      game.inventory.hotbar[slot] = source;
+      slots[origin.index] = source;
       source.count++;
       changed();
       notice('Could not save the throw.');
       return false;
     }
     last = now;
-    const x = p.x, y = p.y + p.height*.4;
-    const delta = clamp((aim?.x ?? x+p.facing*6*TILE)-x,-9*TILE,9*TILE);
-    const t = .38 + Math.abs(delta)/620;
-    const vx = delta/t * 1.1;
-    const vy = clamp(((aim?.y ?? y)-y)/t - 192*t,-225,110);
-    flying.set(entry.id,{x,y,vx,vy,age:0,item:stack.id,zone:game.zone,next:0});
+    flying.set(entry.id,{...launch(p,aim),item:stack.id,zone:game.zone,next:0});
     return true;
   }
   function tick(now,dt) {
@@ -184,7 +217,7 @@ export function createTossSync({ game, send, changed, notice }) {
         send({type:'gone',id:entry.id});
       }
       if (now < (retries.get(entry.id) ?? 0)) continue;
-      if (game.inventory.add(entry.stack.id,1,{...entry.stack,preferHotbar:true})) {
+      if (recover(game.inventory,entry)) {
         list.splice(i,1);
         retries.delete(entry.id);
         store();

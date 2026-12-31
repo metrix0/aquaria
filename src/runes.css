@@ -59,6 +59,13 @@ button.rune-card:is(:hover,:focus-visible) { border-color: var(--ink); backgroun
   border: 1px solid #89c5b6; border-radius: 5px; background: #0d3041; color: #c2fff0;
 }
 #pending-rune { position: absolute; left: 12px; top: 32%; z-index: 2; }
-#carry { margin-inline-start: 10px; }
+#interact:has(#carry:not([hidden])) {
+  display: flex; align-items: center; gap: 10px; z-index: 4;
+  pointer-events: auto; font-variant-numeric: tabular-nums;
+}
+#carry { min-width: 84px; flex: none; touch-action: manipulation; }
+@media (pointer: coarse) {
+  #carry { min-height: 44px; }
+}
 #pending-rune:hover, #carry:hover { border-color: #ffdb9e; color: #ffdb9e; }
 #hotbar-slots .slot { touch-action: none; }

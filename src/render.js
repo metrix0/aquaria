@@ -5695,6 +5695,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   }
 
   function draw({
+    tossPath,
     world,
     player,
     snorkel,
@@ -5878,7 +5879,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
     drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
     arrows(playerArrows, camera, !reducedMotion && !overview);
-    if (!overview) drawTosses(ctx,world,still);
+    if (!overview) drawTosses(ctx,world,still,tossPath);
     drawParticles(ctx, rect, particles, palettes, woodPalette, reducedMotion || overview);
     // Render against the interpolated carrier instead of the passenger's
     // older network pose. The simulation owns their safe release location.

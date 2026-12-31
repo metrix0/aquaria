@@ -88,7 +88,6 @@ export function bindInput(canvas, camera, actions) {
     if (code === 'KeyE') keys.add(code);
     if (event.repeat) return;
     if (code === 'KeyE') actions.interact();
-    if (code === 'KeyH') actions.carry?.();
     if (code === 'KeyX') actions.throwItem?.(undefined,pointer.active ? pointer : null);
     if (code === 'KeyF') actions.castRing();
     if (code === 'KeyQ') actions.castSkill?.(0);
@@ -113,28 +112,6 @@ export function bindInput(canvas, camera, actions) {
   });
   window.addEventListener('keyup', ({ code }) => keys.delete(code));
   window.addEventListener('blur', clear);
-
-  // A drag from a hotbar slot aims that one item. Ordinary taps stay bound to
-  // selection. Releasing on a different control never spends anything.
-  for (const slot of document.querySelectorAll('#hotbar-slots .slot')) {
-    let start;
-    slot.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || actions.blocked() || !slot.hasAttribute('data-filled')) return;
-      start = {id:event.pointerId,x:event.clientX,y:event.clientY};
-      slot.setPointerCapture(event.pointerId);
-    });
-    slot.addEventListener('lostpointercapture', () => { start = null; });
-    slot.addEventListener('pointerup', event => {
-      if (event.pointerId !== start?.id || actions.blocked() ||
-          Math.hypot(event.clientX-start.x,event.clientY-start.y) < 26 ||
-          document.elementFromPoint(event.clientX,event.clientY) !== canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      actions.throwItem?.(Number(slot.dataset.index),{
-        x:(event.clientX-rect.left)/rect.width*camera.width,
-        y:(event.clientY-rect.top)/rect.height*camera.height,
-      });
-    });
-  }
 
   canvas.addEventListener('pointermove', (event) => {
     if (miningPointer === null || miningPointer === event.pointerId) locate(event);

@@ -194,3 +194,19 @@ html.clean-play #backpack-addon-hands-slot { --silhouette: url("/src/art/items/s
   .clean-play .pack .backpack-layout { width: min(100%, 79dvh - 82px); justify-self: center; gap: 8px; }
   .clean-play .pack .craft-layout { grid-template-rows: 32% minmax(0, 1fr); }
 }
+
+/* Keep the panel's hit area steady while the player aims past its edge. */
+html #game #backpack-panel[data-aiming] {
+  background: #07192326; box-shadow: none; border-color: #b6ffed40;
+}
+html #game #backpack-panel[data-aiming]::backdrop { opacity: 0; }
+#backpack-panel[data-aiming] > :not(#inventory-drag) { opacity: .14; }
+#game #inventory-drag[data-throw] {
+  border-color: #f8d48e; background: #0d2433f2; box-shadow: 0 2px 8px #0006;
+}
+#inventory-drag[data-throw] b { display: none; }
+#inventory-drag[data-throw]::after {
+  content: 'Throw 1'; position: absolute; top: calc(100% + 3px);
+  white-space: nowrap; padding: 3px 6px; font-size: 12px;
+  color: #ffe8b4; background: #071923ef; border-radius: 4px;
+}

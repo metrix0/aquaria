@@ -1,4 +1,4 @@
-import { ITEMS, normalizeItemStack } from '../inventory.js';
+import { BACKPACK_SIZE, HOTBAR_SIZE, ITEMS, normalizeItemStack } from '../inventory.js';
 
 // Room transport IDs change on reconnect. Keep a character ID in the private
 // progress section of this save only, never in the host's shared opening world.
@@ -8,6 +8,13 @@ export const validMember = id => typeof id === 'string' && idPattern.test(id);
 export function canToss(id) {
   return typeof id === 'string' && Object.hasOwn(ITEMS,id) && id !== 'lesser-soul' &&
     id !== 'greater-soul' && ITEMS[id].type !== 'recipe';
+}
+
+// Save only the return address. The drag's stack reference belongs to the UI.
+export function tossOrigin(slot) {
+  const {group,index} = slot ?? {};
+  const size = group === 'hotbar' ? HOTBAR_SIZE : group === 'backpack' ? BACKPACK_SIZE : 0;
+  return Number.isInteger(index) && index >= 0 && index < size ? {group,index} : null;
 }
 
 const sequence = n => Number.isSafeInteger(n) && n > 0;
@@ -31,6 +38,8 @@ export function decodeCrew(raw) {
       const stack = normalizeItemStack(entry.stack);
       if (stack?.count !== 1 || !canToss(stack.id)) continue;
       const item = {id:entry.id,stack};
+      const origin = tossOrigin(entry.origin);
+      if (origin) item.origin = origin;
       if (entry.target != null) {
         const {target,seq,x,y,zone} = entry;
         if (!validMember(target) || !sequence(seq) || !Number.isFinite(x) || !Number.isFinite(y) ||

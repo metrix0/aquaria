@@ -122,8 +122,10 @@ function itemStats(id, item, stack) {
   return '';
 }
 
-export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, getFeet, getRing, getOffhand, getAddon, onMove, onSelect, canMove, moveInventoryStack, collectChest }) {
-  const hudSlots = createSlots(document.getElementById('hotbar-slots'), 'hotbar', HOTBAR_SIZE);
+export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, getFeet, getRing, getOffhand, getAddon, onMove, onSelect, onThrow, onAim, canMove, moveInventoryStack, collectChest }) {
+  const hud = document.getElementById('hotbar-slots');
+  const scene = document.getElementById('scene');
+  const hudSlots = createSlots(hud, 'hotbar', HOTBAR_SIZE);
   const panelHotbar = createSlots(panel.querySelector('#backpack-hotbar'), 'hotbar', HOTBAR_SIZE);
   const backpackSlots = createSlots(panel.querySelector('#backpack-slots'), 'backpack', BACKPACK_SIZE);
   const chestSlots = createSlots(panel.querySelector('#chest-slots'), 'chest', CHEST_SIZE);
@@ -156,6 +158,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   const inventoryFocus = panel.querySelector('#inventory-focus');
   const armorSlot = panel.querySelector('#backpack-armor').parentElement;
   const game = panel.parentElement;
+  const status = game.querySelector('.hud-above-hotbar');
   const tooltip = panel.querySelector('#inventory-tooltip');
   const tooltipName = tooltip.querySelector('strong');
   const tooltipStats = tooltip.querySelector('small');
@@ -163,6 +166,7 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   let chestId;
   const ghost = panel.querySelector('#inventory-drag');
   let gesture;
+  let suppressClick;
   let picked;
   let highlighted;
   let tooltipSlot;
@@ -183,7 +187,23 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     }
   }
   const slotAt = (element) => element?.closest('#backpack-panel .slot[data-group]');
-  const slotAtPointer = ({ clientX, clientY }) => slotAt(document.elementFromPoint(clientX, clientY));
+  const ownSlot = button => ['hotbar', 'backpack'].includes(button.dataset.group);
+  const inside = (box,x,y) => x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+
+  // A modal dialog owns its backdrop. Test the actual panel bounds, since
+  // elementFromPoint returns the dialog even over the visible ocean behind it.
+  function destination({clientX:x,clientY:y}) {
+    const hit = document.elementFromPoint(x,y);
+    const target = slotAt(hit);
+    if (target) return {target};
+    if (!gesture.throwable || !canMove()) return {};
+    if (gesture.hud) {
+      if (hit !== scene) return {};
+    } else if (!panel.open || inside(panel.getBoundingClientRect(),x,y)) return {};
+    const box = scene.getBoundingClientRect();
+    if (!inside(box,x,y)) return {};
+    return {aim: {x:(x-box.left)/box.width, y:(y-box.top)/box.height}};
+  }
 
   function renderTooltip() {
     if (!tooltipSlot) return;
@@ -201,8 +221,9 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     if (tooltip.parentElement !== host) host.append(tooltip);
     tooltipName.textContent = item.name + (stack.count > 1 ? ' × ' + stack.count : '');
     tooltipStats.textContent = itemStats(stack.id, item, stack);
-    if (!bounds && canToss(stack.id)) {
-      const tip = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'Drag into the world to throw' : 'X · Throw toward cursor';
+    if (ownSlot(tooltipSlot) && canToss(stack.id)) {
+      const tip = bounds || globalThis.matchMedia?.('(pointer: coarse)').matches
+        ? 'Drag outside to throw one' : 'Drag out or press X to throw one';
       tooltipStats.textContent += (tooltipStats.textContent ? ' · ' : '') + tip;
     }
     tooltipStats.hidden = !tooltipStats.textContent;
@@ -214,8 +235,11 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     const { offsetWidth: width, offsetHeight: height } = tooltip;
     const { clientWidth, clientHeight } = document.documentElement;
     const left = (anchor.left + anchor.right - width) / 2;
-    const above = anchor.top - height - gap;
-    const top = above >= gap ? above : anchor.bottom + gap;
+    // The bar can grow during a dive or spell cast. Keep its meters readable.
+    const meters = !bounds && status?.getBoundingClientRect();
+    const edge = meters?.height ? Math.min(anchor.top,meters.top) : anchor.top;
+    const above = edge - height - gap;
+    const top = above >= gap || !bounds ? above : anchor.bottom + gap;
     tooltip.style.left = Math.max(gap, Math.min(left, clientWidth - width - gap)) + 'px';
     tooltip.style.top = Math.max(gap, Math.min(top, clientHeight - height - gap)) + 'px';
   }
@@ -279,8 +303,13 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   }
 
   function endGesture() {
+    if (!gesture) return;
+    if (gesture.hud && gesture.dragging) suppressClick = gesture.button;
     gesture = null;
     ghost.hidden = true;
+    ghost.removeAttribute('data-throw');
+    panel.removeAttribute('data-aiming');
+    onAim?.(null);
     highlight(null);
   }
 
@@ -293,48 +322,89 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
     chestStatus.textContent = collectAll.disabled ? '' : 'Inventory full. Remaining items are in the chest.';
   });
 
-  panel.addEventListener('pointerdown', (event) => {
-    const button = slotAt(event.target);
+  function startDrag(event) {
+    const fromHud = event.currentTarget === hud;
+    const button = fromHud ? event.target.closest('.slot[data-group]') : slotAt(event.target);
     if (!button || gesture || event.button !== 0) return;
-    gesture = { button, id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+    suppressClick = null;
+    const stack = stackAt(button);
+    if (fromHud && (!stack || panel.open)) return;
+    gesture = {
+      button, stack, hud:fromHud, id:event.pointerId, x:event.clientX, y:event.clientY,
+      throwable:ownSlot(button) && canToss(stack?.id), dragging:false,
+    };
     button.setPointerCapture(event.pointerId);
-  });
-  panel.addEventListener('pointermove', (event) => {
+  }
+
+  function drag(event) {
     if (gesture?.id !== event.pointerId) return;
+    const {button, stack, hud:fromHud} = gesture;
     if (!gesture.dragging) {
-      const stack = stackAt(gesture.button);
-      if (!stack || Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 6) return;
+      const threshold = fromHud ? 12 : 6;
+      if (!stack || Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) < threshold) return;
       gesture.dragging = true;
       showTooltip(null);
-      pick(gesture.button);
+      if (!fromHud) pick(button);
+      const host = fromHud ? game : panel;
+      if (ghost.parentElement !== host) host.append(ghost);
       drawStack(ghost, stack);
       ghost.hidden = false;
     }
-    ghost.style.left = event.clientX + 'px';
-    ghost.style.top = event.clientY + 'px';
-    highlight(slotAtPointer(event));
-  });
-  panel.addEventListener('pointerup', (event) => {
+    const {target,aim} = destination(event);
+    const touch = event.pointerType === 'touch';
+    const top = event.clientY - (touch ? 48 : 0);
+    ghost.style.left = Math.max(31, Math.min(window.innerWidth-31,event.clientX)) + 'px';
+    ghost.style.top = Math.max(24, Math.min(window.innerHeight-(aim ? 48 : 24),top)) + 'px';
+    ghost.toggleAttribute('data-throw',Boolean(aim));
+    panel.toggleAttribute('data-aiming',!fromHud && Boolean(aim));
+    onAim?.(aim ?? null);
+    highlight(target);
+  }
+
+  function release(event) {
     if (gesture?.id !== event.pointerId) return;
-    const { button, dragging } = gesture;
-    const target = slotAtPointer(event);
+    const {button, stack, hud:fromHud, dragging} = gesture;
+    const {target,aim} = destination(event);
     endGesture();
     if (dragging) {
-      if (target) move(button, target);
-      else pick(null);
-    } else if (target === button) activate(button);
-    if (event.pointerType === 'touch' && !dragging && picked === target) showTooltip(target);
-  });
+      if (!fromHud && target) {
+        move(button,target);
+        return;
+      }
+      pick(null);
+      if (aim) {
+        const ok = onThrow?.({...address(button),stack},aim,!fromHud);
+        if (!ok) playSound('sfx.ui.invalid');
+        // Keep the closing dialog from flashing opaque for its exit transition.
+        else if (!fromHud) panel.setAttribute('data-aiming','');
+      }
+    } else if (!fromHud && target === button) {
+      activate(button);
+      if (event.pointerType === 'touch' && picked === target) showTooltip(target);
+    }
+  }
+  for (const surface of [panel,hud]) {
+    surface.addEventListener('pointerdown',startDrag);
+    surface.addEventListener('pointermove',drag);
+    surface.addEventListener('pointerup',release);
+    for (const name of ['pointercancel','lostpointercapture']) {
+      surface.addEventListener(name, ({pointerId}) => {
+        if (gesture?.id === pointerId) clearSelection();
+      });
+    }
+  }
+  window.addEventListener('blur',clearSelection);
+  window.addEventListener('resize',()=>{ if (gesture) clearSelection(); });
+  window.addEventListener('keydown',event=>{
+    if (gesture && (event.code === 'Escape' || event.code === 'KeyX')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.code === 'Escape') clearSelection();
+    }
+  },true);
   armorSlot.addEventListener('pointerup', ({ pointerType }) => {
     if (pointerType === 'touch') showTooltip(armorSlot);
   });
-  for (const name of ['pointercancel', 'lostpointercapture']) {
-    panel.addEventListener(name, ({ pointerId }) => {
-      if (gesture?.id !== pointerId) return;
-      endGesture();
-      pick(null);
-    });
-  }
   panel.addEventListener('click', (event) => {
     const button = slotAt(event.target);
     if (button && event.detail === 0) activate(button);
@@ -383,6 +453,12 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
   panel.addEventListener('close', clearSelection);
   for (const [index, slot] of hudSlots.entries()) {
     slot.addEventListener('click', (event) => {
+      // Captured pointerup generates a click on the source even after a toss.
+      if (event.detail && suppressClick === slot) {
+        suppressClick = null;
+        slot.blur();
+        return;
+      }
       onSelect(index);
       if (event.detail) slot.blur();
       if (event.pointerType === 'touch') showTooltip(slot);
@@ -391,8 +467,9 @@ export function createInventoryUi(panel, { getInventory, getChest, getSnorkel, g
 
   return {
     clearSelection,
-    clearTooltip: () => showTooltip(null),
+    clearTooltip: clearSelection,
     showChest(chest) {
+      panel.removeAttribute('data-aiming');
       chestId = chest?.id;
       chestStatus.textContent = '';
       const title = panel.querySelector('#backpack-title');

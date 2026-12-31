@@ -74,6 +74,8 @@ export function createUI(actions, version) {
     getAddon: actions.getAddon,
     onMove: actions.inventoryChanged,
     onSelect: actions.select,
+    onThrow: actions.throwFromSlot,
+    onAim: actions.aimThrow,
     canMove: actions.canMoveInventory,
   });
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -681,21 +683,19 @@ export function createUI(actions, version) {
       }
       const prompt = fields.interact;
       const down = game.player.downed;
-      const riding = game.wayfarerPeers?.find(peer => peer.downed && peer.downed.id === game.player.carryTarget);
+      const riding = game.player.carryTarget ? game.wayfarerPeers?.find(peer => peer.downed?.id === game.player.carryTarget) : null;
       const ally = riding ?? nearestDowned(game.player, game.wayfarerPeers);
       const carry = byId('carry');
       const canCarry = Boolean(ally && !ally.downed.reviver && !ally.downed.carrier && ally.downed.refused !== game.localPeerId);
-      carry.hidden = !down?.carrier && !riding && !canCarry;
-      if (!carry.hidden) {
-        const text = (touch ? '' : 'H · ') + (down?.carrier ? 'Get down' : riding ? 'Put down' : 'Carry');
-        if (carry.textContent !== text) carry.textContent = text;
-      }
+      const carryAction = down?.carrier ? 'Get down' : riding ? 'Put down' : canCarry ? 'Carry' : '';
+      if (carry.hidden === Boolean(carryAction)) carry.hidden = !carryAction;
+      if (carryAction && carry.textContent !== carryAction) carry.textContent = carryAction;
       if (down || ally) {
         const state = down ?? ally.downed;
         const seconds = Math.ceil(state.remaining);
         const percent = Math.min(100, Math.floor(state.progress / REVIVE_SECONDS * 100));
         const action = down?.gameOver ? "No lives remaining" : down?.carrier ? 'Being carried · ' + seconds + 's' : down ? (state.reviver ? 'Being revived · ' + percent + '%' : 'Respawning in ' + seconds + 's')
-          : (state.reviver ? 'Reviving · ' + percent + '% · timer paused' : (touch ? 'Hold interact' : 'Hold E') + ' to revive · ' + seconds + 's');
+          : (state.reviver ? 'Reviving · ' + percent + '% · timer paused' : (touch ? 'Hold Use' : 'Hold E') + ' to revive · ' + seconds + 's');
         prompt.hidden = false;
         prompt.querySelector('kbd').hidden = true;
         const label = prompt.querySelector('span');

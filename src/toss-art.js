@@ -12,7 +12,22 @@ function sprite(id) {
   return icons.get(key);
 }
 
-export function drawTosses(ctx,world,still) {
+export function drawTosses(ctx,world,still,path) {
+  if (path) {
+    ctx.save();
+    const {points,landed} = path;
+    for (const [i,point] of points.entries()) {
+      const x = Math.round(point.x), y = Math.round(point.y);
+      // Fade open arcs into deep water. Gold marks actual contact with a surface.
+      const radius = landed && i === points.length-1 ? 2 : 1;
+      ctx.globalAlpha = landed ? 1 : Math.min(1,(points.length-i)/7);
+      ctx.fillStyle = '#0a212bcc';
+      ctx.fillRect(x-radius-1,y-radius-1,2*radius+2,2*radius+2);
+      ctx.fillStyle = radius===2 ? '#ffd78a' : '#bcffec';
+      ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
+    }
+    ctx.restore();
+  }
   if (!world.tosses?.length) return;
   for (const {x,y,vx,vy,age,item} of world.tosses) {
     const image = sprite(item);
