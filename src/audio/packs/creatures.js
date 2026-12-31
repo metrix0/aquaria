@@ -1,5 +1,5 @@
 // Creature and boss recordings, baked and mastered offline.
-const recordings = {
+export default {
   "sfx.creature.ambient-ant.idle": {"bus": "sfx", "files": ["creatures/ambient-ant/idle-1.ogg", "creatures/ambient-ant/idle-2.ogg", "creatures/ambient-ant/idle-3.ogg"], "gain": 0.55, "pitchVariance": 0.045, "cooldown": 4.5, "radius": 175, "priority": 1},
   "sfx.creature.ambient-ant.alert": {"bus": "sfx", "files": ["creatures/ambient-ant/alert-1.ogg", "creatures/ambient-ant/alert-2.ogg", "creatures/ambient-ant/alert-3.ogg"], "gain": 0.64, "pitchVariance": 0.045, "cooldown": 0.75, "radius": 175, "priority": 2},
   "sfx.creature.ambient-ant.hit": {"bus": "sfx", "files": ["creatures/ambient-ant/hit-1.ogg", "creatures/ambient-ant/hit-2.ogg", "creatures/ambient-ant/hit-3.ogg"], "gain": 0.64, "pitchVariance": 0.045, "cooldown": 0.12, "radius": 175, "priority": 2},
@@ -329,23 +329,3 @@ const recordings = {
   "sfx.boss.pirate-captain.cannon-impact": {"bus": "sfx", "files": ["creatures/pirate-captain/cannon-impact-1.ogg", "creatures/pirate-captain/cannon-impact-2.ogg", "creatures/pirate-captain/cannon-impact-3.ogg"], "gain": 0.82, "pitchVariance": 0.025, "cooldown": 0.28, "radius": 680, "priority": 3},
   "sfx.boss.pirate-captain.cannon-splash": {"bus": "sfx", "files": ["creatures/pirate-captain/cannon-splash-1.ogg", "creatures/pirate-captain/cannon-splash-2.ogg", "creatures/pirate-captain/cannon-splash-3.ogg"], "gain": 0.82, "pitchVariance": 0.025, "cooldown": 0.28, "radius": 680, "priority": 3},
 };
-
-// Keep independent cooldowns while reusing mastered timbres from the same
-// families. Each creature has a distinct warning and release pairing.
-for (const [kind, body, warning, attack] of [
-  ['crystal-mimic', 'mimic', 'mimic', 'scorpion'],
-  ['lantern-keeper', 'miner', 'shaman', 'jellyfish'],
-  ['ceiling-stalker', 'spider', 'giant-spider', 'spider'],
-  ['chained-knight', 'armored-skeleton', 'greatsword', 'armored-skeleton'],
-  ['hollow-king', 'false-warden', 'temple-guardian', 'false-warden'],
-]) {
-  for (const action of ['idle', 'alert', 'hit', 'death', 'telegraph', 'attack']) {
-    const source = action === 'telegraph' ? warning : action === 'attack' ? attack : body;
-    recordings['sfx.creature.' + kind + '.' + action] = recordings['sfx.creature.' + source + '.' + action];
-  }
-}
-recordings['sfx.creature.crystal-mimic.wake'] = recordings['sfx.creature.mimic.wake'];
-recordings['sfx.creature.ceiling-stalker.drop'] = recordings['sfx.creature.blood-bat.attack'];
-recordings['sfx.boss.hollow-king.intro'] = recordings['sfx.boss.temple-guardian.intro'];
-recordings['sfx.boss.hollow-king.fissure'] = recordings['sfx.boss.gatekeeper.eruption'];
-export default recordings;

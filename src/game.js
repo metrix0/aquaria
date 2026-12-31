@@ -30,7 +30,7 @@ import { cycleCoralMark } from './world/ocean-layout.js';
 import { Inventory, ITEMS, WOODEN_SHIELD } from './inventory.js';
 import { MAP_ID } from './charts.js';
 import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSouls, equipSkill, equippedSkill } from './classes.js';
-import { MATERIAL, ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
+import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
 import { maintainRaft, reclaimRaft, placeOnRaft, removeFromRaft, toggleRaftHelm } from './gameplay/raft.js';
 import { createCombatSync } from './multiplayer/combat-sync.js';
@@ -59,7 +59,7 @@ import { encodeSave, decodeSave, createBrowserSave } from './save.js';
 import { createIslandReveal } from './start-flow.js';
 import { createUI } from './ui.js';
 import { createZoneTitle, createZoneTracker } from './zone-title.js';
-import { zoneTitleAt } from './world/zones.js';
+import { zoneAt } from './world/zones.js';
 import { version } from './build-info.js';
 import { inWater, worldCols, worldRows, worldTopRow } from './world.js';
 import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
@@ -267,18 +267,6 @@ function emitEffect(effect) {
   const boss = bosses.encounter?.mob;
   const shownOnBar = boss && (contact?.hitTarget === (boss.id ?? boss.kind) || effect.bossCueFor === boss.kind);
   if (message && !shownOnBar && !effect.damageOnBar) ui.notify(message);
-}
-
-// Use the same revision-checked terrain channel for every falling slab.
-// Until acknowledged, keep collision intact and suppress duplicate requests.
-async function breakRoomFloor(trap) {
-  trap.state = 'pending';
-  try {
-    const result = await room.edit({tx: trap.tx, ty: trap.ty, after: MATERIAL.air});
-    trap.state = result?.accepted ? 'broken' : 'armed';
-  } catch {
-    trap.state = 'armed';
-  }
 }
 
 async function editTile(action) {
@@ -1394,7 +1382,7 @@ const performanceStats = createPerformanceStats(document.getElementById('perform
 document.addEventListener('visibilitychange', () => performanceStats.reset());
 const zoneTitle = createZoneTitle(document.getElementById('game'));
 let zoneGame = game;
-let zoneTracker = createZoneTracker(zoneTitleAt(game.player));
+let zoneTracker = createZoneTracker(zoneAt(game.player));
 let last = performance.now();
 let accumulator = 0;
 let lastWorldAudioAt = -Infinity;
@@ -1478,7 +1466,6 @@ function frame(now) {
       const note = stepGame(game, {
         ...input.sample(),
         multiplayer: Boolean(room),
-        breakFloor: room ? breakRoomFloor : undefined,
         now,
         selectedSlot: selected,
         mining: input.holdingMine(),
@@ -1551,7 +1538,7 @@ function frame(now) {
     }
   }
   const currentZoneLabel = () => game.zone === WATER_TEMPLE_ZONE ? 'Water Temple'
-    : game.zone === MARBLE_CITY_ZONE ? 'desert' : zoneTitleAt(game.player);
+    : game.zone === MARBLE_CITY_ZONE ? 'desert' : zoneAt(game.player);
   if (zoneGame !== game) {
     zoneGame = game;
     zoneTitle.clear();

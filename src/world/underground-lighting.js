@@ -18,14 +18,6 @@ import {
 import { COLS, ROWS, TILE, WEST_EXTENSION, clamp } from "./generation.js";
 
 const source = 72;
-const roseLight = { level: 60, r: 255, g: 142, b: 81 };
-const moonLight = { level: 46, r: 130, g: 183, b: 255 };
-const ruinLights = [
-  [59, 397, { level: 37, r: 255, g: 177, b: 84 }],
-  [37, 417, moonLight], [64, 412, moonLight], [82, 416, moonLight],
-  [33, 431, moonLight], [60, 433, moonLight],
-  [58, 529, roseLight], [73, 573, roseLight], [73, 583, moonLight],
-];
 const playerLight = 36;
 const playerLightFadeSeconds = 3;
 const glowshroomPlayerLight = 68;
@@ -334,11 +326,6 @@ export function undergroundAmbientAt(world, player, tx, ty) {
   const base = caveAmbientAt(world, player, tx, ty);
   if (base <= 0) return 0;
   const depthFactor = clamp((ty - 60) / 180, 0, 1);
-  if (!world.grid && ty >= 348 && ty <= 610 && tx >= WEST_EXTENSION - 52 && tx <= WEST_EXTENSION + 178) {
-    // Reflected light in the galleries keeps the silhouettes of unlit ledges visible.
-    const blend = Math.min(1, (ty - 348) / 16, (610 - ty) / 12);
-    return base * (.45 + blend * .24);
-  }
   return base * (1 - depthFactor * 0.55);
 }
 
@@ -639,30 +626,6 @@ export function createUndergroundLight() {
       const startIndex = y * width + x;
       lightCell(startIndex, brazier.emitter.level);
       propagateColoredLight(world, player, startIndex, brazier.emitter);
-    }
-
-    if (!world.grid && top + height > 348 && top < 611 && left < WEST_EXTENSION + 178 && left + width > WEST_EXTENSION - 52) {
-      const illuminate = (tx, ty, emitter) => {
-        const x = tx - left, y = ty - top;
-        if (x < 0 || y < 0 || x >= width || y >= height) return;
-        const index = y * width + x;
-        if (isSolid(world, player, index)) return;
-        lightCell(index, emitter.level);
-        propagateColoredLight(world, player, index, emitter);
-      };
-      for (const [column, row, emitter] of ruinLights) illuminate(column + WEST_EXTENSION, row, emitter);
-      for (const mob of world.mobs ?? []) {
-        if (!(mob.health > 0) || mob.respawn > 0) continue;
-        if (mob.kind === 'lantern-keeper') {
-          illuminate(Math.floor((mob.x + mob.facing * 12) / TILE), Math.floor((mob.y - 20) / TILE),
-            { level: mob.shock > 0 ? 67 : mob.windup > 0 ? 59 : 47, r: 110, g: 226, b: 241 });
-        } else if (mob.kind === 'crystal-mimic') {
-          illuminate(Math.floor(mob.x / TILE), Math.floor((mob.y - 10) / TILE), GEM_LIGHTS['orange-gem']);
-        } else if (mob.kind === 'hollow-king' && mob.awakened) {
-          illuminate(Math.floor(mob.x / TILE), Math.floor((mob.y - 39) / TILE),
-            mob.health <= mob.maxHealth / 2 ? roseLight : moonLight);
-        }
-      }
     }
 
     if (!world.grid && left <= WEST_EXTENSION + DESERT.east && top < 67) {

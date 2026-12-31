@@ -13,11 +13,6 @@ export const SPAWN_CATEGORIES = Object.freeze([
     ['armored-skeleton', 'Armoured skeleton'], ['mimic', 'Mimic'],
     ['blood-bat', 'Blood bat'],
   ] },
-  { name: 'The Undergrounds', entries: [
-    ['crystal-mimic', 'Crystal mimic'], ['lantern-keeper', 'Lantern keeper'],
-    ['ceiling-stalker', 'Ceiling stalker'], ['chained-knight', 'Chained knight'],
-    ['hollow-king', 'Hollow King'],
-  ] },
   { name: 'Jungle', entries: [
     ['cannibal-spear', 'Spear cannibal'], ['cannibal-bow', 'Bow cannibal'],
     ['tribal-brute', 'Tribal brute'], ['shaman', 'Native shaman'],

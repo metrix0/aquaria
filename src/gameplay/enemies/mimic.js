@@ -1,7 +1,7 @@
 import { MATERIAL } from '../../content.js';
 import { clamp } from '../../world/generation.js';
 import { overlapsMob, toolHitbox } from '../melee.js';
-import { hurtPlayer, makeCaveEnemySpec, onFloor, stepCaveEnemyBase } from './cave-shared.js';
+import { hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 const MIMIC_LEAP_SPEED = 128;
 const MIMIC_LEAP_DY = 194;
@@ -42,10 +42,6 @@ export function wakeMimic(world, mob, player, effects) {
 }
 
 export function stepMimic(world, player, mob, dt, effects) {
-  if (!mob.awakened && !onFloor(world, mob.x, mob.y, mimicSpec)) {
-    // Excavating the support gives away the disguise.
-    wakeMimic(world, mob, null, effects);
-  }
   if (!mob.awakened) {
     mob.x = mob.homeX;
     mob.y = mob.homeY;
@@ -103,10 +99,7 @@ export function stepMimic(world, player, mob, dt, effects) {
       }
 
       if (!mob.grounded) {
-        // Carry the launch momentum. A player who slips underneath won't
-        // be followed by an instantaneous midair change of direction.
-        const approach = distance > 12 ? mob.facing * MIMIC_LEAP_SPEED : 0;
-        return mob.dx + clamp(approach - mob.dx, -320 * dt, 320 * dt);
+        return distance > 12 ? mob.facing * MIMIC_LEAP_SPEED : 0;
       }
 
       if (distance > 18 && Math.abs(mob.x - mob.homeX) < 280) {

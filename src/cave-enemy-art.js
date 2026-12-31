@@ -1,8 +1,8 @@
 import { CLAW_SLASH_DURATION } from './gameplay/enemies/frog-cultist.js';
 import { drawMinerLamp } from './relic-art.js';
-import { GREATSWORD_SWING_DURATION, CLEAVE_OPEN, CLEAVE_CLOSE } from './gameplay/enemies/greatsword-skeleton.js';
-import { hammerCrest, hammerSkeletonSpec, HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
-import { armoredSkeletonSpec, flailOffset, MORNINGSTAR_LOCK } from './gameplay/enemies/armored-skeleton.js';
+import { GREATSWORD_SWING_DURATION } from './gameplay/enemies/greatsword-skeleton.js';
+import { hammerSkeletonSpec, HAMMER_SLAM_SECONDS, HAMMER_WINDUP_SECONDS } from './gameplay/enemies/hammer-skeleton.js';
+import { MORNINGSTAR_MAX_RANGE } from './gameplay/enemies/armored-skeleton.js';
 import { FALSE_WAYFARER_BOW_WINDUP, FALSE_WAYFARER_HORIZON_WINDUP, FALSE_WAYFARER_OVERDRAW_HOLD, FALSE_WAYFARER_SLASH_DURATION, FALSE_WAYFARER_SLASH_WINDUP, FALSE_WAYFARER_SPAWN_DURATION } from './gameplay/enemies/false-wayfarer.js';
 import { pickaxePose } from './gameplay/melee.js';
 import { drawPickaxe } from './pickaxe-art.js';
@@ -758,12 +758,6 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     const scorpion = mob.kind === 'scorpion';
     const warning = scorpion ? '#c7f580' : '#ff9953';
     const coil = windingUp ? Math.min(1, (1 - mob.windup / .38) * 1.6) : 0;
-    if (scorpion && windingUp) {
-      const length = Math.round(4 + coil * 8);
-      polygon([[9,-8],[9+length,-6],[9,-4],[13,-6]], '#c7f5809e');
-      rect(-4, -15 + Math.round(coil * 5), 2, 3, '#a3d662');
-      rect(-5, -16 + Math.round(coil * 5), 2, 1, '#dcf297');
-    }
     const shell = scorpion ? '#735065' : '#524555';
     const edge = scorpion ? '#b28783' : '#826c76';
     const back = scorpion ? 8 : 6;
@@ -924,24 +918,17 @@ export function drawCaveEnemy(ctx, rect, polygon, mob, time) {
     const handX = 4;
     const handY = -13;
     if (mob.flail) {
-      const tip = flailOffset(mob.flail);
-      const lx = tip.x / 1.77;
-      const ly = (armoredSkeletonSpec.centerY + tip.y) / 1.71;
+      const t = Math.min(1, mob.flail.progress);
+      const reach = Math.sin(t * Math.PI) * MORNINGSTAR_MAX_RANGE;
+      const lx = (Math.cos(mob.flail.angle) * reach) / 1.77;
+      const ly = (Math.sin(mob.flail.angle) * reach) / 1.71;
       const tipX = handX + 4;
       const tipY = handY - 1;
       rect(handX, handY - 1, 5, 2, '#7a5438');
-      drawChain(tipX, tipY, lx, ly, Math.max(3, Math.ceil(Math.hypot(lx - tipX, ly - tipY) / 3)));
-      drawSpikedBall(lx, ly);
+      drawChain(tipX, tipY, handX + lx, handY + ly, Math.max(3, Math.ceil(Math.hypot(lx - 4, ly + 1) / 3)));
+      drawSpikedBall(handX + lx, handY + ly);
     } else if (mob.morningstarWindup != null) {
       const spin = mob.morningstarWindup * 16;
-      if (mob.morningstarWindup >= MORNINGSTAR_LOCK) {
-        // A brief line of glints singles out the committed throw angle.
-        for (let i = 0; i < 3; i++) {
-          const x = 11 + i * 4;
-          const y = Math.round(-12 + Math.tan(mob.castAngle ?? 0) * x);
-          rect(x, y, 3-i, 1, i === 0 ? '#ffefb0' : '#ef9c57');
-        }
-      }
       const tipX = handX + 1;
       const tipY = handY - 5;
       rect(handX, handY - 5, 2, 6, '#7a5438');
@@ -1093,14 +1080,6 @@ function drawHammerSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
   rect(-2, -15, 4, 2, bronze);
   ctx.restore();
 
-  if (slamming && !mob.crestStopped) {
-    const crest = Math.round(hammerCrest(mob.hammerSlam) / 1.77);
-    const h = Math.round(5 - 3 * slamT);
-    polygon([[crest - 11, 0], [crest - 5, -2], [crest - 3, -h], [crest, -2], [crest + 3, 0]], '#dc8754');
-    rect(crest - 3, -h, 2, h, '#ffdb89');
-    rect(crest - 7, -h - 2, 1, 1, '#ffeca5');
-  }
-
   // Ground-slam shockwave arc on early slam impact frames
   if (slamming && slamT < 0.5) {
     ctx.save();
@@ -1175,11 +1154,10 @@ function drawGreatswordSkeleton(ctx, rect, polygon, mob, time, stride, moving) {
     const front = swing.phase % 2 === 0;
     pivotX = front ? 3 : -3;
     pivotY = -15;
-    const sweep = 1 - (1 - progress) ** 2;
-    angle = front ? -1.55 + sweep * 1.95 : -1.6 - sweep * 1.95;
+    angle = front ? -1.55 + progress * 1.95 : -1.6 - progress * 1.95;
     // Wide slash trail arc
     ctx.save();
-    ctx.globalAlpha = progress >= CLEAVE_OPEN && progress <= CLEAVE_CLOSE ? .53 : .19;
+    ctx.globalAlpha = 0.34 * (1 - progress * 0.45);
     ctx.strokeStyle = front ? '#e8eef2' : '#ff7b76';
     ctx.lineWidth = 4;
     ctx.beginPath();

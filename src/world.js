@@ -4,7 +4,7 @@ import { TRAPS, DESERT_CLIMBS } from './world/western-reaches.js';
 import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
 import { shipwreckSkeletons } from './world/shipwreck.js';
-import { caveClimbs, caveStructures, crumblingSteps, groveGroundGrowth, inRootGrove, ISLAND_DEEPSTONE_ROW, islandTraps, isDryIslandCave, mineDecks, ROOT_GROVE } from './world/island-cave.js';
+import { caveClimbs, caveStructures, groveGroundGrowth, inRootGrove, ISLAND_DEEPSTONE_ROW, islandTraps, isDryIslandCave, mineDecks, ROOT_GROVE } from './world/island-cave.js';
 import { jungleCaveClimbs, jungleCaveStructures, jungleCaveTraps } from './world/jungle-cave.js';
 import { MATERIAL, MATERIAL_IDS } from './content.js';
 import { DAY_CYCLE_SECONDS } from './environment.js';
@@ -103,7 +103,7 @@ export function createWorld() {
     krakenDefeated: false,
     gatekeeperDefeated: false,
     jungleCultAggro: false,
-    caveTraps: [...islandTraps, ...jungleCaveTraps, ...TRAPS.map(([x,y])=>['jaws',x,y-1]), ...crumblingSteps].map(([kind, column, ty, extra], index) => ({
+    caveTraps: [...islandTraps, ...jungleCaveTraps, ...TRAPS.map(([x,y])=>['jaws',x,y-1])].map(([kind, column, ty, extra], index) => ({
       kind, tx: column + WEST_EXTENSION, ty, phase: index * .76, timer: 0, state: 'armed', ...(extra ?? {}),
     })),
     caveClimbs: [...caveClimbs, ...jungleCaveClimbs, ...DESERT_CLIMBS].map(([column, top, bottom, kind]) => ({ tx: column + WEST_EXTENSION, top, bottom, kind })),
@@ -114,7 +114,6 @@ export function createWorld() {
     get coralLungs() { return baseCoralLungs(); },
     fixtureIds: new Set([
       CORAL_OPEN_ID,
-      'hollow-king',
       ISLAND_TENT_ID,
       ...jungleVillageStructures.filter(([, kind]) => kind === 'jungle-monolith').map(([id]) => id),
       ...[...items, ...trees].map(({ id }) => id),

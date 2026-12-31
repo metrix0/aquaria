@@ -23,11 +23,6 @@ export const CREW_CUTLASS_CHANCE = .05;
 export const WRECK_CUTLASS_CHANCE = .05;
 export const WRECK_RARE_DROP = chanceDrop('captains-cutlass', 'weapons', WRECK_CUTLASS_CHANCE);
 export const MOB_LOOT = Object.freeze({
-  'crystal-mimic': { name: 'Crystal mimic', area: 'Crystal Abyss', entry: chanceDrop('orange-gem', 'resources', .35) },
-  'lantern-keeper': { name: 'Lantern keeper', area: 'Forgotten Halls', entry: chanceDrop('glowshroom-torch', 'utilities', .65, 2) },
-  'ceiling-stalker': { name: 'Ceiling stalker', area: 'The Undergrounds', entry: chanceDrop('string', 'resources', .7, 2) },
-  'chained-knight': { name: 'Chained knight', area: 'The Undergrounds', entry: chanceDrop('iron', 'resources', .6, 2) },
-  'hollow-king': { name: 'Hollow King', area: 'Inverted Cathedral', entry: chanceDrop('morningstar', 'weapons', 1, 1, 'Rare') },
   'pyramid-sun': { name: 'Sun Scarab', area: 'West pyramid', entry: chanceDrop('scarab-brooch', 'addons', 1, 1, 'Epic') },
   'pyramid-lotus': { name: 'Lotus Wraith', area: 'East pyramid', entry: chanceDrop('mirage-cloak', 'addons', 1, 1, 'Epic') },
   sawfish: { name: 'Sail sawfish', area: 'Open ocean', entry: chanceDrop('raw-fish', 'food', .70, 2) },
@@ -44,8 +39,6 @@ export const MOB_LOOT = Object.freeze({
   'jade-serpent': { name: 'Jade serpent', area: 'Jungle temple', entry: chanceDrop('poison-needle', 'resources', .5, 2, 'Common') },
 });
 export const SOUL_LOOT = Object.freeze({
-  'hollow-king': { name: 'Hollow King', type: 'greater' },
-  'chained-knight': { name: 'Chained knight', type: 'lesser' },
   'pyramid-sun': { name: 'Sun Scarab', type: 'lesser' },
   'pyramid-lotus': { name: 'Lotus Wraith', type: 'lesser' },
   kraken: { name: 'Kraken', type: 'greater' },

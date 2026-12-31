@@ -1,15 +1,13 @@
 import { isCaveRefuge } from '../../world/island-cave.js';
 import { TILE, WEST_EXTENSION } from '../../world/generation.js';
-import { canStand, clearPath, hurtPlayer, onFloor, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
+import { clearPath, hurtPlayer, makeCaveEnemySpec, stepCaveEnemyBase } from './cave-shared.js';
 
 export const GREATSWORD_WINDUP = 0.45;
 export const GREATSWORD_SWING_DURATION = 0.24;
 export const GREATSWORD_SWING_COUNT = 4;
-export const GREATSWORD_COOLDOWN = 1.72;
-export const CLEAVE_OPEN = .42;
-export const CLEAVE_CLOSE = .81;
+export const GREATSWORD_COOLDOWN = 2;
 
-export const greatswordSkeletonSpec = makeCaveEnemySpec('greatsword', 'greatsword skeleton', 29, 41, 33, 24, 42);
+export const greatswordSkeletonSpec = makeCaveEnemySpec('greatsword', 'greatsword skeleton', 29, 41, 24, 24, 42);
 
 /** Advance the dungeon greatsword skeleton: unknockable tank that alternates front and back slashes twice per combo. */
 export function stepGreatswordSkeleton(world, player, mob, dt, effects) {
@@ -30,17 +28,7 @@ export function stepGreatswordSkeleton(world, player, mob, dt, effects) {
         swing.elapsed += dt;
         const side = swing.phase % 2 === 0 ? swing.facing : -swing.facing;
         swing.side = side;
-        const progress = swing.elapsed / GREATSWORD_SWING_DURATION;
-        // Plant a short step into forward sweeps. Direction stays locked,
-        // so crossing behind the fighter still dodges the blade.
-        if (side === swing.facing && progress < CLEAVE_OPEN && mob.grounded &&
-            side * deltaX > 24 && Math.abs(deltaY) < 18) {
-          const x = mob.x + side * 86 * dt;
-          if (canStand(world, x, mob.y, greatswordSkeletonSpec) && onFloor(world, x, mob.y)) {
-            return side * 86;
-          }
-        }
-        if (progress >= CLEAVE_OPEN && progress <= CLEAVE_CLOSE && !swing.hit) {
+        if (swing.elapsed / GREATSWORD_SWING_DURATION >= 0.3 && !swing.hit) {
           const playerY = player.y + player.height / 2;
           const onSide = (player.x - mob.x) * side >= -6;
           const inArc = Math.abs(player.x - mob.x) <= greatswordSkeletonSpec.reach && Math.abs(deltaY) <= 28;
@@ -49,8 +37,8 @@ export function stepGreatswordSkeleton(world, player, mob, dt, effects) {
               onSide && inArc &&
               clearPath(world, mob.x, mob.y + greatswordSkeletonSpec.centerY, player.x, playerY)) {
             hurtPlayer(player, greatswordSkeletonSpec.damage, side, 'Cleaved by a ' + greatswordSkeletonSpec.name + '!', '#d88e6d', effects);
-            swing.hit = true;
           }
+          swing.hit = true;
         }
         if (swing.elapsed >= GREATSWORD_SWING_DURATION) {
           swing.phase += 1;

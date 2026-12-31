@@ -1,6 +1,5 @@
 import { JUNGLE_CAVE_STRUCTURE_KINDS, drawJungleCaveStructure } from './jungle-cave-art.js';
 import { mineDecks } from './world/island-cave.js';
-import { WEST_EXTENSION } from './world/generation.js';
 import { drawMinerLamp, drawPennant, drawSeal } from './relic-art.js';
 
 function hoist(rect, polygon, x, y, time) {
@@ -26,135 +25,11 @@ function hoist(rect, polygon, x, y, time) {
   rect(bx - 3, y - 55, 1, 5, '#c99056');
 }
 
-// Stay inside the renderer's five-by-four tile clipping window. Darker
-// recesses separate the ruins from the walkable edges of the foreground.
-const halls = {
-  shade: '#272539', stone: '#50516c', rim: '#8986a0', face: '#656983',
-  brass: '#c7965d', patina: '#80604e', core: '#9fcabc',
-};
-const abyss = {
-  shade: '#2a2332', stone: '#49435a', rim: '#a18581', face: '#655763',
-  brass: '#d69149', patina: '#8f5241', core: '#ffbf68',
-};
-
-function flutedColumn(rect, x, y, height, p) {
-  const top = y - height;
-  rect(x - 6, top, 13, height, p.shade);
-  rect(x - 5, top, 9, height, p.stone);
-  rect(x - 5, top, 1, height, p.rim);
-  rect(x + 2, top, 1, height, p.face);
-  rect(x - 3, top + 5, 3, height - 12, p.shade);
-  rect(x - 2, top + 6, 1, height - 15, p.stone);
-  // A cracked course interrupts the fluting.
-  const joint = top + 14 + (x & 7);
-  rect(x - 5, joint, 10, 1, p.shade);
-  rect(x - 5, joint + 1, 3, 1, p.rim);
-  rect(x + 3, joint - 2, 2, 2, p.shade);
-  for (const at of [top, y - 6]) {
-    rect(x - 9, at, 19, 6, p.shade);
-    rect(x - 8, at + 1, 16, 3, p.face);
-    rect(x - 8, at + 1, 10, 1, p.rim);
-    rect(x - 7, at + 4, 15, 1, p.patina);
-    rect(x - 6, at + 4, 5, 1, p.brass);
-  }
-  drawSeal(rect, x - 1, top + 8, p.shade, p.patina, p.brass);
-}
-
-// Mineral seams fill old mortar, darker and flatter than mineable gems.
-function amberSeam(rect, x, y, slope = 1) {
-  for (let i = 0; i < 7; i++) {
-    const dx = x + slope * (Math.floor(i * 1.4) - 4 - (i % 2) * 2);
-    rect(dx - 1, y + 2 * i, 4, 3, '#703e3b');
-    rect(dx, y + 2 * i, 2, 2, i === 3 ? '#ffcb76' : '#d47c42');
-  }
-  rect(x + (slope > 0 ? 0 : -5), y + 5, 5, 1, '#ae6747');
-  rect(x + (slope > 0 ? 3 : -4), y + 3, 2, 2, '#ae6747');
-}
-
-function ruin(rect, polygon, kind, x, y, p, time) {
-  const deep = p === abyss;
-  if (kind === 'pillar') {
-    flutedColumn(rect, x, y, 54, p);
-    rect(x - 11, y - 56, 23, 2, p.face);
-    rect(x - 9, y - 58, 14, 2, p.stone);
-    rect(x - 7, y - 59, 8, 1, p.rim);
-    if (deep) amberSeam(rect, x, y - 32);
-    else drawPennant(rect, x + 12, y - 53, time, 1, '#354669', '#202b4a', p.brass);
-    return;
-  }
-  if (kind === 'gate') {
-    // The portcullis is stuck halfway up, with teeth sheared off at the centre.
-    rect(x - 21, y - 43, 43, 43, '#100f2199');
-    rect(x - 13, y - 50, 27, 9, '#141423');
-    for (let i = -2; i <= 2; i++) {
-      const bx = x + i * 6, h = 18 + Math.abs(i) * 4;
-      rect(bx - 1, y - 47, 3, h, p.shade);
-      rect(bx - 1, y - 47, 1, h - 2, p.face);
-      rect(bx, y - 47 + h, 1, 2, p.patina);
-    }
-    rect(x - 15, y - 37, 31, 3, p.shade);
-    rect(x - 14, y - 37, 28, 1, p.patina);
-    drawSeal(rect, x, y - 36, p.shade, p.patina, p.core);
-  }
-  for (const side of [-1, 1]) {
-    const post = x + 24 * side;
-    flutedColumn(rect, post, y, 42, p);
-    // Taper the two half-arches into a high, pointed keystone.
-    const point = (dx, rise) => [x + side * dx, y - rise];
-    polygon([point(32,42), point(23,53), point(0,64), point(0,51),
-      point(11,46), point(16,39), point(16,35), point(22,40)], p.shade);
-    polygon([point(30,42), point(21,53), point(0,63), point(0,54),
-      point(12,48), point(16,42)], p.face);
-    polygon([point(30,42), point(21,53), point(0,63), point(0,61),
-      point(20,52), point(28,42)], p.rim);
-    rect(x + side * 15 - 1, y - 56, 2, 7, p.shade);
-    rect(x + side * 21 - 2, y - 47, 5, 2, p.patina);
-    rect(x + side * 21 - 1, y - 47, 2, 1, p.brass);
-    if (deep) amberSeam(rect, post, y - (side > 0 ? 31 : 23), side);
-  }
-  rect(x - 5, y - 64, 11, 11, p.shade);
-  rect(x - 4, y - 63, 9, 2, p.brass);
-  drawSeal(rect, x, y - 57, p.shade, p.brass, p.core);
-  const side = kind === 'gate' ? 1 : -1;
-  if (!deep) drawPennant(rect, x + side * 33, y - 40, time, side, '#933f4b', '#54263e', p.brass);
-  rect(x - side * 35 - 3, y - 2, 7, 2, p.stone);
-  rect(x - side * 35 - 1, y - 3, 4, 1, p.rim);
-}
-
-function ruinLamp(rect, x, y, p, time) {
-  // Align the glass with LAMP_LIGHT's (-7,-20) origin.
-  rect(x - 4, y - 4, 10, 4, p.shade);
-  rect(x - 3, y - 4, 7, 1, p.brass);
-  rect(x - 1, y - 32, 4, 28, p.shade);
-  rect(x, y - 32, 1, 28, p.patina);
-  rect(x - 9, y - 31, 13, 2, p.shade);
-  rect(x - 8, y - 31, 10, 1, p.brass);
-  rect(x - 7, y - 29, 1, 4, p.brass);
-  rect(x - 14, y - 27, 15, 15, '#ffa2511a');
-  rect(x - 11, y - 25, 9, 11, p.shade);
-  rect(x - 9, y - 26, 5, 13, p.patina);
-  rect(x - 10, y - 23, 7, 7, p === abyss ? '#ee8739' : '#eca355');
-  rect(x - 9, y - 22, 5, 5, '#ffd47e');
-  const heat = Math.round(Math.sin(x + time * 7));
-  rect(x - 8, y - 22 + heat, 3, 5 - heat, '#fff7bf');
-  rect(x - 12, y - 24, 11, 1, p.brass);
-  rect(x - 12, y - 16, 11, 1, p.brass);
-  rect(x - 7, y - 13, 1, 2, p.brass);
-}
-
 export function drawCaveStructure(rect, polygon, structure, x, y, time = 0) {
   const { kind, postFeet = [0, 0] } = structure;
   if (JUNGLE_CAVE_STRUCTURE_KINDS.has(kind)) {
     drawJungleCaveStructure(rect, polygon, structure, x, y, time);
     return;
-  }
-  const column = structure.tx - WEST_EXTENSION;
-  if (structure.floor >= 348 && structure.floor <= 610 && column >= -52 && column <= 177) {
-    const palette = structure.floor >= 480 ? abyss : halls;
-    if (kind === 'lamp') return ruinLamp(rect, x, y, palette, time);
-    if (kind === 'arch' || kind === 'pillar' || kind === 'gate') {
-      return ruin(rect, polygon, kind, x, y, palette, time);
-    }
   }
   if (kind === 'skeleton') {
     polygon([[x - 19, y - 4], [x - 14, y - 7], [x - 9, y - 6], [x - 2, y - 1], [x - 15, y - 1]], '#72645b');

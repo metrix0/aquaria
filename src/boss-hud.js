@@ -6,7 +6,7 @@ import { clamp } from './world/generation.js';
 
 const accents = {
   'jade-serpent': '#b7ffb4', 'temple-guardian': '#6fe7b3', 'temple-priest': '#f2ca79',
-  'hollow-king': '#ffc879', gatekeeper: '#ffc580', 'captain-ghost': '#a0eaff',
+  gatekeeper: '#ffc580', 'captain-ghost': '#a0eaff',
   'false-wayfarer': '#b6e993', 'false-warden': '#ff9e85', 'false-scholar': '#c8a2ff',
   'bone-parasite': '#f7d9a4',
 };

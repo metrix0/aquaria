@@ -5,7 +5,6 @@ import { bossId } from './boss-encounter.js';
 import { rollHeartGemstone } from '../lives.js';
 import { isPeacefulCreature, queueCreatureDamage, queueCreatureSound } from './enemies/creature-audio.js';
 import { combatTarget } from '../multiplayer/combat-sync.js';
-import { undergroundEnemies } from './enemies/underground.js';
 import { gatekeeperSpec, stepGatekeeper, resetGatekeeper, gatekeeperBypass } from './enemies/gatekeeper.js';
 import { boneParasiteSpec, resetBoneParasite, stepBoneParasite } from './enemies/bone-parasite.js';
 import { mobSoulReward, rollMobLoot } from '../loot.js';
@@ -77,7 +76,6 @@ const seaEnemySteps = {
 };
 
 const caveEnemyModules = {
-  ...undergroundEnemies,
   gatekeeper: { spec: gatekeeperSpec, step: stepGatekeeper },
   spider: { spec: caveSpiderSpec, step: stepCaveSpider },
   archer: { spec: skeletonArcherSpec, step: stepSkeletonArcher },
@@ -529,7 +527,6 @@ export function stepMobs(world, localPlayer, dt, time, mining, night, enemies, e
           praying: (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind && !world.jungleCultAggro,
           cultAggro: (mob.kind === 'frog' || mob.kind === 'temple-priest') && (Boolean(mob.dayKind) || Boolean(world.jungleCultAggro)),
           facing: mob.kind === 'mimic' ? 1 : (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind ? idolFacing(mob.homeX) : (mob.facing ?? 1),
-          hammerSlam: 0, greatswordSwing: null, morningstarWindup: null, flail: null,
           slamFlash: 0,
           cleaveTimer: 0,
           pendingBurst: false,
@@ -726,7 +723,6 @@ function formatMobHp(value) {
 // Recoil is also the time a creature can't start another attack. Keep
 // ordinary fighters responsive between swings, with less downtime for heavies.
 const recoilSeconds = {
-  'crystal-mimic': .18, 'lantern-keeper': .2, 'ceiling-stalker': .16, 'chained-knight': .14,
   spider: .36, scorpion: .36, miner: .38, archer: .42,
   hammer: .22, 'tribal-brute': .22, 'cannibal-bow': .42, 'cannibal-spear': .45,
   'bone-parasite': .38, shark: .6, sawfish: .45, 'volt-angler': .65, 'pink-dolphin': .6, frog: .32, mimic: .22,
@@ -882,11 +878,6 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
   const label = mob.enemyType ? mob.enemyType.name.toLowerCase() : spec.name;
   let effect;
   if (mob.health <= 0) {
-    if (mob.kind === 'hollow-king' && !mob.testSpawn) {
-      world.harvested.add('hollow-king');
-      effects?.push({ x: mob.x, y: cy, color: '#ffc57e', count: 48, spread: 171,
-        shake: { intensity: 7, duration: .55 }, message: 'The Hollow King has fallen.' });
-    }
     if (isPyramidGuardian(mob) && !mob.testSpawn) {
       world.harvested.add(mob.id);
       effects?.push({ x: mob.x, y: cy, color: spec.color, count: 48, spread: 162,
@@ -951,7 +942,7 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
       mob.rageTime = 0;
       mob.rageCast = 0;
       mob.rageHealFlash = 0;
-    } else if (isPyramidGuardian(mob) || mob.kind === 'gatekeeper' || mob.kind === 'hollow-king' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
+    } else if (isPyramidGuardian(mob) || mob.kind === 'gatekeeper' || mob.kind === 'bone-parasite' || mob.enemyType || mob.krakenMinion || mob.ghostMinion || mob.pirateCrew || (mob.testSpawn && mob.kind !== 'kraken')) {
       const index = world.mobs.indexOf(mob);
       if (index !== -1) world.mobs.splice(index, 1);
     } else if (mob.kind !== 'kraken') {
@@ -1096,7 +1087,6 @@ export function resetHostiles(world) {
         segments: null,
         praying: (mob.kind === 'frog' || mob.kind === 'temple-priest') && !mob.dayKind,
         cultAggro: false,
-        hammerSlam: 0, greatswordSwing: null, morningstarWindup: null, flail: null,
         slamFlash: 0,
         cleaveTimer: 0,
         pendingBurst: false,
@@ -1130,7 +1120,6 @@ export function resetHostiles(world) {
       });
       if (mob.kind === 'kraken') clearKrakenState(mob);
       if (mob.kind === 'gatekeeper') resetGatekeeper(mob);
-      if (mob.kind === 'ceiling-stalker') Object.assign(mob, { grounded:false, airborne:false, hurt:0 });
       if (mob.kind === 'bone-parasite') resetBoneParasite(mob);
     }
   }

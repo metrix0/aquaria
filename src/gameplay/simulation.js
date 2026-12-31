@@ -188,7 +188,6 @@ export function createGame(snapshot) {
       world.caveClimbs.push(placed);
     }
   }
-  if (world.harvested.has('hollow-king')) world.mobs = world.mobs.filter(mob => mob.kind !== 'hollow-king');
   if (snapshot?.world?.gatekeeperDefeated) {
     world.gatekeeperDefeated = true;
     world.mobs = world.mobs.filter(mob => mob.kind !== 'gatekeeper');
@@ -1041,11 +1040,9 @@ export function stepGame(game, input, dt) {
     soulMessage = 'A ' + (reward.type === 'greater' ? 'Greater' : 'Lesser') + ' Soul entered your backpack.';
   }
   stepProjectiles(game, dt);
-  const terrainBeforeTraps = world.terrainRevision;
   stepCaveTraps(world, player, game.elapsed, dt, game.effects, (mob, x) => {
     if (!world.combatReplica) damageMob(world, mob, 4, mob.x >= x ? 0 : Math.PI, 65, game.effects);
-  }, input.breakFloor);
-  if (world.terrainRevision !== terrainBeforeTraps) game.dirty = true;
+  });
   for (const effect of game.effects) {
     if (!effect.drop || effect.collected) continue;
     effect.collected = true;
