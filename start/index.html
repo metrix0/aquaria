@@ -7,7 +7,7 @@
   <title>Begin your journey · Aquaria</title>
   <meta name="description" content="Begin your adventure in Aquaria, an underwater world of forgotten wonders.">
   <link rel="icon" href="/assets/brand/favicon-64.png?v=2" type="image/png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Cinzel:wght@500;600&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Cinzel:wght@500;600&amp;display=optional">
   <link rel="stylesheet" href="/start/start.css">
   <link rel="stylesheet" href="/src/menu-ui.css">
   <link rel="stylesheet" href="/src/panels.css">
@@ -24,30 +24,38 @@
   </div>
   <main class="start-menu" id="menu">
     <div class="menu-content">
-      <h1 class="menu-brand"><img class="brand-logo" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
+      <h1 class="menu-brand"><img class="brand-logo" width="1254" height="1254" src="/assets/brand/aquaria-logo.png" alt="Aquaria" fetchpriority="high"></h1>
       <nav class="menu-actions" aria-label="Main menu">
-        <button id="continue-world" class="menu-button continue-card" type="button" hidden>
-          <canvas width="36" height="33" aria-hidden="true"></canvas>
-          <span><strong>Continue</strong><span id="continue-name"></span></span>
+        <button id="start-game" class="menu-button" type="button" aria-labelledby="solo-label" aria-describedby="continue-name">
+          <span id="solo-label">Play</span>
+          <span id="continue-world" hidden>
+            <canvas width="36" height="33" aria-hidden="true"></canvas>
+            <span id="continue-name"></span>
+          </span>
         </button>
-        <button id="start-game" class="menu-button" type="button">
-          <span id="solo-label">Play solo</span>
-        </button>
-        <button id="customize" class="menu-button" type="button">
-          Customize character
-        </button>
-        <button id="multiplayer" class="menu-button" type="button">
-          Multiplayer
-        </button>
-        <button id="load-game" class="menu-button" type="button">
-          Load Game
-        </button>
+        <button id="multiplayer" class="menu-button" type="button">Multiplayer</button>
+        <button id="load-game" class="menu-button" type="button">Load Game</button>
         <div class="menu-utilities">
-          <button id="game-options" class="quiet-button" type="button"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#settings"/></svg>Options</button>
-          <button id="menu-sound" class="quiet-button" type="button"><svg class="ui-icon with-label" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#volume-2"/></svg><span>Enable sound</span></button>
+          <button id="customize" class="quiet-button" type="button" aria-label="Customize character" title="Customize character">
+            <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="10" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h3m3 5 6-6 2 2-6 6-3 1Z"/>
+            </svg>
+            Customize
+          </button>
+          <button id="game-options" class="quiet-button" type="button">
+            <svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#settings"/></svg>
+            Settings
+          </button>
+          <button id="menu-sound" class="quiet-button" type="button" data-state="locked" aria-label="Enable sound">
+            <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M11 4 5 9H2v6h3l6 5Z"/>
+              <path class="waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+              <path class="cross" d="m16 9 6 6m0-6-6 6"/>
+            </svg>
+            Sound
+          </button>
         </div>
       </nav>
-      <p id="menu-message" class="panel-status" role="status" hidden></p>
     </div>
     <button id="sign-in" class="quiet-button" type="button" hidden>
       <svg class="ui-icon with-label" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg>Sign in
@@ -56,6 +64,7 @@
       <span id="signed-in-email"></span>
       <button id="logout" class="quiet-button" type="button">Log out</button>
     </aside>
+    <p id="menu-message" class="panel-status" role="status" hidden></p>
   </main>
 
   <dialog id="account-panel" class="small-panel" aria-labelledby="account-title">
@@ -95,7 +104,7 @@
     <p id="world-status" class="panel-status" role="status" hidden></p>
     <div id="world-list" class="world-list"></div>
     <button id="load-sign-in" class="quiet-button" type="button" hidden>Sign in for cloud saves</button>
-    <button id="empty-create" class="solid-button" type="button" hidden>Create a world</button>
+    <button id="new-game" class="solid-button" type="button">New Game</button>
   </dialog>
   <dialog id="customize-panel" aria-labelledby="customize-title">
     <form class="customize-form">

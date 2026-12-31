@@ -38,29 +38,36 @@ let checking = false;
 let leaving = false;
 let listRequest = 0;
 let muteOnClick = false;
-const soundPrompt = matchMedia('(pointer: coarse)').matches ? 'Tap for sound' : 'Click for sound';
 soundButton.hidden = !(window.AudioContext || window.webkitAudioContext);
 
-// Arrow keys follow the visible title actions. Native Tab and dialog keys stay intact.
+// The three primary actions form a column. Left/right moves along the utility row.
 const menuActions = document.querySelector('.menu-actions');
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || leaving ||
-      !['ArrowUp', 'ArrowDown'].includes(event.key) || document.querySelector('dialog[open]')) return;
+      !event.key.startsWith('Arrow') || document.querySelector('dialog[open]')) return;
   if (event.target !== document.body && !menuActions.contains(event.target)) return;
-  const choices = [...menuActions.querySelectorAll('button:not([hidden], :disabled)')];
-  const index = choices.indexOf(document.activeElement);
-  const step = event.key === 'ArrowDown' ? 1 : -1;
-  event.preventDefault();
+  const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+  const utilities = menuActions.querySelector('.menu-utilities');
+  const inRow = utilities.contains(event.target);
+  if (horizontal && !inRow) return;
+  const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+  const choices = horizontal
+    ? [...utilities.querySelectorAll('button:not([hidden], :disabled)')]
+    : [...menuActions.querySelectorAll('.menu-button'), byId('customize')];
+  const index = choices.indexOf(inRow && !horizontal ? byId('customize') : event.target);
   const next = index < 0 ? (step > 0 ? 0 : -1) : (index + step) % choices.length;
+  event.preventDefault();
   choices.at(next)?.focus();
 });
 
 function renderSoundButton() {
   const { muted, master } = audio.getSettings();
-  muteOnClick = !muted && audio.getState().unlocked;
-  soundButton.classList.toggle('sound-prompt', !muted && !muteOnClick && master > 0);
-  soundButton.querySelector('span').textContent = muted ? 'Unmute sound'
-    : muteOnClick ? 'Mute sound' : soundPrompt;
+  const silent = muted || master === 0;
+  muteOnClick = !silent && audio.getState().unlocked;
+  soundButton.dataset.state = silent ? 'muted' : muteOnClick ? 'on' : 'locked';
+  const action = silent ? 'Unmute sound' : muteOnClick ? 'Mute sound' : 'Enable sound';
+  soundButton.setAttribute('aria-label', action);
+  soundButton.title = action;
 }
 
 // Some browsers permit autoplay. Others require a click, tap or keypress.
@@ -84,8 +91,18 @@ function playSound(id, options) {
   }
 }
 
+const masterVolume = byId('volume-master');
+let previousVolume = Number(masterVolume.value) || 80;
+masterVolume.addEventListener('input', () => {
+  if (Number(masterVolume.value)) previousVolume = Number(masterVolume.value);
+  renderSoundButton();
+});
 soundButton.addEventListener('click', async () => {
   const muted = muteOnClick;
+  if (!muted && audio.getSettings().master === 0) {
+    masterVolume.value = previousVolume;
+    masterVolume.dispatchEvent(new Event('input'));
+  }
   audio.setSettings({ muted });
   renderSoundButton();
   if (await audio.unlock()) {
@@ -124,8 +141,8 @@ function status(id, text = '') {
   element.hidden = !text;
 }
 
-const resumeButton = byId('continue-world');
-const drawExplorer = createCharacterRenderer(resumeButton.querySelector('canvas').getContext('2d'));
+const resumeInfo = byId('continue-world');
+const drawExplorer = createCharacterRenderer(resumeInfo.querySelector('canvas').getContext('2d'));
 let menuSession;
 
 function lastWorld() {
@@ -134,8 +151,9 @@ function lastWorld() {
 }
 
 function renderContinue() {
-  resumeButton.hidden = true;
-  byId('solo-label').textContent = 'Play solo';
+  resumeInfo.hidden = true;
+  byId('continue-name').textContent = '';
+  byId('start-game').removeAttribute('title');
   try {
     const world = lastWorld();
     if (!world) return;
@@ -153,19 +171,13 @@ function renderContinue() {
       details.push(minutes < 1 ? '<1 min solo' : minutes + ' min solo');
     }
     byId('continue-name').textContent = world.name;
-    resumeButton.title = [world.name, ...details].join(' · ');
-    byId('solo-label').textContent = 'New solo game';
-    const canvas = resumeButton.querySelector('canvas');
+    byId('start-game').title = ['Continue ' + world.name, ...details].join(' · ');
+    const canvas = resumeInfo.querySelector('canvas');
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     drawExplorer({ x: 18, y: 5, height: 23, grounded: true, facing: 1, dx: 0, walkPhase: 0 }, normalizeAppearance(snapshot.appearance));
-    resumeButton.hidden = false;
+    resumeInfo.hidden = false;
   } catch { /* Leave new-game actions available if a local save cannot be read. */ }
 }
-resumeButton.addEventListener('click', () => {
-  const world = lastWorld();
-  if (!world || !localStorage.getItem(saveKey(world.id))) { renderContinue(); return; }
-  resumeWorld(world.id);
-});
 window.addEventListener('storage', renderContinue);
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
@@ -281,7 +293,7 @@ const editor = createCharacterEditor(panel, appearance =>
 function openCreator() {
   const multiplayer = mode === 'multiplayer';
   byId('enter-world').querySelector('span').textContent = multiplayer ? 'Host world'
-    : resumeButton.hidden ? 'Play solo' : 'Create & play';
+    : resumeInfo.hidden ? 'Play solo' : 'Create & play';
   byId('singleplayer-notice').hidden = multiplayer;
   status('creator-status');
   name.value = name.placeholder = defaultName();
@@ -310,13 +322,13 @@ function renderWorlds(session) {
     button.addEventListener('click', () => resumeWorld(world.id));
     list.append(button);
   }
-  byId('empty-create').hidden = saved.length > 0;
   byId('load-sign-in').hidden = !canSignIn || Boolean(session);
   if (!saved.length) list.textContent = 'No saved worlds yet.';
 }
 
 async function loadWorlds(session) {
   const request = ++listRequest;
+  worldPanel.classList.toggle('cloud-saves', Boolean(session));
   worldPanel.showModal();
   try {
     renderWorlds(session);
@@ -329,11 +341,12 @@ async function loadWorlds(session) {
   if (!session) return;
   try {
     await syncWorlds();
+    renderContinue();
     if (request !== listRequest || !worldPanel.open) return;
     renderWorlds(session);
     status('world-status');
   } catch {
-    if (request === listRequest) status('world-status', 'Could not reach cloud saves. You can open a browser save.');
+    if (request === listRequest) status('world-status', 'Cloud unavailable. Local saves only.');
   }
 }
 
@@ -343,7 +356,13 @@ async function choose(action) {
   playSound('sfx.ui.confirm');
   status('menu-message');
   if (action === 'start-game') {
-    startWorld(normalizeAppearance(), defaultName(), false);
+    if (resumeInfo.hidden) {
+      startWorld(normalizeAppearance(), defaultName(), false);
+    } else {
+      const world = lastWorld();
+      if (!world || !localStorage.getItem(saveKey(world.id))) return renderContinue();
+      resumeWorld(world.id);
+    }
     return;
   }
   if (action === 'customize' || action === 'multiplayer') {
@@ -366,7 +385,7 @@ async function choose(action) {
   if (action === 'load-game') return loadWorlds(session);
   const options = action === 'game-options';
   byId('start-settings').hidden = !options;
-  byId('account-title').textContent = options ? 'Options' : 'Save across devices';
+  byId('account-title').textContent = options ? 'Settings' : 'Save across devices';
   byId('account-description').textContent = session ? 'Signed in as ' + session.user.email
     : canSignIn ? 'Sign in to sync worlds. Guest saves stay in this browser.' : 'Saves stay in this browser.';
   form.hidden = !canSignIn || Boolean(session);
@@ -377,9 +396,10 @@ async function choose(action) {
   status('auth-status', 'Syncing your worlds…');
   try {
     await syncWorlds();
+    renderContinue();
     if (gate.open && mode === action) status('auth-status', 'Your worlds are synced.');
   } catch {
-    if (gate.open && mode === action) status('auth-status', 'Could not sync your worlds. Reopen Options to retry.');
+    if (gate.open && mode === action) status('auth-status', 'Could not sync your worlds. Reopen Settings to retry.');
   }
 }
 
@@ -398,11 +418,9 @@ byId('load-sign-in').addEventListener('click', () => {
   worldPanel.close();
   void choose('sign-in');
 });
-byId('empty-create').addEventListener('click', () => {
+byId('new-game').addEventListener('click', () => {
   worldPanel.close();
-  playSound('sfx.ui.navigate');
-  mode = 'customize';
-  openCreator();
+  startWorld(normalizeAppearance(), defaultName(), false);
 });
 
 form.addEventListener('submit', async (event) => {

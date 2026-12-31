@@ -63,20 +63,41 @@ async function playCue(page, action, label) {
   console.log(label, await page.evaluate(() => window.menuAudioProbe));
 }
 
+async function checkSound(page, state, initialLayout) {
+  const sound = page.locator('#menu-sound');
+  const labels = { locked: 'Enable sound', on: 'Mute sound', muted: 'Unmute sound' };
+  assert.equal(await sound.getAttribute('data-state'), state);
+  assert.equal(await sound.getAttribute('aria-label'), labels[state]);
+  assert.equal((await sound.innerText()).trim(), 'Sound');
+  const layout = await page.locator('.menu-content').evaluate(async menu => {
+    await document.fonts.ready;
+    await Promise.all(menu.getAnimations().map(animation => animation.finished));
+    return Object.fromEntries([...menu.querySelectorAll('.menu-actions button')].map(button => {
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      return [button.id, { left, right, top, bottom }];
+    }));
+  });
+  const play = layout['start-game'], options = layout['game-options'];
+  const left = layout.customize, right = layout['menu-sound'];
+  assert.ok(left.right <= options.left && options.right <= right.left, 'utilities do not overlap');
+  assert.ok(Math.abs(left.top - options.top) < 1 && Math.abs(options.top - right.top) < 1, 'utilities share one row');
+  assert.ok(Math.abs(left.left + right.right - play.left - play.right) <= 2, 'utilities centered below Play');
+  if (initialLayout) assert.deepEqual(layout, initialLayout, 'sound state must not shift menu actions');
+  return layout;
+}
+
 try {
   const page = await openMenu();
   const sound = page.locator('#menu-sound');
-  assert.equal(await sound.innerText(), 'Click for sound');
-  assert.ok(await page.locator('#menu-sound.sound-prompt').isVisible());
+  const layout = await checkSound(page, 'locked');
   await playCue(page, () => sound.click(), 'Enable sound');
-  assert.equal(await page.locator('.sound-prompt').count(), 0);
-  assert.equal((await sound.innerText()).trim(), 'Mute sound');
-  await playCue(page, () => page.locator('#start-game').hover(), 'Quick play hover');
+  await checkSound(page, 'on', layout);
+  await playCue(page, () => page.locator('#start-game').hover(), 'Play hover');
   await playCue(page, () => page.locator('#customize').hover(), 'Customize hover');
   await playCue(page, () => page.locator('#multiplayer').hover(), 'Multiplayer hover');
   await playCue(page, () => page.locator('#load-game').hover(), 'Load Game hover');
-  await playCue(page, () => page.locator('#game-options').hover(), 'Options hover');
-  await playCue(page, () => page.locator('#game-options').click(), 'Options click');
+  await playCue(page, () => page.locator('#game-options').hover(), 'Settings hover');
+  await playCue(page, () => page.locator('#game-options').click(), 'Settings click');
   await page.locator('#account-panel[open]').waitFor();
   await playCue(page, () => page.locator('#skip').hover(), 'Dialog button hover');
   await page.keyboard.press('Escape');
@@ -84,25 +105,42 @@ try {
   await playCue(page, () => page.keyboard.press('Tab'), 'Keyboard focus');
 
   await sound.click();
-  assert.equal((await sound.innerText()).trim(), 'Unmute sound');
+  await checkSound(page, 'muted', layout);
   await page.waitForTimeout(450);
   const mutedStarts = await page.evaluate(() => window.menuAudioProbe.starts);
   await page.locator('#start-game').hover();
   await page.waitForTimeout(450);
   assert.equal(await page.evaluate(() => window.menuAudioProbe.starts), mutedStarts);
   await page.reload();
-  assert.equal((await sound.innerText()).trim(), 'Unmute sound');
+  await checkSound(page, 'muted', layout);
   await playCue(page, () => sound.click(), 'Unmute after reload');
+  await checkSound(page, 'on', layout);
   await playCue(page, () => page.locator('#multiplayer').hover(), 'Hover after unmute');
+  await page.locator('#game-options').click();
+  const master = page.locator('#volume-master');
+  await master.press('ArrowLeft');
+  const previous = await master.inputValue();
+  await master.press('Home');
+  await page.keyboard.press('Escape');
+  await checkSound(page, 'muted', layout);
+  await sound.click();
+  await checkSound(page, 'on', layout);
+  assert.equal(await master.inputValue(), previous, 'unmuting restores the previous volume');
   await page.close();
 
   const touch = await openMenu(true);
-  assert.equal(await touch.locator('#menu-sound').innerText(), 'Tap for sound');
+  const mobileLayout = await checkSound(touch, 'locked');
   await playCue(touch, () => touch.locator('#customize').tap(), 'First mobile tap');
-  assert.equal(await touch.locator('.sound-prompt').count(), 0);
   await touch.locator('#customize-panel[open]').waitFor();
   await playCue(touch, () => touch.locator('#preview-walk').tap(), 'Walk preview tap');
   assert.equal(await touch.locator('#preview-walk').getAttribute('aria-pressed'), 'true');
+  await touch.locator('#back-menu').tap();
+  await touch.locator('#customize-panel').waitFor({ state: 'hidden' });
+  await checkSound(touch, 'on', mobileLayout);
+  await touch.locator('#menu-sound').tap();
+  await checkSound(touch, 'muted', mobileLayout);
+  await playCue(touch, () => touch.locator('#menu-sound').tap(), 'Mobile unmute');
+  await checkSound(touch, 'on', mobileLayout);
   await touch.close();
 } finally {
   await browser.close();

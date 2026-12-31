@@ -42,6 +42,9 @@ try {
     await page.getByRole('button',{name:'Log out',exact:true}).click();
     await page.getByText('Could not log out. Try again.').waitFor();
     await page.getByText(address,{exact:true}).waitFor();
+    const account = await page.locator('#signed-in-account').boundingBox();
+    const message = await page.locator('#menu-message').boundingBox();
+    assert.ok(message.y >= account.y + account.height, 'status leaves the account controls visible');
     await page.evaluate(() => localStorage.removeItem('test-fail'));
     await page.getByRole('button',{name:'Log out',exact:true}).click();
     await page.locator('#signed-in-account').waitFor({state:'hidden'});
@@ -51,8 +54,37 @@ try {
     await page.getByRole('button',{name:/^Guest world/}).waitFor();
     assert.equal(await page.getByRole('button',{name:/^Private world/}).count(),0);
     assert.equal(await page.evaluate(() => localStorage.getItem('aquaria.slot.private')),'{}');
+
+    // Keep the cloud response pending until the player can see and use the dialog.
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('test-session','1');
+    });
+    await page.reload();
+    await page.getByText(address,{exact:true}).waitFor();
+    await page.evaluate(async () => {
+      const { account } = await import('/src/world-library.js');
+      const client = await account();
+      const response = new Promise(resolve => {
+        window.deliverCloudSaves = () => resolve({ data: Array.from({ length: 8 }, (_, i) => ({
+          id: 'cloud-' + i, name: 'Cloud island ' + i, modified: i + 1, snapshot: { player: {} },
+        })) });
+      });
+      client.from = () => ({ select: () => ({ eq: () => response }) });
+    });
+    await page.locator('#load-game').click();
+    await page.getByText('Checking for cloud saves…').waitFor();
+    const bounds = async () => page.locator('#world-panel').evaluate(async panel => {
+      await Promise.all(panel.getAnimations().map(animation => animation.finished));
+      return [panel, ...panel.querySelectorAll('h2, #new-game')].map(el => el.getBoundingClientRect().toJSON());
+    });
+    const before = await bounds();
+    await page.evaluate(() => window.deliverCloudSaves());
+    await page.getByText('Cloud island 7').waitFor();
+    assert.deepEqual(await bounds(), before, 'cloud results must not move the panel or New Game');
+    assert.equal(await page.locator('.world-row').count(), 8);
     assert.deepEqual(errors,[]);
-    console.log(viewport.width + ': account visibility, layout, failed logout, successful logout, reload and guest saves passed');
+    console.log(viewport.width + ': account layout, logout, reload, guest saves and delayed cloud results passed');
     await context.close();
   }
 } finally { await browser.close(); }

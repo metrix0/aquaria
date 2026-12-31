@@ -55,12 +55,16 @@ try {
     await settled(page, '#account-panel');
     await page.locator('#skip').click();
     await page.locator('#account-panel').waitFor({ state: 'hidden' });
-    await page.locator('#multiplayer').press('ArrowUp');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'customize');
-    await page.keyboard.press('ArrowUp');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'start-game');
-    await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'customize');
+    await page.locator('#multiplayer').focus();
+    for (const [key, target] of [
+      ['ArrowUp', 'start-game'], ['ArrowDown', 'multiplayer'], ['ArrowDown', 'load-game'],
+      ['ArrowDown', 'customize'], ['ArrowRight', 'game-options'], ['ArrowRight', 'menu-sound'],
+      ['ArrowLeft', 'game-options'], ['ArrowLeft', 'customize'], ['ArrowUp', 'load-game'],
+      ['ArrowDown', 'customize'],
+    ]) {
+      await page.keyboard.press(key);
+      assert.equal(await page.evaluate(() => document.activeElement.id), target, key + ' should focus ' + target);
+    }
     await page.keyboard.press('Enter');
     await page.locator('#customize-panel[open]').waitFor();
     await checkMotion(page, '#customize-panel', reduced);
