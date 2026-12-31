@@ -25,7 +25,8 @@ function cloudCenter(i, time) {
 
 // The nearer bank casts a soft shadow, with a small offset away from the sun.
 export function cloudShade(x, time, conditions) {
-  const projection = x - ((conditions.skyProgress ?? .5) - .5) * 132;
+  const sun = conditions.night ? 0 : (conditions.skyProgress ?? .5);
+  const projection = x - (sun - .5) * 132;
   const i = Math.floor((projection - time*speed) / spacing);
   let coverage = 0;
   for (let k = i-1; k <= i+1; k++) {
@@ -35,17 +36,18 @@ export function cloudShade(x, time, conditions) {
   }
   const front = (conditions.front?.cover ?? conditions.rain ?? 0) * rainDensity(x, conditions.front);
   const daylight = 1 - (conditions.darkness ?? 0);
-  const density = conditions.atmosphere === 'sunny' ? .4 : conditions.atmosphere === 'cloudy' ? 1.3 : 1;
+  const mood = conditions.dayAtmosphere ?? conditions.atmosphere;
+  const density = mood === 'sunny' ? .4 : mood === 'cloudy' ? 1.3 : 1;
   return daylight * (coverage * density * .115 + front * .19);
 }
 
 export function drawSkyBanks(ctx, rect, camera, surface, time, conditions) {
-  const { darkness, rain, atmosphere, front } = conditions;
+  const { darkness, rain, dayAtmosphere, front } = conditions;
   const reach = front?.cover ?? rain;
   const wind = camera.x - time * speed;
   ctx.save();
   if (reach > 0) {
-    const bank = ctx.createLinearGradient(0, 0, 0, surface);
+    const bank = ctx.createLinearGradient(0, camera.insetY ?? 0, 0, surface);
     bank.addColorStop(0, '#172842bd');
     bank.addColorStop(.72, '#4055726a');
     bank.addColorStop(1, '#788b9f1f');
@@ -66,7 +68,7 @@ export function drawSkyBanks(ctx, rect, camera, surface, time, conditions) {
     const shade = Math.max(darkness, storm*.76);
     const base = `rgb(${193-155*shade},${218-167*shade},${224-143*shade})`;
     const rim = `rgb(${255-108*darkness},${246-93*darkness},${223-35*darkness})`;
-    const opacity = (atmosphere === 'sunny' ? .21 : .39) + storm*.47;
+    const opacity = (dayAtmosphere === 'sunny' ? .21 + .18 * darkness : .39) + storm*.47;
     const lean = noise(i, 817)*.62-.31;
     const lobes = Array.from({length:5}, (_,k) => ({
       center: (k-2)*.37 + (k===2 ? lean : noise(i,k,819)*.18-.09),
@@ -95,7 +97,10 @@ export function drawSkyBanks(ctx, rect, camera, surface, time, conditions) {
   }
   // After a shower, a brief rainbow or pale moonbow appears opposite the sun.
   if (front?.bow > 0) {
-    const x = camera.width * (.25 + (conditions.skyProgress ?? .5)*.5);
+    ctx.beginPath();
+    ctx.rect(0, 0, camera.width, surface);
+    ctx.clip();
+    const x = (camera.inset ?? 0) + (camera.viewWidth ?? camera.width) * (.25 + (conditions.skyProgress ?? .5)*.5);
     const radius = 147;
     ctx.globalAlpha = front.bow * (darkness > .5 ? .12 : .21);
     const colors = darkness > .5 ? ['#d3e5fb','#d5feff','#a4aeeb'] :

@@ -347,9 +347,11 @@ export function createUndergroundLight() {
   const colorQueue = [];
   const colorBfs = [];
   const queue = [];
+  const colorReach = Math.ceil(source / colorOpenFalloff);
   let stamp = 0;
   let left = 0;
   let top = 0;
+  let viewport;
   let shelterProgress = 0;
   let lastShelterTime = null;
   let shelterWorld = null;
@@ -388,6 +390,13 @@ export function createUndergroundLight() {
     }
   }
 
+  // A four-way light path needs at least this many steps to reach the view.
+  function stepsToView(x, y) {
+    if (!viewport) return 0;
+    return Math.max(0, viewport.left - x, x - viewport.right + 1) +
+      Math.max(0, viewport.top - y, y - viewport.bottom + 1);
+  }
+
   function propagateColoredLight(
     world,
     player,
@@ -395,6 +404,12 @@ export function createUndergroundLight() {
     emitter,
     allowFromOrigin = false,
   ) {
+    // Keep the original color margin for the glow masks sampled just offscreen.
+    if (viewport) {
+      const x = left + startIndex % width, y = top + Math.floor(startIndex / width);
+      if (x < viewport.left - colorReach || x >= viewport.right + colorReach ||
+          y < viewport.top - colorReach || y >= viewport.bottom + colorReach) return;
+    }
     stamp += 1;
     if (stamp >= 65535) {
       emitterStamp.fill(0);
@@ -456,8 +471,11 @@ export function createUndergroundLight() {
     const py = (player.y + player.height / 2) / TILE;
     const playerTx = Math.floor(px);
     const playerTy = Math.floor(py);
+    const playerFalloff = player.glowSeconds > 0 ? 2 : openFalloff;
+    viewport = bounds;
     if (bounds) {
-      const margin = 12;
+      // Brightness travels farther than color, especially with a glowshroom.
+      const margin = Math.ceil(source / playerFalloff);
       left = Math.max(0, bounds.left - margin);
       top = Math.max(worldTopRow(world), bounds.top - margin);
       const right = Math.min(COLS, bounds.right + margin);
@@ -474,7 +492,6 @@ export function createUndergroundLight() {
     ensureCapacity(area);
     const centerX = playerTx - left;
     const centerY = playerTy - top;
-    const playerFalloff = player.glowSeconds > 0 ? 2 : openFalloff;
     levels.fill(0, 0, area);
     cells.fill(0, 0, area);
     colorLevels.fill(0, 0, area);
@@ -689,9 +706,10 @@ export function createUndergroundLight() {
       queued[index] = 0;
       const level = levels[index];
       if (level <= playerFalloff) continue;
-      const fromRock = isSolid(world, player, index);
       const x = index % width;
       const y = Math.floor(index / width);
+      if (stepsToView(left + x, top + y) * playerFalloff >= level) continue;
+      const fromRock = isSolid(world, player, index);
       for (const [dx, dy] of TILE_NEIGHBORS) {
         if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height)
           continue;

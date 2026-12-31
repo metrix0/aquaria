@@ -60,6 +60,7 @@ export function worldConditions(seconds, weatherSeed, mode = 'auto') {
   const night = phase >= daySeconds;
   const dusk = (phase - daySeconds + twilightSeconds) / twilightSeconds;
   const dawn = (cycleSeconds - phase) / twilightSeconds;
+  const darkness = smoothStep(Math.min(dusk, dawn));
   // The upcoming morning's palette is already underneath the fading night sky.
   const morningIndex = night ? dayIndex + 1 : dayIndex;
   const dayMood = DAY_MOODS[Math.floor(noise(morningIndex, 37, weatherSeed) * DAY_MOODS.length)];
@@ -87,12 +88,15 @@ export function worldConditions(seconds, weatherSeed, mode = 'auto') {
   return {
     night,
     skyProgress: night ? (phase - daySeconds) / (cycleSeconds - daySeconds) : phase / daySeconds,
-    darkness: smoothStep(Math.min(dusk, dawn)),
+    darkness,
     rain,
     front,
     rainSlope: rain > 0 ? direction * slope : 0,
     atmosphere: night ? nightMood : dayMood,
     dayAtmosphere: dayMood,
-    sunIntensity: daylightStrength(dayMood, variation),
+    // Dusk fades in tonight's sky while gameplay is still in daytime.
+    nightAtmosphere: nightMood,
+    // At full night a new daylight palette must not brighten the ocean.
+    sunIntensity: 1 + (daylightStrength(dayMood, variation) - 1) * (1 - darkness),
   };
 }

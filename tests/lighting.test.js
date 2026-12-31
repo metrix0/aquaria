@@ -275,6 +275,29 @@ test('cave light covers lamps near the left edge of camera bounds even when the 
   assert.ok(cave.colorAt(column - 3, floor - 2).strength > 0, 'left side of lamp color must not be clipped');
 });
 
+test('panning past an offscreen idol keeps its light on visible tunnel tiles', () => {
+  const world = createWorld();
+  const cave = createCaveLight();
+  const column = 95, row = 200;
+  world.caveMushrooms = [];
+  world.caveStructures = [{ kind: 'cult-idol', tx: column, floor: row + 2 }];
+  editTile(world, column, row + 2, MATERIAL.stone);
+  editTile(world, column, row + 1, MATERIAL.air);
+  for (let x = column; x <= column + 30; x++) editTile(world, x, row, MATERIAL.air);
+
+  for (const [glowSeconds, distance] of [[0, 14], [30, 26]]) {
+    const player = { x: (column + 65.5) * TILE, y: row * TILE, height: TILE, glowSeconds };
+    const bounds = { left: column, right: column + 40, top: row - 4, bottom: row + 4 };
+    cave.update(world, player, bounds);
+    const lit = cave.at(column + distance, row);
+    assert.ok(lit > 0);
+    bounds.left += distance - 1;
+    bounds.right += distance - 1;
+    cave.update(world, player, bounds);
+    assert.equal(cave.at(column + distance, row), lit);
+  }
+});
+
 test('underground light system emits mushroom cyan, glowshroom torch cyan, and deepens ambient by depth', () => {
   const world = createWorld();
   const underground = createUndergroundLight();

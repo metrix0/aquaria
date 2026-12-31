@@ -65,6 +65,9 @@ import { inWater, worldCols, worldRows, worldTopRow } from './world.js';
 import { OVERWORLD_ZONE, TEMPLE_ANCIENT_SIGN, TEMPLE_SIGN_PART_1, TEMPLE_SIGN_PART_2, WATER_TEMPLE_INTERIOR, WATER_TEMPLE_ZONE } from './world/water-temple-interior.js';
 import { TILE, clamp } from './world/generation.js';
 
+// Keep layout measurable for resize() without exposing an unpainted canvas.
+const gameView = document.getElementById('game');
+gameView.style.visibility = 'hidden';
 document.documentElement.hidden = false;
 const audioDirector = createAudioDirector();
 const environmentAudio = createEnvironmentAudio();
@@ -80,7 +83,7 @@ let throws;
 let throwAim;
 const reducedMotion = reducedEffects();
 document.documentElement.classList.toggle('reduce-effects', reducedMotion);
-if (!dev && !newAppearance && !reducedMotion) document.getElementById('game').classList.add('resuming');
+let firstPaint = true;
 const arrival = newAppearance ? createIslandReveal(reducedMotion) : null;
 if (arrival) {
   // Resume the shared mixer after navigation when browser policy allows it.
@@ -372,11 +375,9 @@ async function enterRoom(value) {
       history.replaceState(null, '', inviteLink(room.id, location.href));
       ui.close('room-panel');
     }
+    return true;
   } catch (error) {
-    if (!save) {
-      location.replace('/start/?room=unavailable');
-      return;
-    }
+    if (!save) return;
     message = error instanceof Error ? error.message : 'Could not connect to the room. Try again.';
     if (ui.activePanel() !== 'room-panel') ui.open('room-panel');
   } finally {
@@ -1334,8 +1335,7 @@ select(0);
 updateRoomUI();
 
 bindCrew();
-if (invite) void enterRoom(invite);
-else if (!dev && sessionStorage.getItem('aquaria.openRoom')) {
+if (!invite && !dev && sessionStorage.getItem('aquaria.openRoom')) {
   sessionStorage.removeItem('aquaria.openRoom');
   ui.open('room-panel');
   void enterRoom();
@@ -1379,11 +1379,15 @@ document.querySelector('#pause-account').onclick = document.querySelector('#life
 const sampleBudget = createRenderBudget();
 let renderLoad = 0;
 const performanceStats = createPerformanceStats(document.getElementById('performance-stats'));
-document.addEventListener('visibilitychange', () => performanceStats.reset());
-const zoneTitle = createZoneTitle(document.getElementById('game'));
+const zoneTitle = createZoneTitle(gameView);
 let zoneGame = game;
 let zoneTracker = createZoneTracker(zoneAt(game.player));
-let last = performance.now();
+let last;
+document.addEventListener('visibilitychange', () => {
+  // A suspended tab has no frames. Exclude that gap from the solo clock.
+  last = performance.now();
+  performanceStats.reset();
+});
 let accumulator = 0;
 let lastWorldAudioAt = -Infinity;
 let lastAudioGame, lastAudioPlaying;
@@ -1421,14 +1425,18 @@ function frame(now) {
   }
   const skyProgress = ui.updateSky(dt);
   const playing = !finished && Boolean(save) && !document.hidden && !game.world.statueAwakening && (game.player.downed || !ui.activePanel()) && !arrival?.active;
-  if (playing && !room) {
+  const roomAge = room?.worldAge(now) ?? 0;
+  if (room) {
+    // Base every frame on the original hosted save, including after a rejoin.
+    game.worldTime = room.worldStart + roomAge;
+    if (hosting) game.dirty = true;
+  } else if (playing) {
     game.worldTime += elapsed;
     game.dirty = true;
   }
-  const worldTime = room?.worldAge(now) ?? game.worldTime;
-  // The solo clock starts at midday, and multiplayer age counts from hosting.
+  const worldTime = game.worldTime;
   if (!game.progress.craftHintDismissed &&
-      Math.max(0, game.worldTime - START_WORLD_TIME) + (room ? worldTime : 0) >= 5 * 60) {
+      Math.max(0, (room?.worldStart ?? worldTime) - START_WORLD_TIME) + roomAge >= 5 * 60) {
     game.progress.craftHintDismissed = true;
     game.dirty = true;
   }
@@ -1614,11 +1622,26 @@ function frame(now) {
     night: conditions?.night ?? 0,
     reducedMotion,
   });
-  arrival?.reveal();
+  if (firstPaint) {
+    firstPaint = false;
+    gameView.style.removeProperty('visibility');
+    if (!dev && !newAppearance && !reducedMotion) gameView.classList.add('resuming');
+    arrival?.reveal();
+  }
   if (!document.hidden) performanceStats.sample(now, drawStart - frameStart, drawEnd - drawStart, {
     x: Math.floor(game.player.x / TILE),
     y: Math.floor((game.player.y + Math.ceil(game.player.height / 2)) / TILE),
   });
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+async function startRendering() {
+  // Never paint the provisional solo world while the invite is loading.
+  if (invite && !await enterRoom(invite)) {
+    location.replace('/start/?room=unavailable');
+    return;
+  }
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+void startRendering();

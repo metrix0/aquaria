@@ -35,11 +35,30 @@ export function createRenderBudget() {
 export function createSceneryLayer(canvas, parallax) {
   const padX = 12, padY = 32;
   let layer, brush, last;
-  return function draw(ctx, world, camera, surface, clip, stamp, paint, budget) {
+  return function draw(ctx, world, camera, surface, clip, stamp, paint, budget, weatherKey) {
     const width = Math.ceil(camera.width) + 2 * padX;
     const height = Math.ceil(camera.height) + 2 * padY;
+    ctx.save();
+    if (clip) ctx.clip(clip);
+    else {
+      ctx.beginPath();
+      ctx.rect(0, 0, camera.width, surface);
+      ctx.clip();
+    }
+    const paintView = target => paint(target, {
+      x: camera.x - padX, y: camera.y - padY, width, height,
+      inset: padX, insetY: padY, viewWidth: camera.width,
+    }, surface + padY);
+    // A live ocean needs the same parallax origin as its buffered version.
+    if (stamp === null) {
+      ctx.translate(-padX, -padY);
+      paintView(ctx);
+      ctx.restore();
+      return;
+    }
     const offset = () => Math.round((last.x - camera.x) * parallax);
-    const invalid = !last || last.world !== world || layer.width !== width || layer.height !== height ||
+    const invalid = !last || last.world !== world || last.weatherKey !== weatherKey ||
+      layer.width !== width || layer.height !== height ||
       Math.abs(offset()) > padX || Math.abs(surface - last.surface) > padY;
     // After a missed frame, staggered animation clocks can all tick at
     // once. Defer a cosmetic refresh by at most one draw. Movement beyond
@@ -53,16 +72,8 @@ export function createSceneryLayer(canvas, parallax) {
       if (layer.height !== height) layer.height = height;
       brush ??= layer.getContext('2d');
       brush.clearRect(0, 0, width, height);
-      const view = { x: camera.x - padX, y: camera.y - padY, width, height, inset: padX };
-      paint(brush, view, surface + padY);
-      last = { stamp, world, x: camera.x, surface };
-    }
-    ctx.save();
-    if (clip) ctx.clip(clip);
-    else {
-      ctx.beginPath();
-      ctx.rect(0, 0, camera.width, surface);
-      ctx.clip();
+      paintView(brush);
+      last = { stamp, world, weatherKey, x: camera.x, surface };
     }
     const x = offset() - padX, y = surface - last.surface - padY;
     ctx.drawImage(layer, x, y);

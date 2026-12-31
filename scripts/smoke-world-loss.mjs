@@ -9,7 +9,7 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const cloud = new Map();
-let opening, closed = false, closes = 0, offline = false;
+let opening, pendingOpening, closed = false, closes = 0, offline = false;
 const session = { user: { id: 'owner', email: 'test@example.test' } };
 
 // Use independent browser stores for host and guests. No network or real saves.
@@ -19,11 +19,15 @@ async function player(mobile = false) {
     hasTouch: mobile, reducedMotion: 'reduce',
   });
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
-  await page.exposeFunction('roomRpc', (name, args) => {
+  await page.exposeFunction('roomRpc', async (name, args) => {
     if (name === 'aquaria_host_world') opening = args.initial_world;
-    if (name === 'aquaria_opening_world') return opening;
+    if (name === 'aquaria_opening_world') {
+      await pendingOpening;
+      return opening;
+    }
     if (name === 'aquaria_close_world') { closed = true; closes++; }
-    return closed ? null : { id, topic: 'test', worldVersion: 2, revision: 0, tiles: [] };
+    const age = name === 'aquaria_room_snapshot' ? 12 : 0;
+    return closed ? null : { id, topic: 'test', worldVersion: 2, age, revision: 0, tiles: [] };
   });
   await page.exposeFunction('readCloud', () => [...cloud.values()]);
   await page.exposeFunction('writeCloud', (row, options) => {
@@ -62,8 +66,15 @@ async function player(mobile = false) {
   }));
   await page.route('**/src/game.js', async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: await response.text() +
-      '\nwindow.testRun = { get game(){return game}, get room(){return room}, enterRoom, ui, storeProgress, syncWorlds };' });
+    await route.fulfill({ response, body: await response.text() + `
+      window.testRun = { get game(){return game}, get room(){return room}, enterRoom, leaveRoom, ui, storeProgress, syncWorlds };
+      const drawFrame = renderer.draw;
+      renderer.draw = args => {
+        drawFrame(args);
+        testRun.firstFrame ??= { night: args.conditions.night, time: args.worldTime, seed: args.weatherSeed };
+        if (room) testRun.roomNight = args.conditions.night;
+      };
+    ` });
   });
   return page;
 }
@@ -101,17 +112,44 @@ try {
   const host = await player(), guest = await player(true);
   await begin(host, 'reef');
   await host.evaluate(async () => {
+    testRun.game.worldTime = 900;
+    testRun.game.dirty = true;
+    testRun.storeProgress();
     await testRun.syncWorlds();
     await testRun.enterRoom();
     testRun.ui.close('room-panel');
   });
+  await host.waitForFunction(() => testRun.roomNight !== undefined && testRun.game.worldTime > 900);
+  assert.equal(await host.evaluate(() => testRun.roomNight), true);
+  assert.ok(await host.evaluate(() => {
+    testRun.storeProgress();
+    return JSON.parse(localStorage['aquaria.slot.reef']).worldTime > 900;
+  }));
   assert.equal(await host.locator('#room-invitation').inputValue(), base + '/play#room=' + id);
   const before = structuredClone(cloud.get('reef'));
   assert.equal(before.snapshot.player.lives, 3);
   await begin(guest, 'safe');
+  let releaseOpening;
+  pendingOpening = new Promise(resolve => { releaseOpening = resolve; });
   await guest.goto(base + '/#room=' + id);
-  await guest.waitForFunction(() => !!window.testRun?.room);
-  assert.equal(await guest.locator('footer').isVisible(), false);
+  await guest.waitForFunction(() => !!window.testRun);
+  await guest.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await guest.locator('#game').isVisible(), false);
+  assert.equal(await guest.evaluate(() => !!testRun.firstFrame), false);
+  releaseOpening();
+  await guest.locator('#game').waitFor();
+  const first = await guest.evaluate(() => testRun.firstFrame);
+  assert.equal(first.night, true);
+  assert.equal(first.seed, opening.weatherSeed);
+  assert.ok(first.time >= opening.worldTime + 12);
+  await guest.evaluate(() => testRun.leaveRoom());
+  assert.ok(await guest.evaluate(() => testRun.game.worldTime < 900));
+  await guest.evaluate(id => testRun.enterRoom(id), id);
+  await guest.waitForFunction(start => testRun.game.worldTime >= start + 12, opening.worldTime);
+  assert.ok(await guest.evaluate(start => testRun.game.worldTime <= start + testRun.room.worldAge(performance.now()),
+    opening.worldTime), 'Room age added twice on rejoin');
+  console.log('Hosted clock saved, delayed invite painted night first and solo save stayed independent');
+  assert.equal(await guest.locator('footer:has(#performance-stats)').isVisible(), false);
   await down(guest);
   await expire(guest);
   assert.equal(await guest.evaluate(id => localStorage.getItem('aquaria.room.' + id), id), null);

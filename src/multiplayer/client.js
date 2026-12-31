@@ -72,10 +72,14 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
   if (!snapshot) throw new Error('Room not found. Check the invite link.');
   if (snapshot.worldVersion !== WORLD_VERSION) throw new Error('This room uses a different world version.');
 
-  const opening = invite ? await rpc(client, 'aquaria_opening_world', {invite}) : null;
-  const id = snapshot.id;
+  // The snapshot timestamps the room age. Fetching the opening save can take
+  // another round trip, which must count toward the guest's world clock.
   const joinedAt = performance.now();
   const roomAge = Number(snapshot.age) || 0;
+  const opening = invite ? await rpc(client, 'aquaria_opening_world', {invite}) : null;
+  const start = (invite ? opening : initialWorld)?.worldTime;
+  const worldStart = Number.isFinite(start) && start >= 0 ? start : 0;
+  const id = snapshot.id;
   const peerId = crypto.randomUUID();
   const channel = client.channel('aquaria:' + snapshot.topic, { config: { broadcast: { ack: false, self: false } } });
   const peers = new Map();
@@ -226,7 +230,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
   const interval = setInterval(sync, 3000);
 
   return {
-    id, peerId, opening,
+    id, peerId, opening, worldStart,
     async endHosting() { await rpc(client, 'aquaria_close_world', {invite:id,secret}); },
     worldAge: (now) => roomAge + Math.max(0, now - joinedAt) / 1000,
     // Raft positions and builds go to everyone in the room; see multiplayer/raft-sync.js.

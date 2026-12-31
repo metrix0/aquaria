@@ -25,7 +25,8 @@ export function meteorAt(lane, time) {
 }
 
 export function visibleMeteors(camera, time) {
-  const skyX = (camera.x - WEST_EXTENSION * TILE) * .12;
+  const inset = camera.inset ?? 0;
+  const skyX = (camera.x + inset - WEST_EXTENSION * TILE) * .12 - inset;
   // Include lanes whose heads or tails can cross into the visible region.
   const first = Math.floor((skyX - 420) / spacing);
   const last = Math.ceil((skyX + camera.width + maxTrail + maxGlow) / spacing);

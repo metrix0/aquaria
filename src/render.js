@@ -492,7 +492,7 @@ export function createRenderer(canvas) {
     const { x, y, width, height } = actor;
     castShadow?.(x, y + height, width ?? 12, height);
     if (!overview) contactShadow(rect, world, x, y + height, width ?? 12);
-    if (overview || economy || !characterLayer || options.attack?.flail) {
+    if (overview || !characterLayer || options.attack?.flail) {
       drawCharacter(actor, actor.appearance, options);
       return;
     }
@@ -550,8 +550,9 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = opacity;
     ctx.imageSmoothingEnabled = true;
     const motionTime = reducedMotion ? 0 : time;
+    const inset = camera.inset ?? 0;
     for (const layer of auroraCurtains) {
-      const offset = auroraWorldX(0, camera.x, layer.depth) + motionTime * layer.speed;
+      const offset = auroraWorldX(-inset, camera.x + inset, layer.depth) + motionTime * layer.speed;
       const period = layer.texture.width;
       const start = -((offset % period + period) % period);
       const y = layer.base - camera.y + Math.sin(motionTime * .075 + layer.phase) * 5;
@@ -563,10 +564,12 @@ export function createRenderer(canvas) {
   }
 
   function sky(camera, surface, time, conditions, reducedMotion = false) {
-    const { darkness, night, skyProgress, rain, atmosphere, dayAtmosphere, sunIntensity = 1 } = conditions;
+    const { darkness, night, skyProgress = .5, rain, dayAtmosphere, sunIntensity = 1 } = conditions;
+    const nightMood = conditions.nightAtmosphere ?? conditions.atmosphere;
     if (surface <= 0) return;
-    const { width } = camera;
-    const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
+    const { width, inset = 0, viewWidth = width } = camera;
+    // Overscan is outside the viewport, so it must not change wrap periods.
+    const horizontalOffset = camera.x + inset - WEST_EXTENSION * TILE;
     const jungleMix = jungleParallaxMix ?? 0;
     const altitude = Math.sin(Math.PI * skyProgress);
     const twilight = clamp(1 - altitude * 3, 0, 1) * (1 - darkness);
@@ -607,11 +610,11 @@ export function createRenderer(canvas) {
         0,
         width,
         surface,
-        NIGHT_SKIES[atmosphere] ?? NIGHT_SKIES.moonlit,
+        NIGHT_SKIES[nightMood] ?? NIGHT_SKIES.moonlit,
         -camera.y,
         surface,
       );
-      if (atmosphere === "aurora") {
+      if (nightMood === "aurora") {
         // Four world-anchored sky washes in overlay blend mode, behind terrain.
         const colors = [
           ["rgba(116,174,255,.78)", "rgba(116,174,255,0)"], // blue
@@ -619,7 +622,7 @@ export function createRenderer(canvas) {
           ["rgba(107,225,238,.77)", "rgba(107,225,238,0)"], // cyan
           ["rgba(100,255,155,.72)", "rgba(100,255,155,0)"], // soft green
         ];
-        const worldStart = auroraWorldX(0, camera.x, .32);
+        const worldStart = auroraWorldX(-inset, camera.x + inset, .32);
         const spacing = 420;
         const radius = 330;
         const y = 95 - camera.y;
@@ -639,26 +642,26 @@ export function createRenderer(canvas) {
         }
         ctx.restore();
       }
-      const stars = atmosphere === "starry" ? 320
-        : atmosphere === "meteors" ? 160
-        : atmosphere === "deep" ? 36 : 75;
+      const stars = nightMood === "starry" ? 320
+        : nightMood === "meteors" ? 160
+        : nightMood === "deep" ? 36 : 75;
       for (let i = 0; i < stars; i++) {
-        const span = width + 12;
+        const span = viewWidth + 12;
         const offset = noise(i, 312) * span - horizontalOffset * 0.12;
-        const x = (((offset % span) + span) % span) - 6;
+        const x = inset + (((offset % span) + span) % span) - 6;
         const y = noise(i, 313) * (WATER - 35) - camera.y;
-        const bright = atmosphere === "starry" && i % 79 === 0;
-        const twinkle = atmosphere === "starry"
+        const bright = nightMood === "starry" && i % 79 === 0;
+        const twinkle = nightMood === "starry"
           ? reducedMotion ? .88
             : .76 + .24 * Math.sin(time * (1 + noise(i, 314) * 1.5) + noise(i, 315) * Math.PI * 2)
           : 1;
         ctx.globalAlpha = darkness * (1 - rain * .65) * (bright ? 1 : .83) * twinkle;
-        const size = bright || i % (atmosphere === "starry" ? 29 : 9) === 0 ? 2 : 1;
+        const size = bright || i % (nightMood === "starry" ? 29 : 9) === 0 ? 2 : 1;
         rect(x, y, size, size, bright ? "#ffffff" : i % 4 === 0 ? "#eaf4ff" : "#c0d5f0");
       }
-      if (atmosphere === "aurora") {
+      if (nightMood === "aurora") {
         drawAuroraCurtains(camera, time, darkness * (1 - rain * .7), reducedMotion);
-      } else if (atmosphere === "meteors") {
+      } else if (nightMood === "meteors") {
         for (const { x, y, tailX, tailY, alpha, size, brightness } of visibleMeteors(camera, time)) {
           ctx.globalAlpha = darkness * (1 - rain * .7) * alpha * brightness;
           const streak = ctx.createLinearGradient(tailX, tailY, x, y);
@@ -688,11 +691,10 @@ export function createRenderer(canvas) {
       }
     }
 
-    const inset = camera.inset ?? 0;
-    const bodyX = inset + skyBodyX(width - 2 * inset, skyProgress);
+    const bodyX = inset + skyBodyX(viewWidth, skyProgress);
     if (night) {
       const moonY = Math.round(surface + 12 - 159 * altitude);
-      ctx.globalAlpha = darkness * (1 - rain * 0.58) * (atmosphere === "deep" ? .25 : 1);
+      ctx.globalAlpha = darkness * (1 - rain * 0.58) * (nightMood === "deep" ? .25 : 1);
       for (let row = -12; row < 12; row++) {
         const radius = Math.floor(Math.sqrt(144 - row * row));
         rect(
@@ -707,7 +709,7 @@ export function createRenderer(canvas) {
       rect(bodyX + 3, moonY + 3, 4, 3, "#b3c3c5");
     } else {
       const sunY = Math.round(surface + 20 - 178 * altitude);
-      ctx.globalAlpha = (1 - rain * 0.66) * (1 - darkness * .85);
+      ctx.globalAlpha = (1 - rain * 0.66) * (1 - darkness * .85) * clamp(altitude * 8, 0, 1);
       ctx.globalAlpha *= clamp(.65 + sunIntensity * .35, .55, 1.15);
       const glow = ctx.createRadialGradient(bodyX, sunY, 5, bodyX, sunY, 130 * sunIntensity);
       for (const [position, color] of [
@@ -730,16 +732,16 @@ export function createRenderer(canvas) {
       }
     }
 
-    if (!inset) drawSkyBanks(ctx, rect, camera, surface, reducedMotion ? 0 : time, conditions);
-    ctx.globalAlpha = (1 - darkness * 0.65) * (atmosphere === "sunny" ? .25 : atmosphere === "cloudy" ? .95 : .55);
+    const opacity = dayAtmosphere === "sunny" ? .25 : dayAtmosphere === "cloudy" ? .95 : .55;
+    ctx.globalAlpha = (1 - darkness * .65) * (opacity + (.55 - opacity) * darkness);
     for (let i = -2; i < 18; i++) {
-      const span = Math.max(960, width + 260);
+      const span = Math.max(960, viewWidth + 260);
       const raw =
         i * 81 +
         noise(i, 12) * 240 -
         horizontalOffset * 0.085 +
         time * (i % 2 ? 0.8 : 1.6);
-      const x = (((raw % span) + span) % span) - 130;
+      const x = inset + (((raw % span) + span) % span) - 130;
       const y = 44 + noise(i, 19) * 153 - camera.y;
       const length = 32 + Math.floor(noise(i, 18) * 115);
       rect(x, y, length, 2, "#d5beaa5e");
@@ -751,7 +753,7 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.globalAlpha *= 1 - jungleMix;
       for (let x = -5; x < width + 10; x += 4) {
-        const wx = x + horizontalOffset * 0.21;
+        const wx = x - inset + horizontalOffset * 0.21;
         const y =
           surface -
           8 -
@@ -780,10 +782,10 @@ export function createRenderer(canvas) {
   }
 
   function drawJungleParallax(camera, surface, time, darkness, rain, reducedMotion, mix) {
-    const width = camera.width;
+    const { width, inset = 0, viewWidth = width } = camera;
     if (mix <= 0 || surface < -40) return;
 
-    const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
+    const horizontalOffset = camera.x + inset - WEST_EXTENSION * TILE;
     const horizonY = surface - 72;
     const anim = reducedMotion ? 0 : time;
 
@@ -792,7 +794,7 @@ export function createRenderer(canvas) {
 
     // 1. Far misty emerald peaks & distant ziggurat silhouettes (slowest parallax: 0.14)
     for (let x = -4; x < width + 8; x += 4) {
-      const wx = x + horizontalOffset * 0.14;
+      const wx = x - inset + horizontalOffset * 0.14;
       const ridge =
         Math.pow(Math.max(0, Math.sin(wx * 0.0068 + 0.4) * 0.65 + Math.cos(wx * 0.0031 - 0.7) * 0.35), 1.4) * 78 +
         Math.max(0, Math.sin(wx * 0.019) * 18);
@@ -806,7 +808,7 @@ export function createRenderer(canvas) {
 
     // Distant ancient stepped temple spires peeking above the misty ridge
     const templeSpan = 420;
-    const templeShift = horizontalOffset * 0.14;
+    const templeShift = horizontalOffset * 0.14 - inset;
     const firstTemple = Math.floor((templeShift - 80) / templeSpan);
     const lastTemple = Math.ceil((templeShift + width + 80) / templeSpan);
     for (let i = firstTemple; i <= lastTemple; i++) {
@@ -825,7 +827,7 @@ export function createRenderer(canvas) {
 
     // 2. Mid-distance dense rainforest canopy & emergent giant banyan crowns (parallax: 0.25)
     for (let x = -4; x < width + 8; x += 4) {
-      const wx = x + horizontalOffset * 0.25;
+      const wx = x - inset + horizontalOffset * 0.25;
       const domes =
         Math.abs(Math.sin(wx * 0.024 + 0.8)) * 26 +
         Math.abs(Math.cos(wx * 0.052 - 0.3)) * 14 +
@@ -840,10 +842,10 @@ export function createRenderer(canvas) {
 
     // Drifting humid jungle mist ribbon between mid and near canopy
     ctx.save();
-    const mistSpan = Math.max(800, width + 240);
+    const mistSpan = Math.max(800, viewWidth + 240);
     for (let i = 0; i < 8; i++) {
       const raw = i * 165 + noise(i, 712) * 80 - horizontalOffset * 0.31 + anim * (i % 2 ? 7 : -5);
-      const mx = (((raw % mistSpan) + mistSpan) % mistSpan) - 120;
+      const mx = inset + (((raw % mistSpan) + mistSpan) % mistSpan) - 120;
       const my = horizonY - 22 - noise(i, 713) * 34;
       const mw = 64 + Math.floor(noise(i, 714) * 76);
       ctx.globalAlpha *= (1 - darkness * 0.5) * 0.18;
@@ -854,7 +856,7 @@ export function createRenderer(canvas) {
 
     // 3. Closer rainforest giant trees, palms & swaying hanging vines (parallax: 0.40)
     const treeSpan = 138;
-    const treeShift = horizontalOffset * 0.4;
+    const treeShift = horizontalOffset * 0.4 - inset;
     const firstTree = Math.floor((treeShift - 60) / treeSpan);
     const lastTree = Math.ceil((treeShift + width + 60) / treeSpan);
     for (let i = firstTree; i <= lastTree; i++) {
@@ -2927,7 +2929,7 @@ export function createRenderer(canvas) {
         const alpha = lightPixels.data[pixel + 3];
         if (prior !== alpha) lightUploaded = false;
         if (alpha) hasDarkness = true;
-        if (!color.strength && (economy || overview)) {
+        if (!color.strength && overview) {
           colorLightPixels.data[pixel + 3] = 0;
           continue;
         }
@@ -2936,7 +2938,7 @@ export function createRenderer(canvas) {
         colorLightPixels.data[pixel + 1] = lightOverlayChannel(color.g);
         colorLightPixels.data[pixel + 2] = lightOverlayChannel(color.b);
         colorLightPixels.data[pixel + 3] = Math.round(color.strength * 135);
-        if (!overview && !economy) atmosphere.grade(colorLightPixels.data, pixel);
+        if (!overview) atmosphere.grade(colorLightPixels.data, pixel);
         if (colorLightPixels.data[pixel + 3]) {
           colorLeft = Math.min(colorLeft, x);
           colorRight = Math.max(colorRight, x + 1);
@@ -3097,16 +3099,26 @@ export function createRenderer(canvas) {
     // Release the entire scene from its storm grade and darkness during a flash.
     const gradeStrength = 1 - clamp(flash, 0, 1) * .46;
     if (gradeStrength <= 0) return;
-    const first = Math.floor(camera.x / TILE);
-    const last = Math.ceil((camera.x + camera.width) / TILE);
-    const nightAlpha = nightShadeAlpha(conditions) * gradeStrength;
+    // Include fractional screen shake in the projection before snapping. Adjacent
+    // translucent fills must meet on a physical pixel, even during a hit.
     const scaleX = canvas.width / camera.width;
+    const scaleY = canvas.height / camera.height;
+    const transform = ctx.getTransform?.();
+    const originX = Math.round(camera.x) - (transform?.e ?? 0) / scaleX;
+    const originY = Math.round(camera.y) - (transform?.f ?? 0) / scaleY;
+    const first = Math.floor(originX / TILE);
+    const last = Math.ceil((originX + camera.width) / TILE);
+    const nightAlpha = nightShadeAlpha(conditions) * gradeStrength;
     const snapX = (x) => Math.round(x * scaleX) / scaleX;
     // Grade open sky, surface terrain, and water while fading out at the underground wall boundary
     // so deep caves and caveStructureLight stay consistent across day, night, storm, and thunder.
-    const fadeAt = (tx) => Math.round(firstCaveRows[clamp(tx, 0, COLS - 1)] * TILE - camera.y);
+    const fadeAt = (tx) => {
+      const top = firstCaveRows[clamp(tx, 0, COLS - 1)] * TILE - originY;
+      return Math.round(top * scaleY) / scaleY;
+    };
     let lastMix, tint;
     ctx.save();
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     for (let tx = first; tx <= last; tx++) {
       const fadeTop = fadeAt(tx);
       const fadeBottom = fadeTop + TILE * 2;
@@ -3118,8 +3130,8 @@ export function createRenderer(canvas) {
       while (aligned && tx < last && fadeAt(tx + 1) === fadeTop && jungleMixAt((tx + 1.5) * TILE) === mix) tx++;
       const eastTop = (fadeAt(tx + 1) + fadeTop) / 2;
       if (Math.max(westTop, fadeTop, eastTop) + TILE * 2 <= 0) continue;
-      const left = snapX(Math.round(firstColumn * TILE - camera.x));
-      const right = snapX(Math.round((tx + 1) * TILE - camera.x));
+      const left = snapX(firstColumn * TILE - originX);
+      const right = snapX((tx + 1) * TILE - originX);
       const width = right - left;
       if (width <= 0) continue;
       if (mix !== lastMix) {
@@ -3136,8 +3148,9 @@ export function createRenderer(canvas) {
         if (east) fillAtmosphereSeam(left + width - east, east, fadeTop, eastTop, camera.height, r, g, b, alpha);
       };
       if (tint.alpha > 0) {
-        ctx.globalCompositeOperation = economy ? "source-over" : "overlay";
-        band(tint.r, tint.g, tint.b, tint.alpha * gradeStrength * (economy ? .46 : 1));
+        // Keep the same blend as the lightmap when adaptive buffering kicks in.
+        ctx.globalCompositeOperation = "overlay";
+        band(tint.r, tint.g, tint.b, tint.alpha * gradeStrength);
       }
       if (nightAlpha > 0) {
         ctx.globalCompositeOperation = "source-over";
@@ -3151,10 +3164,10 @@ export function createRenderer(canvas) {
   // Sparkles belong to the sky layer, before ocean, terrain and characters:
   // they must never be painted over solid blocks or foreground scenery.
   function starlight(camera, surface, time, conditions, reducedMotion) {
-    if (conditions.atmosphere !== "starry" || conditions.darkness <= 0 || surface <= 0) return;
-    const { width, height } = camera;
-    const span = width + 12;
-    const horizontalOffset = camera.x - WEST_EXTENSION * TILE;
+    if ((conditions.nightAtmosphere ?? conditions.atmosphere) !== "starry" || conditions.darkness <= 0 || surface <= 0) return;
+    const { width, height, inset = 0, viewWidth = width } = camera;
+    const span = viewWidth + 12;
+    const horizontalOffset = camera.x + inset - WEST_EXTENSION * TILE;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, width, Math.min(surface, height));
@@ -3162,7 +3175,7 @@ export function createRenderer(canvas) {
     ctx.globalCompositeOperation = "screen";
     for (let i = 0; i < 320; i += 79) {
       const offset = noise(i, 312) * span - horizontalOffset * .12;
-      const x = (((offset % span) + span) % span) - 6;
+      const x = inset + (((offset % span) + span) % span) - 6;
       const y = noise(i, 313) * (WATER - 35) - camera.y;
       if (y < -14 || y > Math.min(surface, height) + 14) continue;
       const pulse = reducedMotion ? .83
@@ -3187,7 +3200,7 @@ export function createRenderer(canvas) {
   // Aurora illumination is composited after night shading, reaching nearby
   // surface terrain and the player without brightening deep underground caves.
   function auroraLight(camera, surface, time, conditions) {
-    if (conditions.atmosphere !== "aurora" || conditions.darkness <= 0 || surface < -60) return;
+    if ((conditions.nightAtmosphere ?? conditions.atmosphere) !== "aurora" || conditions.darkness <= 0 || surface < -60) return;
     const { width, height } = camera;
     const reach = Math.min(height, surface + 135);
     if (reach <= 0) return;
@@ -3442,7 +3455,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers, weatherTime) {
     const { left, right, top, bottom, materials } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple && !overview) {
@@ -3466,7 +3479,7 @@ export function createRenderer(canvas) {
       const base = aligned ? terrainBase : (shakeTerrain ??= createTerrainCache(canvas, paintTerrain));
       wallCached = base(ctx, world, bounds);
     }
-    const recordTile = !economy && castShadow && atmosphere.begin(world, bounds);
+    const recordTile = castShadow && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
         const material = materials[(x - left) * (bottom - top) + y - top];
@@ -3543,7 +3556,7 @@ export function createRenderer(canvas) {
       }
     }
 
-    if (recordTile) atmosphere.backdrop(ctx, world, bounds, reducedMotion ? 0 : time, conditions);
+    if (recordTile) atmosphere.backdrop(ctx, world, bounds, weatherTime, conditions);
     if (!inTemple && !overview) {
       desertInterior(ctx, camera, reducedMotion ? 0 : time, world);
       drawMarbleRoad(ctx, camera, world);
@@ -5992,10 +6005,21 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const overview = scale <= 0.25;
     economy = renderLoad > 1;
     let reflection;
-    const buffered = renderLoad > 0 && outside && scale >= .6 && scale <= 1.5;
+    const layered = outside && scale >= .6 && scale <= 1.5;
+    const buffered = renderLoad > 0 && layered;
     // Refresh by animation time, staggered by half a period. Panning is
     // applied every frame, including on slower displays.
-    const sceneryTime = (worldTime ?? time) * (economy ? 10 : 15);
+    const clock = worldTime ?? time;
+    // Weather animation must resume with the save, not restart with the tab.
+    const weatherTime = reducedMotion ? 0 : clock;
+    const sceneryTime = clock * (economy ? 10 : 15);
+    // A preset or seed can change at a fixed clock (including while paused).
+    // Leave continuously animated auto weather on the staggered refresh schedule.
+    const weatherKey = buffered && [
+      weatherSeed, reducedMotion, conditions.atmosphere, conditions.dayAtmosphere,
+      conditions.nightAtmosphere, conditions.night, conditions.rain > 0,
+      conditions.nightAtmosphere ? "auto" : conditions.skyProgress,
+    ].join(":");
     const ink = player.inkSplats;
     const budget = economy && buffered ? {
       busy: ink?.length > 1 && Math.floor(ink[0].time * 16) !== inkStamp,
@@ -6043,20 +6067,22 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (buffered && skySurface > 0) {
         reflection = skyLayer(ctx, world, camera, skySurface, null, Math.floor(sceneryTime),
           (brush, view, horizon) => paintLayer(brush, () => {
-            sky(view, horizon, time, conditions, reducedMotion);
+            sky(view, horizon, weatherTime, conditions, reducedMotion);
             // The wrap width and camera must match the buffered stars.
-            starlight(view, horizon, time, conditions, reducedMotion);
-          }), budget);
+            starlight(view, horizon, weatherTime, conditions, reducedMotion);
+          }), budget, weatherKey);
         // Near clouds move one pixel per camera pixel. Keeping them in the
         // distant sky makes them jump on every refresh while running.
         cloudLayer(ctx, world, camera, skySurface, null, Math.floor(sceneryTime + .25),
           (brush, view, horizon) => paintLayer(brush, () =>
-            drawSkyBanks(brush, rect, view, horizon, reducedMotion ? 0 : time, conditions)), budget);
-      } else sky(camera, skySurface, time, conditions, reducedMotion);
+            drawSkyBanks(brush, rect, view, horizon, weatherTime, conditions)), budget, weatherKey);
+      } else if (skySurface > 0) {
+        sky(camera, skySurface, weatherTime, conditions, reducedMotion);
+        starlight(camera, skySurface, weatherTime, conditions, reducedMotion);
+        drawSkyBanks(ctx, rect, camera, skySurface, weatherTime, conditions);
+      }
       if (outside && !overview) drawFarIsland(ctx, rect, camera.width, surface,
         (camera.x + camera.width / 2) / TILE - WEST_EXTENSION, reducedMotion ? 0 : worldTime ?? time, conditions);
-      // Keep star halos behind every world layer so they cannot shine through blocks.
-      if (!reflection) starlight(camera, skySurface, time, conditions, reducedMotion);
       if (outside) desertHorizon(ctx,camera,conditions.darkness);
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
@@ -6102,14 +6128,14 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         ctx.restore();
       } else {
         const sighting = reducedMotion || overview ? 0 : worldTime ?? time;
-        if (buffered && backdrop) {
+        if (layered && backdrop) {
           // Stagger these two repaints rather than paying for both together.
-          seaLayer(ctx, world, camera, surface, backdrop, Math.floor(sceneryTime + .5),
+          seaLayer(ctx, world, camera, surface, backdrop, buffered ? Math.floor(sceneryTime + .5) : null,
             (brush, view, horizon) => paintLayer(brush, () => {
               const full = new Path2D();
               full.rect(0, Math.max(0, horizon), view.width, view.height);
               ocean(view, horizon, time, conditions, full, sighting);
-            }), budget);
+            }), budget, weatherKey);
         } else ocean(camera, surface, time, conditions, backdrop, sighting);
       }
     }
@@ -6136,7 +6162,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       drawCityLifts(ctx, camera, player, peers);
     } else {
       const bend = plantMotion(world, camera, player, peers, time, conditions, still);
-      terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers);
+      terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers, weatherTime);
       if (!still) drawMotes(rect, world, camera, player, time, conditions);
       if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
       groundEffects(rect, world, player, time, miningSwing, still);
@@ -6404,10 +6430,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     oceanEffects({ world, player, camera, surface, water, time, elapsed: elapsed ?? time, conditions, shake,
       reducedMotion, playerArrows, reflection, economy, enabled: !overview && outside });
     if (outside) {
-      rain(world, camera, surface, time, conditions);
-      shadeAtmosphere(camera, conditions, time,
+      rain(world, camera, surface, weatherTime, conditions);
+      shadeAtmosphere(camera, conditions, weatherTime,
         (lightning?.flash ?? 0) + (distantThunder?.flash ?? 0) * .3, aligned);
-      auroraLight(camera, surface, time, conditions);
+      auroraLight(camera, surface, weatherTime, conditions);
       drawDistantThunder(camera, distantThunder, activeDistantAnchor);
       drawStormStrikeTelegraph(camera, stormStrike, time, reducedMotion);
       drawStormLightning(camera, lightning, activeLightningAnchor, weatherSeed);

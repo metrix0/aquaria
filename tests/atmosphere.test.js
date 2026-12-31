@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { atmosphereTint, auroraWorldX, auroraBloomWorldX, hasBackgroundWall, nightShadeAlpha } from '../src/world/atmosphere.js';
-import { WEATHER_MODES, worldConditions } from '../src/environment.js';
+import { DAY_CYCLE_SECONDS, WEATHER_MODES, worldConditions } from '../src/environment.js';
 import { lightningAt, lightningAnchor, distantThunderAt, stormBurstAt, rollsSurfaceStrike, playerSurfaceTileY, LIGHTNING_NEAR_RADIUS, SURFACE_WARNING_SECONDS } from '../src/lightning.js';
 import { createGame, stepGame } from '../src/gameplay/simulation.js';
 import { MAX_HEALTH, playerStatusEffects } from '../src/gameplay/player.js';
@@ -51,6 +51,26 @@ test('night uses stronger raw darkening, with distinct intensities', () => {
   assert.ok(nightShadeAlpha(storm) < .80);
   const dusk = worldConditions(360, 42, 'dusk');
   assert.ok(nightShadeAlpha(dusk) < nightShadeAlpha(moonlit) / 3);
+});
+
+test('twilight blends the seeded sky and shade without changing the gameplay clock', () => {
+  const sunset = 12 * 60;
+  for (let seed = 0; seed < 64; seed++) {
+    const dusk = worldConditions(sunset - .001, seed);
+    const night = worldConditions(sunset, seed);
+    assert.equal(dusk.night, false);
+    assert.equal(dusk.atmosphere, dusk.dayAtmosphere);
+    assert.equal(night.night, true);
+    assert.equal(dusk.nightAtmosphere, night.atmosphere);
+    assert.ok(Math.abs(nightShadeAlpha(dusk) - nightShadeAlpha(night)) < .0001, `dusk seed ${seed}`);
+
+    const dawn = atmosphereTint(worldConditions(DAY_CYCLE_SECONDS - .001, seed));
+    const morning = atmosphereTint(worldConditions(DAY_CYCLE_SECONDS, seed));
+    for (const channel of ['r', 'g', 'b']) {
+      assert.ok(Math.abs(dawn[channel] - morning[channel]) <= 1, `dawn seed ${seed} ${channel}`);
+    }
+    assert.ok(Math.abs(dawn.alpha - morning.alpha) < .0001);
+  }
 });
 
 test('all weather presets produce a grade without losing biome transitions', () => {

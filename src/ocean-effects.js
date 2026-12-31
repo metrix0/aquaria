@@ -204,7 +204,10 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
     ctx.scale(1, -1);
     const phase = Math.round(camera.x) - WEST_EXTENSION * TILE;
     const bodyX = skyBodyX(width, conditions.skyProgress);
-    const sparkle = (conditions.night ? .42 : .68) * (1 - conditions.rain) * (conditions.sunIntensity ?? 1);
+    // The reflection disappears below the horizon before the sun and moon swap sides.
+    const altitude = Math.sin(Math.PI * (conditions.skyProgress ?? .5));
+    const sparkle = (conditions.night ? .42 : .68) * (1 - conditions.rain) *
+      (conditions.sunIntensity ?? 1) * clamp(altitude * 8, 0, 1);
     ctx.fillStyle = conditions.night ? "#cceaff" : "#fff1b9";
     for (let d = 0; d < reflected; d += 2) {
       const wave = oceanWave(phase + d * 11, time);

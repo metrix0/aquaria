@@ -36,7 +36,9 @@ export function atmosphereTint(conditions, swampBlend = 0, time = 0) {
   const swamp = clamp(swampBlend, 0, 1) * (.10 + rain * .035);
   const total = warmth + cool + swamp;
   if (total <= 0) return { r: 0, g: 0, b: 0, alpha: 0 };
-  const roseMix = .5 + .5 * Math.sin(time * .16 + (conditions.skyProgress ?? .5) * 2);
+  // The daylight visible at dawn belongs to the rising sun, not the setting moon.
+  const dayProgress = conditions.night ? 0 : (conditions.skyProgress ?? .5);
+  const roseMix = .5 + .5 * Math.sin(time * .16 + dayProgress * 2);
   const pink = mood === 'rose';
   const overcast = mood === 'cloudy';
   const warmR = overcast ? 110 : pink ? 251 + roseMix * 4 : 255;
@@ -54,7 +56,7 @@ export function atmosphereTint(conditions, swampBlend = 0, time = 0) {
 export function nightShadeAlpha(conditions) {
   const darkness = clamp(conditions.darkness ?? 0, 0, 1);
   const rain = clamp(conditions.rain ?? 0, 0, 1);
-  const mode = conditions.atmosphere;
+  const mode = conditions.nightAtmosphere ?? conditions.atmosphere;
   const strength = mode === 'moonlit' ? .47
     : mode === 'starry' ? .56
     : mode === 'deep' ? .70
