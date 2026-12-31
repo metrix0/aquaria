@@ -29,6 +29,11 @@ try {
       localStorage.setItem('aquaria.slot.private','{}');
       localStorage.setItem('aquaria.world.guest', JSON.stringify({id:'guest',name:'Guest world'}));
       localStorage.setItem('aquaria.slot.guest','{}');
+      for (let i = 0; i < 12; i++) {
+        const id = 'other-' + i;
+        localStorage.setItem('aquaria.world.' + id, JSON.stringify({id, name: 'Island ' + i}));
+        localStorage.setItem('aquaria.slot.' + id, '{}');
+      }
     });
     await page.reload();
     await page.getByText(address,{exact:true}).waitFor();
@@ -54,6 +59,18 @@ try {
     await page.getByRole('button',{name:/^Guest world/}).waitFor();
     assert.equal(await page.getByRole('button',{name:/^Private world/}).count(),0);
     assert.equal(await page.evaluate(() => localStorage.getItem('aquaria.slot.private')),'{}');
+    const signIn = page.locator('#world-panel').getByRole('button', { name: 'Sign in', exact: true });
+    assert.ok(await signIn.evaluate(button => {
+      const bounds = button.getBoundingClientRect();
+      const hint = document.querySelector('#load-sign-in-hint').getBoundingClientRect();
+      const list = document.querySelector('#world-list');
+      return bounds.height >= 44 && button.offsetWidth === document.querySelector('#new-game').offsetWidth &&
+        hint.bottom < bounds.bottom - 4 && list.scrollHeight > list.clientHeight &&
+        getComputedStyle(button).borderStyle === 'solid';
+    }));
+    await signIn.click();
+    await page.locator('#account-email').waitFor();
+    assert.equal(await page.locator('#account-title').innerText(), 'Sign in');
 
     // Keep the cloud response pending until the player can see and use the dialog.
     await page.evaluate(() => {
@@ -73,7 +90,7 @@ try {
       client.from = () => ({ select: () => ({ eq: () => response }) });
     });
     await page.locator('#load-game').click();
-    await page.getByText('Checking for cloud saves…').waitFor();
+    await page.getByText('Loading your worlds…').waitFor();
     const bounds = async () => page.locator('#world-panel').evaluate(async panel => {
       await Promise.all(panel.getAnimations().map(animation => animation.finished));
       return [panel, ...panel.querySelectorAll('h2, #new-game')].map(el => el.getBoundingClientRect().toJSON());

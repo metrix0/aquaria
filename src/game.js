@@ -23,6 +23,7 @@ import { lootCatalog } from './loot-catalog.js';
 import { bindAudioControls } from './audio/controls.js';
 import { deselectWorld, eliminated, loseRoom, loseWorld, lostWorld, record, roomKey, roomLost, syncWorlds } from './world-library.js';
 import { session } from './play-session.js';
+import { bindPauseSave } from './pause-save.js';
 import { ringBelfry, stepBelfry } from './gameplay/leviathan-belfry.js';
 import { skyCamera } from './sky-camera.js';
 import { nearestDowned } from './gameplay/revival.js';
@@ -145,12 +146,18 @@ function storeProgress() {
     finishGame();
     return;
   }
-  if (!game.dirty || (worldId && save === soloSave && lostWorld(worldId))) return;
+  if (worldId && save === soloSave && lostWorld(worldId)) return;
   if (room && !hosting && eliminated(room.id)) return;
+  if (!game.dirty) return true;
   save.write(game);
   if (!game.dirty && worldId && save === soloSave) {
-    record(worldId, { modified: Date.now(), ...(worldId === 'legacy' ? {name:'Original world'} : {}) });
+    try {
+      record(worldId, { modified: Date.now(), ...(worldId === 'legacy' ? {name:'Original world'} : {}) });
+    } catch {
+      game.dirty = true; // Retry if the browser saved the snapshot but not its metadata.
+    }
   }
+  return !game.dirty;
 }
 
 function disconnectRoom() {
@@ -516,6 +523,18 @@ function restart() {
   if (game.dirty) ui.notify('World reset for this session. The browser could not save it.');
 }
 
+const pauseSave = bindPauseSave({
+  accountWorld: () => available && save === soloSave && worldId,
+  saveLocal(manual) {
+    if (!save || finished || game.player.downed) return false;
+    // A personal world was already flushed when the menu opened. Do not give
+    // an unchanged snapshot a newer timestamp than a save from another tab.
+    if (manual && (!worldId || save !== soloSave)) game.dirty = true;
+    return storeProgress();
+  },
+  checkWorld,
+});
+
 const ui = createUI({
   beforePanel(id, source) {
     input.clear();
@@ -539,7 +558,8 @@ const ui = createUI({
       ui.select(selected);
     }
     if (id === 'customize-panel') ui.updateCustomize(game);
-    storeProgress();
+    if (id === 'pause-panel') void pauseSave();
+    else storeProgress();
   },
   dismissCraftHint() {
     if (game.progress.craftHintDismissed) return;
@@ -1357,7 +1377,9 @@ async function checkWorld() {
 window.addEventListener('storage', checkWorld);
 window.addEventListener('pageshow', checkWorld);
 if (worldId) setInterval(() => {
-  if (save === soloSave) void syncWorlds().then(checkWorld).catch(() => {});
+  if (save !== soloSave) return;
+  if (available && ui.activePanel() === 'pause-panel') void pauseSave({ background: true });
+  else void syncWorlds().then(checkWorld).catch(() => {});
 }, 15000);
 document.querySelector('#pause-room').onclick = () => { ui.close('pause-panel'); ui.open('room-panel'); };
 document.querySelector('#pause-account').onclick = document.querySelector('#life-menu').onclick = async () => {

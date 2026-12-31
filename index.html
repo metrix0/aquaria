@@ -435,14 +435,25 @@
     <div id="life-game-over" hidden><div><p>THE LAST HEART</p><h2>Lost to the depths</h2><p id="life-outcome">Your last heart shattered. This world is lost.</p><button id="life-menu" class="primary">Main Menu</button></div></div>
     <dialog id="pause-panel" aria-labelledby="pause-title">
       <div class="pause-heading">
-        <div><h2 id="pause-title">Game paused</h2><p>Your progress is saved in this browser.</p></div>
+        <div>
+          <h2 id="pause-title">Game paused</h2>
+          <p id="pause-save-status" role="status"></p>
+        </div>
+        <button type="button" id="pause-customize" hidden aria-label="Customize character" title="Customize character" aria-haspopup="dialog" aria-controls="customize-panel">
+          <svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="10" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h3m3 5 6-6 2 2-6 6-3 1Z"/>
+          </svg>
+        </button>
         <button type="button" class="pause-close" data-close aria-label="Close pause menu"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button>
       </div>
       <div class="pause-layout">
         <div class="pause-navigation">
           <nav class="pause-actions" aria-label="Game actions">
             <button type="button" id="resume" class="primary" autofocus><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#play"/></svg>Resume game</button>
-            <button type="button" id="pause-customize" hidden aria-haspopup="dialog" aria-controls="customize-panel"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg>Customize character</span><svg class="ui-icon pause-chevron" aria-hidden="true"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
+            <button type="button" id="pause-save" aria-describedby="pause-save-status">
+              <span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M7 21v-8h10v8 M8 3v5h7V3"/></svg>Save game</span>
+              <svg class="ui-icon pause-chevron" aria-hidden="true" hidden><use href="/assets/ui/lucide.svg#chevron-right"/></svg>
+            </button>
             <button type="button" id="pause-room"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#users-round"/></svg>Multiplayer</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
             <button type="button" id="pause-account"><span class="pause-action-label"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#house"/></svg>Main menu</span><svg class="ui-icon pause-chevron" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#chevron-right"/></svg></button>
           </nav>
@@ -464,6 +475,14 @@
           </div>
         </details>
       </div>
+      <form id="pause-save-form" hidden>
+        <p>Sign in to play your worlds on any device.</p>
+        <label for="pause-email">Email address</label>
+        <input id="pause-email" type="email" required autocomplete="email" placeholder="you@example.com">
+        <button type="submit" class="primary">Send sign-in link</button>
+        <p id="pause-email-status" role="status"></p>
+        <button type="button" id="pause-save-back">Back to pause menu</button>
+      </form>
       <div class="pause-footer"><span class="pause-key-hint"><kbd>Esc</kbd> to close</span><p id="version"></p></div>
     </dialog>
     <dialog id="bug-report-panel" aria-labelledby="bug-report-title">

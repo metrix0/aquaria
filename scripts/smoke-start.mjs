@@ -128,7 +128,7 @@ try {
     await page.waitForURL(base + '/play', { timeout: 15000 });
     await page.locator('#scene').waitFor();
     await page.locator('#hotbar-slots .slot').first().waitFor();
-    assert.equal(await page.locator('footer').isVisible(), false, device.name + ': player footer hidden');
+    assert.equal(await page.locator('.bottom > footer').isVisible(), false, device.name + ': player footer hidden');
     const veil = page.locator('#island-arrival-veil');
     await veil.waitFor({ state: 'attached', timeout: 7000 });
     assert.equal(await veil.locator('.landfall-light').count(), 1);
@@ -177,10 +177,10 @@ try {
     await page.locator('#hotbar-slots .slot').first().waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('aquaria.active')), customId);
     assert.deepEqual(await page.evaluate(id => JSON.parse(localStorage.getItem('aquaria.slot.' + id)).appearance, customId), appearance);
-    assert.equal(await page.locator('footer').isVisible(), false, device.name + ': player footer hidden');
+    assert.equal(await page.locator('.bottom > footer').isVisible(), false, device.name + ': player footer hidden');
     await page.goto(base + '/');
     await page.locator('#hotbar-slots .slot').first().waitFor();
-    assert.equal(await page.locator('footer').isVisible(), false, device.name + ': active world resumes without developer footer');
+    assert.equal(await page.locator('.bottom > footer').isVisible(), false, device.name + ': active world resumes without developer footer');
     await page.keyboard.press('t');
     assert.equal(await page.locator('#teleport-panel').isVisible(), false);
     await page.keyboard.press('c');
@@ -189,7 +189,7 @@ try {
     const active = await page.evaluate(() => sessionStorage.getItem('aquaria.active'));
     await page.goto(base + '/dev');
     await page.locator('#hotbar-slots .slot').first().waitFor();
-    assert.equal(await page.locator('footer').isVisible(), true, device.name + ': developer footer visible');
+    assert.equal(await page.locator('.bottom > footer').isVisible(), true, device.name + ': developer footer visible');
     await page.keyboard.press('t');
     await page.locator('#teleport-panel[open]').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('aquaria.active')), active);
@@ -204,7 +204,7 @@ try {
     await activate(page.locator('#enter-world'));
     await page.waitForURL(base + '/play');
     await page.locator('#room-panel[open]').waitFor();
-    assert.equal(await page.locator('footer').isVisible(), false, device.name + ': multiplayer footer hidden');
+    assert.equal(await page.locator('.bottom > footer').isVisible(), false, device.name + ': multiplayer footer hidden');
     assert.deepEqual(errors, [], device.name + ': browser exceptions');
     console.log(device.name + ': quick play, customize, reload, continue, load game and host passed');
     await context.close();

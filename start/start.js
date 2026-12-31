@@ -5,7 +5,7 @@ import { START_WORLD_TIME } from '../src/environment.js';
 import { TILE, WATER_ROW, WEST_EXTENSION } from '../src/world/generation.js';
 import { audio } from '../src/audio/engine.js';
 import { bindAudioControls } from '../src/audio/controls.js';
-import { account, pendingLosses, worlds, record, saveKey, selectWorld, syncWorlds } from '../src/world-library.js';
+import { account, pendingLosses, worlds, record, saveKey, selectWorld, sendSignInLink, syncWorlds } from '../src/world-library.js';
 import { config } from '../src/config.js';
 import { normalizeAppearance } from '../src/content.js';
 import { createCharacterEditor } from '../src/character-editor.js';
@@ -338,7 +338,7 @@ async function loadWorlds(session) {
     status('world-status', 'Could not read saved worlds. Check your browser storage.');
     return;
   }
-  status('world-status', session ? 'Checking for cloud saves…' : '');
+  status('world-status', session ? 'Loading your worlds…' : '');
   if (!session) return;
   try {
     await syncWorlds();
@@ -347,7 +347,7 @@ async function loadWorlds(session) {
     renderWorlds(session);
     status('world-status');
   } catch {
-    if (request === listRequest) status('world-status', 'Cloud unavailable. Local saves only.');
+    if (request === listRequest) status('world-status', 'Showing saves on this device only.');
   }
 }
 
@@ -386,21 +386,21 @@ async function choose(action) {
   if (action === 'load-game') return loadWorlds(session);
   const options = action === 'game-options';
   byId('start-settings').hidden = !options;
-  byId('account-title').textContent = options ? 'Settings' : 'Save across devices';
+  byId('account-title').textContent = options ? 'Settings' : 'Sign in';
   byId('account-description').textContent = session ? 'Signed in as ' + session.user.email
-    : canSignIn ? 'Sign in to sync worlds. Guest saves stay in this browser.' : 'Saves stay in this browser.';
+    : canSignIn ? 'Sign in to play on any device. Guest saves stay in this browser.' : 'Saves stay in this browser.';
   form.hidden = !canSignIn || Boolean(session);
   send.textContent = 'Send sign-in link';
   status('auth-status');
   gate.showModal();
   if (!session) return;
-  status('auth-status', 'Syncing your worlds…');
+  status('auth-status', 'Updating your worlds…');
   try {
     await syncWorlds();
     renderContinue();
-    if (gate.open && mode === action) status('auth-status', 'Your worlds are synced.');
+    if (gate.open && mode === action) status('auth-status', 'Your worlds are up to date.');
   } catch {
-    if (gate.open && mode === action) status('auth-status', 'Could not sync your worlds. Reopen Settings to retry.');
+    if (gate.open && mode === action) status('auth-status', 'Could not update your worlds. Reopen Settings to try again.');
   }
 }
 
@@ -432,11 +432,7 @@ form.addEventListener('submit', async (event) => {
   send.disabled = true;
   status('auth-status', 'Sending your sign-in link…');
   try {
-    const redirect = new URL('/start/', location.origin);
-    redirect.searchParams.set('continue', action === 'sign-in' ? 'load-game' : action);
-    const { error } = await (await account()).auth.signInWithOtp({
-      email: address, options: { emailRedirectTo: redirect.href },
-    });
+    const { error } = await sendSignInLink(address, action === 'sign-in' ? 'load-game' : action);
     if (gate.open && mode === action) {
       status('auth-status', error?.message || 'Link sent to ' + address + '. Open it to sign in and continue.');
       if (!error) send.textContent = 'Resend sign-in link';

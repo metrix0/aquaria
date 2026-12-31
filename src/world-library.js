@@ -75,6 +75,13 @@ export function pendingLosses(owner) {
 }
 
 export const account = () => getClient(config);
+
+export async function sendSignInLink(email, action = 'load-game') {
+  const redirect = new URL('/start/', location.origin);
+  redirect.searchParams.set('continue', action);
+  return (await account()).auth.signInWithOtp({ email, options: { emailRedirectTo: redirect.href } });
+}
+
 let syncing;
 export function syncWorlds() {
   if (!config.url) return Promise.resolve();
@@ -82,14 +89,31 @@ export function syncWorlds() {
   return syncing;
 }
 
+// A background pass may already have read the previous snapshot. Only
+// confirm the revision saved by this pause, even if another tab is playing.
+export async function syncSavedWorld(id) {
+  const { modified } = worldInfo(id);
+  if (syncing) await syncing.catch(() => {});
+  const result = await syncWorlds();
+  if (!result) return 'device';
+  const current = worldInfo(id);
+  if (current.modified !== modified || result.versions.get(id) > modified) return 'changed';
+  if (!modified || current.owner !== result.owner ||
+      result.versions.get(id) !== modified) throw new Error('World save was not confirmed.');
+  return 'account';
+}
+
 async function sync() {
   const client = await account();
-  const user = (await client.auth.getSession()).data.session?.user;
+  const session = await client.auth.getSession();
+  if (session.error) throw session.error;
+  const user = session.data.session?.user;
   if (!user) return;
   const table = client.from('aquaria_saved_worlds');
   const {data, error} = await table.select('*').eq('owner', user.id);
   if (error) throw error;
   const remote = new Map(data.map(row => [row.id, row]));
+  const versions = new Map();
   for (const row of data) {
     const local = worldInfo(row.id);
     if (local.owner && local.owner !== user.id) {
@@ -103,15 +127,31 @@ async function sync() {
     const snapshot = localStorage.getItem(saveKey(world.id));
     if (!snapshot || lostWorld(world.id)) continue;
     const upstream = remote.get(world.id);
-    if (upstream && upstream.modified >= (world.modified || 0)) continue;
+    if (upstream && upstream.modified >= (world.modified || 0)) {
+      if (!exhausted(upstream.snapshot)) versions.set(world.id, upstream.modified);
+      continue;
+    }
     // Another device may have retired the slot since our SELECT. Never replace
     // an unseen row or a snapshot that changed while this upload was in flight.
     const values = { name: world.name, modified: world.modified || 1, snapshot: JSON.parse(snapshot) };
     const result = upstream
-      ? await table.update(values).eq('owner', user.id).eq('id', world.id)
+      ? await table.update(values, { count: 'exact' }).eq('owner', user.id).eq('id', world.id)
           .eq('modified', upstream.modified).is('snapshot->>deleted', null)
-      : await table.upsert({ owner: user.id, id: world.id, ...values }, { ignoreDuplicates: true });
+      : await table.upsert({ owner: user.id, id: world.id, ...values }, { ignoreDuplicates: true, count: 'exact' });
     if (result.error) throw result.error;
+    if (result.count !== 1) {
+      // The tab that opened the sign-in link may have saved the same revision.
+      // Read it back without retrying a write over a changed or deleted world.
+      const check = await table.select('modified').eq('owner', user.id).eq('id', world.id)
+        .is('snapshot->>deleted', null);
+      if (check.error) throw check.error;
+      const latest = check.data?.[0]?.modified;
+      if (latest !== values.modified) {
+        if (latest) versions.set(world.id, latest);
+        continue;
+      }
+    }
+    versions.set(world.id, values.modified);
     if (lostWorld(world.id)) loseWorld(world.id, user.id);
     else record(world.id, { owner: user.id });
     remote.delete(world.id);
@@ -134,4 +174,5 @@ async function sync() {
     localStorage.setItem(saveKey(row.id), JSON.stringify(row.snapshot));
     record(row.id,{name:row.name,modified:row.modified,owner:user.id});
   }
+  return { owner: user.id, versions };
 }

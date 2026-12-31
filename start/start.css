@@ -215,8 +215,6 @@ button:disabled { cursor: wait; opacity: .65; }
   margin: 0; padding: 8px 16px; text-align: center; border-radius: 4px;
   background: #041825f5; pointer-events: none;
 }
-.world-row small { color: var(--soft); font-size: 13px; }
-#load-sign-in { display: block; margin-top: 10px; color: var(--aqua); padding: 0; }
 
 dialog {
   color: inherit;
@@ -274,8 +272,12 @@ input::placeholder { color: #9ab0b2; }
 #skip { width: 100%; margin-top: 11px; }
 .panel-status, .small-panel .panel-status { margin: 12px 0 0; font-size: 14px; color: var(--gold); }
 .world-panel { width: min(550px, calc(100% - 32px)); }
-.world-list { display: grid; gap: 8px; margin-top: 20px; color: var(--soft); }
-/* Keep the heading and New Game anchored while cloud saves arrive. */
+.world-panel:not(.cloud-saves)[open] { display: flex; flex-direction: column; }
+.world-list {
+  display: grid; grid-auto-rows: max-content; gap: 8px; align-content: start; overflow-y: auto;
+  margin: 14px -6px -6px; padding: 6px; color: var(--soft);
+}
+/* Keep the heading and New Game anchored while saved worlds arrive. */
 .world-panel.cloud-saves[open] {
   display: grid;
   height: min(405px, 100svh - 32px);
@@ -285,11 +287,8 @@ input::placeholder { color: #9ab0b2; }
 .cloud-saves #new-game { grid-row: 4; }
 .cloud-saves .world-list {
   grid-row: 3;
-  align-content: start;
-  overflow-y: auto;
   scrollbar-gutter: stable;
   margin: 0 -6px;
-  padding: 6px;
 }
 .world-row {
   display: grid;
@@ -305,7 +304,28 @@ input::placeholder { color: #9ab0b2; }
 }
 .world-row .world-row-arrow { position: absolute; right: 16px; top: 50%; translate: 0 -50%; color: var(--aqua); width: 18px; height: 18px; }
 .world-row:hover { background: #1b3d46; border-color: var(--aqua); }
+.world-row small { color: var(--soft); font-size: 13px; }
+#load-sign-in {
+  display: grid;
+  flex: none;
+  width: 100%;
+  gap: 3px;
+  margin-top: 18px;
+  padding: 9px 12px;
+  border-color: #78c5b7;
+  background: #17474d;
+  color: #e2fff4;
+}
+#load-sign-in small { color: var(--aqua); font-size: 13px; font-weight: 500; }
+#load-sign-in:is(:hover, :focus-visible) { background: #205a5e; border-color: var(--aqua); }
+#load-sign-in:active { background: #12383e; }
 #new-game { margin-top: 18px; width: 100%; }
+#load-sign-in:not([hidden]) + #new-game { margin-top: 10px; }
+@media (max-height: 380px) {
+  .world-panel { padding-block: 16px; }
+  .world-list { margin-top: 4px; }
+  #load-sign-in { margin-top: 10px; }
+}
 
 /* Keep the ocean running behind the editor, with a darker shore for the controls. */
 .title-screen { --menu-duration: 230ms; }

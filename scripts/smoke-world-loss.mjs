@@ -32,15 +32,17 @@ async function player(mobile = false) {
   await page.exposeFunction('readCloud', () => [...cloud.values()]);
   await page.exposeFunction('writeCloud', (row, options) => {
     if (offline) return { error: 'offline' };
-    if (!options?.ignoreDuplicates || !cloud.has(row.id)) cloud.set(row.id, row);
-    return {};
+    if (options?.ignoreDuplicates && cloud.has(row.id)) return { count: 0 };
+    cloud.set(row.id, row);
+    return { count: 1 };
   });
   await page.exposeFunction('updateCloud', (fields, filter) => {
     const row = cloud.get(filter.id);
     if (row && row.owner === filter.owner && row.modified === filter.modified && !row.snapshot.deleted) {
       Object.assign(row, fields);
+      return { count: 1 };
     }
-    return {};
+    return { count: 0 };
   });
   await page.route('**/src/config.js', r => r.fulfill({
     contentType: 'text/javascript', body: 'export const config = {url:"https://mock.invalid",publishableKey:"sb_publishable_test"};',
@@ -126,6 +128,10 @@ try {
     return JSON.parse(localStorage['aquaria.slot.reef']).worldTime > 900;
   }));
   assert.equal(await host.locator('#room-invitation').inputValue(), base + '/play#room=' + id);
+  await host.keyboard.press('Escape');
+  await host.locator('#pause-save').click();
+  await host.locator('#pause-save-status').filter({ hasText: 'Saved to your account' }).waitFor();
+  await host.locator('#resume').click();
   const before = structuredClone(cloud.get('reef'));
   assert.equal(before.snapshot.player.lives, 3);
   await begin(guest, 'safe');
@@ -150,6 +156,13 @@ try {
     opening.worldTime), 'Room age added twice on rejoin');
   console.log('Hosted clock saved, delayed invite painted night first and solo save stayed independent');
   assert.equal(await guest.locator('footer:has(#performance-stats)').isVisible(), false);
+  const personal = await guest.evaluate(() => localStorage['aquaria.slot.safe']);
+  await guest.locator('[data-menu="pause"]').tap();
+  await guest.locator('#pause-save').tap();
+  assert.ok(await guest.locator('#pause-save-form').isHidden());
+  assert.equal(await guest.evaluate(() => localStorage['aquaria.slot.safe']), personal);
+  assert.ok(await guest.evaluate(id => localStorage.getItem('aquaria.room.' + id) !== null, id));
+  await guest.locator('#resume').tap();
   await down(guest);
   await expire(guest);
   assert.equal(await guest.evaluate(id => localStorage.getItem('aquaria.room.' + id), id), null);

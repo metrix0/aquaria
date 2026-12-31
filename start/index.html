@@ -69,7 +69,7 @@
 
   <dialog id="account-panel" class="small-panel" aria-labelledby="account-title">
     <button class="dialog-close" type="button" data-close aria-label="Back to main menu"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/assets/ui/lucide.svg#x"/></svg></button>
-    <h2 id="account-title">Save across devices</h2>
+    <h2 id="account-title">Sign in</h2>
     <section id="start-settings" hidden>
       <fieldset id="audio-settings"><legend>Audio</legend>
         <label>Master<input id="volume-master" data-audio="master" type="range" min="0" max="100"><output for="volume-master"></output></label>
@@ -88,7 +88,7 @@
       </fieldset>
       <h3>Account &amp; saves</h3>
     </section>
-    <p id="account-description">Sign in by email to sync your worlds. Guest saves stay in this browser.</p>
+    <p id="account-description"></p>
     <form id="account-form">
       <label for="account-email">Email address</label>
       <input id="account-email" type="email" required autocomplete="email" placeholder="you@example.com">
@@ -103,7 +103,10 @@
     <h2 id="world-title">Load Game</h2>
     <p id="world-status" class="panel-status" role="status" hidden></p>
     <div id="world-list" class="world-list"></div>
-    <button id="load-sign-in" class="quiet-button" type="button" hidden>Sign in for cloud saves</button>
+    <button id="load-sign-in" class="outline-button" type="button" hidden aria-haspopup="dialog" aria-controls="account-panel" aria-labelledby="load-sign-in-label" aria-describedby="load-sign-in-hint">
+      <span id="load-sign-in-label"><svg class="ui-icon with-label" aria-hidden="true"><use href="/assets/ui/lucide.svg#user-round"/></svg>Sign in</span>
+      <small id="load-sign-in-hint">Access your worlds on any device</small>
+    </button>
     <button id="new-game" class="solid-button" type="button">New Game</button>
   </dialog>
   <dialog id="customize-panel" aria-labelledby="customize-title">
