@@ -8,9 +8,9 @@ import { coralWallBounds } from '../src/world/ocean-layout.js';
 
 const at = (column, row) => zoneAt({ x: (column + WEST_EXTENSION) * TILE + 8, y: row * TILE - 11, height: 23 });
 test('only major regions have titles', () => {
-  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', 'The Jungle Temple', "The Great Desert", "The Abyss", "Open Ocean", "Mermaids' Lair"]);
+  assert.deepEqual(Object.values(ZONES).map(z => z.name), ['The Undergrounds', 'The Jungle', 'The Jungle Temple', "The Great Desert", "Open Ocean", "Mermaids' Lair"]);
   assert.equal(at(-4250,7),'desert');
-  assert.equal(at(-2200,15),'abyss');
+  assert.equal(at(-2200,15),'ocean');
   assert.equal(at(-1230,16),'ocean');
   assert.equal(zoneAt({ ...SPAWN, height: 23 }), null);
   assert.equal(at(100, 20), null);
@@ -74,4 +74,14 @@ test("Mermaids' Lair announces after clearing the western coral wall, not on app
   assert.equal(tracker.update(at(west - 1, 73), 100), null);
   assert.equal(tracker.update(at(west - 2, 73), 750), 'mermaid');
   assert.equal(tracker.update(at(west - 3, 73), 900), null);
+});
+
+test('the whole westward crossing announces only Open Ocean then The Great Desert', () => {
+  const tracker = createZoneTracker(null);
+  const titles = [];
+  for (let col = -996; col >= -4250; col -= 2) {
+    const id = tracker.update(at(col, 15), (-996 - col) * 180);
+    if (id) titles.push(ZONES[id].name);
+  }
+  assert.deepEqual(titles, ['Open Ocean', 'The Great Desert']);
 });
