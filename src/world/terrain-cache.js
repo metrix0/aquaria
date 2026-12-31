@@ -38,6 +38,14 @@ export function createTerrainCache(canvas, paint, paintWall) {
       top = Math.max(worldTopRow(world), bounds.top - 4);
       right = Math.min(COLS, bounds.right + 4);
       bottom = Math.min(ROWS, bounds.bottom + 4);
+      // Rounding the visible rectangle out to whole tiles can change its
+      // size by one during a pan. Absorb that tile in the four-tile margin
+      // rather than discarding all overlapping textures and wall flags.
+      const oldWidth = oldRight - oldLeft, oldHeight = oldBottom - oldTop;
+      if (valid && Math.abs(right - left - oldWidth) === 1 &&
+          left + oldWidth >= bounds.right && left + oldWidth <= COLS) right = left + oldWidth;
+      if (valid && Math.abs(bottom - top - oldHeight) === 1 &&
+          top + oldHeight >= bounds.bottom && top + oldHeight <= ROWS) bottom = top + oldHeight;
       const width = (right - left) * TILE, height = (bottom - top) * TILE;
       // Copy the overlap on a pan. Only the newly exposed strips need
       // their textures, beach blends and edge highlights regenerated.

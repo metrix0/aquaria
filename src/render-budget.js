@@ -35,12 +35,19 @@ export function createRenderBudget() {
 export function createSceneryLayer(canvas, parallax) {
   const padX = 12, padY = 32;
   let layer, brush, last;
-  return function draw(ctx, world, camera, surface, clip, stamp, paint) {
+  return function draw(ctx, world, camera, surface, clip, stamp, paint, budget) {
     const width = Math.ceil(camera.width) + 2 * padX;
     const height = Math.ceil(camera.height) + 2 * padY;
     const offset = () => Math.round((last.x - camera.x) * parallax);
-    if (last?.stamp !== stamp || last?.world !== world || layer.width !== width || layer.height !== height ||
-        Math.abs(offset()) > padX || Math.abs(surface - last.surface) > padY) {
+    const invalid = !last || last.world !== world || layer.width !== width || layer.height !== height ||
+      Math.abs(offset()) > padX || Math.abs(surface - last.surface) > padY;
+    // After a missed frame, staggered animation clocks can all tick at
+    // once. Defer a cosmetic refresh by at most one draw. Movement beyond
+    // the overscan, a jump in world time and resizing always repaint now.
+    if (!invalid && budget?.busy && stamp === last.stamp + 1 && !last.deferred) {
+      last.deferred = true;
+    } else if (invalid || last.stamp !== stamp) {
+      if (budget) budget.busy = true;
       layer ??= canvas.ownerDocument.createElement('canvas');
       if (layer.width !== width) layer.width = width;
       if (layer.height !== height) layer.height = height;

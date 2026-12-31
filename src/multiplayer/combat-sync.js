@@ -64,6 +64,9 @@ export function createCombatSync(room, hosting, game) {
   const templeSouls = new Set(['coliseum-false-warden', 'coliseum-false-scholar']);
   const roomPeers = new Map();
   const sentMobs = new WeakMap();
+  // Guests only add and retire overworld mobs through authoritative packets.
+  // Keep the lookup across packets, including the chunks of a single snapshot.
+  const replicas = new Map();
   const refreshGroups = new WeakMap();
   let nextGroup = 0, refreshGroup = 0;
   let rosterSeq = 0, roster = [];
@@ -438,8 +441,6 @@ export function createCombatSync(room, hosting, game) {
     }
     if(!Number.isSafeInteger(msg.seq)||msg.seq<0)return;
     if(msg.type==='state') {
-      const replicas = new Map();
-      for (const mob of world.mobs) replicas.set(mob.id, mob);
       for(const m of stateMobs(msg)) {
         if(!validId(m?.id)||!mobSpec(m)||!validNumber(m.x,0,COLS*TILE)||!validNumber(m.y,-100,ROWS*TILE+100)||
            !validNumber(m.health,0,100000)||msg.seq<=(versions.get(m.id)??-1)||msg.seq<lastManifestSeq&&!manifestIds.has(m.id)) continue;
@@ -450,10 +451,16 @@ export function createCombatSync(room, hosting, game) {
           // Preserve object identity for local projectiles and melee hit sets.
           const x=old.x,y=old.y;
           for(const k of Object.keys(old))if(!(k in m)&&k!=='combatNetX'&&k!=='combatNetY')delete old[k];
-          Object.assign(old,m);
+          // Parsed object packets support the fast bulk copy. Compact rows
+          // decode into dynamic dictionaries, cheaper to copy key by key.
+          if (Array.isArray(msg.mobs)) Object.assign(old, m);
+          else for (const key of Object.keys(m)) old[key] = m[key];
           if(Math.hypot(x-m.x,y-m.y)<80 && m.health>0 && !m.respawn){old.x=x;old.y=y;old.combatNetX=m.x;old.combatNetY=m.y;}
           else {delete old.combatNetX;delete old.combatNetY;}
-        } else world.mobs.push(m);
+        } else {
+          replicas.set(m.id, m);
+          world.mobs.push(m);
+        }
       }
       return;
     }
@@ -487,7 +494,12 @@ export function createCombatSync(room, hosting, game) {
       lastManifestSeq=msg.seq;
       const ids=manifestIds;
       pruneCreatureHealth(world, ids);
-      for(let i=world.mobs.length-1;i>=0;i--) if(!ids.has(world.mobs[i].id)&&(versions.get(world.mobs[i].id)??-1)<=msg.seq)world.mobs.splice(i,1);
+      for (let i=world.mobs.length-1; i>=0; i--) {
+        const id = world.mobs[i].id;
+        if (ids.has(id) || (versions.get(id) ?? -1) > msg.seq) continue;
+        replicas.delete(id);
+        world.mobs.splice(i, 1);
+      }
       if(msg.full) initialized=true;
     } else if (initialized && Number.isSafeInteger(msg.rosterSeq) && msg.rosterSeq > 0) {
       // A guest that lost its local roster must not prune using a different list.
@@ -507,6 +519,7 @@ export function createCombatSync(room, hosting, game) {
       if (msg.pyramids[i] !== true || world.harvested.has(id)) return;
       world.harvested.add(id);
       versions.set(id, msg.seq);
+      replicas.delete(id);
       const index = world.mobs.findIndex(mob => mob.id === id);
       if (index !== -1) world.mobs.splice(index, 1);
       game.dirty = true;

@@ -74,7 +74,7 @@ export function snapshotFishSchools(mobs, px, py, playerInWater, playerMoving, p
     school.members.push({ id: mob.id, x: mob.x, y: mob.y });
     school.x += mob.x;
     school.y += mob.y;
-    if (playerInWater && playerMoving && Math.hypot(mob.x - px, mob.y - py) < 55) school.startled = true;
+    if (playerInWater && playerMoving && Math.abs(mob.x - px) < 55 && Math.hypot(mob.x - px, mob.y - py) < 55) school.startled = true;
   }
   for (const school of schools.values()) {
     school.x /= school.members.length;
@@ -89,7 +89,7 @@ export function snapshotFishSchools(mobs, px, py, playerInWater, playerMoving, p
 
 export function stepSchoolFish(world, player, mob, dt, time, school) {
   const scale = mob.fishScale ?? 1;
-  const blocked = (x, y) => fishCollides(world, player, x, y, 12 * scale, 8 * scale);
+  const blocked = (x, y, swimmer) => fishCollides(world, player, x, y, 12 * scale, 8 * scale, swimmer);
   const phase = time * .31 + mob.schoolPhase;
   const centerX = mob.schoolX + Math.sin(phase) * mob.span;
   const centerY = mob.schoolY + Math.sin(phase * .65) * 13;
@@ -106,6 +106,7 @@ export function stepSchoolFish(world, player, mob, dt, time, school) {
   for (const other of school.members) {
     if (other.id === mob.id) continue;
     const x = mob.x - other.x, y = mob.y - other.y;
+    if (Math.abs(x) >= 11 || Math.abs(y) >= 11) continue;
     const d = Math.hypot(x, y);
     if (d > 0 && d < 11) {
       targetDx += x / d * (11 - d) * 2.8;
@@ -125,10 +126,12 @@ export function stepSchoolFish(world, player, mob, dt, time, school) {
   mob.dx += (targetDx - mob.dx) * Math.min(1, dt * 5);
   mob.dy += (targetDy - mob.dy) * Math.min(1, dt * 5);
   const nx = clamp(mob.x + mob.dx * dt, TILE, (COLS - 1) * TILE);
-  if (!blocked(nx, mob.y)) mob.x = nx;
+  // Only movement shares the swimmer's last clear footprint. A lookahead
+  // probe usually tests a different tile and would evict it every tick.
+  if (!blocked(nx, mob.y, mob)) mob.x = nx;
   else mob.dx *= -.5;
   const ny = Math.max(WATER + 14, mob.y + mob.dy * dt);
-  if (!blocked(mob.x, ny)) mob.y = ny;
+  if (!blocked(mob.x, ny, mob)) mob.y = ny;
   else mob.dy *= -.5;
   if (Math.abs(mob.dx) > 1.5) mob.facing = Math.sign(mob.dx);
 }
@@ -187,7 +190,7 @@ export function stepFish(
   if (Math.abs(mob.dx) > 1.5) mob.facing = mob.dx < 0 ? -1 : 1;
 
   const nextX = clamp(mob.x + mob.dx * dt, TILE, (COLS - 1) * TILE);
-  if (!fishCollides(world, player, nextX, mob.y)) {
+  if (!fishCollides(world, player, nextX, mob.y, fishSpec.width, fishSpec.height, mob)) {
     mob.x = nextX;
   } else {
     mob.facing = -mob.facing;
@@ -195,7 +198,7 @@ export function stepFish(
   }
 
   const nextY = Math.max(WATER + 10, mob.y + mob.dy * dt);
-  if (!fishCollides(world, player, mob.x, nextY)) {
+  if (!fishCollides(world, player, mob.x, nextY, fishSpec.width, fishSpec.height, mob)) {
     mob.y = nextY;
   } else {
     mob.dy *= -0.6;

@@ -60,6 +60,10 @@ test('floor caustics fade down and into steps without dimming flat seams', t => 
   world.grid[world.cols * (WATER_ROW + 1)] = MATERIAL.sand;
   world.grid[world.cols * (WATER_ROW + 2) + 2] = MATERIAL.sand;
   const { floor } = sunlitClips(world, { x: TILE, width: 2 * TILE, height: 160 }, -2 * TILE);
+  assert.deepEqual(floor[0].clip.rects[0], [0, 0, 2 * TILE, TILE]);
+  const full = sunlitClips(world, { x: TILE, width: 2 * TILE, height: 160 }, -2 * TILE, false);
+  assert.deepEqual(full.floor[0].clip.rects.filter(r => r[3] === TILE),
+    [[0, 0, TILE, TILE], [TILE, 0, TILE, TILE]]);
   function opacityAt(x, y) {
     const hits = floor.filter(({ clip }) => clip.rects.filter(([l, top, w, h]) =>
       x >= l && x < l + w && y >= top && y < top + h).length % 2);
@@ -99,16 +103,18 @@ test('swimmer wakes scale with entry speed, stay in world space and reset withou
 });
 
 function opticsPass() {
-  const copies = [], strips = [];
+  const copies = [], strips = [], clips = [], glints = [];
   const ctx = {
-    save() {}, restore() {}, clip() {}, fillRect() {}, translate() {}, scale() {},
+    save() {}, restore() {}, translate() {}, scale() {},
+    clip(path) { clips.push(path); },
+    fillRect(...args) { glints.push(args); },
     drawImage(...args) { strips.push(args); },
   };
   const canvas = {
     width: 128, height: 128,
     ownerDocument: { createElement: () => ({ getContext: () => ({ drawImage(...args) { copies.push(args); } }) }) },
   };
-  return { canvas, copies, strips, draw: createOceanEffects(canvas, ctx) };
+  return { canvas, copies, strips, clips, glints, draw: createOceanEffects(canvas, ctx) };
 }
 
 function surfacePass(t) {
@@ -124,7 +130,7 @@ function surfacePass(t) {
 }
 
 test('cached reflections follow a panning sky in camera pixels without copying the scene', t => {
-  const { canvas, copies, strips, draw, layer, frame } = surfacePass(t);
+  const { canvas, copies, strips, glints, draw, layer, frame } = surfacePass(t);
   frame.shake = { x: 1, y: -2 };
   canvas.width = canvas.height = 96;
   draw(frame);
@@ -132,7 +138,9 @@ test('cached reflections follow a panning sky in camera pixels without copying t
   assert.ok(strips.length > 1 && strips.every(([source]) => source === layer));
   assert.deepEqual(strips[0].slice(1, 5), [12, 60, 64, 4]);
   assert.deepEqual(strips[0].slice(-2), [64, 2]);
-  strips.length = 0;
+  assert.ok(glints.length);
+  strips.length = glints.length = 0;
+  frame.conditions = worldConditions(360, 0, 'storm');
   frame.camera.x += 16;
   frame.camera.y -= 5;
   frame.surface += 5;
@@ -140,6 +148,7 @@ test('cached reflections follow a panning sky in camera pixels without copying t
   frame.reflection = { layer, x: -15, y: -27 };
   draw(frame);
   assert.equal(copies.length, 0);
+  assert.equal(glints.length, 0);
   assert.deepEqual(strips[0].slice(1, 5), [15, 60, 64, 4]);
   strips.length = 0;
   draw({ ...frame, economy: false });
@@ -211,7 +220,7 @@ test('underwater spells and cannon blasts use a live pressure wave, then resume 
 
 test('deep water skips scene copies except for submerged impacts, and reduced motion suppresses distortion', () => {
   const world = basin();
-  const { copies, strips, draw } = opticsPass();
+  const { copies, strips, clips, draw } = opticsPass();
   const frame = {
     world, player: { x: 48, y: WATER + 360, height: 23, dx: 0, dy: 0 },
     enabled: true, camera: { x: 0, y: WATER + 340, width: 64, height: 64 }, surface: -340,
@@ -222,8 +231,10 @@ test('deep water skips scene copies except for submerged impacts, and reduced mo
   frame.playerArrows.push({ spellFx: 'firebolt', x: 48, y: WATER + 360, life: .3, duration: .52, radius: 44 });
   draw({ ...frame, reducedMotion: true });
   assert.equal(copies.length, 0);
+  assert.equal(clips.length, 0);
   draw(frame);
   assert.equal(copies.length, 1);
+  assert.deepEqual(clips, [frame.water]);
   assert.ok(strips.length > 1);
   assert.ok(strips.every(([, , , w, h, , , dw, dh]) => w === 2 * dw && h === 2 * dh));
 });
@@ -250,4 +261,41 @@ test('caustics fill newly visible columns during a pan in the same animation fra
   draw(frame);
   draw({ ...frame, time: 1.1 });
   assert.deepEqual(writes, [[TILE,TILE], [2*TILE,TILE], [2*TILE,TILE]]);
+});
+
+test('vertical pans upload only exposed caustic rows, matching the full texture at both resolutions', t => {
+  mockPaths(t);
+  const world = basin();
+  const ctx = { save() {}, restore() {}, clip() {}, drawImage() {} };
+  for (const step of [1, 2]) {
+    const writes = [];
+    const brush = {
+      createImageData: (width, height) => ({ width, data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData({ width, data }, x, y, left, top, w, h) {
+        const alpha = [];
+        for (let j = top; j < top + h; j++) {
+          for (let i = left; i < left + w; i++) alpha.push(data[(j * width + i) * 4 + 3]);
+        }
+        writes.push({ top, h, alpha });
+      },
+      drawImage() {},
+    };
+    const canvas = { width: TILE, height: TILE, ownerDocument: { createElement: () => ({ getContext: () => brush }) } };
+    const draw = createOceanEffects(canvas, ctx);
+    function sample(depth, height = TILE, render = draw) {
+      canvas.height = height;
+      render({ world, player: { x: 48, y: WATER, height: 23 }, enabled: true, economy: step === 2,
+        camera: { x: 3 * TILE, y: WATER + depth, width: TILE, height },
+        surface: -depth, water: {}, shake: { x: 0, y: 0 }, conditions: {}, time: 3, elapsed: 3, playerArrows: [] });
+    }
+    for (const depth of [0, 16, 0, 240, 304]) sample(depth);
+    const strips = writes.splice(0);
+    assert.deepEqual(strips.map(({ top, h }) => [top * step, h * step]), [[0,16],[16,16],[240,16],[304,16]]);
+    sample(0, 320, createOceanEffects(canvas, ctx));
+    const [full] = writes;
+    for (const { top, h, alpha } of strips) {
+      const index = (top - full.top) * TILE / step;
+      assert.deepEqual(alpha, full.alpha.slice(index, index + h * TILE / step));
+    }
+  }
 });

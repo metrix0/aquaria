@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { MATERIAL, SPEAR, COPPER_SPEAR, COBALT_SPEAR } from '../src/content.js';
 import { createGame, stepGame, useWeapon } from '../src/gameplay/simulation.js';
 import { damageMob, isOrdinaryEnemy, killNearestBoss, stepMobs } from '../src/gameplay/mobs.js';
+import { stepCaveEnemyBase } from '../src/gameplay/enemies/cave-shared.js';
+import { caveSpiderSpec } from '../src/gameplay/enemies/cave-spider.js';
 import { pickEnemyType } from '../src/gameplay/enemies/enemy-fish.js';
 import { editTile } from '../src/world.js';
 import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
@@ -273,6 +275,34 @@ test('archers commit their shots, and an armored flail cannot hit through a wall
   wall();
   run(55);
   assert.equal(player.health, 100);
+});
+
+test('resting enemies keep ticking and respond to changes underfoot', () => {
+  const { world, player, add } = arena();
+  const mob = add('spider', 2 * TILE, { attackTimer: 1 });
+  const { x, y } = mob;
+  player.x += 20 * TILE;
+  let updates = 0;
+  const step = seconds => stepCaveEnemyBase(world, player, mob, caveSpiderSpec, seconds, [], {
+    onPostMove() { updates++; },
+  });
+  step(dt);
+  world.recentChunk = null;
+  step(.05);
+  assert.equal(world.recentChunk, null, 'unchanged footing needs no terrain lookup');
+  assert.equal(mob.attackTimer, 1 - dt - .05);
+  assert.equal(updates, 2);
+  assert.equal(mob.y, y);
+
+  // A very short step does not reach the floor collision threshold.
+  step(1 / 300);
+  assert.equal(mob.grounded, false);
+  step(dt);
+  assert.equal(mob.grounded, true);
+  editTile(world, Math.floor(x / TILE), y / TILE, MATERIAL.air);
+  step(dt);
+  assert.ok(mob.y > y && !mob.grounded);
+  assert.equal(updates, 5);
 });
 
 test('ground dashers stay below a jumping player and the scorpion leaves venom behind', () => {

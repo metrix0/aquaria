@@ -53,6 +53,17 @@ test('compact combat packets are independent, lossless and bounded', () => {
   assert.deepEqual(stateMobs({layouts:[['id']], rows:Array(401).fill([0,'bad'])}), []);
 });
 
+test('compact layouts keep equal-length field lists and key orders distinct', () => {
+  const mobs = [
+    {id:'a', x:1}, {x:2, id:'b'}, {id:'c', y:3},
+    {id:'d', x:4}, {x:5, id:'e'}, {id:'f', y:6},
+  ];
+  const packet = statePacket(1, mobs, true);
+  assert.deepEqual(packet.layouts, [['id','x'], ['x','id'], ['id','y']]);
+  assert.deepEqual(stateMobs(packet), mobs);
+  assert.deepEqual(statePacket(2, mobs.slice(0,4), true).mobs, mobs.slice(0,4));
+});
+
 test('host skips empty rooms, refreshes dropped changes and supports older peers', () => {
   const host = createGame(), guest = createGame(), messages = [];
   const a = createCombatSync({peerId:'host', sendCombat:msg => messages.push(msg)}, true, host);
@@ -180,6 +191,7 @@ test('reappearing IDs ignore states from before their last confirmed absence', (
   const state = (seq, health) => sync.receive('host', {type:'state', seq, mobs:[{...fish, health}]});
   meta(1, [fish.id]);
   state(1, 1);
+  const original = guest.world.mobs[0];
   meta(3, []);
   meta(5, undefined, 3);
   meta(7, [fish.id]);
@@ -188,6 +200,7 @@ test('reappearing IDs ignore states from before their last confirmed absence', (
   assert.equal(guest.world.mobs.length, 0);
   state(6, 1.5);
   assert.equal(guest.world.mobs[0].health, 1.5);
+  assert.notEqual(guest.world.mobs[0], original);
 
   meta(8, []);
   state(10, 2);

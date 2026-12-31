@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({headless:true,...(process.env.AQUARIA_CHROMIUM ? { executablePath:process.env.AQUARIA_CHROMIUM } : {channel:'chrome'}),args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 const base='http://localhost:'+(process.env.PORT ?? 6002), invite='11111111-1111-4111-8111-111111111111';
 const benchmark = process.argv.includes('--benchmark');
+const stress = process.argv.includes('--stress');
 const ctx=await browser.newContext({viewport:{width:1440,height:900}});
 const mock=`
 globalThis.supabase={createClient(){
@@ -26,20 +27,24 @@ const failures=[];
 
 // Run with --benchmark against the local build. Focus each page separately
 // because Chrome can throttle animation frames in background tabs.
-async function sample(page, role, walk = false) {
-  await page.bringToFront();
-  await page.waitForTimeout(1500);
-  const capture = page.evaluate(async () => {
+async function sample(page, role, walk = false, simultaneous = false) {
+  if (!simultaneous) {
+    await page.bringToFront();
+    await page.waitForTimeout(1500);
+  }
+  const capture = page.evaluate(async simultaneous => {
     const { performanceStats, game } = __mpTest;
     const original = performanceStats.sample;
     const frames = [];
     const start = game.elapsed;
+    if (document.hidden) throw new Error('Cannot sample a hidden page');
     globalThis.measure = {bytes:0};
     performanceStats.sample = (now, update, draw, coords) => {
-      frames.push({now, cost:update+draw, x:game.player.x});
+      frames.push({now, cost:update+draw, x:game.player.x, remote:game.wayfarerPeers?.[0]?.x});
       original(now, update, draw, coords);
     };
-    await new Promise(resolve => setTimeout(resolve, 5500));
+    if (simultaneous) await new Promise(resolve => { measure.stop = resolve; });
+    else await new Promise(resolve => setTimeout(resolve, 5500));
     performanceStats.sample = original;
     const {bytes} = globalThis.measure;
     delete globalThis.measure;
@@ -47,6 +52,7 @@ async function sample(page, role, walk = false) {
     const seconds = (frames.at(-1).now - frames[0].now) / 1000;
     const gaps = frames.slice(1).map((f,i) => f.now-frames[i].now);
     const positions = frames.map(f => f.x);
+    const peers = frames.map(f => f.remote).filter(Number.isFinite);
     const quantile = (values, p) => +values.sort((a,b) => a-b)[Math.ceil(values.length*p)-1].toFixed(1);
     return {
       fps: +((frames.length-1)/seconds).toFixed(1),
@@ -56,11 +62,14 @@ async function sample(page, role, walk = false) {
       maxFrameMs: +Math.max(...gaps).toFixed(1),
       // Allow for timestamp rounding around a 16.67 ms refresh.
       over17ms: gaps.filter(gap => gap > 17).length,
+      over50ms: gaps.filter(gap => gap > 50.5).length,
+      seconds: +seconds.toFixed(2),
       frames: gaps.length,
+      peerMovement: peers.length ? Math.max(...peers) - Math.min(...peers) : 0,
       movement: Math.max(...positions) - Math.min(...positions),
       outgoingBytes: bytes,
     };
-  });
+  }, simultaneous);
   if (walk) {
     for (const key of ['d', 'a', 'd', 'a']) {
       await page.keyboard.down(key);
@@ -74,7 +83,48 @@ async function sample(page, role, walk = false) {
   }
   const stats = await capture;
   console.log(role, stats);
-  if (walk) assert.ok(stats.movement > 10, 'The walking sample must move the camera');
+  if (walk || simultaneous) assert.ok(stats.movement > 10, 'The walking sample must move the camera');
+  if (simultaneous) assert.ok(stats.peerMovement > 10, 'The other player must move on this client');
+}
+
+// --stress samples both clients over the same input sequence. Keep swimming
+// through hits so a downed player cannot turn a busy section into an idle one.
+async function stressRoom(host, guest, touch) {
+  const both = [host, guest];
+  await host.evaluate(() => __mpTest.ui.close('room-panel'));
+  await Promise.all(both.map(async page => {
+    await page.waitForFunction(() => __mpTest.game.wayfarerPeers?.length === 1);
+    await page.evaluate(() => Object.assign(__mpTest.game.player, {infinityHealth:true, infinityBreath:true}));
+  }));
+  const points = await guest.evaluate(() => ['KeyA', 'KeyD'].map(code => {
+    const button = document.querySelector('[data-hold="' + code + '"]');
+    const box = button.getBoundingClientRect();
+    const point = { x:box.x + box.width/2, y:box.y + box.height/2 };
+    if (!box.width || !button.contains(document.elementFromPoint(point.x, point.y))) throw new Error('Touch control hidden');
+    return point;
+  }));
+  const capture = Promise.all(both.map((page, i) => sample(page, i ? 'Guest moving' : 'Host moving', false, true)));
+  const drive = async () => {
+    await Promise.all(both.map(p => p.waitForFunction(() => !!globalThis.measure?.stop)));
+    try {
+      for (let i = 0; i < 28; i++) {
+        const key = i % 2 ? 'a' : 'd';
+        await host.keyboard.down(key);
+        await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[points[i % 2]] });
+        if (key === 'd') await host.keyboard.press('Space');
+        await host.waitForTimeout(1050);
+        await host.keyboard.up(key);
+        await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+      }
+      await host.waitForTimeout(1800);
+    } finally {
+      await Promise.all(both.map(page => page.evaluate(() => {
+        Object.assign(__mpTest.game.player, {infinityHealth:false, infinityBreath:false});
+        measure.stop();
+      })));
+    }
+  };
+  await Promise.all([capture, drive()]);
 }
 
 try {
@@ -84,6 +134,8 @@ try {
  const host=await ctx.newPage(),guest=await ctx.newPage();
  for(const p of [host,guest])p.on('pageerror',e=>{failures.push(e.message);console.error('PAGE ERROR',e.message);});
  await guest.setViewportSize({width:390,height:844});
+ const touch = stress && await ctx.newCDPSession(guest);
+ if (stress) await touch.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
  await host.goto(base+'/dev');await host.waitForFunction(()=>!!globalThis.__mpTest);
  if (benchmark) await sample(host, 'Solo');
  await host.evaluate(()=>__mpTest.enterRoom());
@@ -98,6 +150,7 @@ try {
    await sample(guest, 'Guest');
    await sample(host, 'Host moving with guest connected', true);
  }
+ if (stress) await stressRoom(host, guest, touch);
  const pos=await host.evaluate(()=>{const m=__mpTest.game.world.mobs.find(m=>m.kind==='gatekeeper');return {x:m.x,y:m.y,hp:m.health,id:m.id};});
  await host.evaluate(p=>{const g=__mpTest.game;Object.assign(g.player,{x:p.x-30,y:p.y-30,godMode:true});g.world.mobs.find(m=>m.id===p.id).awakened=true;},pos);
  await guest.evaluate(p=>Object.assign(__mpTest.game.player,{x:p.x+30,y:p.y-30,godMode:true}),pos);

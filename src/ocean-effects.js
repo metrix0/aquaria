@@ -26,10 +26,10 @@ function floorBands() {
 
 // Even-odd clipping cuts each smaller rectangle out of the previous one.
 // Taper into the ground and uphill edges, but keep flat seams continuous.
-function addFloorFace(bands, x, y, uphillLeft, uphillRight) {
+function addFloorFace(bands, x, y, span, uphillLeft, uphillRight) {
   for (let i = 0; i < bands.length; i++) {
     const left = uphillLeft ? i : 0;
-    const width = TILE - left - (uphillRight ? i : 0);
+    const width = span - left - (uphillRight ? i : 0);
     const height = TILE - 2 * i;
     bands[i].clip.rect(x + left, y, width, height);
     if (i) bands[i - 1].clip.rect(x + left, y, width, height);
@@ -38,29 +38,45 @@ function addFloorFace(bands, x, y, uphillLeft, uphillRight) {
 
 // Trace from the surface even when it is offscreen. Project onto the
 // first solid face and keep the water beneath a roof in shadow.
-export function sunlitClips(world, camera, surface) {
-  let open, floor, columns = 0;
+export function sunlitClips(world, camera, surface, merge = true) {
+  let open, floor, columns = 0, maxDepth = 0;
   const ox = Math.round(camera.x);
   const limit = Math.min(SUNLIT_DEPTH, camera.height - surface);
+  // Coalesce level spans before building the nine masks. Only the two
+  // outer corners of a continuous submerged ledge can face uphill.
+  let start, end, runDepth, solid;
+  function flush() {
+    if (!runDepth) return;
+    const x = start * TILE - ox, span = (end - start) * TILE;
+    if (surface + runDepth > 0) {
+      open ??= new Path2D();
+      open.rect(x, surface, span, runDepth);
+    }
+    if (solid) {
+      floor ??= floorBands();
+      const above = WATER_ROW + runDepth / TILE - 1;
+      addFloorFace(floor, x, surface + runDepth, span,
+        !waterTileAt(world, start - 1, above), !waterTileAt(world, end, above));
+    }
+    maxDepth = Math.max(maxDepth, runDepth + (solid ? TILE : 0));
+  }
   for (let tx = Math.floor(ox / TILE); tx * TILE < ox + camera.width; tx++) {
     let depth = 0;
     while (depth < limit && waterTileAt(world, tx, WATER_ROW + depth / TILE)) depth += TILE;
     if (!depth || surface + depth + TILE <= 0) continue;
     // One bit per tile column in the repeating 20-tile texture.
     columns |= 1 << (tx % (PERIOD / TILE));
-    const x = tx * TILE - ox;
-    if (surface + depth > 0) {
-      open ??= new Path2D();
-      open.rect(x, surface, TILE, depth);
+    const face = depth < limit && Boolean(tileAt(world, tx, WATER_ROW + depth / TILE));
+    if (!merge || tx !== end || depth !== runDepth || face !== solid) {
+      flush();
+      start = tx;
+      runDepth = depth;
+      solid = face;
     }
-    if (depth < limit && tileAt(world, tx, WATER_ROW + depth / TILE)) {
-      floor ??= floorBands();
-      const above = WATER_ROW + depth / TILE - 1;
-      addFloorFace(floor, x, surface + depth,
-        !waterTileAt(world, tx - 1, above), !waterTileAt(world, tx + 1, above));
-    }
+    end = tx + 1;
   }
-  return { open, floor, columns };
+  flush();
+  return { open, floor, columns, maxDepth };
 }
 
 // A seamless, world-anchored field. Two crossing wave trains bend each
@@ -82,17 +98,30 @@ function createCaustics(canvas, step = 1) {
   const phaseSin = new Float64Array(PERIOD);
   const phaseCos = new Float64Array(PERIOD);
   const falloff = Float64Array.from({length: SUNLIT_DEPTH}, (_, depth) => (1 - depth / SUNLIT_DEPTH) ** 2);
-  let lastFrame, painted = 0;
-  return function texture(time, columns) {
+  const stride = tile.width * 4;
+  const rows = 112;
+  const repeat = rows / step * stride;
+  let lastFrame;
+  const painted = new Uint32Array(SUNLIT_DEPTH / TILE);
+  return function texture(time, columns, top, bottom) {
     if (!pixels) return null;
     const frame = Math.floor(time * 16);
-    if (lastFrame !== frame) painted = 0;
+    if (lastFrame !== frame) painted.fill(0);
     lastFrame = frame;
-    // Only synthesize the visible sunlit columns. If the camera moves
-    // within a 16 Hz texture frame, fill newly exposed strips immediately.
-    const needed = columns & ~painted;
+    // Track the visible columns per 16px row so vertical pans can expose
+    // more water within a single 16 Hz texture frame.
+    let needed = 0, from = bottom, to = top;
+    for (let row = top; row < bottom; row++) {
+      const missing = columns & ~painted[row];
+      if (!missing) continue;
+      needed |= missing;
+      painted[row] |= missing;
+      from = Math.min(from, row);
+      to = row + 1;
+    }
     if (!needed) return tile;
-    painted |= needed;
+    from *= TILE;
+    to *= TILE;
     const t = frame / 16;
     const data = pixels.data;
     const first = (31 - Math.clz32(needed & -needed)) * TILE;
@@ -104,32 +133,38 @@ function createCaustics(canvas, step = 1) {
       phaseCos[x] = Math.cos(phase);
       bend[x] = 1.4 * Math.sin(u * 4 - t * .6) + .5 * Math.sin(u * 9 + t);
     }
-    const rows = 112;
-    for (let y = 0; y < rows; y += step) {
+    const last = Math.min(from + rows, to);
+    for (let depth = from; depth < last; depth += step) {
+      const y = depth % rows;
       const v = y * TAU / rows;
       const drift = 1.1 * Math.sin(2 * v + t * .7) + .45 * Math.sin(5 * v - t);
       const cross = 4 * v + .6 * Math.sin(v - t * .8);
       // sin(column + row) needs only two products per pixel.
       const row = drift + v + t * .4;
       const rowSin = Math.sin(row), rowCos = Math.cos(row);
-      for (let x = first; x < end; x += step) {
+      // The wave repeats before the sunlight fades. Write all three
+      // depths together without reading DOM canvas properties per pixel.
+      let i = depth / step * stride + first / step * 4 + 3;
+      const near = falloff[depth];
+      const mid = depth + rows < to ? falloff[depth + rows] : 0;
+      const far = depth + rows * 2 < to ? falloff[depth + rows * 2] : 0;
+      for (let x = first; x < end; x += step, i += 4) {
         const a = phaseSin[x] * rowCos + phaseCos[x] * rowSin;
         const b = Math.sin(cross + bend[x] + a * .65 - t * .55);
         const ridge = 255 * Math.max(0, 1 - Math.abs(a + b * .87) * 4);
-        for (let depth = y; depth < SUNLIT_DEPTH; depth += rows) {
-          const i = (depth * tile.width + x) * (4 / step);
-          data[i + 3] = ridge * falloff[depth];
-        }
+        data[i] = ridge * near;
+        if (mid) data[i + repeat] = ridge * mid;
+        if (far) data[i + 2 * repeat] = ridge * far;
       }
     }
-    paint.putImageData(pixels, 0, 0, first / step, 0, (end - first) / step, tile.height);
+    paint.putImageData(pixels, 0, 0, first / step, from / step, (end - first) / step, (to - from) / step);
     return tile;
   };
 }
 
 // Use a single snapshot for all displaced strips. Reading directly from
 // the destination for every strip can feed already shifted pixels back in.
-function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake, reducedMotion, world, playerArrows, reflection, economy }, time) {
+function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake, reducedMotion, world, playerArrows, reflection, economy, water }, time) {
   const { width, height } = camera;
   const reflected = Math.min(48, Math.floor(surface / 2), Math.floor(height - surface));
   const blasts = world.pirates?.blasts ?? [];
@@ -161,6 +196,8 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
   const copy = (x, y, w, h, dx, dy) => ctx.drawImage(snapshot,
     (x + shake.x) * sx, (y + shake.y) * sy, w * sx, h * sy, dx, dy, w, h);
 
+  // The water silhouette may be complex. Only clip if something will draw.
+  ctx.clip(water);
   if (reflected > 0) {
     ctx.save();
     ctx.translate(0, surface);
@@ -179,7 +216,7 @@ function drawOptics(ctx, canvas, snapshot, { camera, surface, conditions, shake,
         width, 4, shift, -d - 2, width, 2);
       else ctx.drawImage(snapshot, shake.x * sx, (y + shake.y) * sy,
         canvas.width, 4 * sy, shift, -d - 2, width, 2);
-      if (Number.isFinite(bodyX)) {
+      if (sparkle > 0 && Number.isFinite(bodyX)) {
         const glint = oceanWave(phase + bodyX + d * 23, time);
         ctx.globalAlpha = sparkle * fade * Math.abs(glint / 3);
         ctx.fillRect(bodyX + Math.round(glint * (5 + d / 4)), -d - 2, 4 + Math.round(12 * noise(d, 21)), 1);
@@ -282,22 +319,31 @@ export function createOceanEffects(canvas, ctx) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.save();
-    ctx.clip(water);
     drawOptics(ctx, canvas, snapshot, frame, t);
     ctx.restore();
     if (surface + SUNLIT_DEPTH > 0) {
-      // The renderer replaces the water path on pan or terrain edits.
-      if (sunlight?.water !== water || sunlight.width !== camera.width || sunlight.height !== camera.height) {
-        sunlight = { water, width: camera.width, height: camera.height, ...sunlitClips(world, camera, surface) };
-      }
-      const { open, floor, columns } = sunlight;
-      // A scaled or subpixel clip can sample across column boundaries.
+      // Retain individual antialiased edges at full quality and fractional
+      // zoom. A scaled or subpixel clip can sample across column boundaries.
       const aligned = camera.width === canvas.width && Number.isInteger(frame.shake.x);
+      const alignedY = camera.height === canvas.height && Number.isInteger(frame.shake.y);
+      const merge = !!frame.economy && aligned && alignedY;
+      if (sunlight?.water !== water || sunlight.width !== camera.width ||
+          sunlight.height !== camera.height || sunlight.merge !== merge) {
+        sunlight = { water, width: camera.width, height: camera.height, merge,
+          ...sunlitClips(world, camera, surface, merge) };
+      }
+      const { open, floor, columns, maxDepth } = sunlight;
       // Sample the moving light field more sparsely under pressure. Keep
       // the world-space period, temporal rate and floor-edge masks intact.
       const light = oceanLight(conditions);
       const field = frame.economy ? (coarseTexture ??= createCaustics(canvas, 2)) : texture;
-      const tile = light && (open || floor) && field(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1);
+      const horizon = surface + frame.shake.y;
+      const top = Math.max(0, Math.floor(-horizon / TILE));
+      // A partially covered floor edge can sample just past the last tile.
+      const pad = alignedY ? 0 : TILE;
+      const bottom = Math.min(SUNLIT_DEPTH / TILE, (maxDepth + pad) / TILE, Math.ceil((camera.height - horizon) / TILE));
+      const tile = light && top < bottom && (open || floor) &&
+        field(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1, top, bottom);
       const start = -(Math.round(camera.x) % PERIOD);
       function project(clip, opacity, rule = "nonzero") {
         if (!clip || !tile || !opacity) return;

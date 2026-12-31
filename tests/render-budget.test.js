@@ -87,3 +87,31 @@ test('scenery moves and clips every frame, repainting on time, overscan, resize 
   show(1);
   assert.equal(paints.length, 6);
 });
+
+test('expensive scenery refreshes yield only one draw without deferring the camera or terrain', () => {
+  const layer = { getContext: () => ({ clearRect() {} }) };
+  const draw = createSceneryLayer({ ownerDocument: { createElement: () => layer } }, 1);
+  const camera = { x: 0, y: 0, width: 300, height: 200 };
+  const world = {}, clips = [];
+  const ctx = { save() {}, restore() {}, clip(path) { clips.push(path); }, drawImage() {} };
+  let paints = 0;
+  const show = (stamp, busy = true) => {
+    const budget = { busy };
+    const image = draw(ctx, world, camera, 90, clips.length + 1, stamp, () => paints++, budget);
+    assert.ok(budget.busy);
+    return image.x;
+  };
+  const x = show(0, false);
+  camera.x += 3;
+  assert.equal(show(1), x - 3);
+  assert.equal(paints, 1);
+  show(1);
+  assert.equal(paints, 2);
+  camera.x += 30;
+  show(2);
+  camera.height += 16;
+  show(3);
+  show(19);
+  assert.equal(paints, 5);
+  assert.deepEqual(clips, [1, 2, 3, 4, 5, 6]);
+});

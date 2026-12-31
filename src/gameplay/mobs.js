@@ -1032,12 +1032,15 @@ export function targetMobAt({ world, player }, wx, wy) {
   let bestDist = Infinity;
   for (const mob of world.mobs) {
     if (mob.health <= 0 || mob.respawn > 0) continue;
-    const spec = mobSpec(mob);
-    if (!spec) continue;
     const maxRange = mob.kind === 'kraken' ? 8 * TILE : 5 * TILE;
     const segments = combatSegments(mob);
+    // Arms and tails can be in reach even when their origin is far away.
+    if (!segments && Math.abs(mob.x - player.x) > maxRange) continue;
+    const spec = mobSpec(mob);
+    if (!spec) continue;
     const points = segments ?? [{ x: mob.x, y: mob.y + spec.centerY, radius: spec.radius }];
     for (const pt of points) {
+      if (Math.abs(wx - pt.x) > pt.radius + 12) continue;
       const pointerDist = Math.hypot(wx - pt.x, wy - pt.y);
       const playerDist = Math.hypot(pt.x - player.x, pt.y - (player.y + 11));
       const reach = maxRange + (mob.kind === 'kraken' ? pt.radius : 0);

@@ -1076,12 +1076,27 @@ export function createRenderer(canvas) {
     const top = Math.max(worldWaterRow(world), Math.floor(y / TILE));
     const bottom = Math.min(worldRows(world), Math.ceil((y + camera.height) / TILE));
     const open = world.harvested?.has(CORAL_OPEN_ID);
-    // The paths use rounded screen coordinates. A moving tide or a new
-    // animation frame doesn't change them, but a single pixel of pan does.
+    // Between tile crossings only the screen origin changes. Translate
+    // the original paths directly so repeated pans never accumulate offsets.
     if (lastWater?.world === world && lastWater.revision === world.terrainRevision &&
         lastWater.open === open && lastWater.overview === overview && lastWater.aligned === aligned &&
-        lastWater.x === x && lastWater.y === y && lastWater.right === right &&
-        lastWater.bottom === bottom) return lastWater.paths;
+        lastWater.left === left && lastWater.top === top && lastWater.right === right && lastWater.bottom === bottom) {
+      if (lastWater.x === x && lastWater.y === y) return lastWater.paths;
+      const moved = lastWater.moved;
+      if (moved?.x === x && moved.y === y) return moved.paths;
+      const shift = (path) => {
+        if (!path) return;
+        const result = new Path2D();
+        result.addPath(path, { e: lastWater.x - x, f: lastWater.y - y });
+        return result;
+      };
+      const water = shift(lastWater.paths.water);
+      const shore = shift(lastWater.paths.shore);
+      const backdrop = shore && water ? shift(lastWater.paths.backdrop) : shore ?? water;
+      const paths = { water, shore, backdrop };
+      lastWater.moved = { x, y, paths };
+      return paths;
+    }
     let fullTop = null;
     for (let ty = top; ty < bottom; ty++) {
       let full = false;
@@ -1125,7 +1140,7 @@ export function createRenderer(canvas) {
     if (shore && water) backdrop.addPath(water);
     const paths = { water, shore, backdrop };
     // Temple grids can change in place as machinery moves.
-    lastWater = world.grid ? null : { world, revision: world.terrainRevision, open, overview, aligned, x, y, right, bottom, paths };
+    lastWater = world.grid ? null : { world, revision: world.terrainRevision, open, overview, aligned, x, y, left, top, right, bottom, paths };
     return paths;
   }
 
@@ -1175,13 +1190,36 @@ export function createRenderer(canvas) {
     return fill;
   }
 
+  let tintLayer, tintMix;
   function tintWater(camera, surface, clip) {
     if (!clip) return;
     ctx.save();
     ctx.clip(clip);
     const start = Math.max(0, surface);
     const spanY = camera.height - start;
-    oceanGradient(camera, start, spanY, tintColors, surface, surface + 980);
+    const mix = camera.x + camera.width <= JUNGLE_FADE_START_X ? 0 : camera.x >= JUNGLE_FADE_END_X ? 1 : null;
+    if (economy && mix !== null && camera.width === canvas.width && camera.height === canvas.height && start < camera.height) {
+      // The tint is constant across a single biome. Rasterize the depth
+      // ramp once, then sample just the visible rows at pixel resolution.
+      if (mix !== tintMix) {
+        tintLayer ??= canvas.ownerDocument.createElement('canvas');
+        tintLayer.width = 1;
+        tintLayer.height = 980;
+        const brush = tintLayer.getContext("2d");
+        const fill = brush.createLinearGradient(0, 0, 0, 980);
+        for (const [position, pair] of tintColors) fill.addColorStop(position, mixPair(pair, mix));
+        brush.fillStyle = fill;
+        brush.fillRect(0, 0, 1, 980);
+        tintMix = mix;
+      }
+      ctx.imageSmoothingEnabled = false;
+      const rows = Math.min(spanY, Math.max(0, surface + 980 - start));
+      if (rows > 0) ctx.drawImage(tintLayer, 0, start - surface, 1, rows, 0, start, camera.width, rows);
+      if (spanY > rows) {
+        ctx.fillStyle = mixPair(tintColors.at(-1)[1], mix);
+        ctx.fillRect(0, start + rows, camera.width, spanY - rows);
+      }
+    } else oceanGradient(camera, start, spanY, tintColors, surface, surface + 980);
     ctx.restore();
   }
 
@@ -2833,7 +2871,9 @@ export function createRenderer(canvas) {
 
   const lightOverlayChannel = (channel) => Math.round(128 + channel / 2);
 
-  function shadeUnderground(world, player, { left, right, top, bottom, materials }, overview, darkness, aligned) {
+  let lightUploaded = false;
+  function shadeUnderground(world, player, bounds, overview, darkness, aligned) {
+    const { left, right, top, bottom, materials } = bounds;
     const width = right - left;
     const height = bottom - top;
     if (width <= 0 || height <= 0) return;
@@ -2842,11 +2882,10 @@ export function createRenderer(canvas) {
       lightPixels.width !== width ||
       lightPixels.height !== height
     ) {
-      lightCanvas.width = width;
-      lightCanvas.height = height;
+      if (lightCanvas.width !== width) lightCanvas.width = colorLightCanvas.width = width;
+      if (lightCanvas.height !== height) lightCanvas.height = colorLightCanvas.height = height;
+      lightUploaded = false;
       lightPixels = lightCtx.createImageData(width, height);
-      colorLightCanvas.width = width;
-      colorLightCanvas.height = height;
       colorLightPixels = colorLightCtx.createImageData(width, height);
       const { data } = lightPixels;
       for (let i = 0; i < data.length; i += 4) {
@@ -2862,8 +2901,12 @@ export function createRenderer(canvas) {
     for (let x = left; allWall && !inTemple && x < right; x++) {
       if (top < firstCaveRows[x]) { allWall = false; break; }
     }
-    const shadowClip = allWall ? null : new Path2D();
-    let hasShadow = allWall;
+    // Tile bounds survive pixel-sized camera movements. Keep their world-
+    // space silhouette while light intensity continues to update each frame.
+    const trace = !allWall && !bounds.shadowClip;
+    const shadowClip = allWall ? null : (bounds.shadowClip ??= new Path2D());
+    let hasShadow = allWall || bounds.hasShadow;
+    let hasDarkness = false;
     let colorLeft = right, colorRight = left, colorTop = bottom, colorBottom = top;
     const nightTerrainLight = 1 - clamp(darkness, 0, 1) * .68;
     for (let x = left; x < right; x++) {
@@ -2872,7 +2915,7 @@ export function createRenderer(canvas) {
       for (let y = top; y < bottom; y++, pixel += width * 4) {
         const material = materials[(x - left) * height + y - top];
         const wall = !inTemple && y >= firstCaveRows[x];
-        if (shadowClip) {
+        if (trace) {
           if (material || wall) {
             hasShadow = true;
             shadowTop ??= y;
@@ -2911,7 +2954,15 @@ export function createRenderer(canvas) {
           }
         }
         const color = caveLight.colorAt(x, y);
+        const prior = lightPixels.data[pixel + 3];
         lightPixels.data[pixel + 3] = (1 - light) * (1 - ambient) * 218;
+        const alpha = lightPixels.data[pixel + 3];
+        if (prior !== alpha) lightUploaded = false;
+        if (alpha) hasDarkness = true;
+        if (!color.strength && (economy || overview)) {
+          colorLightPixels.data[pixel + 3] = 0;
+          continue;
+        }
         // Pale overlay colors brighten every channel without painting over texture.
         colorLightPixels.data[pixel] = lightOverlayChannel(color.r);
         colorLightPixels.data[pixel + 1] = lightOverlayChannel(color.g);
@@ -2929,10 +2980,15 @@ export function createRenderer(canvas) {
         shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (bottom - shadowTop) * TILE);
       }
     }
+    if (trace) bounds.hasShadow = !!hasShadow;
+    if (!(hasShadow && hasDarkness) && colorLeft >= colorRight) return;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    if (hasShadow) {
-      lightCtx.putImageData(lightPixels, 0, 0);
+    if (hasShadow && hasDarkness) {
+      if (!lightUploaded) {
+        lightCtx.putImageData(lightPixels, 0, 0);
+        lightUploaded = true;
+      }
       ctx.save();
       if (shadowClip) ctx.clip(shadowClip);
       ctx.drawImage(lightCanvas, left * TILE, top * TILE, width * TILE, height * TILE);
@@ -3080,10 +3136,8 @@ export function createRenderer(canvas) {
     const snapX = (x) => Math.round(x * scaleX) / scaleX;
     // Grade open sky, surface terrain, and water while fading out at the underground wall boundary
     // so deep caves and caveStructureLight stay consistent across day, night, storm, and thunder.
-    const fadeAt = (tx) => {
-      const ground = groundAt(clamp(tx, 0, COLS - 1));
-      return Math.round((ground + (ground < WATER_ROW ? 1 : 0)) * TILE - camera.y);
-    };
+    const fadeAt = (tx) => Math.round(firstCaveRows[clamp(tx, 0, COLS - 1)] * TILE - camera.y);
+    let lastMix, tint;
     ctx.save();
     for (let tx = first; tx <= last; tx++) {
       const fadeTop = fadeAt(tx);
@@ -3100,7 +3154,10 @@ export function createRenderer(canvas) {
       const right = snapX(Math.round((tx + 1) * TILE - camera.x));
       const width = right - left;
       if (width <= 0) continue;
-      const tint = atmosphereTint(conditions, mix, time);
+      if (mix !== lastMix) {
+        tint = atmosphereTint(conditions, mix, time);
+        lastMix = mix;
+      }
       const band = (r, g, b, alpha) => {
         const shoulder = Math.min(4, width / 2);
         // Adjacent fills must share device-pixel boundaries at fractional zoom.
@@ -5706,10 +5763,15 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
   function surfaceLine(world, camera, y, time) {
     const xOffset = Math.round(camera.x);
     const waterRow = worldWaterRow(world);
+    let prevColumn, wet;
     for (let x = 0; x < camera.width; ) {
       const tx = Math.floor((x + xOffset) / TILE);
       const width = Math.min(3, (tx + 1) * TILE - (x + xOffset));
-      if (waterTileAt(world, tx, waterRow)) {
+      if (tx !== prevColumn) {
+        wet = waterTileAt(world, tx, waterRow);
+        prevColumn = tx;
+      }
+      if (wet) {
         const phase = x + xOffset - WEST_EXTENSION * TILE;
         const dy = surfaceWave(phase, time);
         const mix = jungleMixAt(x + xOffset + width * 0.5);
@@ -5795,9 +5857,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const dripLen = snap(
         baseR * (0.55 + noise(d + 9, splat.seed) * 0.6) + Math.min(age, 3) * baseR * 0.16,
       );
-      for (let y = 0; y < dripLen; y += step) {
-        path.rect(dripX, dripTop + y, step, step);
-      }
+      if (economy && inkWidth === canvas.width && inkHeight === canvas.height) path.rect(dripX, dripTop, step, dripLen);
+      else for (let y = 0; y < dripLen; y += step) path.rect(dripX, dripTop + y, step, step);
       path.rect(dripX - Math.floor(step / 2), dripTop + dripLen, step * 2, step * 2);
     }
 
@@ -5816,7 +5877,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     ctx.restore();
   }
 
-  let inkLayer, inkBrush, inkStamp, inkWidth, inkHeight;
+  let inkLayer, inkBrush, inkStamp, inkWidth, inkHeight, inkEconomy;
   let inkHits = [];
   function inkOverlay(camera, player) {
     const splats = player?.inkSplats;
@@ -5826,7 +5887,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     // A downed player's ink clock stops. Reuse the blurred result until
     // a drip advances or a new hit lands, even while the camera moves.
     const stamp = Math.floor(splats[0].time * 16);
-    if (stamp !== inkStamp || inkWidth !== camera.width || inkHeight !== camera.height ||
+    if (stamp !== inkStamp || inkEconomy !== economy || inkWidth !== camera.width || inkHeight !== camera.height ||
         inkLayer.width !== canvas.width || inkLayer.height !== canvas.height ||
         splats.length !== inkHits.length || splats.some((hit, i) => hit !== inkHits[i])) {
       inkLayer ??= canvas.ownerDocument.createElement("canvas");
@@ -5838,6 +5899,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       inkBrush.setTransform(canvas.width / inkWidth, 0, 0, canvas.height / inkHeight, 0, 0);
       inkBrush.clearRect(0, 0, inkWidth, inkHeight);
       paintLayer(inkBrush, () => paintInk(camera, splats));
+      inkEconomy = economy;
       inkStamp = stamp;
       inkHits = splats.slice();
     }
@@ -5976,6 +6038,10 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     // Refresh by animation time, staggered by half a period. Panning is
     // applied every frame, including on slower displays.
     const sceneryTime = (worldTime ?? time) * (economy ? 10 : 15);
+    const ink = player.inkSplats;
+    const budget = economy && buffered ? {
+      busy: ink?.length > 1 && Math.floor(ink[0].time * 16) !== inkStamp,
+    } : null;
     if (economy && scale === 1 && camera.height === canvas.height) {
       // Keep pixel-art edges and the normal terrain cache during camera shake.
       shake = { x: Math.round(shake.x), y: Math.round(shake.y) };
@@ -6022,12 +6088,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
             sky(view, horizon, time, conditions, reducedMotion);
             // The wrap width and camera must match the buffered stars.
             starlight(view, horizon, time, conditions, reducedMotion);
-          }));
+          }), budget);
         // Near clouds move one pixel per camera pixel. Keeping them in the
         // distant sky makes them jump on every refresh while running.
         cloudLayer(ctx, world, camera, skySurface, null, Math.floor(sceneryTime + .25),
           (brush, view, horizon) => paintLayer(brush, () =>
-            drawSkyBanks(brush, rect, view, horizon, reducedMotion ? 0 : time, conditions)));
+            drawSkyBanks(brush, rect, view, horizon, reducedMotion ? 0 : time, conditions)), budget);
       } else sky(camera, skySurface, time, conditions, reducedMotion);
       if (outside && !overview) drawFarIsland(ctx, rect, camera.width, surface,
         (camera.x + camera.width / 2) / TILE - WEST_EXTENSION, reducedMotion ? 0 : worldTime ?? time, conditions);
@@ -6085,7 +6151,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
               const full = new Path2D();
               full.rect(0, Math.max(0, horizon), view.width, view.height);
               ocean(view, horizon, time, conditions, full, sighting);
-            }));
+            }), budget);
         } else ocean(camera, surface, time, conditions, backdrop, sighting);
       }
     }

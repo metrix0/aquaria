@@ -1,22 +1,31 @@
+function sameKeys(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 // Most creatures in a snapshot share the same fields. Send each layout
 // once per packet so no previous packet is needed to decode a movement.
 export function statePacket(seq, mobs, compact) {
   if (!compact || mobs.length < 4) return { type: 'state', seq, mobs };
-  const indexes = new Map(), layouts = [], rows = [];
+  const byLength = new Map(), layouts = [], rows = [];
   for (const mob of mobs) {
     const keys = Object.keys(mob);
     if (keys.length > 256) return { type: 'state', seq, mobs };
-    const signature = JSON.stringify(keys);
-    let index = indexes.get(signature);
+    // Compare the few layouts of this length without serializing every key list.
+    const candidates = byLength.get(keys.length);
+    let index = candidates?.find(i => sameKeys(keys, layouts[i]));
     if (index === undefined) {
       index = layouts.length;
-      indexes.set(signature, index);
+      if (candidates) candidates.push(index);
+      else byLength.set(keys.length, [index]);
       layouts.push(keys);
+      // Heterogeneous packets can be smaller as objects.
+      if (layouts.length > mobs.length / 2) return { type: 'state', seq, mobs };
     }
-    rows.push([index, ...Object.values(mob)]);
+    const row = Object.values(mob);
+    row.unshift(index);
+    rows.push(row);
   }
-  // A heterogeneous packet of bosses and special cases can be smaller as objects.
-  if (layouts.length > mobs.length / 2) return { type: 'state', seq, mobs };
   return { type: 'state', seq, layouts, rows };
 }
 

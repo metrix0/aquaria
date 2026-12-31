@@ -1,8 +1,9 @@
 import { isCaveRefuge } from '../../world/island-cave.js';
 import { MATERIAL } from '../../content.js';
 import { takeDamage } from '../player.js';
-import { solidAt, waterTileAt } from '../../world.js';
+import { canCacheTerrainCollision, solidAt, waterTileAt } from '../../world.js';
 import { MOB_HEALTH, TILE, WEST_EXTENSION, clamp } from '../../world/generation.js';
+import { CORAL_OPEN_ID } from '../../world/ocean-layout.js';
 
 export function makeCaveEnemySpec(kind, name, width, height, speed, damage, reach) {
   return {
@@ -56,6 +57,26 @@ export function onFloor(world, x, y, spec = null) {
     if (solidAt(world, tx, ty)) return true;
   }
   return false;
+}
+
+const restingSpots = new WeakMap();
+const fallSpeed = (dy, dt) => clamp(dy + 510 * dt, -220, 200);
+
+function restingOnFloor(world, mob, spec, dt) {
+  if (!canCacheTerrainCollision(world) || mob.y % TILE !== 0) return false;
+  // The gravity probe must touch the same floor row and snap back to it.
+  const nextY = mob.y + fallSpeed(0, dt) * dt;
+  const row = mob.y / TILE;
+  if (Math.floor((nextY - .01) / TILE) !== row || Math.floor((nextY + 1) / TILE) !== row) return false;
+  const open = world.harvested?.has(CORAL_OPEN_ID);
+  const previous = restingSpots.get(mob);
+  if (previous && previous.world === world && previous.revision === world.terrainRevision &&
+      previous.open === open && previous.x === mob.x && previous.y === mob.y &&
+      previous.width === spec.width && previous.height === spec.height) return true;
+  if (!canStand(world, mob.x, mob.y, spec) || !onFloor(world, mob.x, mob.y, spec)) return false;
+  restingSpots.set(mob, { world, revision: world.terrainRevision, open, x: mob.x, y: mob.y,
+    width: spec.width, height: spec.height });
+  return true;
 }
 
 function hasWaterBelow(world, x, y) {
@@ -164,6 +185,11 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
   else if (speed !== 0) mob.airDx = speed;
 
   mob.dx = moveSpeed;
+  if (moveSpeed === 0 && mob.grounded && mob.dy === 0 && restingOnFloor(world, mob, spec, dt)) {
+    mob.airDx = mob.dy = 0;
+    hooks.onPostMove?.(ctx);
+    return;
+  }
   const nextX = mob.x + moveSpeed * dt;
   const leadingX = nextX + Math.sign(moveSpeed) * (spec.width / 2 - .01);
   const jumpSpeed = hooks.jumpSpeed ?? 210;
@@ -205,7 +231,7 @@ export function stepCaveEnemyBase(world, player, mob, spec, dt, effects, hooks =
     mob.x = nextX;
     mob.y -= TILE;
   }
-  mob.dy = clamp(mob.dy + 510 * dt, -220, 200);
+  mob.dy = fallSpeed(mob.dy, dt);
   const nextY = mob.y + mob.dy * dt;
   if (canStand(world, mob.x, nextY, spec)) {
     mob.y = nextY;

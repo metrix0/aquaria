@@ -75,3 +75,22 @@ test('cached wall flags follow strips through pans, resizes and tile edits', () 
   editTile(world, 62, 22, MATERIAL.air);
   check(50, 20, 33);
 });
+
+test('a one-tile rounding change during a pan keeps overlapping terrain and wall pixels', () => {
+  let copies = 0;
+  const brush = { setTransform() {}, clearRect() {}, drawImage() { copies++; } };
+  const canvas = { ownerDocument: { createElement: () => ({ getContext: () => brush }) } };
+  const world = createWorld();
+  const repainted = [];
+  const record = (_, x, y) => repainted.push([x, y]);
+  const draw = createTerrainCache(canvas, record, record);
+  const ctx = { drawImage() {} };
+  draw(ctx, world, { left: 50, top: 10, right: 90, bottom: 36 });
+  repainted.length = 0;
+  draw(ctx, world, { left: 55, top: 15, right: 96, bottom: 40 });
+  assert.equal(copies, 1);
+  assert.ok(repainted.length > 0);
+  assert.ok(repainted.every(([x, y]) => x >= 94 || y >= 40));
+  draw(ctx, world, { left: 59, top: 12, right: 99, bottom: 38 });
+  assert.equal(copies, 1);
+});

@@ -41,6 +41,20 @@ test('cave fauna are far rarer, exclude the super tree and stay in dry caves', (
     'cave spawn locations are deterministic');
 });
 
+test('pointer targeting includes exact reach and distant creatures with a nearby tail', () => {
+  const player = { x: 0, y: 0 };
+  const bat = { kind: 'ambient-bat', health: 1, x: 5 * TILE, y: 11 - ambientMobSpecs['ambient-bat'].centerY };
+  const world = { mobs: [bat] };
+  const edge = bat.x + ambientMobSpecs['ambient-bat'].radius + 12;
+  assert.equal(targetMobAt({ world, player }, edge, 11), bat);
+  assert.equal(targetMobAt({ world, player }, edge + .01, 11), null);
+  bat.x += .01;
+  assert.equal(targetMobAt({ world, player }, bat.x, 11), null);
+  const worm = { kind: 'worm', health: 1, x: 9 * TILE, y: 11, segments: [{ x: TILE, y: 11, radius: 5 }] };
+  world.mobs.push(worm);
+  assert.equal(targetMobAt({ world, player }, TILE, 11), worm);
+});
+
 test('fauna are real, targetable, killable, respawning mobs that wander on their own', () => {
   const world = createWorld();
   const fauna = [
