@@ -1,4 +1,5 @@
 import { preference } from './display-preferences.js';
+import { TELEPORT_DESTINATIONS } from './gameplay/teleport.js';
 
 const movement = {
   left: ['KeyA', 'ArrowLeft'],
@@ -47,9 +48,11 @@ export function bindInput(canvas, camera, actions) {
       if (code === 'KeyT' || code === 'Escape') {
         event.preventDefault();
         if (!event.repeat) actions.teleportMenu?.();
-      } else if (/^(Digit|Numpad)[1-9]$/.test(code)) {
+      } else if (/^(?:Digit\d|Numpad\d|Key[A-Z])$/.test(code)) {
+        const index = TELEPORT_DESTINATIONS.findIndex(destination => destination.key === code.at(-1));
+        if (index < 0) return;
         event.preventDefault();
-        if (!event.repeat) actions.teleportTo?.(Number(code.slice(-1)) - 1);
+        if (!event.repeat) actions.teleportTo?.(index);
       }
       return;
     }

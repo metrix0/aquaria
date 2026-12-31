@@ -376,9 +376,9 @@ export function createUI(actions, version) {
   for (const [index, destination] of TELEPORT_DESTINATIONS.entries()) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.setAttribute('aria-keyshortcuts', String(index + 1));
+    button.setAttribute('aria-keyshortcuts', destination.key);
     const key = document.createElement('kbd');
-    key.textContent = index + 1;
+    key.textContent = destination.key;
     const name = document.createElement('span');
     name.textContent = destination.name;
     button.append(key, name);

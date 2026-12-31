@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindInput } from '../src/input.js';
+import { TELEPORT_DESTINATIONS } from '../src/gameplay/teleport.js';
 
 function withKeyboard(cleanPlay, run) {
   const originalWindow = globalThis.window;
@@ -57,6 +58,22 @@ test('God Mode and zoom shortcuts use Shift without toggling flight or repeating
   });
 });
 
+test('each teleport label matches a unique shortcut while T is open', () => {
+  withKeyboard(false, ({key, setPanel, calls}) => {
+    setPanel('teleport-panel');
+    for (const [index, {key: shortcut}] of TELEPORT_DESTINATIONS.entries()) {
+      const code = (/\d/.test(shortcut) ? 'Digit' : 'Key') + shortcut;
+      key(code);
+      key(code, {repeat:true});
+      assert.deepEqual(calls.splice(0), [['teleport',index]], shortcut);
+    }
+    key('Numpad0');
+    key('Numpad8');
+    key('Escape');
+    assert.deepEqual(calls, [['teleport',9],['teleport',7],'teleport']);
+  });
+});
+
 test('clean play keeps inventory, crafting and gameplay keys but disables other footer shortcuts', () => {
   withKeyboard(true, ({ key, input, calls, setPanel }) => {
     for (const code of ['KeyV', 'KeyG', 'KeyZ', 'KeyT', 'KeyB']) {
@@ -74,6 +91,8 @@ test('clean play keeps inventory, crafting and gameplay keys but disables other 
     setPanel('teleport-panel');
     key('Digit1');
     key('Numpad2');
+    key('KeyG');
+    key('Digit0');
     assert.deepEqual(calls, [['select', 1], 'craft', 'backpack', 'craft']);
     assert.equal(input.sample().right, true);
   });
