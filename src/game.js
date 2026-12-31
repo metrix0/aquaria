@@ -1,4 +1,5 @@
-import { cityExposure, cityGateItem, openCityGate } from './gameplay/city-gates.js';
+import { CITY_COLS, MARBLE_CITY_ZONE } from './world/marble-city.js';
+import { cityExposure, cityGateItem } from './gameplay/city-gates.js';
 import { createRenderBudget } from './render-budget.js';
 import { createRuneSync } from './multiplayer/rune-sync.js';
 import { createTossSync, previewToss } from './multiplayer/toss.js';
@@ -40,7 +41,7 @@ import { createScreenShake, nearbyShake } from './gameplay/screen-shake.js';
 import { CRAWL_HEIGHT, PLAYER_SIZE, playerHeadInWater, playerImmobilized, playerInWater, toggleGodMode } from './gameplay/player.js';
 import { config } from './config.js';
 import { START_WORLD_TIME, WEATHER_MODES, worldConditions } from './environment.js';
-import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
+import { beginSpellDraw, releaseSpellDraw, beginBowDraw, aimBow, releaseBowDraw, beginMorningstarSwing, aimMorningstar, releaseMorningstar, advanceMining, applyTerrain, awardTileAction, chestAt, collectChest, commitTileAction, activateColiseumPedestal, activatePistonHelm, activateTelescope, activateTempleSign, advanceTempleSignAwakening, coliseumPedestalAt, exitTelescope, exitTempleSign, beginClassStatueAwakening, advanceClassStatueAwakening, craftItem, cauldronAt, createGame, equippedFeet, equippedRing, equippedSnorkel, equippedAddon, fireplaceAt, grantItem, moveInventoryStack, nearestItem, pistonHelmAt, planTileAction, prepareChestLoot, resetRoomProgress, retrievePlacedRope, stepGame, targetTile, telescopeAt, templeDoorAt, templeSignAt, toggleCheat, transitionZone, useCityLift, useDressing, useFood, useUtilityItem, useWeapon, workbenchAt } from './gameplay/simulation.js';
 import { bindInput } from './input.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from './gameplay/teleport.js';
 import { useScholarSkill, receiveFeasts } from './gameplay/scholar.js';
@@ -691,9 +692,24 @@ function throwItem(source = selected, point, fromPanel = false) {
   return true;
 }
 function useCityGate() {
-  if (playerImmobilized(game.player) || !openCityGate(game.world, game.player)) return;
+  const gate = cityGateItem(game.world, game.player);
+  if (!gate || playerImmobilized(game.player) || !transitionZone(game, gate.targetZone)) return;
+  input.clear();
   input.stopMining();
+  particles.length = 0;
+  zoneTitle.clear();
+  zoneTracker = createZoneTracker('desert');
+  updateCamera(0, true);
+  if (!reducedMotion) canvas.animate([{opacity: .15}, {opacity: 1}], {duration: 360, easing:'ease-out'});
   playSound('sfx.world.door');
+  storeProgress();
+}
+
+function useCityService(item) {
+  input.stopMining();
+  if (item.kind === 'city-lift') {
+    if (useCityLift(game)) playSound('sfx.world.door');
+  } else ui.open('city-shop-panel', item);
 }
 
 const input = bindInput(canvas, camera, {
@@ -717,6 +733,7 @@ const input = bindInput(canvas, camera, {
     }
     const item = nearestItem(game);
     if (item?.kind === 'city-gate') return useCityGate();
+    if (item?.kind === 'city-lift' || item?.shop) return useCityService(item);
     if (item?.kind === 'merchant') { ui.open('market-panel'); return; }
     if (item?.kind === 'rune') { runeSync.open(item); return; }
     if (item?.kind === 'raft-reclaimer') {
@@ -840,6 +857,14 @@ const input = bindInput(canvas, camera, {
       if (gate && Math.abs(worldX - gate.x) <= 2 * TILE && worldY >= gate.y - 5 * TILE && worldY <= gate.y) {
         useCityGate();
         return true;
+      }
+      if (game.zone === MARBLE_CITY_ZONE) {
+        const service = nearestItem(game);
+        if ((service?.shop || service?.kind === 'city-lift') && Math.abs(worldX - service.x) < 3*TILE &&
+            worldY >= service.y - 4*TILE && worldY <= service.y + TILE) {
+          useCityService(service);
+          return true;
+        }
       }
       const reclaimed = reclaimRaft(game, worldX, worldY);
       if (reclaimed) {
@@ -1150,7 +1175,10 @@ function updateCamera(dt, snap = false) {
   const kraken = boss?.id === 'kraken' ? boss.mob : null;
   // A fixed minimum width keeps ranged attackers visible on portrait screens
   // without zooming in and out as they move or changing the player's aim.
-  const view = kraken ? clamp(425 / canvas.width, 1.23, 2.35)
+  const inCity = game.zone === MARBLE_CITY_ZONE;
+  // Ease out over the last staircase so the palace finial stays in frame.
+  const summit = inCity ? clamp((850 - Math.abs(player.x - CITY_COLS*TILE/2)) / 450, 0, 1) : 0;
+  const view = inCity ? (526 + 186 * summit * summit * (3 - 2 * summit)) / canvas.height : kraken ? clamp(425 / canvas.width, 1.23, 2.35)
     : boss ? clamp(348 / canvas.width, 1, 1.85) : 1;
   const factor = snap || reducedMotion ? 1 : Math.min(1, dt * 5);
   const width = canvas.width * view * 100 / zoomLevels[zoomIndex];
@@ -1200,7 +1228,7 @@ function updateCamera(dt, snap = false) {
   const worldMinY = worldTopRow(world) * TILE;
   const minY = game.readingTempleSign ? Math.min(worldMinY, -78) : worldMinY;
   const above = shortViewport ? .035 : .12;
-  const verticalLead = kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
+  const verticalLead = inCity ? -camera.height * .17 : kraken ? clamp((kraken.y - 155 - standingY) * .39, -camera.height * above, camera.height * .12)
     : (underwaterY - centeredY) * camera.swimBlend + crawlOffset;
   const baseY = clamp(centeredY + verticalLead, worldMinY, maxY);
   const signOffset = game.readingTempleSign ? -68 : 0;
@@ -1368,7 +1396,8 @@ function frame(now) {
     game.dirty = true;
   }
   const conditions = worldConditions(worldTime, game.weatherSeed, WEATHER_MODES[weatherModeIndex].id);
-  if (conditions.rain && game.zone !== WATER_TEMPLE_ZONE) conditions.rain *= cityExposure(game.player.x);
+  if (game.zone === MARBLE_CITY_ZONE) conditions.rain = 0;
+  else if (conditions.rain && game.zone !== WATER_TEMPLE_ZONE) conditions.rain *= cityExposure(game.player.x);
   let shake = { x: 0, y: 0 };
   if (!playing) {
     if (game.attack) game.attack.followUp = null;
@@ -1471,7 +1500,8 @@ function frame(now) {
       }
     }
   }
-  const currentZoneLabel = () => (game.zone === WATER_TEMPLE_ZONE ? 'Water Temple' : zoneAt(game.player));
+  const currentZoneLabel = () => game.zone === WATER_TEMPLE_ZONE ? 'Water Temple'
+    : game.zone === MARBLE_CITY_ZONE ? 'desert' : zoneAt(game.player);
   if (zoneGame !== game) {
     zoneGame = game;
     zoneTitle.clear();
@@ -1530,7 +1560,7 @@ function frame(now) {
       x:camera.x+throwAim.x*camera.width, y:camera.y+throwAim.y*camera.height,
     }),
     world: game.world, player: game.player, activeClass: game.classes.active, snorkel, ring: Boolean(equippedRing(game)), camera: skyCamera(camera, skyProgress), time: reducedMotion ? 0 : time, elapsed: game.elapsed,
-    aim: targetMob ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : combatFeedback.attack(game.attack),
+    aim: targetMob || activeZone === MARBLE_CITY_ZONE ? null : aimedTile(), mining, miningSwing, held: ITEMS[held]?.weapon?.id ?? held, attack: game.bowDraw ? {kind:BOW.id,angle:game.bowDraw.angle,drawProgress:Math.min(1,game.bowDraw.elapsed/BOW.drawTime),extra:game.bowDraw.extra,charging:true} : game.morningstarDraw ? {kind:MORNINGSTAR.id,angle:game.morningstarDraw.angle,drawProgress:Math.min(1,game.morningstarDraw.elapsed/MORNINGSTAR.drawTime),elapsed:game.morningstarDraw.elapsed,charging:true} : combatFeedback.attack(game.attack),
     hasArrow: game.inventory.count(ARROW.id) > 0 || game.inventory.count(POISON_ARROW.id) > 0, playerArrows: game.projectiles, rootWave: game.rootWave, inkCloud: game.inkCloud, hook: game.player.hook,
     contacts: combatFeedback.contacts, contactTime: time,
     hudBoss: visibleBoss?.mob,

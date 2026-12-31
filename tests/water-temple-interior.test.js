@@ -1,3 +1,4 @@
+import { CITY_COLS, CITY_EXITS, CITY_ROWS, MARBLE_CITY_ZONE } from '../src/world/marble-city.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -157,6 +158,22 @@ test('Multiplayer pose broadcasts include zone so players in different maps do n
   assert.equal(peers[0].zone, 'water-temple');
   const lastPose = sent.findLast((m) => m.event === 'pose');
   assert.equal(lastPose.payload.zone, 'water-temple');
+
+  // Loop a city pose back as a remote player changing scenes. No frame may
+  // interpolate between the temple and city coordinate systems.
+  const exit = CITY_EXITS[1];
+  const visitor = {x:exit.x,y:exit.y-PLAYER_SIZE.height,dx:0,dy:0,facing:-1,grounded:true};
+  const tickCity = () => Array.from(room.tick(2400,0.016,visitor,null,null,null,MARBLE_CITY_ZONE))[0];
+  tickCity();
+  const packet = { ...sent.findLast(m => m.event === 'pose').payload, id: peers[0].id };
+  onPose({payload: packet});
+  const cityPeer = tickCity();
+  assert.equal(cityPeer.zone,MARBLE_CITY_ZONE);
+  assert.equal(cityPeer.x,visitor.x);
+  assert.equal(cityPeer.y,visitor.y);
+  onPose({payload: {...packet,y:CITY_ROWS*TILE+1}});
+  onPose({payload: {...packet,x:packet.x+CITY_COLS*TILE}});
+  assert.equal(tickCity(),cityPeer);
   room.close();
 });
 

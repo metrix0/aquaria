@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buyCityOffer } from '../src/city-shops.js';
+import { createMarbleCityWorld } from '../src/world/marble-city.js';
+import { Inventory } from '../src/inventory.js';
+import { normalizeAppearance, stewRecipe } from '../src/content.js';
+
+function visit(shop, coins = 20) {
+  const world = createMarbleCityWorld();
+  const vendor = world.items.find(v => v.shop === shop);
+  const inventory = new Inventory({ 'ancient-coins': coins });
+  const player = { appearance: normalizeAppearance({ shirt: 2, hair: 1 }),
+    x: vendor.x, y: vendor.y - 11, height: 23, health: 80 };
+  const game = { inventory, world, zone: world.zone, player, progress: {} };
+  return { game, vendor, player, inventory, buy: id => buyCityOffer(game, vendor, id) };
+}
+
+test('supplies use the existing prices and a real nearby shop in this zone', () => {
+  const { game, inventory, vendor, buy } = visit('trader', 8);
+  assert.ok(buy('sun-tea'));
+  assert.ok(buyCityOffer(game, { ...vendor }, 'treasure-map'));
+  game.player.x += 40;
+  assert.ok(buy('treasure-map'));
+  game.player.x = vendor.x;
+  game.zone = 'overworld';
+  assert.ok(buy('treasure-map'));
+  assert.equal(inventory.count('ancient-coins'), 8);
+  game.zone = game.world.zone;
+  assert.equal(buy('treasure-map'), null);
+  assert.ok(buy('treasure-map'));
+  assert.equal(inventory.count('treasure-map'), 1);
+  assert.equal(inventory.count('ancient-coins'), 1);
+  assert.ok(game.dirty);
+});
+
+test('an unsuccessful sale never spends coins and an exact payment can free the last slot', () => {
+  const { inventory, buy } = visit('trader', 8);
+  for (const slots of [inventory.hotbar, inventory.backpack]) {
+    for (let i = 0; i < slots.length; i++) slots[i] ??= { id: 'wood', count: 1 };
+  }
+  assert.ok(buy('treasure-map'));
+  assert.equal(inventory.count('ancient-coins'), 8);
+  inventory.spend('ancient-coins', 1);
+  assert.equal(buy('treasure-map'), null);
+  assert.equal(inventory.count('ancient-coins'), 0);
+  assert.equal(inventory.count('treasure-map'), 1);
+});
+
+test('a tavern serves drinks immediately and packs separate, safe stew recipes', () => {
+  const { player, inventory, buy } = visit('tavern');
+  assert.equal(buy('palm-nectar'), null);
+  assert.equal(player.health, 100);
+  assert.ok(buy('palm-nectar'));
+  assert.equal(buy('sun-tea'), null);
+  assert.equal(player.glowSeconds, 90);
+  assert.ok(buy('sun-tea'));
+  assert.equal(buy('sailors-stew'), null);
+  assert.equal(buy('reef-stew'), null);
+  const recipes = inventory.backpack.filter(s => s?.id === 'stew').map(s => stewRecipe(s.ingredients));
+  assert.deepEqual(recipes.map(r => [r.heal, r.oxygen, r.poisonIngredients]), [[30,15,[]],[15,30,[]]]);
+  assert.equal(inventory.count('ancient-coins'), 14);
+});
+
+test('the tailor charges once per outfit, preserves appearance and allows switching without coins', () => {
+  const { game, player, inventory, buy } = visit('tailor', 12);
+  const original = { ...player.appearance };
+  assert.equal(buy('sun-court'), null);
+  assert.equal(buy('oasis'), null);
+  assert.ok(buy('midnight'));
+  assert.deepEqual(game.progress.cityOutfits, [1, 2]);
+  assert.equal(inventory.count('ancient-coins'), 0);
+  assert.equal(buy('sun-court'), null);
+  assert.deepEqual(player.appearance, { ...original, outfit: 1 });
+  assert.equal(buy('remove-outfit'), null);
+  assert.deepEqual(player.appearance, { ...original, outfit: 0 });
+});

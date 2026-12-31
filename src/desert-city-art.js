@@ -542,3 +542,6 @@ export function drawSkyLanterns(c,cam,worldTime,darkness) {
   }
   c.restore();
 }
+
+// Shared masonry and textile motifs. Keep each area's lights and banners local.
+export { arch, box, cornice, dome, masonry, medallion, pier, silk, vines };

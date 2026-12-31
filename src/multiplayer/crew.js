@@ -1,3 +1,4 @@
+import { MARBLE_CITY_ZONE } from '../world/marble-city.js';
 import { BACKPACK_SIZE, HOTBAR_SIZE, ITEMS, normalizeItemStack } from '../inventory.js';
 
 // Room transport IDs change on reconnect. Keep a character ID in the private
@@ -43,7 +44,7 @@ export function decodeCrew(raw) {
       if (entry.target != null) {
         const {target,seq,x,y,zone} = entry;
         if (!validMember(target) || !sequence(seq) || !Number.isFinite(x) || !Number.isFinite(y) ||
-            !['overworld','water-temple'].includes(zone)) continue;
+            !['overworld','water-temple',MARBLE_CITY_ZONE].includes(zone)) continue;
         Object.assign(item,{target,seq,x,y,zone});
         crew.seq = Math.max(crew.seq ?? 0,seq);
       }

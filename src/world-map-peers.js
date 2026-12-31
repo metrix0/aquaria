@@ -1,3 +1,5 @@
+import { CITY_GATES } from './gameplay/city-gates.js';
+import { CITY_EXITS, MARBLE_CITY_ZONE } from './world/marble-city.js';
 import { OVERWORLD_ZONE, WATER_TEMPLE_ZONE, createOverworldTempleDoors } from './world/water-temple-interior.js';
 
 const [templeDoor] = createOverworldTempleDoors();
@@ -40,14 +42,21 @@ export function mapParty(game, now = performance.now()) {
     const zone = (self ? game.zone : actor.zone) ?? OVERWORLD_ZONE;
     let x = self ? actor.x : actor.targetX ?? actor.x;
     let y = self ? actor.y : actor.targetY ?? actor.y;
-    if (zone === WATER_TEMPLE_ZONE) {
+    let street;
+    if (zone === MARBLE_CITY_ZONE) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      street = { x, y };
+      // The nearest gate is also the one the player can leave through.
+      const east = Math.abs(x - CITY_EXITS[1].x) < Math.abs(x - CITY_EXITS[0].x);
+      ({ x, y } = CITY_GATES[Number(east)]);
+    } else if (zone === WATER_TEMPLE_ZONE) {
       const door = game.worlds?.[OVERWORLD_ZONE]?.templeDoors?.[0] ?? templeDoor;
       ({ x, y } = self ? game.overworldReturn ?? door : door);
     }
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     party.push({
       id: self ? game.localPeerId ?? 'solo' : actor.id,
-      self, x, y, zone,
+      self, x, y, zone, ...(street ? { street } : {}),
       name: self ? 'You' : 'Friend ' + slot,
       color: self ? '#ffe58a' : friendColor(slot - 1),
       downed: !!actor.downed || actor.health === 0,

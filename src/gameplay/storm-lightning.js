@@ -1,3 +1,4 @@
+import { MARBLE_CITY_ZONE } from '../world/marble-city.js';
 import { inMarbleCity } from './city-gates.js';
 import { MATERIAL } from '../content.js';
 import { harmful } from './effect-potency.js';
@@ -42,7 +43,7 @@ export function stepStormLightning(game, input) {
   const { player, world } = game;
   const inTemple = game.zone === WATER_TEMPLE_ZONE || world?.zone === WATER_TEMPLE_ZONE;
   const conditions = input?.conditions ?? null;
-  if (inTemple || inMarbleCity(player.x) || !isStormConditions(conditions)) {
+  if (inTemple || game.zone === MARBLE_CITY_ZONE || inMarbleCity(player.x) || !isStormConditions(conditions)) {
     game.stormStrike = null;
     return { fatalLightning: false };
   }

@@ -38,6 +38,7 @@
   <meta name="twitter:image" content="https://aquaria.johnvitor.com/assets/brand/og-aquaria.jpg">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&amp;family=Cinzel:wght@500;600&amp;display=optional">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./src/city-shops.css">
   <link rel="stylesheet" href="./src/classes.css">
   <link rel="stylesheet" href="./src/menu-ui.css">
   <link rel="stylesheet" href="./src/runes.css">
@@ -272,6 +273,15 @@
     <dialog id="folio-panel" aria-label="Collected charts">
       <div class="dialog-head">Collected charts<button type="button" data-close aria-label="Close charts">×</button></div>
       <div id="folio-body"></div><div id="folio-actions"></div>
+    </dialog>
+    <dialog id="city-shop-panel" aria-labelledby="city-shop-title">
+      <header>
+        <h2 id="city-shop-title"></h2>
+        <div id="city-purse"></div>
+        <button type="button" data-close aria-label="Close shop">×</button>
+      </header>
+      <div id="city-shop-body"></div>
+      <div id="city-shop-status" role="status"></div>
     </dialog>
     <dialog id="market-panel" aria-label="Marble market">
       <div class="dialog-head">Marble market <span id="purse"></span><button type="button" data-close aria-label="Leave market">×</button></div>

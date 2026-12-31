@@ -1,3 +1,10 @@
+import { drawMarbleGardens } from "./marble-gardens.js";
+import { drawMarbleLife } from './marble-life.js';
+import { drawMarbleStores } from "./marble-stores.js";
+import { MARBLE_CITY_ZONE } from './world/marble-city.js';
+import { drawCityLifts } from './city-lift-art.js';
+import { drawMarbleCity, drawMarbleLights } from './marble-city-art.js';
+import { drawMarbleSky } from './marble-sky.js';
 import { createSceneryLayer } from './render-budget.js';
 import { drawOpenSeaPredator, drawMigration } from "./open-sea-art.js";
 import { GREEN_WATER_START } from './world/western-reaches.js';
@@ -3383,7 +3390,7 @@ export function createRenderer(canvas) {
       const sceneTime = reducedMotion ? 0 : time;
       desertLandmarks(ctx, camera, sceneTime, conditions.darkness);
       drawDesertWilds(ctx, camera, sceneTime, conditions.darkness, world);
-      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, peers);
+      drawDesertCity(ctx, camera, sceneTime, conditions.darkness, world, [player, ...peers]);
       drawCityLife(ctx, camera, sceneTime, conditions.darkness, player);
     }
     if (!inTemple) shipwreckArt.backdrop(world, bounds);
@@ -5897,10 +5904,12 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     // Remote characters are supplied as a one-shot iterator; multiple draw passes reuse them.
     if (!Array.isArray(peers)) peers = Array.from(peers);
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
+    const city = world?.zone === MARBLE_CITY_ZONE;
+    const outside = !inTemple && !city;
     const dt = lastParallaxTime === null ? 0 : Math.min(0.1, Math.max(0, time - lastParallaxTime));
     lastParallaxTime = time;
     const camCenterCol = (camera.x + camera.width * 0.5) / TILE - WEST_EXTENSION;
-    const inJungleBiome = !inTemple && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
+    const inJungleBiome = outside && Math.abs(camCenterCol - JUNGLE_ISLAND.center) <= JUNGLE_ISLAND.halfWidth + 8;
     const targetJungleMix = inJungleBiome ? 1 : 0;
     if (jungleParallaxMix === null || reducedMotion || lastParallaxCamX === null || Math.abs(camera.x - lastParallaxCamX) > 480) {
       jungleParallaxMix = targetJungleMix;
@@ -5913,7 +5922,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const overview = scale <= 0.25;
     economy = renderLoad > 1;
     let reflection;
-    const buffered = renderLoad > 0 && !inTemple && scale >= .6 && scale <= 1.5;
+    const buffered = renderLoad > 0 && outside && scale >= .6 && scale <= 1.5;
     // Refresh by animation time, staggered by half a period. Panning is
     // applied every frame, including on slower displays.
     const sceneryTime = (worldTime ?? time) * (economy ? 10 : 15);
@@ -5922,24 +5931,24 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       shake = { x: Math.round(shake.x), y: Math.round(shake.y) };
     }
     ctx.setTransform(scale, 0, 0, canvas.height / camera.height, 0, 0);
-    const surface = (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
+    const surface = city ? -100 : (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
     const aligned = scale === 1 && camera.height === canvas.height &&
       Number.isInteger(shake.x) && Number.isInteger(shake.y);
-    const { water, shore, backdrop } = waterClips(world, camera, overview, aligned);
+    const { water, shore, backdrop } = city ? {} : waterClips(world, camera, overview, aligned);
     const bounds = tileBounds(world, camera);
-    const lighting = !overview && (!caveShadowsHidden || inTemple)
+    const lighting = !city && !overview && (!caveShadowsHidden || inTemple)
       ? movingLights(world, playerArrows, bounds, reducedMotion ? 0 : time) : null;
     const castShadow = lighting && ((x, feet, width, height) => {
-      const outdoor = !inTemple && feet <= WATER && feet <= firstCaveRows[Math.floor(x/TILE)]*TILE;
+      const outdoor = outside && feet <= WATER && feet <= firstCaveRows[Math.floor(x/TILE)]*TILE;
       groundShadow(ctx, world, player, lighting, conditions, x, feet, width, height, outdoor);
     });
-    caveLight.update(world, player, bounds, overview || reducedMotion ? 0 : time, elapsed);
-    surfaceLight.update(world, player, bounds);
+    if (!city) caveLight.update(world, player, bounds, overview || reducedMotion ? 0 : time, elapsed);
+    if (!city) surfaceLight.update(world, player, bounds);
     rect(-32, -32, camera.width + 64, camera.height + 64, inTemple ? "#0d1d26" : "#101f33");
     ctx.save();
     ctx.translate(shake.x, shake.y);
-    const lightning = inTemple ? null : lightningAt(worldTime, weatherSeed, conditions, reducedMotion);
-    const distantThunder = inTemple ? null : distantThunderAt(worldTime, weatherSeed, conditions, reducedMotion);
+    const lightning = !outside ? null : lightningAt(worldTime, weatherSeed, conditions, reducedMotion);
+    const distantThunder = !outside ? null : distantThunderAt(worldTime, weatherSeed, conditions, reducedMotion);
     const domeStartX = WATER_TEMPLE_INTERIOR.pistonRoomStartCol * TILE;
     const domeEndX = (WATER_TEMPLE_INTERIOR.pistonRoomStartCol + WATER_TEMPLE_INTERIOR.pistonRoomCols) * TILE;
     const domeFloorY = WATER_TEMPLE_INTERIOR.upperFloorRow * TILE;
@@ -5948,7 +5957,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       camera.x + camera.width > domeStartX - camera.width &&
       camera.x < domeEndX + camera.width &&
       camera.y < lowerCeilY;
-    if (!inTemple || showingGlassDome) {
+    if (city) drawMarbleSky(ctx, camera, reducedMotion ? 0 : time, conditions.darkness);
+    if (outside || showingGlassDome) {
       const skySurface = inTemple ? (domeFloorY - 16) - Math.round(camera.y) : surface;
       if (showingGlassDome) {
         ctx.save();
@@ -5969,11 +5979,11 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
           (brush, view, horizon) => paintLayer(brush, () =>
             drawSkyBanks(brush, rect, view, horizon, reducedMotion ? 0 : time, conditions)));
       } else sky(camera, skySurface, time, conditions, reducedMotion);
-      if (!inTemple && !overview) drawFarIsland(ctx, rect, camera.width, surface,
+      if (outside && !overview) drawFarIsland(ctx, rect, camera.width, surface,
         (camera.x + camera.width / 2) / TILE - WEST_EXTENSION, reducedMotion ? 0 : worldTime ?? time, conditions);
       // Keep star halos behind every world layer so they cannot shine through blocks.
       if (!reflection) starlight(camera, skySurface, time, conditions, reducedMotion);
-      if (!inTemple) desertHorizon(ctx,camera,conditions.night);
+      if (outside) desertHorizon(ctx,camera,conditions.darkness);
       if (lightning || distantThunder) {
         const characters = [player, ...peers];
         if (lightning) {
@@ -6029,31 +6039,40 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         } else ocean(camera, surface, time, conditions, backdrop, sighting);
       }
     }
-    if (!inTemple && water && !overview) drawBlueWater(ctx,camera,surface,water,reducedMotion?0:time);
-    tintWater(camera, surface, inTemple ? water : shore);
+    if (outside && water && !overview) drawBlueWater(ctx,camera,surface,water,reducedMotion?0:time);
+    if (!city) tintWater(camera, surface, inTemple ? water : shore);
     if (surface > -5 && surface < camera.height + 5)
       surfaceLine(world, camera, surface, time);
 
     ctx.save();
     ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
     if (inTemple) drawClassChamber(ctx, world, bounds, time, activeClass, reducedMotion);
-    if (!inTemple && !overview && !reducedMotion) drawMigration(ctx, rect, polygon, camera, worldTime ?? time);
+    if (outside && !overview && !reducedMotion) drawMigration(ctx, rect, polygon, camera, worldTime ?? time);
     const still = overview || reducedMotion;
-    const kraken = !inTemple && world.mobs.find(m => m.id === 'kraken-east' && m.health > 0);
+    const kraken = outside && world.mobs.find(m => m.id === 'kraken-east' && m.health > 0);
     const inKrakenFight = kraken?.engaged && !overview && !player.flightOrigin &&
       Math.hypot(player.x - kraken.x, player.y - kraken.y) < 720;
     if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
-    const bend = plantMotion(world, camera, player, peers, time, conditions, still);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers);
-    if (!still) drawMotes(rect, world, camera, player, time, conditions);
-    if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
-    groundEffects(rect, world, player, time, miningSwing, still);
-    if (!inTemple) drawGatekeeperArena(ctx, world, camera, time);
+    if (city) {
+      const t = still ? 0 : time;
+      drawMarbleCity(ctx, camera, t);
+      drawMarbleGardens(ctx, camera, t, conditions.darkness);
+      drawMarbleStores(ctx, camera, t, conditions.darkness);
+      drawMarbleLife(ctx, camera, t, conditions.darkness);
+      drawCityLifts(ctx, camera, player, peers);
+    } else {
+      const bend = plantMotion(world, camera, player, peers, time, conditions, still);
+      terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned, peers);
+      if (!still) drawMotes(rect, world, camera, player, time, conditions);
+      if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
+      groundEffects(rect, world, player, time, miningSwing, still);
+    }
+    if (outside) drawGatekeeperArena(ctx, world, camera, time);
     doors(world, player, camera);
     caveTraps(world, camera, elapsed);
     drawRootWave(rootWave, player);
     drawHook(hook, player);
-    if (!inTemple) {
+    if (outside) {
       const rafts = world.rafts ?? [];
       const visibleRafts = rafts.filter(raft => Math.abs(raft.wind ?? 0) > 0.005 &&
         raft.x > camera.x - 250 && raft.x < camera.x + camera.width + 250 &&
@@ -6064,13 +6083,13 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
         x => waterTileAt(world, Math.floor(x / TILE), Math.floor(visibleRaft.waterY / TILE)));
       for (const raft of rafts) drawRaft(raft, world, camera, time, elapsed, reducedMotion, raft.wind ?? 0, conditions);
     }
-    if (!inTemple) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
+    if (outside) drawPirateShip(ctx, world.pirates?.ship, time, reducedMotion);
     mobs(world, camera, time, targetMob, player, reducedMotion, conditions, overview, castShadow, hudBoss);
     if (kraken) {
       drawKrakenRafts(ctx, rect, kraken, camera, still);
       drawGeysers(ctx, rect, kraken, still);
     }
-    if (!inTemple) drawGatekeeperGrab(ctx, world, player);
+    if (outside) drawGatekeeperGrab(ctx, world, player);
     projectiles(world, camera, time);
     drawCannonballs(ctx, world.pirates?.cannonballs, time);
     drawPirateBlasts(ctx, world.pirates?.blasts, reducedMotion);
@@ -6233,7 +6252,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       swimming: playerInWater(world, player),
     }, conditions, overview, castShadow);
     if (!overview) drawStarterPassive(ctx, rect, player, time, reducedMotion);
-    if (!inTemple) renderKrakenCapture(world, player);
+    if (outside) renderKrakenCapture(world, player);
     if (!overview) drawContacts(ctx, contacts, contactTime, reducedMotion);
     drawInkCloud(inkCloud);
     for (const actor of [...peers, player]) {
@@ -6296,12 +6315,18 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     for (const bit of particles) {
       if (bit.bubbleRadius) breathBubble(bit);
     }
-    if (!caveShadowsHidden || inTemple) shadeUnderground(world, player, bounds, overview, conditions.darkness ?? 0, aligned);
+    if (!city && (!caveShadowsHidden || inTemple)) shadeUnderground(world, player, bounds, overview, conditions.darkness ?? 0, aligned);
     ctx.restore();
 
+    if (city && conditions.darkness) {
+      ctx.save();
+      ctx.globalAlpha = conditions.darkness * .45;
+      rect(-16, -16, camera.width + 32, camera.height + 32, "#181646");
+      ctx.restore();
+    }
     oceanEffects({ world, player, camera, surface, water, time, elapsed: elapsed ?? time, conditions, shake,
-      reducedMotion, playerArrows, reflection, economy, enabled: !overview && !inTemple });
-    if (!inTemple) {
+      reducedMotion, playerArrows, reflection, economy, enabled: !overview && outside });
+    if (outside) {
       rain(world, camera, surface, time, conditions);
       shadeAtmosphere(camera, conditions, time,
         (lightning?.flash ?? 0) + (distantThunder?.flash ?? 0) * .3, aligned);
@@ -6320,8 +6345,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       if (attack && caster.health > 0 && !caster.respawn) drawChampionAim(ctx, attack);
     }
     if (lighting) drawMovingLights(ctx, lighting, world, player);
-    drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
-    if (!inTemple && !overview && conditions.darkness) {
+    if (city) drawMarbleLights(ctx, camera, still ? 0 : time, conditions.darkness);
+    else drawCaveStructureLights(world, bounds, time, overview, reducedMotion);
+    if (outside && !overview && conditions.darkness) {
       drawCityLights(ctx, camera, still ? 0 : time, conditions.darkness);
       if (!still) drawSkyLanterns(ctx, camera, worldTime ?? time, conditions.darkness);
     }
@@ -6338,7 +6364,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       const target = rune.flash?.local ? player : rune.flash && peers.find(p => p.id === rune.flash.recipient);
       drawRuneLight(ctx, rune, reducedMotion, target);
     }
-    if (!overview && !inTemple) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
+    if (!overview && outside) drawMonolithSlowEffect(ctx, player, time, reducedMotion);
     if (!overview) drawPlayerWebOverlay(ctx, player, time, reducedMotion);
     if (aim?.reachable && (mining || !ITEMS[held]?.weapon)) {
       ctx.strokeStyle = "#f4d4a5ad";
@@ -6359,8 +6385,8 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     }
     ctx.restore();
 
-    tintWater(camera, surface, water);
-    if (!inTemple && !overview) {
+    if (!city) tintWater(camera, surface, water);
+    if (outside && !overview) {
       const exposure = cityExposure(player.x);
       if (exposure) drawDust(ctx, camera, still ? 0 : time, worldTime ?? 0, weatherSeed ?? 0, conditions.rain ?? 0, exposure);
     }

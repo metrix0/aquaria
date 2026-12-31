@@ -1,3 +1,4 @@
+import { CITY_SHOPS, MARBLE_CITY_ZONE } from '../world/marble-city.js';
 import { TILE, WEST_EXTENSION, ISLAND_CAVE, JUNGLE_ISLAND, JUNGLE_CAVE, SPAWN, WATER_ROW, groundAt } from '../world/generation.js';
 import { GATEKEEPER_ARENA, ROOT_GROVE, groveFloor } from '../world/island-cave.js';
 import { DESERT, ISLETS, OASES, PYRAMIDS } from '../world/western-reaches.js';
@@ -25,7 +26,7 @@ export const TELEPORT_DESTINATIONS = Object.freeze([
   { key: '7', id: 'kraken', name: 'Kraken', zone: OVERWORLD_ZONE },
   { key: '8', id: 'starting-island', name: 'Starting Island', zone: OVERWORLD_ZONE },
   { key: '9', id: 'desert', name: 'Great Desert', zone: OVERWORLD_ZONE, ...surface(DESERT.east - 20) },
-  { key: '0', id: 'marble-city', name: 'Marble City', zone: OVERWORLD_ZONE, ...surface(DESERT.market - 2) },
+  { key: '0', id: 'marble-city', name: 'Marble City', zone: MARBLE_CITY_ZONE },
   { key: 'G', id: 'city-gate', name: 'City Gate', zone: OVERWORLD_ZONE, column: eastGate.tx - WEST_EXTENSION + 2, floor: eastGate.y / TILE },
   { key: 'O', id: 'oasis', name: 'Oasis', zone: OVERWORLD_ZONE, ...surface(OASES[2] + 15) },
   { key: 'W', id: 'west-pyramid', name: 'West Pyramid', zone: OVERWORLD_ZONE, column: PYRAMIDS[0] + 21, floor: 44 },
@@ -58,7 +59,10 @@ export function teleportPlayer(game, id) {
   const world = game.worlds[destination.zone];
   if (!world) return false;
   let position;
-  if (id === 'starting-island') {
+  if (id === 'marble-city') {
+    const trader = CITY_SHOPS.find(s => s.shop === 'trader');
+    position = safePosition(world, trader.x - TILE, trader.floor * TILE - PLAYER_SIZE.height);
+  } else if (id === 'starting-island') {
     position = safePosition(world, SPAWN.x, SPAWN.y);
   } else if (id === 'leviathan-bell') {
     const bell = world.items.find(item => item.id === id);
@@ -89,7 +93,7 @@ export function teleportPlayer(game, id) {
   if (game.zone !== destination.zone && !transitionZone(game, destination.zone)) return false;
   const { player } = game;
   const overworld = game.worlds[OVERWORLD_ZONE];
-  overworld.cityPassage = null;
+  player.cityLift = null;
   // Teleporting isn't a crossing of the Kraken's boundary. Drop any forced
   // return still tied to this diver, leaving other players' grabs alone.
   if (overworld.gatekeeperGrab) {

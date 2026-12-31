@@ -1,4 +1,4 @@
-import { cityGateSolidAt, cityThreshold } from './gameplay/city-gates.js';
+import { cityThreshold } from './gameplay/city-gates.js';
 import { TRAPS, DESERT_CLIMBS } from './world/western-reaches.js';
 import { generateCoralLungs } from './world/coral-lungs.js';
 import { CORAL_OPEN_ID, coralWallColumn } from "./world/ocean-layout.js";
@@ -239,13 +239,13 @@ export function solidAt(world, tx, ty, viewer) {
 // Only these worlds have collision determined entirely by terrainRevision
 // and the coral wall. Doors depend on the viewer and temple machinery moves.
 export function canCacheTerrainCollision(world) {
-  return !world.grid && !world.cityPassage && !world.doors?.size && !world.templeGate &&
+  return !world.grid && !world.doors?.size && !world.templeGate &&
     !world.coliseumGate && !world.coliseumExitGate && !world.coliseumPiston;
 }
 
 // Water collision already established that the terrain cell is empty.
 export function barrierAt(world, tx, ty, viewer) {
-  if (cityGateSolidAt(world, tx, ty) || isTempleGateSolidAt(world, tx, ty)) return true;
+  if (isTempleGateSolidAt(world, tx, ty)) return true;
   if (!world.doors?.size) return false;
   const door = doorAt(world, tx, ty);
   return Boolean(door && (!viewer || !isDoorOpen(door, viewer.x, viewer.y, viewer.height)));

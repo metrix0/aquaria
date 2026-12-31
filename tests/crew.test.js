@@ -1,3 +1,4 @@
+import { MARBLE_CITY_ZONE } from '../src/world/marble-city.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
@@ -223,4 +224,12 @@ test('a carry follows one valid teammate, keeps the death timer running and rele
   assert.equal(p.downed.carrier,null);
   checkCarry(rescuer,[],600);
   assert.equal(ally.carryTarget,null);
+});
+
+test('a city toss awaiting its receipt survives a save without accepting unknown scenes', () => {
+  const entry = {id:crypto.randomUUID(),stack:{id:'cobalt',count:1},target:crypto.randomUUID(),
+    seq:3,x:300,y:1200,zone:MARBLE_CITY_ZONE};
+  const invalid = {...entry,id:crypto.randomUUID(),zone:'unknown'};
+  const raw = {id:crypto.randomUUID(),outbox:[entry,invalid]};
+  assert.deepEqual(decodeCrew(raw),{id:raw.id,seq:3,outbox:[entry]});
 });

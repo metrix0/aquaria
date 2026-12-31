@@ -1,3 +1,4 @@
+import { MARBLE_CITY_ZONE, cityStreetY, liftPoint } from '../world/marble-city.js';
 import { runeValue, SKYFIN_JUMP_FACTOR } from './runes.js';
 import { guardReady, stepMomentum } from './starter-passives.js';
 import { combatSound } from './combat-audio.js';
@@ -259,6 +260,10 @@ export function collides(world, x, y, height = PLAYER_SIZE.height) {
 
 // World tiles and doors only, ignoring the raft the player may be riding.
 export function collidesTerrain(world, x, y, height = PLAYER_SIZE.height) {
+  if (world.zone === MARBLE_CITY_ZONE) {
+    const radius = PLAYER_SIZE.width / 2;
+    return x < radius || x > world.cols * TILE - radius || y < 0 || y + height > cityStreetY(x) + .01;
+  }
   const left = Math.floor((x - PLAYER_SIZE.width / 2) / TILE);
   const right = Math.floor((x + PLAYER_SIZE.width / 2 - 0.01) / TILE);
   const top = Math.floor(y / TILE);
@@ -273,6 +278,13 @@ export function collidesTerrain(world, x, y, height = PLAYER_SIZE.height) {
 }
 
 function moveAxis(world, player, axis, amount) {
+  if (world.zone === MARBLE_CITY_ZONE && axis === 'x' && player.grounded && player.dy >= 0 &&
+      Math.abs(player.y + player.height - cityStreetY(player.x)) < 1) {
+    const wanted = player.x + amount;
+    player.x = clamp(wanted, player.width / 2, world.cols * TILE - player.width / 2);
+    player.y = cityStreetY(player.x) - player.height;
+    return wanted !== player.x;
+  }
   let remaining = amount;
   while (Math.abs(remaining) > 0.001) {
     const delta = clamp(remaining, -3, 3);
@@ -634,6 +646,20 @@ function stepMirage(player, input, dt) {
 
 export function movePlayer(world, player, input, dt) {
   player.sandStride = false;
+  if (player.cityLift && world.zone === MARBLE_CITY_ZONE) {
+    const ride = player.cityLift;
+    ride.elapsed += dt;
+    const t = Math.min(1, ride.elapsed / 8);
+    const progress = t * t * (3 - 2 * t);
+    const point = liftPoint(ride.route, ride.downhill ? 1 - progress : progress);
+    player.x = point.x;
+    player.y = point.y - player.height;
+    player.dx = player.dy = player.fallDistance = 0;
+    player.facing = Math.sign(ride.route.upper.x - ride.route.lower.x) * (ride.downhill ? -1 : 1);
+    player.grounded = t === 1;
+    if (player.grounded) player.cityLift = null;
+    return;
+  }
   stepMirage(player, input, dt);
   if (player.flightOrigin) {
     player.momentum = 0;
@@ -934,7 +960,7 @@ export function movePlayer(world, player, input, dt) {
     player.parrotFlutterUsed = false;
     const damage = Math.round((player.fallDistance / TILE - safeFallTiles) * fallDamagePerTile);
     player.fallDistance = 0;
-    if (damage > 0 && !playerInWater(world, player)) return damage;
+    if (damage > 0 && world.zone !== MARBLE_CITY_ZONE && !playerInWater(world, player)) return damage;
   }
 }
 

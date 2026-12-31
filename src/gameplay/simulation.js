@@ -1,4 +1,5 @@
-import { cityGateItem, cityGateMovement, cityThreshold, resumeCityGate } from './city-gates.js';
+import { MARBLE_CITY_ZONE, CITY_EXITS, createMarbleCityWorld, cityLiftItem, cityStreetY } from '../world/marble-city.js';
+import { CITY_GATES, cityGateItem, cityThreshold } from './city-gates.js';
 import { stepRelics, rewind, spendScarab } from './relic-effects.js';
 import { relicDrop } from '../relics.js';
 import { mapDrop } from '../charts.js';
@@ -83,6 +84,7 @@ export function createGame(snapshot) {
     worlds: {
       [OVERWORLD_ZONE]: overworld,
       [WATER_TEMPLE_ZONE]: waterTemple,
+      [MARBLE_CITY_ZONE]: createMarbleCityWorld(),
     },
     world: overworld,
     overworldReturn: null,
@@ -90,6 +92,7 @@ export function createGame(snapshot) {
     openedChests: new Set(snapshot?.progress?.openedChests ?? []),
     inventory: new Inventory(snapshot?.inventory),
     progress: {
+      cityOutfits: snapshot?.progress?.cityOutfits ?? [],
       craftHintDismissed: snapshot?.progress?.craftHintDismissed === true,
       learnedRecipes: normalizeLearnedRecipes(snapshot?.progress?.learnedRecipes),
       recipeRewards: normalizeRecipeRewards(snapshot?.progress?.recipeRewards),
@@ -221,7 +224,6 @@ export function createGame(snapshot) {
     const x = clamp(position.x, player.width, COLS * TILE - player.width);
     const height = position.crawling ? CRAWL_HEIGHT : player.height;
     let y = clamp(position.y, worldTopRow(world) * TILE, ROWS * TILE - height);
-    resumeCityGate(world, x, y, height);
     // The raft reloads at its resting height; lift a saved rider back on top of it.
     for (let lift = 0; world.rafts.length && lift < 8 * TILE && !collidesTerrain(world, x, y, height) && collides(world, x, y, height); lift++) y -= 1;
     if (!collides(world, x, y, height)) {
@@ -243,11 +245,20 @@ export function createGame(snapshot) {
     game.player.downed = { id: crypto.randomUUID(), remaining: 0, progress: 0, gameOver: true };
   }
   syncMobs(world, game.player);
+  const city = snapshot?.city;
+  if (Number.isFinite(city?.x) && Number.isFinite(city?.y) && !game.player.downed) {
+    transitionZone(game, MARBLE_CITY_ZONE);
+    const { player } = game;
+    player.x = clamp(city.x, player.width / 2, game.world.cols * TILE - player.width / 2);
+    // A save taken on a moving gondola resumes safely on the street below.
+    player.y = cityStreetY(player.x) - player.height;
+    player.facing = city.facing === -1 ? -1 : 1;
+  }
   return game;
 }
 
 export function resetRoomProgress(previous, preserveCombat = false) {
-  const world = preserveCombat ? previous.worlds[OVERWORLD_ZONE] : previous.world;
+  const world = preserveCombat || previous.zone === MARBLE_CITY_ZONE ? previous.worlds[OVERWORLD_ZONE] : previous.world;
   world.charts = 0;
   if (!preserveCombat) {
   world.harvested.clear();
@@ -274,7 +285,7 @@ export function resetRoomProgress(previous, preserveCombat = false) {
     world,
     inventory: new Inventory(),
     chests: restoreChests(world, undefined, undefined, previous.weatherSeed),
-    progress: { snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [], craftHintDismissed: previous.progress.craftHintDismissed },
+    progress: { cityOutfits: [], snorkel: null, ring: null, offhand: null, addons, learnedRecipes: [], recipeRewards: [], craftHintDismissed: previous.progress.craftHintDismissed },
     classes: createClassProgress(),
     openedChests: new Set(),
     player,
@@ -888,7 +899,7 @@ export function stepGame(game, input, dt) {
   if (player.downed) {
     resetPassives(player);
     game.stormStrike = null;
-    if (world.combatTargets?.some(p=>p.remoteCombat&&!p.downed)) stepMobs(world,player,dt,game.elapsed,null,input.night,game.enemies,game.effects,input.camera);
+    if (world.zone !== MARBLE_CITY_ZONE && world.combatTargets?.some(p=>p.remoteCombat&&!p.downed)) stepMobs(world,player,dt,game.elapsed,null,input.night,game.enemies,game.effects,input.camera);
     player.mendPulses = [];
     player.beastDrinkTime = player.beastTime = player.feastSelecting = player.spinachTime = player.carrotTime = player.hyperBeamTime = 0;
     player.feastPulse = null;
@@ -933,7 +944,7 @@ export function stepGame(game, input, dt) {
   player.skyfinLevel = runeValue(player.runes,'skyfin');
   const diveDamage = runeValue(player.runes,'seaquake');
   const plunging = diveDamage && player.dy > 160 && !playerInWater(world,player) && !player.flightOrigin;
-  let fallDamage = movePlayer(world, player, cityGateMovement(world, player, moveInput, dt), dt);
+  let fallDamage = movePlayer(world, player, moveInput, dt);
   if (plunging && playerInWater(world,player)) burstSpell(game,'tidal-pulse',player.x,player.y+player.height/2,diveDamage,60);
   if (player.skyfinSpent > spentJumps) spellVisual(game,'tidal-pulse',player.x,player.y+player.height,18,'#80ffe2');
   const groundedDuringMove = player.grounded, pistonImpact = player.dy;
@@ -976,7 +987,7 @@ export function stepGame(game, input, dt) {
   stepAttack(game, dt, input.selectedSlot);
   game.elapsed += dt;
   const gatekeeperWasDefeated = world.gatekeeperDefeated;
-  const hit = stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
+  const hit = world.zone === MARBLE_CITY_ZONE ? null : stepMobs(world, player, dt, game.elapsed, input.mining, input.night, game.enemies, game.effects, input.camera);
   if (gatekeeperWasDefeated !== world.gatekeeperDefeated) game.dirty = true;
   // Pirate ships only ever spawn around a raft the player is aboard.
   if (!world.combatReplica) {
@@ -1852,10 +1863,27 @@ export function advanceClassStatueAwakening(game, dt, reducedMotion = false) {
   return state.classId;
 }
 
+export function useCityLift(game) {
+  const { player, world } = game;
+  if (world.zone !== MARBLE_CITY_ZONE) return false;
+  const station = cityLiftItem(player);
+  if (!station) return false;
+  const { route, downhill } = station;
+  player.cityLift = { route, downhill, elapsed: 0 };
+  player.x = station.x;
+  player.y = station.floor * TILE - player.height;
+  player.hook = player.climb = null;
+  player.dx = player.dy = player.fallDistance = player.momentum = 0;
+  player.grounded = false;
+  game.dirty = true;
+  return true;
+}
+
 export function transitionZone(game, targetZone) {
   const nextWorld = game?.worlds?.[targetZone];
   if (!nextWorld || targetZone === game.zone) return false;
   const { player } = game;
+  const fromCity = game.zone === MARBLE_CITY_ZONE;
   if (game.zone === OVERWORLD_ZONE) {
     game.overworldReturn = { x: player.x, y: player.y, facing: player.facing };
   }
@@ -1886,6 +1914,9 @@ export function transitionZone(game, targetZone) {
   player.dx = 0;
   player.dy = 0;
   player.climb = null;
+  player.cityLift = null;
+  player.fallDistance = player.mirageTap = 0;
+  player.grounded = false;
   const wasFlying = Boolean(player.flightOrigin);
   player.parrotFlutterReady = false;
   player.parrotFlutterTime = 0;
@@ -1899,6 +1930,26 @@ export function transitionZone(game, targetZone) {
     player.x = nextWorld.spawnPoint.x;
     player.y = nextWorld.spawnPoint.floorY - player.height;
     player.facing = nextWorld.spawnPoint.facing ?? 1;
+  } else if (targetZone === MARBLE_CITY_ZONE) {
+    const gate = CITY_EXITS[Number(player.x > (CITY_GATES[0].x + CITY_GATES[1].x) / 2)];
+    player.x = gate.x - gate.side * 2 * TILE;
+    player.y = gate.y - player.height;
+    player.facing = -gate.side;
+    player.grounded = true;
+  } else if (targetZone === OVERWORLD_ZONE && fromCity) {
+    const gate = CITY_GATES[Number(player.x > (CITY_EXITS[0].x + CITY_EXITS[1].x) / 2)];
+    // A legacy building may overlap the landing. Prefer a clear spot under
+    // the arch before looking above it. Keep all existing player builds.
+    for (let lift = 0; lift <= gate.y - worldTopRow(nextWorld) * TILE; lift += TILE) {
+      player.y = gate.y - player.height - lift;
+      const open = [2, 1, 0, 3, -1, -2, -3].find(offset =>
+        !collides(nextWorld, gate.x + offset * gate.side * TILE, player.y, player.height));
+      if (open !== undefined) {
+        player.x = gate.x + open * gate.side * TILE;
+        break;
+      }
+    }
+    player.facing = gate.side;
   } else if (targetZone === OVERWORLD_ZONE) {
     const fallbackDoor = nextWorld.templeDoors?.[0];
     const restore = game.overworldReturn ?? (fallbackDoor
@@ -1924,6 +1975,11 @@ export function nearestItem(game) {
   if (helm && helm.distance <= INTERACTION_RANGE) return helm;
   const gate = cityGateItem(world, player);
   if (gate) return gate;
+  if (world.zone === MARBLE_CITY_ZONE) {
+    if (player.cityLift) return;
+    const station = cityLiftItem(player);
+    if (station) return station;
+  }
   let result;
   let distance = INTERACTION_RANGE;
   for (const door of world.templeDoors ?? []) {
@@ -2139,6 +2195,7 @@ export function useUtilityItem(game, slot, target) {
     return { inventoryChanged: true, message: 'Glowshroom lit for ' + Math.round(duration) + ' seconds.' };
   }
   if (held !== 'rope-bundle') return null;
+  if (game.world.zone === MARBLE_CITY_ZONE) return { message: 'Ropes cannot be placed in the city.' };
   if (!target?.reachable) return { message: 'Aim within reach to place rope.' };
   const { world } = game;
   const { tx } = target;
@@ -2189,7 +2246,7 @@ export function targetTile(game, x, y) {
 }
 
 export function planTileAction(game, target, build, slot) {
-  if (!target?.reachable) return;
+  if (!target?.reachable || game.world.zone === MARBLE_CITY_ZONE) return;
   const { tx, ty } = target;
   if (!isEditableTile(tx, ty) || (!build && cityThreshold(tx, ty, false))) return;
   const { world, player, inventory } = game;
@@ -2286,7 +2343,10 @@ export function advanceMining(game, target, current, dt, slot = 0) {
 }
 
 export function applyTerrain(game, tx, ty, material) {
-  const { world, player } = game;
+  // Room tile packets always describe the overworld, even while the
+  // receiving player is visiting a separate interior.
+  const world = game.worlds?.[OVERWORLD_ZONE] ?? game.world;
+  const { player } = game;
   if (material === MATERIAL.door) {
     setDoor(world, tx, ty, true);
     syncMobs(world, player);
@@ -2300,7 +2360,7 @@ export function applyTerrain(game, tx, ty, material) {
   const harvested = world.harvested.size;
   if (!editTile(world, tx, ty, material)) return;
   if (world.harvested.size !== harvested) game.dirty = true;
-  if (material && collides(world, player.x, player.y, player.height)) {
+  if (game.world === world && material && collides(world, player.x, player.y, player.height)) {
     if (player.downed) return;
     game.player = spawn(game.world, oxygenCapacity(game), player.appearance, player.armor, player.feet);
     game.player.lives = normalizeLives(player.lives);
@@ -2375,6 +2435,7 @@ export function awardTileAction(game, action, removedDoor = Boolean(action.suppo
 }
 
 export function areaDepth(game) {
+  if (game?.zone === MARBLE_CITY_ZONE || game?.world?.zone === MARBLE_CITY_ZONE) return 0;
   if (game?.zone === WATER_TEMPLE_ZONE || game?.world?.zone === WATER_TEMPLE_ZONE) return 0;
   return Math.max(0, Math.floor((game.player.y + 5 - WATER) / TILE));
 }

@@ -95,19 +95,6 @@ function arch(c,x,y,w,h,color) {
     box(c,x+dx,y-h+w/2-rise,w-2*dx,3+rise,color);
   }
 }
-function dome(c,x,y,r,color,lite) {
-  for(let j=0;j<r;j+=2){
-    const a=Math.round(Math.sqrt(r*r-j*j));
-    box(c,x-a,y-j-2,a*2,3,color);
-    box(c,x-a,y-j-2,a*.72,3,lite);
-    box(c,x-a*.54,y-j-2,2,3,gold);
-    box(c,x+a*.46,y-j-2,2,3,'#174559');
-  }
-  box(c,x-1,y-r-12,2,12,gold);
-  box(c,x-3,y-r-9,6,3,'#ffe5a2');
-  box(c,x-r-3,y-2,2*r+6,5,gold);
-  box(c,x-r-3,y-3,2*r+6,2,'#fff7d8');
-}
 // The western vault holds the solar instrument. The eastern one shelters
 // a garden, with roots spilling out of turquoise terraces above the well.
 const monuments = new Map();
@@ -283,9 +270,9 @@ function pyramid(c,base,y,t,darkness){
 
 // Three layers of wind-cut dunes, then the marble harbor. Snap to world
 // pixels so zooming and camera movement keep the column fluting intact.
-export function desertHorizon(c,cam,night) {
+export function desertHorizon(c,cam,darkness) {
   const col=(cam.x+cam.width*.5)/TILE-WEST_EXTENSION;
-  const strength=ease((DESERT.east+85-col)/115)*ease((col-DESERT.west+85)/115);
+  const strength=ease((DESERT.east+85-col)/115)*ease((col-DESERT.west+85)/115)*ease((WATER-cam.y)/100);
   if (!strength || cam.y>WATER) return;
   c.save();
   c.globalAlpha=strength;
@@ -296,31 +283,19 @@ export function desertHorizon(c,cam,night) {
   const center=cam.width*.5;
   for(let i=0;i<3;i++) {
     const offset=(col-DESERT.city)*TILE*(.11+i*.1);
-    const horizon=(149+i*25)-cam.y;
+    // Project the dunes around the street level. Zoom and viewport changes
+    // keep the same ridges behind the player as the camera pans.
+    const horizon=149+i*25-cam.y+(cam.y+cam.height*.5-128)*(.82-i*.13);
     for(let x=0;x<cam.width;x+=3) {
-      const u=x+offset;
+      const u=x-center+offset;
       const y=horizon+28*Math.sin(u*.008+i)+12*Math.cos(u*.018+i)-23;
       box(c,x,y,3,Math.max(0,cam.height-y),['#f7d7a3','#efba82','#da8956'][i]);
     }
-    if(i===0 && Math.abs(col-DESERT.city)<210) {
-      for(let k=-14;k<=14;k++){
-        const x=center+k*62-offset, h=30+48*noise(k,5);
-        if(x< -64 || x>cam.width+64)continue;
-        const roof=126-cam.y-h;
-        box(c,x,roof,46,h+60,'#dba682');
-        box(c,x+31,roof,15,h+60,'#bf8872');
-        box(c,x-2,roof,50,4,'#fee6b9');
-        box(c,x,roof+5,46,2,'#c98c6f');
-        for (let j=0;j<5;j++) {
-          const u=x+5+j*8;
-          box(c,u,roof+11,3,9,j<3?'#c88c71':'#ac7668');
-          if (night && noise(j,k)>.55) box(c,u,roof+13,2,6,'#ffda80');
-        }
-        if(k%3===0) dome(c,x+24,roof,18,'#bc8d72','#e2b28a');
-      }
-    }
   }
-  if (night) box(c,0,0,cam.width,cam.height,'#0d194cc9');
+  if (darkness) {
+    c.globalAlpha=strength*darkness;
+    box(c,0,0,cam.width,cam.height,'#0d194cc9');
+  }
   c.restore();
 }
 export function desertLandmarks(c,cam,t=0,darkness=0) {

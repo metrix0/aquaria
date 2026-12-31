@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, nearestItem, stepGame } from '../src/gameplay/simulation.js';
 import { collides, playerInWater } from '../src/gameplay/player.js';
-import { inMarbleCity, openCityGate } from '../src/gameplay/city-gates.js';
+import { MARBLE_CITY_ZONE } from '../src/world/marble-city.js';
 import { SPAWN, TILE, WEST_EXTENSION } from '../src/world/generation.js';
 import { desertCavity, PYRAMIDS } from '../src/world/western-reaches.js';
 import { TELEPORT_DESTINATIONS, teleportPlayer } from '../src/gameplay/teleport.js';
@@ -98,10 +98,10 @@ test('desert destinations land on dry floors with the gate and market ready to u
     }
   }
   assert.equal(nearestItem(g)?.kind,'city-gate');
-  assert.ok(openCityGate(g.world,g.player));
+  assert.equal(nearestItem(g)?.targetZone,MARBLE_CITY_ZONE);
   assert.ok(teleportPlayer(g,'marble-city'));
-  assert.ok(inMarbleCity(g.player.x));
-  assert.equal(g.world.cityPassage,null);
+  assert.equal(g.zone,MARBLE_CITY_ZONE);
+  assert.equal(nearestItem(g)?.shop,'trader');
   assert.equal(nearestItem(g)?.kind,'merchant');
   assert.ok(teleportPlayer(g,'leviathan-bell'));
   assert.equal(nearestItem(g)?.kind,'leviathan-bell');

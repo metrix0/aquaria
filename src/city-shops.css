@@ -1,0 +1,60 @@
+#city-shop-panel {
+  --accent: #94decf;
+  --wash: #184651;
+  width: min(465px, 94vw);
+  max-height: 92dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #bda370;
+  border-radius: 10px;
+  color: #ffedc9;
+  background: radial-gradient(ellipse at 50% 0, var(--wash), transparent 80%), #0d1c29;
+  box-shadow: 0 12px 64px #01040cc4;
+}
+#city-shop-panel[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+#city-shop-panel[data-shop=tavern] { --accent: #ffbf77; --wash: #65382c; }
+#city-shop-panel[data-shop=tailor] { --accent: #ffc2ba; --wash: #57294a; width: min(530px, 94vw); }
+#city-shop-panel header { display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 16px; border-bottom: 1px solid #f3c27f50; }
+#city-shop-title { margin: 0 auto 0 0; font: 600 clamp(15px,4.4vw,20px)/1.2 var(--display,Georgia,serif); letter-spacing: .025em; }
+#city-shop-panel [data-close] { width: 40px; height: 40px; border: none; background: none; font-size: 25px; padding: 0; }
+#city-purse, #city-shop-body b { display: flex; gap: 5px; align-items: center; font-size: 15px; color: #ffdc88; font-variant-numeric: tabular-nums; }
+#city-shop-panel img, #city-shop-panel canvas { image-rendering: pixelated; }
+#city-purse img, #city-shop-body b img { width: 20px; }
+#city-shop-body {
+  padding: 12px; display: grid; align-content: start; gap: 5px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--accent) transparent;
+}
+#city-shop-body button {
+  display: flex; align-items: center; gap: 11px; text-align: left;
+  border: 1px solid #adc4c42e; border-radius: 5px; padding: 7px 12px;
+  font-size: 15px; font-weight: 600; background: #06142370;
+  min-height: 46px; outline-offset: -2px;
+}
+#city-shop-body button > :is(img,canvas) { width: 30px; height: 30px; object-fit: contain; }
+#city-shop-body button span { flex: 1; }
+#city-shop-body small { font-weight: 400; font-size: 13px; color: var(--accent); }
+#city-shop-panel[data-shop=tavern] small { display: block; margin-top: 3px; }
+#city-shop-panel[data-shop=tailor] #city-shop-body { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#city-shop-panel[data-shop=tailor] button[data-offer] {
+  flex-direction: column; text-align: center; padding: 10px 2px;
+  font: 600 clamp(13px,3.5vw,16px) Georgia,serif;
+}
+#city-shop-panel[data-shop=tailor] button canvas {
+  width: min(100%, 112px, 32dvh); height: auto;
+  background: radial-gradient(ellipse at 50% 65%,color-mix(in srgb,var(--silk) 40%,transparent),transparent 75%);
+}
+#city-shop-panel[data-shop=tailor] button[data-offer=remove-outfit] { grid-column: 1/-1; padding: 8px; gap: 0; min-height: 40px; justify-content: center; }
+#city-shop-panel[data-shop=tailor] [data-offer=remove-outfit] span { flex: none; }
+#city-shop-body button:disabled:not([aria-pressed=true]) { opacity: .64; cursor: default; }
+#city-shop-body button:enabled:is(:hover,:focus-visible), #city-shop-body button[aria-pressed=true] {
+  border-color: var(--silk,var(--accent)); background-color: #ffffff0a;
+}
+#city-shop-body button[aria-pressed=true] { cursor: default; }
+#city-shop-status { text-align: center; font-size: 13px; color: var(--accent); min-height: 28px; padding: 0 8px 10px; }
+@media (max-width: 385px), (max-height: 420px) {
+  #city-shop-panel header { padding-block: 1px; gap: 4px; }
+  #city-shop-body { padding: 7px; }
+  #city-shop-body button { gap: 6px; padding-inline: 6px; }
+  #city-shop-panel[data-shop=tailor] button[data-offer] { padding: 5px 1px; }
+  #city-shop-status { min-height: 22px; padding-bottom: 5px; }
+}

@@ -1,3 +1,4 @@
+import { MARBLE_CITY_ZONE } from './world/marble-city.js';
 import { SITES } from './charts.js';
 import { WEST_EXPANSION } from './world/western-reaches.js';
 import { runeLevels } from './gameplay/runes.js';
@@ -80,6 +81,9 @@ export function decodeSave(data) {
   return {
     inventory: data.inventory,
     appearance: data.appearance,
+    ...(Number.isFinite(data.city?.x) && Number.isFinite(data.city?.y) ? { city: {
+      x: data.city.x, y: data.city.y, facing: data.city.facing === -1 ? -1 : 1,
+    } } : {}),
     armor: Object.hasOwn(ARMOR, player?.armor) ? player.armor : null,
     perfectArmor: player?.perfectArmor === true,
     feet: Object.hasOwn(FEET_GEAR, player?.feet) ? player.feet : null,
@@ -90,6 +94,7 @@ export function decodeSave(data) {
       health: player?.health, lives: normalizeLives(player?.lives), oxygen: player?.oxygen, crawling: player?.crawling === true,
     },
     progress: { snorkel,
+      ...(Array.isArray(gear.cityOutfits) ? {cityOutfits:[1,2,3].filter(id=>gear.cityOutfits.includes(id))} : {}),
       charts: Number.isInteger(gear.charts) ? Math.max(0,Math.min(gear.charts,SITES.length)) : 0,
       craftHintDismissed: gear.craftHintDismissed === true,
       ...(gear.runes ? {runes:runeLevels(gear.runes)} : {}),
@@ -160,8 +165,12 @@ export function encodeSave(game, saveTerrain = true) {
     weatherSeed: game.weatherSeed,
     appearance: { ...player.appearance },
     player: position,
+    ...(game.zone === MARBLE_CITY_ZONE && !player.downed ? { city: {
+      x: (player.flightOrigin ?? player).x, y: (player.flightOrigin ?? player).y, facing: player.facing,
+    } } : {}),
     inventory: Object.fromEntries(['hotbar', 'backpack'].map((group) => [group, inventory[group].map((stack) => stack && { ...stack })])),
     progress: { snorkel: progress.snorkel,
+      ...(progress.cityOutfits?.length ? {cityOutfits:progress.cityOutfits.slice()} : {}),
       ...(world.charts ? {charts:world.charts} : {}),
       ...(progress.craftHintDismissed ? { craftHintDismissed: true } : {}),
       ...(Object.keys(progress.runes ?? {}).length ? {runes:runeLevels(progress.runes)} : {}),

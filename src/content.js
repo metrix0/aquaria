@@ -283,8 +283,11 @@ export const APPEARANCE = {
 };
 
 export function normalizeAppearance(appearance) {
-  return Object.fromEntries(Object.entries(APPEARANCE).map(([part, choices]) => {
+  const result = Object.fromEntries(Object.entries(APPEARANCE).map(([part, choices]) => {
     const index = appearance?.[part];
     return [part, Number.isInteger(index) && choices[index] ? index : 0];
   }));
+  // Tailored clothes layer over the editor's choices and travel with the avatar.
+  if ([1, 2, 3].includes(appearance?.outfit)) result.outfit = appearance.outfit;
+  return result;
 }

@@ -94,7 +94,7 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
 
   function setAppearance(appearance) {
     draft = normalizeAppearance(appearance);
-    for (const [name, value] of Object.entries(draft)) form.elements.namedItem(name).value = String(value);
+    for (const name of Object.keys(fieldsByPart)) form.elements.namedItem(name).value = String(draft[name]);
     for (const draw of portraits) draw();
     paint();
   }
@@ -109,7 +109,7 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
   form.querySelector('#randomize')?.addEventListener('click', () => {
     const next = Object.entries(APPEARANCE).map(([part, choices]) =>
       [part, Math.floor(Math.random() * choices.length)]);
-    setAppearance(Object.fromEntries(next));
+    setAppearance({ ...draft, ...Object.fromEntries(next) });
   });
 
   walkButton.addEventListener('click', () => {
@@ -126,7 +126,8 @@ export function createCharacterEditor(panel, onApply, { visualChoices = false } 
   });
 
   fields.addEventListener('input', () => {
-    draft = normalizeAppearance(Object.fromEntries(Array.from(new FormData(form), ([part, value]) => [part, Number(value)])));
+    const choices = Object.fromEntries(Array.from(new FormData(form), ([part, value]) => [part, Number(value)]));
+    draft = normalizeAppearance({ ...draft, ...choices });
     for (const draw of portraits) draw();
     paint();
   });

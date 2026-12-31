@@ -1,3 +1,4 @@
+import { cityInset } from './world-map-city.js';
 import { mapParty } from './world-map-peers.js';
 import { mapTerrain } from './world-map-terrain.js';
 import { paintTerrain } from './world-map-art.js';
@@ -8,7 +9,7 @@ const maxZoom = 15;
 const ink = '#061522';
 
 function label(player) {
-  return player.name + (player.downed ? ' · Down' : '') + (player.zone === WATER_TEMPLE_ZONE ? ' · Water Temple' : '');
+  return player.name + (player.downed ? ' · Down' : '') + (player.zone === WATER_TEMPLE_ZONE ? ' · Water Temple' : player.street ? ' · Marble City' : '');
 }
 
 function markers(c, party, tile, { width, height, left, top, sx, sy }) {
@@ -97,7 +98,8 @@ export function createWorldMap(panel, getGame) {
     }
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.drawImage(backdrop, 0, 0, width, height);
-    boxes = markers(c, party, map.tile, view);
+    const inset = target?.street ? cityInset(c, party, follow, view) : 0;
+    boxes = markers(c, party, map.tile, inset ? {...view, height:height-inset} : view);
     zoomIn.disabled = sx === maxZoom;
     zoomOut.disabled = sx === fit();
     for (const button of list.children) button.setAttribute('aria-pressed', button.dataset.id === follow);
@@ -130,7 +132,7 @@ export function createWorldMap(panel, getGame) {
       zoom = localZoom();
       backgroundKey = null;
     }
-    const positions = names + party.map(p => [p.x, p.y].join(',')).join('/');
+    const positions = names + party.map(p => [p.x, p.y, p.street?.x, p.street?.y].join(',')).join('/');
     if (force || map !== terrain || positions !== pose ||
         view.width !== canvas.clientWidth || view.height !== canvas.clientHeight) {
       pose = positions;

@@ -32,5 +32,5 @@
   #world-map-panel header { padding: max(2px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 2px max(12px,env(safe-area-inset-left)); }
   #world-map-panel footer { padding: 5px max(6px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)); gap: 4px; }
   #world-map-panel button { height: 41px; width: 41px; }
-  #map-party button { font-size: 13px; padding: 0 8px; gap: 6px; }
+  #map-party button { width: auto; font-size: 13px; padding: 0 8px; gap: 6px; }
 }

@@ -1,3 +1,4 @@
+import { CITY_COLS, CITY_ROWS, MARBLE_CITY_ZONE } from '../world/marble-city.js';
 import { ARMOR, FEET_GEAR, MATERIAL, MATERIAL_IDS, normalizeAppearance, normalizeSnorkel, WALK_CYCLE_DISTANCE } from '../content.js';
 import { guardReady, spellCharge } from '../gameplay/starter-passives.js';
 import { SPELL_ITEMS, SPELLS, MAX_MEND_PULSE } from '../spells.js';
@@ -53,9 +54,10 @@ async function rpc(client, name, params) {
 }
 
 function validPeer(payload) {
+  const city = payload?.zone === MARBLE_CITY_ZONE;
   return payload && roomCodePattern.test(payload.id) &&
-    Number.isFinite(payload.x) && payload.x >= -poseOffset && payload.x <= COLS * TILE - poseOffset &&
-    Number.isFinite(payload.y) && payload.y >= SKY_TOP_ROW * TILE && payload.y <= ROWS * TILE &&
+    Number.isFinite(payload.x) && payload.x >= -poseOffset && payload.x <= (city ? CITY_COLS : COLS) * TILE - poseOffset &&
+    Number.isFinite(payload.y) && payload.y >= (city ? 0 : SKY_TOP_ROW * TILE) && payload.y <= (city ? CITY_ROWS : ROWS) * TILE &&
     (payload.facing === 1 || payload.facing === -1) &&
     Number.isFinite(payload.dx) && Math.abs(payload.dx) <= maxPeerVelocity &&
     Number.isFinite(payload.dy) && Math.abs(payload.dy) <= maxPeerVelocity;
@@ -132,8 +134,11 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
   channel.on('broadcast', { event: 'pose' }, ({ payload }) => {
     if (closed || !validPeer(payload) || payload.id === peerId) return;
     const x = payload.x + poseOffset;
-    const old = peers.get(payload.id);
-    if (!old && peers.size >= maxPeers) return;
+    const zone = payload.zone === MARBLE_CITY_ZONE || payload.zone === 'water-temple' ? payload.zone : 'overworld';
+    const previous = peers.get(payload.id);
+    if (!previous && peers.size >= maxPeers) return;
+    // Positions in different scenes have no common origin to interpolate through.
+    const old = previous?.zone === zone ? previous : null;
     const height = payload.crawling === true ? CRAWL_HEIGHT : PLAYER_SIZE.height;
     peers.set(payload.id, {
       ...PLAYER_SIZE, height, walkPhase: old?.walkPhase ?? 0,
@@ -160,7 +165,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       godMode: payload.godMode === true, flightOrigin: payload.flying === true,
       onRaft:payload.onRaft===true, raftId:typeof payload.raftId==='string'?payload.raftId:null,
       health: Number.isFinite(payload.health) ? clamp(payload.health,0,100) : undefined,
-      zone: payload.zone === 'water-temple' ? 'water-temple' : 'overworld',
+      zone,
       mendPulses: Array.isArray(payload.mendPulses) ? payload.mendPulses.slice(0,8).filter(p=>p && roomCodePattern.test(p.id??'') && roomCodePattern.test(p.target??'') && Number.isFinite(p.amount) && p.amount>0 && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.remaining) && Math.hypot(p.x+poseOffset-x,p.y-(payload.y+height/2))<=160).map(p=>({id:p.id,target:p.target,amount:clamp(p.amount,0,MAX_MEND_PULSE),x:p.x+poseOffset,y:p.y,remaining:clamp(p.remaining,0,1.5)})) : [],
       guardReady: payload.guardReady === true,
       momentum: Number.isFinite(payload.momentum) ? clamp(payload.momentum, 0, 1) : 0,
@@ -185,7 +190,7 @@ export async function connectRoom(config, invite, handlers, initialWorld) {
       reviveTarget: roomCodePattern.test(payload.reviveTarget ?? '') ? payload.reviveTarget : null,
       carryTarget: roomCodePattern.test(payload.carryTarget ?? '') ? payload.carryTarget : null,
     });
-    if (!old) handlers.count(peers.size + 1);
+    if (!previous) handlers.count(peers.size + 1);
   });
   channel.on('broadcast', { event: 'leave' }, ({ payload }) => forgetPeer(payload?.id));
   channel.on('broadcast', { event: 'raft' }, ({ payload }) => {

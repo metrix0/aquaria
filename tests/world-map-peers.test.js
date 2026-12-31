@@ -1,3 +1,5 @@
+import { CITY_EXITS, MARBLE_CITY_ZONE } from '../src/world/marble-city.js';
+import { CITY_GATES } from '../src/gameplay/city-gates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mapParty } from '../src/world-map-peers.js';
@@ -72,4 +74,22 @@ test('a full room has distinct marker colors and labels', () => {
   assert.ok(party.every(marker => /^#[0-9a-f]{6}$/.test(marker.color)));
   assert.equal(new Set(party.map(marker => marker.color)).size, 65);
   assert.equal(new Set(party.map(marker => marker.name)).size, 65);
+});
+
+test('city visitors keep live street positions and appear at their nearer gate on the chart', () => {
+  const [west,east] = CITY_EXITS;
+  const traveler = { ...peer('traveler'), zone: MARBLE_CITY_ZONE, targetX: east.x, targetY: east.y-23 };
+  const outside = peer('outside');
+  const game = { player: { x: west.x, y: west.y-23 }, zone: MARBLE_CITY_ZONE, wayfarerPeersAll:[traveler, outside] };
+  const [you,friend,third] = mapParty(game,120);
+  assert.deepEqual(you.street,game.player);
+  assert.deepEqual(friend.street,{x: traveler.targetX,y: traveler.targetY});
+  assert.deepEqual([you.x,friend.x],CITY_GATES.map(gate=>gate.x));
+  assert.equal(third.street,undefined);
+  game.zone = OVERWORLD_ZONE;
+  traveler.targetX = west.x+16;
+  const [back,other] = mapParty(game,200);
+  assert.equal(back.street,undefined);
+  assert.equal(other.x,CITY_GATES[0].x);
+  assert.equal(other.street.x,traveler.targetX);
 });

@@ -19,7 +19,7 @@ function box(c,x,y,w,h,color) {
 
 // All walkers and tradespeople share the same scale as the explorer. The feet
 // stay on the road while the scarf, head and props follow the stride.
-function citizen(c,x,dir,outfit,t,stride=0,role='',attention=0,lamplight=0) {
+export function citizen(c,x,dir,outfit,t,stride=0,role='',attention=0,lamplight=0) {
   const [shade,cloth,scarf,skin] = robes[outfit];
   c.save();
   c.translate(Math.round(x),0);

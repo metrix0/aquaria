@@ -12,6 +12,11 @@ const boot = '#8b6353';
 const bootLight = '#b78a69';
 const turn = 2 * Math.PI;
 const hairStyles = ['swept', 'cropped', 'bob', 'ponytail', 'shaved'];
+const silks = {
+  1: { base: '#d6473e', wet: '#812c46', light: '#ff9961', trim: '#ffdb76', pants: 1 },
+  2: { base: '#36bca9', wet: '#146575', light: '#93edce', trim: '#fff4cf', pants: 3 },
+  3: { base: '#5955ae', wet: '#2d295f', light: '#ae8de7', trim: '#b3f1ff', pants: 4 },
+};
 
 function walkFoot(phase, weight, restX, direction) {
   const stance = 0.55;
@@ -51,6 +56,35 @@ export function createCharacterRenderer(ctx) {
   function rect(x, y, width, height, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), width, height);
+  }
+
+  function silkDrape(id, silk, lift) {
+    if (id === 2) {
+      // Two narrow sash tails trail from the hip.
+      rect(-7, 15, 6, 2, silk.wet);
+      rect(-9 - lift, 16, 5 + lift, 2, silk.base);
+      rect(-10 - lift, 16, 2, 1, silk.trim);
+      rect(-7 - lift, 18, 3 + lift, 2, silk.trim);
+      rect(-8 - lift, 19, 2, 2, silk.light);
+      return;
+    }
+    const edge = -9 - lift;
+    const hem = (id === 1 ? 20 : 18) - Math.round(lift / 2);
+    rect(-6, 10, 5, hem - 10, silk.wet);
+    rect(-7, 11, 3, hem - 11, silk.light);
+    rect(edge + 1, 13, -4 - edge, hem - 12, silk.base);
+    rect(edge, 15, 2, hem - 14, silk.wet);
+    rect(edge, hem, -3 - edge, 1, silk.trim);
+    if (id === 1) {
+      rect(edge + 2, 15, 1, hem - 15, silk.light);
+      rect(edge + 1, hem - 2, 2, 1, silk.trim);
+      rect(-6, hem + 1, 2, 1, silk.light);
+    } else {
+      rect(edge + 1, 14, 3, 1, silk.trim);
+      rect(edge + 2, 13, 1, 3, silk.trim);
+      rect(edge + 4, 16, 1, 1, silk.trim);
+      rect(edge + 1, hem + 1, 1, 1, silk.light);
+    }
   }
 
   function pixelLine(from, to, width, color) {
@@ -506,8 +540,9 @@ export function createCharacterRenderer(ctx) {
     const { shoulder, waist } = CHARACTER_BODIES[appearance.body];
     const skin = APPEARANCE.skin[appearance.skin];
     const hair = APPEARANCE.hairColor[appearance.hairColor];
-    const shirt = APPEARANCE.shirt[appearance.shirt];
-    const pants = APPEARANCE.pants[appearance.pants];
+    const silk = silks[appearance.outfit];
+    const shirt = silk ?? APPEARANCE.shirt[appearance.shirt];
+    const pants = APPEARANCE.pants[silk?.pants ?? appearance.pants];
     const { x: shoulderX, y: shoulderY } = frontShoulder(player, appearance);
     const walkDirection = player.dx * facing < 0 ? -1 : 1;
     const rising = player.dy < -35;
@@ -703,6 +738,11 @@ export function createCharacterRenderer(ctx) {
       rect(-6, 7, shoulder, 6, shirt.wet);
       rect(-5, 8, shoulder - 2, 4, swimming ? shirt.wet : shirt.base);
       rect(-5, 8, shoulder - 3, 1, shirt.light);
+      if (silk) {
+        rect(-9 - shuffle, 7, 7, 2, silk.base);
+        rect(-9 - shuffle, 7, 2, 2, silk.trim);
+        rect(-5, 9, 1, 4, silk.trim);
+      }
       if (armor) chestArmor(-6, 7, shoulder, armor);
       chestRelic(-2, 8, player.addons?.chest, reducedMotion ? 0 : time);
       head(hairStyles[appearance.hair], hair, skin, 3, 2, Math.sign(shuffle));
@@ -715,7 +755,10 @@ export function createCharacterRenderer(ctx) {
       return;
     }
     if (swimming && (!climb || attack || miningSwing)) ctx.rotate(tilt);
-    if (player.addons?.legs === 'mirage-cloak') {
+    if (silk) {
+      const wave = reducedMotion ? 0 : Math.sin(time * 6) * .65;
+      silkDrape(appearance.outfit, silk, Math.round((strideWeight + swimEffort) * (2.5 + wave)));
+    } else if (player.addons?.legs === 'mirage-cloak') {
       const lift = Math.round(strideWeight * 3);
       rect(-6, 10, 5, 9, '#473f7c');
       rect(-7 - lift, 15, 5 + lift, 5, '#7765b8');
@@ -762,6 +805,19 @@ export function createCharacterRenderer(ctx) {
     if (gear) divingSnorkel(0, 0, gear);
 
     if (armor) chestArmor(-(shoulder - 1) / 2, 10, shoulder, armor);
+    if (silk) {
+      if (appearance.outfit === 2) {
+        pixelLine([-3, 10], [1, 15], 2, silk.trim);
+        rect(-4, 15, 7, 1, silk.light);
+        rect(-4, 16, 2, 2, silk.trim);
+      } else {
+        rect(-4, 10, 7, 1, silk.trim);
+        rect(-3, 11, 3, 2, silk.wet);
+        rect(-2, 11, 1, 2, silk.trim);
+        rect(-3, 15, 6, 1, silk.trim);
+        rect(-1, 15, 2, 2, silk.light);
+      }
+    }
     chestRelic(-2, 11, player.addons?.chest, reducedMotion ? 0 : time);
     if (climb && !attack && !miningSwing && !(player.beastDrinkTime > 0)) drawClimbArm(1, firstRung);
     else drawFrontArm(swimming ? 4 + Math.sign(kick) : -armSwing, 11);

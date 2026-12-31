@@ -1,3 +1,4 @@
+import { renderCityShop } from './city-shops.js';
 import { createWorldMap } from './world-map.js';
 import { hasMaps, renderCharts, renderMarket } from './chart-ui.js';
 import { renderRuneInventory } from './rune-ui.js';
@@ -362,6 +363,7 @@ export function createUI(actions, version) {
     for (const other of panels) if (other.open) closePanel(other, true);
     inventoryUI.clearTooltip();
     if (id === 'folio-panel') renderCharts(actions.getGame(),actions.inventoryChanged);
+    if (id === 'city-shop-panel') renderCityShop(actions.getGame(),source,actions.inventoryChanged);
     if (id === 'market-panel') renderMarket(actions.getGame(),actions.inventoryChanged);
     if (id === 'items-panel') itemsMenu.selectTab('all');
     actions.beforePanel(id, source);
