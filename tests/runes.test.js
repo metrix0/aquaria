@@ -3,18 +3,40 @@ import assert from 'node:assert/strict';
 import { awardTileAction, useWeapon, createGame, nearestItem, oxygenCapacity, stepGame } from '../src/gameplay/simulation.js';
 import { decodeSave, encodeSave } from '../src/save.js';
 import { createRuneSync } from '../src/multiplayer/rune-sync.js';
+import { renderRuneOffers } from '../src/rune-ui.js';
 import { createWorld, tileAt } from '../src/world.js';
 import { strikeMob } from '../src/gameplay/class-effects.js';
 import { stepPoison, takeDamage, updateOxygen } from '../src/gameplay/player.js';
 import { BOW, MATERIAL } from '../src/content.js';
 import { PACT_HEALTH_COST, POWERS, RUNE_HALF_WIDTH, runeDistance, runeValue } from '../src/gameplay/runes.js';
 import { MIN_RUNE_SPACING, placeRunes, protectedRuneSite } from '../src/world/rune-stones.js';
-import { TILE } from '../src/world/generation.js';
+import { JUNGLE_CAVE, TILE, WEST_EXTENSION } from '../src/world/generation.js';
+import { PYRAMIDS, TRAPS } from '../src/world/western-reaches.js';
+import { zoneAt } from '../src/world/zones.js';
 
 const fresh = () => createGame({weatherSeed:42,world:{}});
-test('each cave biome has two or three stones with headroom and the sea has one', () => {
+
+function checkQuotas(world) {
+  const stones = [...world.runes.values()];
+  const counts = {};
+  for (const r of stones) {
+    counts[r.area] = (counts[r.area] ?? 0) + 1;
+    if (r.area === 'jungle') assert.ok(r.y / TILE < JUNGLE_CAVE.deepstoneRow, 'keep the temple approach clear');
+    if (r.area === 'crypt') assert.equal(zoneAt({x:r.x,y:r.y-24,height:24}), 'jungle-temple');
+  }
+  assert.deepEqual(counts, {mines:2, jungle:2, crypt:2, flooded:2, sea:2, desert:2});
+  assert.deepEqual(world.items.filter(item => item.kind === 'rune'), stones);
+  assert.deepEqual([...world.fixtureIds].filter(id => id.startsWith('rune-')).sort(), [...world.runes.keys()].sort());
+  const desert = stones.filter(r => r.area === 'desert').map(r => Math.floor(r.x/TILE) - WEST_EXTENSION);
+  for (const base of PYRAMIDS) assert.equal(desert.filter(x => Math.abs(x-base) < 40).length, 1);
+  for (const x of desert) assert.ok(TRAPS.every(([trap]) => Math.abs(trap-x) > 2));
+}
+
+test('each biome has exactly two supported stones with headroom, including after reload', () => {
   const g=fresh(), copy=createGame(decodeSave(encodeSave(g)));
-  const counts = new Map(), combinations = new Set();
+  checkQuotas(g.world);
+  checkQuotas(copy.world);
+  const combinations = new Set();
   const sideCells = Math.ceil((RUNE_HALF_WIDTH - TILE / 2) / TILE);
   const island = [...g.world.runes.values()].filter(r=>r.area==='mines');
   for (const [index,r] of island.entries()) for (const other of island.slice(index+1)) {
@@ -31,11 +53,8 @@ test('each cave biome has two or three stones with headroom and the sea has one'
       for (let dx = -sideCells; dx <= sideCells; dx++) assert.equal(tileAt(g.world, tx + dx, row - dy), 0, id);
     }
     assert.equal(runeDistance({ x: r.x + RUNE_HALF_WIDTH, y: r.y - 32, height: 24 }, r), 0, id);
-    counts.set(r.area,(counts.get(r.area)||0)+1);
   }
   assert.equal(combinations.size,g.world.runes.size);
-  assert.equal(counts.get('sea'),1);
-  for (const id of ['mines','jungle','crypt','flooded']) assert.ok([2,3].includes(counts.get(id)));
 });
 
 test('moving a flooded stone off a ledge preserves its choices and the nearby sea stone', () => {
@@ -43,7 +62,7 @@ test('moving a flooded stone off a ledge preserves its choices and the nearby se
   const { runes } = game.world;
   const moved = runes.get('rune-flooded-1');
   assert.deepEqual(moved.offers, ['scavenger', 'shoal', 'spring']);
-  assert.equal([...runes.values()].filter(r => r.area === 'flooded').length, 3);
+  assert.equal([...runes.values()].filter(r => r.area === 'flooded').length, 2);
   const sea = runes.get('rune-sea-0');
   assert.deepEqual(sea.offers, ['fault', 'gill', 'feather']);
   assert.ok(Math.hypot(moved.x - sea.x, moved.y - sea.y) >= MIN_RUNE_SPACING);
@@ -59,12 +78,11 @@ test('thirty distinct powers scale with rank and appear across seeds', () => {
     assert.ok(runeValue({[id]:2},id)>runeValue({[id]:1},id),id);
     assert.notEqual(power.effect(1),power.effect(2),id);
   }
-  const world = createWorld(), fixtures = world.items.slice(), discovered=new Set();
+  const world = createWorld(), discovered=new Set();
   for (let seed=0;seed<100;seed++) {
-    world.items=fixtures.slice();
     placeRunes(world,seed*352787);
+    checkQuotas(world);
     const main=[...world.runes.values()].filter(r=>r.area==='mines');
-    assert.ok(main.length>=2 && main.length<=3);
     for (let i=0;i<main.length;i++) for (const r of main.slice(i+1)) assert.ok(Math.hypot(main[i].x-r.x,main[i].y-r.y)>=MIN_RUNE_SPACING);
     for (const r of world.runes.values()) {
       assert.ok(!protectedRuneSite(world,r.x,r.y));
@@ -74,6 +92,49 @@ test('thirty distinct powers scale with rank and appear across seeds', () => {
     }
   }
   assert.equal(discovered.size,30);
+});
+
+test('retired third stones still count toward their biome without repeating shared rewards', () => {
+  const id = crypto.randomUUID(), token = crypto.randomUUID();
+  const old = {weatherSeed:42, progress:{runes:{pulse:1,stone:2},
+    crew:{id, picks:{'rune-crypt-2':{token,power:'pulse'}}}}, world:{runes:{
+    'rune-crypt-2':{token,power:'fault',party:[id]},
+    'rune-jungle-1':{token:'one',power:'stone'},
+    'rune-jungle-2':{token:'two',power:'stone'},
+  }}};
+  let game = createGame(old);
+  for (let i=0; i<2; i++) {
+    checkQuotas(game.world);
+    const client = createRuneSync({game,self:'guest',host:false,
+      show:()=>assert.fail('already claimed this stone'),save:()=>{}});
+    client.tick(100);
+    const available = area => [...game.world.runes.values()].filter(r => r.area === area && !r.receipt).length;
+    assert.equal(available('crypt'),1);
+    assert.equal(available('jungle'),0);
+    assert.deepEqual(game.progress.runes, {pulse:1,stone:2});
+    game = createGame(decodeSave(encodeSave(game)));
+  }
+});
+
+test('opening a stone by touch requires a separate tap to choose a power', t => {
+  const list = {replaceChildren(...cards) { this.children = cards; }};
+  globalThis.document = {
+    getElementById: () => list,
+    createElement: () => ({style:{setProperty(){}}, append(){}, setAttribute(){}, getContext:()=>({fillRect(){}})}),
+  };
+  t.after(() => { delete globalThis.document; });
+  const picks = [];
+  const open = () => renderRuneOffers({offers:['pulse','shoal','pact']}, {}, id => picks.push(id));
+  open();
+  const card = list.children[1];
+  card.onclick({detail:1}); // The tap started on the canvas.
+  assert.deepEqual(picks, []);
+  card.onpointerdown();
+  card.onclick({detail:1});
+  assert.deepEqual(picks, ['shoal']);
+  open();
+  list.children[0].onclick({detail:0}); // Keyboard activation.
+  assert.deepEqual(picks, ['shoal','pulse']);
 });
 
 test('legacy spent grove and underground stones occupy main cave slots without deleting earned powers', () => {

@@ -23,7 +23,13 @@ export function renderRuneOffers(rune, levels, choose) {
   const list = document.getElementById('rune-offers');
   list.replaceChildren(...rune.offers.map(id => {
     const button = offerCard(id,levels?.[id] || 0);
-    button.onclick = () => {
+    // A tap on the stone opens the dialog on pointerdown. Its trailing click
+    // can land on a new card. Only accept a fresh press or keyboard activation.
+    let pressed = false;
+    button.onpointerdown = () => { pressed = true; };
+    button.onpointercancel = () => { pressed = false; };
+    button.onclick = event => {
+      if (event.detail && !pressed) return;
       for (const option of list.children) option.disabled = true;
       choose(id);
     };

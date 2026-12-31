@@ -1,4 +1,4 @@
-import { WEST_EXPANSION } from './western-reaches.js';
+import { DESERT, PYRAMIDS, TRAPS, WEST_EXPANSION } from './western-reaches.js';
 import { CAVE_SYSTEM, COLS, TILE, WATER_ROW, WEST_EXTENSION, groundAt } from './generation.js';
 import { caveStructures, GATEKEEPER_ARENA, ISLAND_CAVE, ROOT_GROVE } from './island-cave.js';
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE, jungleCaveStructures } from './jungle-cave.js';
@@ -34,6 +34,7 @@ export function protectedRuneSite(world, x, y) {
   if (column >= shipwreckOrigin.column-3 && column <= shipwreckOrigin.column+WRECK_WIDTH+3 &&
       floor >= shipwreckOrigin.row-3 && floor <= shipwreckOrigin.row+WRECK_HEIGHT+4) return true;
   if (jungleCaveStructures.some(([kind,c,r]) => kind === 'tentacle-statue' && near(c,r,6,8))) return true;
+  if (TRAPS.some(([c,r]) => near(c,r,2,2))) return true;
   return world.items.some(item => {
     if (item.kind === 'ocean-landmark') return Math.abs(x-item.x) < item.radius+2*TILE &&
       y > item.topY-TILE && y < item.bottomY+5*TILE;
@@ -41,7 +42,7 @@ export function protectedRuneSite(world, x, y) {
   });
 }
 
-// Keep discoveries at least 64 blocks apart across all caves.
+const STONES_PER_BIOME = 2;
 export const MIN_RUNE_SPACING = 64*TILE;
 const FLOODED_RUNE_SPACING = 48*TILE;
 const activePowers = ['skyfin','fault','shoal','comet','pact','seaquake','riposte'];
@@ -69,26 +70,29 @@ function siteAt(world, area, column, approximateFloor, offset, stones) {
   return {x,y};
 }
 
-function supported(world, site) {
+function supported(world, area, site) {
   const tx = Math.floor(site.x / TILE);
   const row = site.y / TILE;
+  // The temple columns and forecourt begin above the formal zone boundary.
+  if (area === 'jungle' && row >= JUNGLE_CAVE.deepstoneRow) return false;
   return [-1, 0, 1].every(dx => tileAt(world, tx + dx, row));
 }
 
 // Resolve narrow ledges after the seeded draws so an old world's other
 // discoveries, power choices and claim tokens stay in sync.
 function supportedSite(world, rune, anchors) {
-  if (supported(world, rune) && spacedApart(world.runes.values(), rune.area, rune.x, rune.y)) return rune;
+  if (supported(world, rune.area, rune) && spacedApart(world.runes.values(), rune.area, rune.x, rune.y)) return rune;
   const origin = Math.floor(rune.x / TILE) - WEST_EXTENSION;
   const row = rune.y / TILE;
   const distanceToOrigin = ([column, floor]) => Math.hypot(column - origin, floor - row);
   const nearby = anchors.slice().sort((a, b) => distanceToOrigin(a) - distanceToOrigin(b));
   const radius = rune.area === 'flooded' ? 22 : 12;
   for (const [column, floor] of [[origin, row], ...nearby]) {
+    if (rune.area === 'jungle' && floor >= JUNGLE_CAVE.deepstoneRow) continue;
     for (let distance = 0; distance <= radius; distance++) {
       for (const offset of distance ? [-distance, distance] : [0]) {
         const site = siteAt(world, rune.area, column, floor, offset, world.runes.values());
-        if (site && supported(world, site)) return site;
+        if (site && supported(world, rune.area, site)) return site;
       }
     }
   }
@@ -112,8 +116,8 @@ function savedReceipt(receipt) {
   return typeof receipt?.token === 'string' && Object.hasOwn(POWERS,receipt.power);
 }
 
-// Apply legacy uses from the retired grove and underground quota to the
-// remaining island cave slots. Player levels stay in character progress.
+// Retired third stones and old grove/underground claims still consume a
+// slot in their biome. Earned levels live separately in character progress.
 function restoreReceipts(world, receipts) {
   const surplus = new Map();
   for (const [id,receipt] of Object.entries(receipts ?? {})) {
@@ -156,14 +160,16 @@ function dealOffers(stones, random) {
   }
 }
 
-export function placeRunes(world, seed, receipts = {}) {
+function seededRandom(seed) {
   let state = seed >>> 0;
-  const random = () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
-  world.runes = new Map();
-  const sites = new Map();
+  return () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
+}
 
-  // One quota for the entire island cave. Two are in widely separated
-  // upper galleries. A third can be discovered on the deep descent.
+// Reproduce the original candidate sequence, including the occasional spare.
+// Skipping those draws would reroll every later location and power offer in saves.
+function drawCandidates(world, seed) {
+  const random = seededRandom(seed);
+  const sites = new Map();
   const island = caveStructures.map(([,x,y])=>[x,y]);
   const mainBands = [island.filter(([,y])=>y>=48 && y<=145),
     island.filter(([,y])=>y>=220 && y<320),
@@ -185,8 +191,28 @@ export function placeRunes(world, seed, receipts = {}) {
     const count = area === 'sea' ? 1 : 2+Math.floor(random()*2);
     for (let i=0;i<count;i++) reserveStone(world, area, i, anchors, random, sites);
   }
+  // Use a separate stream for new locations so the original offers stay intact.
+  const expansion = seededRandom(seed ^ 0x9e3779b9);
+  const westernSea = [];
+  for (let x = DESERT.east + 64; x < WEST_EXPANSION - WEST_EXTENSION; x += 11) {
+    westernSea.push([x, groundAt(x + WEST_EXTENSION)]);
+  }
+  reserveStone(world, 'sea', 1, westernSea, expansion, sites);
+  PYRAMIDS.forEach((x, i) => reserveStone(world, 'desert', i, [[x-19,36]], expansion, sites));
   dealOffers(sites.keys(), random);
-  for (const [rune, anchors] of sites) {
+  return sites;
+}
+
+export function placeRunes(world, seed, receipts = {}) {
+  if (world.runes) {
+    world.items = world.items.filter(item => item.kind !== 'rune');
+    for (const id of world.runes.keys()) world.fixtureIds.delete(id);
+  }
+  world.runes = new Map();
+  const placed = new Map();
+  for (const [rune, anchors] of drawCandidates(world, seed)) {
+    const count = placed.get(rune.area) ?? 0;
+    if (count >= STONES_PER_BIOME) continue;
     const site = supportedSite(world, rune, anchors);
     if (!site) continue;
     rune.x = site.x;
@@ -194,6 +220,7 @@ export function placeRunes(world, seed, receipts = {}) {
     world.items.push(rune);
     world.fixtureIds.add(rune.id);
     world.runes.set(rune.id, rune);
+    placed.set(rune.area, count + 1);
   }
   restoreReceipts(world,receipts);
   for (const rune of world.runes.values()) {

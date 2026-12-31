@@ -25,8 +25,10 @@ export function createRuneSync({ game, host, self, send, peer, show, dismiss, aw
   }
   function remember(rune, receipt) {
     if (!Array.isArray(receipt.party) || !receipt.party.includes(member)) return;
-    const picked = game.progress.crew?.picks?.[rune.id];
-    if (picked?.token === receipt.token && rune.offers.includes(picked.power)) {
+    // A retired stone's receipt can move to a different slot with different
+    // offers. The token still identifies the same shared awakening.
+    const picked = Object.values(game.progress.crew?.picks ?? {}).find(pick => pick.token === receipt.token);
+    if (picked && Object.hasOwn(POWERS, picked.power)) {
       rune.receipt = { ...receipt, power:picked.power };
     } else pending.set(rune.id, rune);
   }
