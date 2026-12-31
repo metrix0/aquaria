@@ -1,6 +1,7 @@
 import { MATERIAL } from '../../content.js';
-import { barrierAt, waterTileAt } from '../../world.js';
+import { barrierAt, canCacheTerrainCollision, waterTileAt } from '../../world.js';
 import { COLS, MOB_HEALTH, TILE, WATER, clamp, waterwayAt } from '../../world/generation.js';
+import { CORAL_OPEN_ID } from '../../world/ocean-layout.js';
 
 export const fishSpec = {
   name: 'fish',
@@ -12,12 +13,22 @@ export const fishSpec = {
   maxHealth: MOB_HEALTH.fish,
 };
 
-export function fishCollides(world, player, x, y, width = 12, height = 8) {
+// Both movement axes usually probe the same tiles for several ticks. Keep
+// one clear footprint per swimmer, separate from its replicated state.
+const clearFootprints = new WeakMap();
+
+export function fishCollides(world, player, x, y, width = 12, height = 8, swimmer) {
   if (y - height / 2 < WATER + 8) return true;
   const left = Math.floor((x - width / 2) / TILE);
   const right = Math.floor((x + width / 2 - 0.01) / TILE);
   const top = Math.floor((y - height / 2) / TILE);
   const bottom = Math.floor((y + height / 2 - 0.01) / TILE);
+  const cacheable = swimmer && canCacheTerrainCollision(world);
+  const open = cacheable && world.harvested?.has(CORAL_OPEN_ID);
+  const previous = cacheable && clearFootprints.get(swimmer);
+  if (previous && previous.world === world && previous.revision === world.terrainRevision &&
+      previous.open === open && previous.left === left && previous.right === right &&
+      previous.top === top && previous.bottom === bottom) return false;
   for (let ty = top; ty <= bottom; ty++) {
     for (let tx = left; tx <= right; tx++) {
       if (!waterTileAt(world, tx, ty) || waterwayAt(tx, ty) || barrierAt(world, tx, ty, player)) {
@@ -25,6 +36,7 @@ export function fishCollides(world, player, x, y, width = 12, height = 8) {
       }
     }
   }
+  if (cacheable) clearFootprints.set(swimmer, { world, revision: world.terrainRevision, open, left, right, top, bottom });
   return false;
 }
 

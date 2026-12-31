@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld, editTile } from '../src/world.js';
+import { createWorld, editTile, setDoor } from '../src/world.js';
 import { TILE, WATER, WEST_EXTENSION } from '../src/world/generation.js';
+import { CORAL_COLUMN, CORAL_OPEN_ID } from '../src/world/ocean-layout.js';
 import { seaWeight } from '../src/world/western-reaches.js';
 import { MATERIAL } from '../src/content.js';
 import { fishCollides } from '../src/gameplay/friends/fish.js';
@@ -23,6 +24,45 @@ test('open-sea packs spawn in deep water, away from islets, oases and the green 
   for (const m of ocean.mobs.filter(m => ['squid', 'shark', 'jellyfish'].includes(m.kind))) {
     assert.ok(m.x / TILE - WEST_EXTENSION > -1000, m.id);
   }
+});
+
+test('swimmer footprints follow tile bounds, edits, coral and player-dependent barriers', () => {
+  const world = createWorld(), mob = Object.freeze({});
+  const tx = WEST_EXTENSION + CORAL_COLUMN, ty = 20;
+  const x = (tx + .5) * TILE, y = (ty + .5) * TILE;
+  const blocked = (viewer = {}, dx = 0) => fishCollides(world, viewer, x + dx, y, 12, 8, mob);
+  world.harvested.add(CORAL_OPEN_ID);
+  assert.equal(blocked(), false);
+  world.recentChunk = null;
+  assert.equal(blocked({}, 1), false);
+  assert.equal(world.recentChunk, null, 'unchanged footprint requires no chunk lookup');
+  world.harvested.delete(CORAL_OPEN_ID);
+  assert.equal(blocked(), true);
+  world.harvested.add(CORAL_OPEN_ID);
+  editTile(world, tx + 1, ty, MATERIAL.stone);
+  assert.equal(blocked(), false);
+  assert.equal(blocked({}, 4), true);
+  setDoor(world, tx, ty, true);
+  assert.equal(blocked({x, y, height: 23}), false);
+  assert.equal(blocked({x: x + 80, y, height: 23}), true);
+  setDoor(world, tx, ty, false);
+  assert.equal(blocked(), false);
+  editTile(world, tx, ty, MATERIAL.stone);
+  assert.equal(blocked(), true);
+});
+
+test('swimmers recheck moving gates and mutable water grids', () => {
+  const cols = 4, rows = 24, tx = 2, ty = 20;
+  const world = { cols, rows, grid: new Uint8Array(cols * rows), flooded: new Uint8Array(cols * rows).fill(1) };
+  const mob = {};
+  const blocked = () => fishCollides(world, {}, (tx + .5) * TILE, (ty + .5) * TILE, 12, 8, mob);
+  assert.equal(blocked(), false);
+  world.templeGate = { tx, topRow: ty, widthTiles: 1, heightTiles: 1, status: 'closed' };
+  assert.equal(blocked(), true);
+  world.templeGate.status = 'open';
+  assert.equal(blocked(), false);
+  world.flooded[ty * cols + tx] = 0;
+  assert.equal(blocked(), true);
 });
 
 function encounter(kind, range) {

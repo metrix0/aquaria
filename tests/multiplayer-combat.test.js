@@ -83,6 +83,45 @@ test('host skips empty rooms, refreshes dropped changes and supports older peers
   assert.ok(mixed.length && mixed.every(msg => msg.mobs));
 });
 
+test('distant refresh is staggered across roster churn without delaying combat or recovery', () => {
+  const host = createGame(), guest = createGame(), messages = [];
+  const sync = createCombatSync({peerId:'host', sendCombat:m => messages.push(m)}, true, host);
+  const peer = {...guest.player, id:'guest', seenAt:1, combatRows:true};
+  const fish = host.world.mobs.find(m => m.kind === 'fish');
+  const distant = Array.from({length:60}, (_,i) => ({...fish, id:'far-'+i, x:peer.x-4000-i}));
+  host.world.mobs = [fish, ...distant];
+  function frame(now) {
+    messages.length = 0;
+    sync.prepare([peer], .016);
+    sync.tick(now, .016, [peer]);
+    return messages.filter(m => m.type === 'state').flatMap(stateMobs).map(m => m.id);
+  }
+  assert.equal(frame(1000).length, 61);
+  const refreshed = [];
+  for (let i=0; i<15; i++) {
+    host.world.mobs = [{...distant[0], id:'transient-'+i}, ...distant.reverse(), fish];
+    const ids = frame(2000 + i*1000);
+    assert.ok(ids.includes(fish.id));
+    assert.ok(ids.length <= 6);
+    refreshed.push(...ids.filter(id => id.startsWith('far-')));
+  }
+  assert.deepEqual(refreshed.sort(), distant.map(m => m.id).sort());
+
+  // A guest moving into range gets even unchanged records from the last
+  // group again immediately, in case that broadcast was lost.
+  peer.x = distant[0].x;
+  peer.seenAt++;
+  assert.equal(frame(16200).length, host.world.mobs.length - 1);
+  peer.x = guest.player.x;
+  peer.seenAt++;
+  distant[0].hurt = .2;
+  assert.deepEqual(frame(16400), [distant[0].id]);
+  sync.receive('guest', {type:'request'});
+  assert.equal(frame(16401).length, host.world.mobs.length);
+  assert.ok(messages.some(m => m.type === 'meta' && m.full));
+  assert.ok(messages.filter(m => m.type === 'state').every(m => m.mobs));
+});
+
 test('combat targeting keeps locks, active priority, ties and fallback order', () => {
   const player = { x:0, y:0, height:20, health:100, godMode:true, netPeerId:'host' };
   const a = {...player, godMode:false, netPeerId:'a', x:-10};

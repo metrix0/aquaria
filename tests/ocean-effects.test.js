@@ -125,3 +125,27 @@ test('deep water skips scene copies except for submerged impacts, and reduced mo
   assert.ok(strips.length > 1);
   assert.ok(strips.every(([, , , w, h, , , dw, dh]) => w === 2 * dw && h === 2 * dh));
 });
+
+test('caustics fill newly visible columns during a pan in the same animation frame', t => {
+  mockPaths(t);
+  const writes = [];
+  const brush = {
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w*h*4) }),
+    putImageData(pixels, x, y, left, top, width) { writes.push([left, width]); },
+    drawImage() {},
+  };
+  const ctx = { save() {}, restore() {}, clip() {}, drawImage() {} };
+  const canvas = { width: TILE, height: TILE, ownerDocument: { createElement: () => ({ getContext: () => brush }) } };
+  const draw = createOceanEffects(canvas, ctx);
+  const world = basin();
+  const frame = { world, player: { x: TILE, y: WATER, height: 23 }, enabled: true,
+    camera: { x: TILE, y: WATER, width: TILE, height: TILE },
+    shake: { x: 0, y: 0 }, surface: 0, water: {}, conditions: {}, time: 1, elapsed: 1, playerArrows: [] };
+  draw(frame);
+  draw(frame);
+  frame.camera.x = 2 * TILE;
+  frame.water = {};
+  draw(frame);
+  draw({ ...frame, time: 1.1 });
+  assert.deepEqual(writes, [[TILE,TILE], [2*TILE,TILE], [2*TILE,TILE]]);
+});

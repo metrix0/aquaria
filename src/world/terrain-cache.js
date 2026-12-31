@@ -4,13 +4,13 @@ import { COLS, ROWS, TILE } from './generation.js';
 import { CORAL_OPEN_ID } from './ocean-layout.js';
 
 // Only opaque, static terrain goes into this layer. Ore visibility, fires,
-// cave walls and special architecture are still drawn by the live pass.
+// animated walls and special architecture are still drawn by the live pass.
 export function staticTerrain(material) {
   return material === MATERIAL.stone || material === MATERIAL.deepstone ||
     material === MATERIAL.sand || material === MATERIAL.soil || material === MATERIAL.reef;
 }
 
-export function createTerrainCache(canvas, paint) {
+export function createTerrainCache(canvas, paint, paintWall) {
   const layer = canvas.ownerDocument.createElement('canvas');
   const brush = layer.getContext('2d');
   if (!brush?.clearRect) return null;
@@ -20,6 +20,11 @@ export function createTerrainCache(canvas, paint) {
     brush.fillRect(Math.round(x), Math.round(y), w, h);
   };
   const painter = { target: brush, rect: fill };
+  // Index by world coordinates modulo the layer dimensions. Overlapping
+  // tiles retain their slots through a pan, just like the copied pixels.
+  let walls, columns, rows;
+  const slot = (x, y) => (y % rows) * columns + x % columns;
+  const hasWall = paintWall && ((x, y) => walls[slot(x, y)] === 1);
   return function draw(ctx, world, bounds) {
     const open = world.harvested.has(CORAL_OPEN_ID);
     const valid = previous === world && revision === world.terrainRevision && coralOpen === open;
@@ -38,6 +43,11 @@ export function createTerrainCache(canvas, paint) {
       // their textures, beach blends and edge highlights regenerated.
       const reuse = valid && layer.width === width && layer.height === height &&
         left < oldRight && right > oldLeft && top < oldBottom && bottom > oldTop;
+      if (paintWall && (!walls || columns !== right - left || rows !== bottom - top)) {
+        columns = right - left;
+        rows = bottom - top;
+        walls = new Uint8Array(columns * rows);
+      }
       if (reuse) {
         brush.setTransform(1, 0, 0, 1, 0, 0);
         brush.globalCompositeOperation = 'copy';
@@ -55,9 +65,11 @@ export function createTerrainCache(canvas, paint) {
           if (reuse && x >= oldLeft && x < oldRight && y >= oldTop && y < oldBottom) continue;
           const material = tileAt(world, x, y);
           if (staticTerrain(material)) paint(world, x, y, material, painter);
+          if (paintWall && y >= 0) walls[slot(x, y)] = !material && paintWall(world, x, y, brush);
         }
       }
     }
     ctx.drawImage(layer, left * TILE, top * TILE);
+    return hasWall;
   };
 }

@@ -1,4 +1,4 @@
-import { solidAt, TILE_NEIGHBORS, worldTopRow } from "../world.js";
+import { canCacheTerrainCollision, solidAt, TILE_NEIGHBORS, worldTopRow } from "../world.js";
 import { COLS, ROWS, groundAt } from "./generation.js";
 import { CORAL_OPEN_ID } from "./ocean-layout.js";
 
@@ -39,9 +39,7 @@ export function createSurfaceLight() {
     const y0 = Math.max(worldTopRow(world), bounds.top - surfaceReach);
     const x1 = Math.min(COLS, bounds.right + surfaceReach);
     const y1 = Math.min(ROWS, bounds.bottom + surfaceReach);
-    // Only doors and temple machinery depend on the viewer or simulation.
-    const cacheable = !world.grid && !world.doors?.size && !world.templeGate &&
-      !world.coliseumGate && !world.coliseumExitGate && !world.coliseumPiston;
+    const cacheable = canCacheTerrainCollision(world);
     const open = world.harvested?.has(CORAL_OPEN_ID);
     if (cacheable && cachedWorld === world && revision === world.terrainRevision && coralOpen === open &&
         x0 === left && y0 === top && x1 === left + width && y1 === top + height) return;

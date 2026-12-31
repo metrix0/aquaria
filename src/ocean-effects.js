@@ -39,13 +39,15 @@ function addFloorFace(bands, x, y, uphillLeft, uphillRight) {
 // Trace from the surface even when it is offscreen. Project onto the
 // first solid face and keep the water beneath a roof in shadow.
 export function sunlitClips(world, camera, surface) {
-  let open, floor;
+  let open, floor, columns = 0;
   const ox = Math.round(camera.x);
   const limit = Math.min(SUNLIT_DEPTH, camera.height - surface);
   for (let tx = Math.floor(ox / TILE); tx * TILE < ox + camera.width; tx++) {
     let depth = 0;
     while (depth < limit && waterTileAt(world, tx, WATER_ROW + depth / TILE)) depth += TILE;
     if (!depth || surface + depth + TILE <= 0) continue;
+    // One bit per tile column in the repeating 20-tile texture.
+    columns |= 1 << (tx % (PERIOD / TILE));
     const x = tx * TILE - ox;
     if (surface + depth > 0) {
       open ??= new Path2D();
@@ -58,7 +60,7 @@ export function sunlitClips(world, camera, surface) {
         !waterTileAt(world, tx - 1, above), !waterTileAt(world, tx + 1, above));
     }
   }
-  return { open, floor };
+  return { open, floor, columns };
 }
 
 // A seamless, world-anchored field. Two crossing wave trains bend each
@@ -80,15 +82,22 @@ function createCaustics(canvas) {
   const phaseSin = new Float64Array(PERIOD);
   const phaseCos = new Float64Array(PERIOD);
   const falloff = Float64Array.from({length: SUNLIT_DEPTH}, (_, depth) => (1 - depth / SUNLIT_DEPTH) ** 2);
-  let lastFrame;
-  return function texture(time) {
+  let lastFrame, painted = 0;
+  return function texture(time, columns) {
     if (!pixels) return null;
     const frame = Math.floor(time * 16);
-    if (lastFrame === frame) return tile;
+    if (lastFrame !== frame) painted = 0;
     lastFrame = frame;
+    // Only synthesize the visible sunlit columns. If the camera moves
+    // within a 16 Hz texture frame, fill newly exposed strips immediately.
+    const needed = columns & ~painted;
+    if (!needed) return tile;
+    painted |= needed;
     const t = frame / 16;
     const data = pixels.data;
-    for (let x = 0; x < PERIOD; x++) {
+    const first = (31 - Math.clz32(needed & -needed)) * TILE;
+    const end = (32 - Math.clz32(needed)) * TILE;
+    for (let x = first; x < end; x++) {
       const u = x * TAU / PERIOD;
       const phase = Math.fround(u * 7 + .8 * Math.sin(u * 3 + t) + .45 * Math.sin(u * 9 - t * .8));
       phaseSin[x] = Math.sin(phase);
@@ -103,7 +112,7 @@ function createCaustics(canvas) {
       // sin(column + row) needs only two products per pixel.
       const row = drift + v + t * .4;
       const rowSin = Math.sin(row), rowCos = Math.cos(row);
-      for (let x = 0; x < PERIOD; x++) {
+      for (let x = first; x < end; x++) {
         const a = phaseSin[x] * rowCos + phaseCos[x] * rowSin;
         const b = Math.sin(cross + bend[x] + a * .65 - t * .55);
         const ridge = 255 * Math.max(0, 1 - Math.abs(a + b * .87) * 4);
@@ -113,7 +122,7 @@ function createCaustics(canvas) {
         }
       }
     }
-    paint.putImageData(pixels, 0, 0);
+    paint.putImageData(pixels, 0, 0, first, 0, end - first, SUNLIT_DEPTH);
     return tile;
   };
 }
@@ -245,6 +254,7 @@ export function createOceanEffects(canvas, ctx) {
   const snapshot = canvas.ownerDocument.createElement("canvas");
   const texture = createCaustics(canvas);
   const updateWake = createSwimmerWake();
+  let sunlight;
   return function draw(frame) {
     const { world, player, camera, surface, water, time, elapsed, conditions, reducedMotion, enabled } = frame;
     const ripples = updateWake(world, player, elapsed, enabled && !!water && !reducedMotion && !player.flightOrigin);
@@ -257,8 +267,14 @@ export function createOceanEffects(canvas, ctx) {
     drawOptics(ctx, canvas, snapshot, frame, t);
     ctx.restore();
     if (surface + SUNLIT_DEPTH > 0) {
-      const { open, floor } = sunlitClips(world, camera, surface);
-      const tile = (open || floor) && texture(t);
+      // The renderer replaces the water path on pan or terrain edits.
+      if (sunlight?.water !== water || sunlight.width !== camera.width || sunlight.height !== camera.height) {
+        sunlight = { water, width: camera.width, height: camera.height, ...sunlitClips(world, camera, surface) };
+      }
+      const { open, floor, columns } = sunlight;
+      // A scaled or subpixel clip can sample across column boundaries.
+      const aligned = camera.width === canvas.width && Number.isInteger(frame.shake.x);
+      const tile = (open || floor) && texture(t, aligned ? columns : (1 << (PERIOD / TILE)) - 1);
       const light = oceanLight(conditions);
       const start = -(Math.round(camera.x) % PERIOD);
       function project(clip, opacity, rule = "nonzero") {

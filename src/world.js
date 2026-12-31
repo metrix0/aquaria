@@ -235,6 +235,13 @@ export function solidAt(world, tx, ty, viewer) {
   return !!tileAt(world, tx, ty) || barrierAt(world, tx, ty, viewer);
 }
 
+// Only these worlds have collision determined entirely by terrainRevision
+// and the coral wall. Doors depend on the viewer and temple machinery moves.
+export function canCacheTerrainCollision(world) {
+  return !world.grid && !world.doors?.size && !world.templeGate &&
+    !world.coliseumGate && !world.coliseumExitGate && !world.coliseumPiston;
+}
+
 // Water collision already established that the terrain cell is empty.
 export function barrierAt(world, tx, ty, viewer) {
   if (isTempleGateSolidAt(world, tx, ty)) return true;
@@ -387,6 +394,13 @@ export function editTile(world, tx, ty, material) {
   const index = offset(tx, ty);
   const key = chunkKey(cx, cy);
   const edits = world.edits.get(key) ?? new Map();
+  // Save restoration and remote edits use this same path. Keep lighting
+  // proportional to the number of fires, even in heavily mined worlds.
+  if (material === MATERIAL.fireplace) {
+    (world.fireplaces ??= new Map()).set(ty * COLS + tx, { tx, ty, floor: ty + 1 });
+  } else if (edits.get(index) === MATERIAL.fireplace) {
+    world.fireplaces.delete(ty * COLS + tx);
+  }
   edits.set(index, material);
   world.terrainRevision = (world.terrainRevision ?? 0) + 1;
   world.edits.set(key, edits);

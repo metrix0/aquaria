@@ -400,8 +400,14 @@ export function createRenderer(canvas) {
   const caveLight = createCaveLight();
   const surfaceLight = createSurfaceLight();
   const atmosphere = createSceneAtmosphere(canvas, firstCaveRows, jungleMixAt);
-  const terrainBase = createTerrainCache(canvas, (world, x, y, material, painter) =>
-    drawTile(world, x, y, material, 0, false, 0, painter));
+  const paintTerrain = (world, x, y, material, painter) =>
+    drawTile(world, x, y, material, 0, false, 0, painter);
+  const terrainBase = createTerrainCache(canvas, paintTerrain, (world, x, y, target) => {
+    if (!staticWall(world, x, y)) return false;
+    caveWall(world, x, y, false, 0, target);
+    return true;
+  });
+  let shakeTerrain;
   let lastParallaxTime = null;
   let jungleParallaxMix = null;
   let lastParallaxCamX = null;
@@ -1026,7 +1032,8 @@ export function createRenderer(canvas) {
     rainSplashes(impacts, camera, time, intensity);
   }
 
-  function waterClips(world, camera, overview) {
+  let lastWater;
+  function waterClips(world, camera, overview, aligned) {
     let water, shore;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     const x = Math.round(camera.x);
@@ -1035,7 +1042,16 @@ export function createRenderer(canvas) {
     const right = Math.min(worldCols(world), Math.ceil((x + camera.width) / TILE));
     const top = Math.max(worldWaterRow(world), Math.floor(y / TILE));
     const bottom = Math.min(worldRows(world), Math.ceil((y + camera.height) / TILE));
+    const open = world.harvested?.has(CORAL_OPEN_ID);
+    // The paths use rounded screen coordinates. A moving tide or a new
+    // animation frame doesn't change them, but a single pixel of pan does.
+    if (lastWater?.world === world && lastWater.revision === world.terrainRevision &&
+        lastWater.open === open && lastWater.overview === overview && lastWater.aligned === aligned &&
+        lastWater.x === x && lastWater.y === y && lastWater.right === right &&
+        lastWater.bottom === bottom) return lastWater.paths;
+    let fullTop = null;
     for (let ty = top; ty < bottom; ty++) {
+      let full = false;
       let tx = left;
       while (tx < right) {
         if (!waterTileAt(world, tx, ty)) {
@@ -1060,12 +1076,24 @@ export function createRenderer(canvas) {
         const start = tx++;
         while (tx < right && waterTileAt(world, tx, ty)) tx++;
         water ??= new Path2D();
-        water.rect(start * TILE - x, ty * TILE - y, (tx - start) * TILE, TILE);
+        if (aligned && start === left && tx === right) full = true;
+        else water.rect(start * TILE - x, ty * TILE - y, (tx - start) * TILE, TILE);
+      }
+      // In open water the entire clip becomes a single rectangle. This
+      // keeps the ocean, particles and refracted strips on the fast path.
+      if (full) fullTop ??= ty;
+      if (fullTop !== null && (!full || ty === bottom - 1)) {
+        const end = full ? ty + 1 : ty;
+        water.rect(left * TILE - x, fullTop * TILE - y, (right - left) * TILE, (end - fullTop) * TILE);
+        fullTop = null;
       }
     }
     const backdrop = shore ? new Path2D(shore) : water;
     if (shore && water) backdrop.addPath(water);
-    return { water, shore, backdrop };
+    const paths = { water, shore, backdrop };
+    // Temple grids can change in place as machinery moves.
+    lastWater = world.grid ? null : { world, revision: world.terrainRevision, open, overview, aligned, x, y, right, bottom, paths };
+    return paths;
   }
 
   function horizontalOceanFadeBounds(camera) {
@@ -2428,7 +2456,20 @@ export function createRenderer(canvas) {
     colorPair("#3a474b", "#3a334d"),
   ];
 
-  function caveWall(world, tx, ty, overview, time = 0) {
+  // Only bake opaque wall interiors. Keep transitions, hanging formations,
+  // animated scripture, fossils and floor details in the live pass.
+  function staticWall(world, x, y) {
+    if (y <= firstCaveRows[x] || y <= firstCaveRows[x-1] || y <= firstCaveRows[x+1]) return false;
+    if (y >= JUNGLE_CAVE.scriptureStartRow && isDryJungleCave(x - WEST_EXTENSION, y)) return false;
+    if (noise(x, y, 91) < .008 || tileAt(world, x, y + 1)) return false;
+    // Ceiling drips can cross up to six rows before a wall occludes them.
+    for (let dy = 1; dy <= 7; dy++) {
+      if (tileAt(world, x, y - dy)) return false;
+    }
+    return true;
+  }
+
+  function caveWall(world, tx, ty, overview, time = 0, target = ctx) {
     const x = tx * TILE;
     const y = ty * TILE;
     const detail = noise(tx, ty, 91);
@@ -2498,7 +2539,7 @@ export function createRenderer(canvas) {
         }
       }
     }
-    const context = exposedEdges ? tileCtx : ctx;
+    const context = exposedEdges ? tileCtx : target;
     const tileX = exposedEdges ? 0 : x;
     const tileY = exposedEdges ? 0 : y;
     rect(tileX, tileY, TILE, TILE, base, context);
@@ -2713,7 +2754,7 @@ export function createRenderer(canvas) {
 
   const lightOverlayChannel = (channel) => Math.round(128 + channel / 2);
 
-  function shadeUnderground(world, player, { left, right, top, bottom }, overview, darkness = 0) {
+  function shadeUnderground(world, player, { left, right, top, bottom }, overview, darkness, aligned) {
     const width = right - left;
     const height = bottom - top;
     if (width <= 0 || height <= 0) return;
@@ -2738,7 +2779,12 @@ export function createRenderer(canvas) {
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     // Interpolate the lightmap within the scene, then trim its darkness at
     // the silhouette. Open sky and water cannot receive cave shadows.
-    const shadowClip = inTemple ? null : new Path2D();
+    let allWall = inTemple || aligned;
+    for (let x = left; allWall && !inTemple && x < right; x++) {
+      if (top < firstCaveRows[x]) { allWall = false; break; }
+    }
+    const shadowClip = allWall ? null : new Path2D();
+    let hasShadow = allWall;
     const nightTerrainLight = 1 - clamp(darkness, 0, 1) * .68;
     for (let x = left; x < right; x++) {
       let pixel = (x - left) * 4;
@@ -2748,6 +2794,7 @@ export function createRenderer(canvas) {
         const wall = !inTemple && y >= firstCaveRows[x];
         if (shadowClip) {
           if (material || wall) {
+            hasShadow = true;
             shadowTop ??= y;
           } else if (shadowTop !== null) {
             shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (y - shadowTop) * TILE);
@@ -2796,20 +2843,16 @@ export function createRenderer(canvas) {
         shadowClip.rect(x * TILE, shadowTop * TILE, TILE, (bottom - shadowTop) * TILE);
       }
     }
-    lightCtx.putImageData(lightPixels, 0, 0);
     colorLightCtx.putImageData(colorLightPixels, 0, 0);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.save();
-    if (shadowClip) ctx.clip(shadowClip);
-    ctx.drawImage(
-      lightCanvas,
-      left * TILE,
-      top * TILE,
-      width * TILE,
-      height * TILE,
-    );
-    ctx.restore();
+    if (hasShadow) {
+      lightCtx.putImageData(lightPixels, 0, 0);
+      ctx.save();
+      if (shadowClip) ctx.clip(shadowClip);
+      ctx.drawImage(lightCanvas, left * TILE, top * TILE, width * TILE, height * TILE);
+      ctx.restore();
+    }
     ctx.globalCompositeOperation = "overlay";
     ctx.drawImage(
       colorLightCanvas,
@@ -2873,6 +2916,8 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.globalCompositeOperation = "overlay";
     for (const structure of structures) {
+      if (structure.tx < left - margin || structure.tx >= right + margin ||
+          structure.floor < top - margin || structure.floor > bottom + margin) continue;
       const emitter = caveStructureLight(structure, lightTime);
       if (!emitter || !hasExposedCaveFloor(world, structure)) continue;
       drawStructureGlow(structure.tx, structure.floor, emitter);
@@ -2934,7 +2979,7 @@ export function createRenderer(canvas) {
     ctx.fillRect(left, solidEnd, width, end - solidEnd);
   }
 
-  function shadeAtmosphere(camera, conditions, time, flash = 0) {
+  function shadeAtmosphere(camera, conditions, time, flash = 0, aligned = true) {
     // Release the entire scene from its storm grade and darkness during a flash.
     const gradeStrength = 1 - clamp(flash, 0, 1) * .46;
     if (gradeStrength <= 0) return;
@@ -2954,13 +2999,18 @@ export function createRenderer(canvas) {
       const fadeTop = fadeAt(tx);
       const fadeBottom = fadeTop + TILE * 2;
       const westTop = (fadeAt(tx - 1) + fadeTop) / 2;
+      const firstColumn = tx;
+      const mix = jungleMixAt((tx + .5) * TILE);
+      // A flat run needs just one grade and two outer shoulders, even
+      // across a long beach. Preserve every column in a biome transition.
+      while (aligned && tx < last && fadeAt(tx + 1) === fadeTop && jungleMixAt((tx + 1.5) * TILE) === mix) tx++;
       const eastTop = (fadeAt(tx + 1) + fadeTop) / 2;
       if (Math.max(westTop, fadeTop, eastTop) + TILE * 2 <= 0) continue;
-      const left = snapX(Math.round(tx * TILE - camera.x));
+      const left = snapX(Math.round(firstColumn * TILE - camera.x));
       const right = snapX(Math.round((tx + 1) * TILE - camera.x));
       const width = right - left;
       if (width <= 0) continue;
-      const tint = atmosphereTint(conditions, jungleMixAt((tx + .5) * TILE), time);
+      const tint = atmosphereTint(conditions, mix, time);
       const band = (r, g, b, alpha) => {
         const shoulder = Math.min(4, width / 2);
         // Adjacent fills must share device-pixel boundaries at fractional zoom.
@@ -3277,7 +3327,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow) {
+  function terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned) {
     const { left, right, top, bottom } = bounds;
     const inTemple = world?.zone === WATER_TEMPLE_ZONE;
     if (!inTemple && !overview) {
@@ -3290,7 +3340,13 @@ export function createRenderer(canvas) {
     // Cache at native resolution only, leaving zoomed pixel edges unchanged.
     const cached = terrainBase && !inTemple && camera.width === canvas.width && camera.height === canvas.height &&
       right > left && bottom > top;
-    if (cached) terrainBase(ctx, world, bounds);
+    let wallCached;
+    if (cached) {
+      // Fractional shake antialiases individual wall strokes. Retain the
+      // original live wall pass without evicting the normal camera cache.
+      const base = aligned ? terrainBase : (shakeTerrain ??= createTerrainCache(canvas, paintTerrain));
+      wallCached = base(ctx, world, bounds);
+    }
     const recordTile = castShadow && atmosphere.begin(world, bounds);
     for (let x = left; x < right; x++) {
       for (let y = top; y < bottom; y++) {
@@ -3362,7 +3418,9 @@ export function createRenderer(canvas) {
               rect(x * TILE, y * TILE, TILE, TILE, moss > .55 ? '#4d8a4966' : '#53824642');
             }
           }
-        } else if (!inTemple && y >= firstCaveRows[x]) caveWall(world, x, y, overview, reducedMotion ? 0 : time);
+        } else if (!inTemple && y >= firstCaveRows[x] && !wallCached?.(x, y)) {
+          caveWall(world, x, y, overview, reducedMotion ? 0 : time);
+        }
       }
     }
 
@@ -3573,6 +3631,7 @@ export function createRenderer(canvas) {
       if (
         tree.tx >= left - margin &&
         tree.tx <= right + margin &&
+        tree.y + 64 >= top * TILE && tree.y - tree.height - 96 <= bottom * TILE &&
         isTreeStanding(world, tree)
       ) {
         if (castShadow && tree.ty >= top && tree.ty < bottom) {
@@ -5750,7 +5809,9 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     const overview = scale <= 0.25;
     ctx.setTransform(scale, 0, 0, canvas.height / camera.height, 0, 0);
     const surface = (inTemple ? worldWaterRow(world) * TILE : WATER) - Math.round(camera.y);
-    const { water, shore, backdrop } = waterClips(world, camera, overview);
+    const aligned = scale === 1 && camera.height === canvas.height &&
+      Number.isInteger(shake.x) && Number.isInteger(shake.y);
+    const { water, shore, backdrop } = waterClips(world, camera, overview, aligned);
     const bounds = tileBounds(world, camera);
     const lighting = !overview && (!caveShadowsHidden || inTemple)
       ? movingLights(world, playerArrows, bounds, reducedMotion ? 0 : time) : null;
@@ -5848,7 +5909,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
       Math.hypot(player.x - kraken.x, player.y - kraken.y) < 720;
     if (inKrakenFight && kraken.enraged) drawKrakenStorm(ctx, rect, polygon, kraken, camera, still);
     const bend = plantMotion(world, camera, player, peers, time, conditions, still);
-    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow);
+    terrain(world, player, camera, time, bounds, openChestId, overview, chests, elapsed, reducedMotion, bend, conditions, castShadow, aligned);
     if (!still) drawMotes(rect, world, camera, player, time, conditions);
     if (!still) drawBiomeEvents(ctx, rect, world, camera, worldTime ?? time, weatherSeed ?? 0);
     groundEffects(rect, world, player, time, miningSwing, still);
@@ -6100,7 +6161,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     for (const bit of particles) {
       if (bit.bubbleRadius) breathBubble(bit);
     }
-    if (!caveShadowsHidden || inTemple) shadeUnderground(world, player, bounds, overview, conditions.darkness);
+    if (!caveShadowsHidden || inTemple) shadeUnderground(world, player, bounds, overview, conditions.darkness ?? 0, aligned);
     ctx.restore();
 
     oceanEffects({ world, player, camera, surface, water, time, elapsed: elapsed ?? time, conditions, shake,
@@ -6108,7 +6169,7 @@ function drawFalseChampionSpiralAura(ctx, spec, time, phase, auraFade, reducedMo
     if (!inTemple) {
       rain(world, camera, surface, time, conditions);
       shadeAtmosphere(camera, conditions, time,
-        (lightning?.flash ?? 0) + (distantThunder?.flash ?? 0) * .3);
+        (lightning?.flash ?? 0) + (distantThunder?.flash ?? 0) * .3, aligned);
       auroraLight(camera, surface, time, conditions);
       drawDistantThunder(camera, distantThunder, activeDistantAnchor);
       drawStormStrikeTelegraph(camera, stormStrike, time, reducedMotion);

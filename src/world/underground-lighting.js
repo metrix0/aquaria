@@ -1,5 +1,4 @@
 import { runeValue } from '../gameplay/runes.js';
-import { MATERIAL } from "../content.js";
 import { ROOT_GROVE, GATEKEEPER_ARENA } from "./island-cave.js";
 import { JUNGLE_BANYAN_HEART, JUNGLE_CAVE } from "./jungle-cave.js";
 import { hasBackgroundWall } from "./atmosphere.js";
@@ -7,7 +6,6 @@ import { jungleVillageStructures } from "./jungle-village.js";
 import { waterTempleBraziers } from "./water-temple.js";
 import { WATER_TEMPLE_INTERIOR, coliseumSymbolLevel, sanctuaryBrazierLevel } from "./water-temple-interior.js";
 import {
-  editedTiles,
   activeGemGrowth,
   hasOpenFace,
   hasExposedCaveFloor,
@@ -290,14 +288,8 @@ export function caveStructureLight(structure, time = 0) {
 export function fireplaceLightSources(world, time = 0) {
   if (!world) return [];
   const sources = [];
-  for (const [tx, ty, material] of editedTiles(world)) {
-    if (material !== MATERIAL.fireplace) continue;
-    sources.push({
-      tx,
-      ty,
-      floor: ty + 1,
-      emitter: withTorchFlicker(FIREPLACE_LIGHT, { tx, floor: ty + 1 }, time),
-    });
+  for (const fire of world.fireplaces?.values() ?? []) {
+    sources.push({ ...fire, emitter: withTorchFlicker(FIREPLACE_LIGHT, fire, time) });
   }
   for (const [, kind, column, floor] of jungleVillageStructures) {
     if (kind !== "campfire") continue;
@@ -579,11 +571,11 @@ export function createUndergroundLight() {
     }
 
     for (const lamp of world.caveStructures ?? []) {
-      const emitter = caveStructureLight(lamp, time);
-      if (!emitter) continue;
       const x = lamp.tx - left;
-      if (x < 0 || x >= width || !hasExposedCaveFloor(world, lamp)) continue;
       let y = lamp.floor - 2 - top;
+      if (x < 0 || x >= width || y < -1 || y >= height) continue;
+      const emitter = caveStructureLight(lamp, time);
+      if (!emitter || !hasExposedCaveFloor(world, lamp)) continue;
       if (y < 0 || y >= height || isSolid(world, player, y * width + x)) {
         const lower = lamp.floor - 1 - top;
         if (

@@ -40,7 +40,7 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
   }
 
   const nextX = clamp(mob.x + mob.dx * dt, TILE, (COLS - 1) * TILE);
-  if (!fishCollides(world, player, nextX, mob.y, spec.width, spec.height)) {
+  if (!fishCollides(world, player, nextX, mob.y, spec.width, spec.height, mob)) {
     mob.x = nextX;
   } else {
     mob.dx *= -0.75;
@@ -49,7 +49,7 @@ export function stepSeaEnemy(world, player, mob, spec, dt, effects, ctx, behavio
   }
 
   const nextY = Math.max(WATER + 12, mob.y + mob.dy * dt);
-  if (!fishCollides(world, player, mob.x, nextY, spec.width, spec.height)) {
+  if (!fishCollides(world, player, mob.x, nextY, spec.width, spec.height, mob)) {
     mob.y = nextY;
   } else {
     mob.dy *= -0.75;

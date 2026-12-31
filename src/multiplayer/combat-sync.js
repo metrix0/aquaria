@@ -20,6 +20,7 @@ const validNumber = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const statusFields = ['sunBurn','poison','poisonTick','rooted','rootLift','frostRoot','markedTime','blind','scholarConfused','scholarAttack','wardenTaunt','skillVenom'];
 const playerTimers = ['hurt','stun','bleed','bleedTick','poison','blindness','neurotoxin','inkCooldown'];
 const MAX_RANGE = 1200;
+const DISTANT_REFRESH_GROUPS = 15;
 const copy = value => JSON.parse(JSON.stringify(value));
 const overworld = game => game.worlds?.[OVERWORLD_ZONE] ?? game.world;
 const idFor = mob => mob.id ??= 'room-mob-' + crypto.randomUUID();
@@ -59,6 +60,8 @@ export function createCombatSync(room, hosting, game) {
   const templeSouls = new Set(['coliseum-false-warden', 'coliseum-false-scholar']);
   const roomPeers = new Map();
   const sentMobs = new WeakMap();
+  const refreshGroups = new WeakMap();
+  let nextGroup = 0, refreshGroup = 0;
   let snapshotRequested = false;
   function queueSoul(reward) {
     if (!reward || !validId(reward.id) || !['lesser','greater'].includes(reward.type)) return;
@@ -190,10 +193,10 @@ export function createCombatSync(room, hosting, game) {
   function sendState(now, peers = []) {
     if (!snapshotRequested && (now-lastState<200 || (!roomPeers.size && !peers.length))) return;
     lastState=now;
-    const full=snapshotRequested || now-lastFull>=15000;
     // A join request can precede its first pose. Use the original format
     // for joins and mixed rooms until every peer supports compact packets.
     const compact = !snapshotRequested && peers.length > 0 && peers.every(peer => peer.combatRows);
+    const full = snapshotRequested || lastFull === -Infinity || (!compact && now-lastFull>=15000);
     snapshotRequested=false;
     if (full) lastFull=now;
     const manifest=full || now-lastManifest>=1000;
@@ -212,16 +215,24 @@ export function createCombatSync(room, hosting, game) {
       chunk=[];size=0;
     };
     for(const m of mobs) {
-      if (!full && !nearby(m) && !(m.hurt>.05 || m.deathTime>0)) {
+      const distant = !nearby(m) && !(m.hurt>.05 || m.deathTime>0);
+      if (distant) {
         sentMobs.delete(m);
-        continue;
+        if (!full) {
+          // Spread the periodic ocean refresh over 15 one-second manifests.
+          // Keep each creature's slot stable across spawns, deaths and reordering.
+          if (!compact || !manifest) continue;
+          if (!refreshGroups.has(m)) refreshGroups.set(m, nextGroup++ % DISTANT_REFRESH_GROUPS);
+          if (refreshGroups.get(m) !== refreshGroup) continue;
+        }
       }
       const json = JSON.stringify(m);
       if (!manifest && sentMobs.get(m) === json) continue;
-      sentMobs.set(m, json);
+      if (!distant) sentMobs.set(m, json);
       if (chunk.length && (size+json.length>45000 || chunk.length>=400)) flush();
       chunk.push(json);size+=json.length+1;
     }
+    if (compact && manifest && !full) refreshGroup = (refreshGroup+1) % DISTANT_REFRESH_GROUPS;
     if(chunk.length) flush();
     const chest=world.items.find(i=>i.id===KRAKEN_CHEST_ID);
     // Projectiles, pirate ship and boss progression are room state too.
