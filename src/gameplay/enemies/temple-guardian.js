@@ -74,7 +74,7 @@ export function stepTempleGuardian(world, player, mob, dt, effects) {
           player,
           templeGuardianSpec.damage,
           mob.facing,
-          'Cleaved by a Jade Sentinel!',
+          'Hit by a Jade Sentinel!',
           '#66e3a2',
           effects,
         );

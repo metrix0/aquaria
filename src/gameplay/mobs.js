@@ -203,7 +203,7 @@ function stepTempleProjectile(world, player, hazard, dt, effects) {
           color: '#6ef4b2',
           count: 10,
           spread: 58,
-          message: 'Struck by an eldritch ground wave!',
+          message: 'Struck by the Idol High Priest!',
         });
       }
       return false;
@@ -248,8 +248,8 @@ function stepTempleProjectile(world, player, hazard, dt, effects) {
         message: hazard.kind === 'temple-dart'
           ? 'Hit by a temple poison dart! Poisoned!'
           : hazard.kind === 'temple-orb'
-            ? 'Struck by an eldritch idol orb!'
-            : 'Hit by a jade sentinel bolt!',
+            ? 'Struck by the Idol High Priest!'
+            : 'Hit by a Jade Sentinel!',
       });
     }
     return false;
@@ -778,7 +778,6 @@ function applyMobDamage(world, mob, damage, angle, knockback, effects, options) 
         color: '#e8ae88',
         count: 14,
         spread: 64,
-        message: 'False Warden activates Battle Temper!',
       });
     }
   }

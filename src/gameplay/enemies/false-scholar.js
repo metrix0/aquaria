@@ -144,7 +144,6 @@ export function selectFalseScholarFeast(world, mob, effects) {
     color: food === 'spinach' ? '#63a85c' : food === 'garlic' ? '#f5ebc6' : '#e08b43',
     count: 14,
     spread: 64,
-    message: `False Scholar casts Feast: ${food[0].toUpperCase() + food.slice(1)}!`,
   });
   return food;
 }
@@ -185,7 +184,6 @@ function fireScholarBolts(world, mob, attack) {
       facing: dir,
       angle: baseAngle,
       color: '#ceaff2',
-      message: "Struck by False Scholar's crystal lance!",
     });
     return;
   }
@@ -205,7 +203,6 @@ function fireScholarBolts(world, mob, attack) {
       facing: dir,
       angle,
       color: '#ceaff2',
-      message: "Blasted by False Scholar's codex runes!",
     });
   }
 }
@@ -217,7 +214,7 @@ function fireHyperBeam(world, mob, player, atk, effects) {
   const along = championBeamHitDistance(world, player, atk, HYPER_BEAM);
   if (along != null && !refugeProtected(world, player, player.y + player.height / 2)) {
     const damage = Math.round(18 * falseScholarDamageMultiplier(mob));
-    hurtPlayer(player, damage, atk.facing, "Blasted by False Scholar's Hyper Beam!", '#ceaff2', effects);
+    hurtPlayer(player, damage, atk.facing, 'Hit by False Scholar!', '#ceaff2', effects);
   }
   effects?.push({
     x: atk.beam.x,
@@ -311,7 +308,6 @@ export function stepFalseScholar(world, player, mob, dt, effects) {
             count: 22,
             spread: 74,
             shake: { intensity: 4.5, duration: 0.35, frequency: 22 },
-            message: 'False Scholar drinks a Beast Flask!',
           });
         }
         return 0;
@@ -370,7 +366,7 @@ export function stepFalseScholar(world, player, mob, dt, effects) {
                 onSide && inReach &&
                 clearPath(world, mob.x, mob.y + spec.centerY, player.x, playerMidY)) {
               const damage = Math.round(spec.damage * falseScholarDamageMultiplier(mob));
-              hurtPlayer(player, damage, atk.facing, "Swept by False Scholar's crescent scepter!", '#ceaff2', effects);
+              hurtPlayer(player, damage, atk.facing, 'Hit by False Scholar!', '#ceaff2', effects);
               if (!player.downed) player.dx = atk.facing * 145;
             }
             effects?.push({
@@ -459,7 +455,7 @@ export function stepScholarProjectile(world, player, hazard, dt, effects) {
       player,
       hazard.damage ?? 10,
       Math.sign(hazard.dx) || 1,
-      hazard.message ?? "Struck by False Scholar's magic!",
+      'Hit by False Scholar!',
       hazard.color ?? '#ceaff2',
       effects,
     );

@@ -128,9 +128,9 @@ function applyArmedHunterMark(mob, player, effects) {
   });
 }
 
-function strikePlayerWithWayfarer(mob, player, damage, direction, message, color, effects, melee = false) {
+function strikePlayerWithWayfarer(mob, player, damage, direction, color, effects, melee = false) {
   const prevHealth = player.health;
-  hurtPlayer(player, damage, direction, message, color, effects);
+  hurtPlayer(player, damage, direction, 'Hit by False Wayfarer!', color, effects);
   const dealt = Math.max(0, prevHealth - player.health);
   if (dealt > 0) {
     if (melee) recordHeatHit(mob, dealt);
@@ -166,7 +166,6 @@ function fireHorizonShot(world, mob, player, atk, effects) {
       player,
       damage,
       atk.facing,
-      "Pierced by False Wayfarer's Horizon Shot!",
       '#b4dda1',
       effects,
       false,
@@ -207,7 +206,6 @@ function triggerCounterstrike(world, mob, player, deltaX, deltaY, effects) {
       player,
       damage,
       dir,
-      'Struck by False Wayfarer Counterstrike!',
       '#e5bb85',
       effects,
       true,
@@ -220,7 +218,6 @@ function triggerCounterstrike(world, mob, player, deltaX, deltaY, effects) {
     color: '#e5bb85',
     count: 16,
     spread: 90,
-    message: 'False Wayfarer Counterstrike!',
   });
 }
 
@@ -319,7 +316,7 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
               pierce: overdraw ? 1 : 0,
               extra: overdraw,
               color: overdraw ? '#9affcc' : '#b4dda1',
-              message: overdraw ? "Skewered by False Wayfarer's Overdraw arrow!" : "Pierced by False Wayfarer's arrow!",
+              message: 'Hit by False Wayfarer!',
               onHitPlayer(targetPlayer, dealt) {
                 if (dealt > 0) applyArmedHunterMark(mob, targetPlayer, effects);
               },
@@ -355,7 +352,6 @@ export function stepFalseWayfarer(world, player, mob, dt, effects) {
                 player,
                 meleeDamage,
                 atk.facing,
-                'Slashed by False Wayfarer!',
                 '#b4dda1',
                 effects,
                 true,

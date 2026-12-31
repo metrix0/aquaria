@@ -11,10 +11,9 @@ const accents = {
   'bone-parasite': '#f7d9a4',
 };
 
-// Frame the existing camera lead. The HUD and attack warnings are drawn
-// above this pass and the encounter never takes control away from the player.
+// Keep the arrival vignette out of the way of in-world attack cues.
 export function bossArrival(boss, age) {
-  if (!boss || boss.id === 'kraken' || age <= 0 || age >= 1.65 || bossWarning(boss.mob)) return null;
+  if (!boss || boss.id === 'kraken' || age <= 0 || age >= 1.65 || isBossWindingUp(boss.mob)) return null;
   return { color: accents[boss.id] ?? '#88efbf', strength: Math.sin(Math.PI*age/1.65) };
 }
 
@@ -48,22 +47,11 @@ export function drawBossArrival(ctx, camera, arrival) {
   ctx.restore();
 }
 
-// Only announce attacks while the enemy is actually winding up.
-export function bossWarning(mob) {
-  if (mob.gatePhase === 'windup') return mob.gateKind;
-  if (mob.parasiteMode === 'windup') return mob.parasiteAttack;
-  if (mob.ghostAttack === 'hand' && mob.ghostTimer > GHOST_HAND_DURATION) return 'Spectral hand';
-  if (mob.leaping && mob.kind === 'false-warden') return 'Axe slam';
-  if (mob.waveWindup > 0) return 'Ground wave';
-  if (mob.orbWindup > 0) return mob.volley?.angles.length === 2 ? 'Twin orbs' : 'Orb volley';
-  if (!(mob.windup > 0)) return '';
-  if (mob.kind === 'kraken') return mob.attackMode === 'ink-burst' ? 'Ink nova' : mob.attackMode;
-  if (mob.kind === 'jade-serpent') return 'Venom dive';
-  if (mob.kind === 'temple-priest') return 'Staff strike';
-  if (mob.wayfarerAttack?.kind === 'horizon') return 'Horizon shot';
-  if (mob.wayfarerAttack?.overdraw) return 'Overdraw';
-  if (mob.kind === 'temple-guardian') return mob.pendingBurst ? 'Bolt volley' : 'Cleave';
-  return (mob.wardenAttack ?? mob.wayfarerAttack ?? mob.falseScholarAttack)?.kind ?? '';
+export function isBossWindingUp(mob) {
+  return mob.gatePhase === 'windup' || mob.parasiteMode === 'windup' ||
+    (mob.ghostAttack === 'hand' && mob.ghostTimer > GHOST_HAND_DURATION) ||
+    (mob.kind === 'false-warden' && !!mob.leaping) ||
+    mob.waveWindup > 0 || mob.orbWindup > 0 || mob.windup > 0;
 }
 
 export function createBossTracker() {
@@ -107,57 +95,22 @@ export function cameraLead(player, width, boss, introAge) {
   return clamp(offset, -limit, limit);
 }
 
-// Drive the shrinking warning directly from the simulation clock. Pausing,
-// slowing and cancelling a cast must also stop its cue.
-export function warningTime(mob) {
-  if (mob.gatePhase === 'windup') return mob.gateTimer;
-  if (mob.parasiteMode === 'windup') return mob.parasiteTimer;
-  if (mob.ghostAttack === 'hand') return Math.max(0, mob.ghostTimer - GHOST_HAND_DURATION);
-  return mob.waveWindup || mob.orbWindup || mob.windup || 0;
-}
-
-function createCastCue(warning) {
-  let duration = 0, lastStep = -1, owner;
-  return (mob) => {
-    const label = mob ? (bossWarning(mob) ?? '').replaceAll('-', ' ') : '';
-    const remaining = label ? warningTime(mob) : 0;
-    if (owner !== mob || warning.textContent !== label) {
-      owner = mob;
-      warning.textContent = label;
-      duration = 0;
-    }
-    duration = Math.max(duration, remaining);
-    const step = duration ? Math.round(100 * remaining / duration) : 0;
-    if (lastStep !== step) {
-      warning.style.setProperty('--charge', String(step / 100));
-      lastStep = step;
-    }
-  };
-}
-
 export function createBossHud(container) {
   const root = document.createElement('section');
   root.className = 'boss-hud';
   root.hidden = true;
   root.innerHTML = '<div class="boss-name" role="status"></div><span class="boss-hp"></span>' +
-    '<div class="boss-track" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b><em aria-hidden="true"></em></div>' +
-    '<div class="boss-warning" role="status"></div>';
-  const [name, hp, track, warning] = root.children;
+    '<div class="boss-track" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b><em aria-hidden="true"></em></div>';
+  const [name, hp, track] = root.children;
   container.append(root);
-  const krakenWarning = warning.cloneNode();
-  document.getElementById('kraken-boss-bar').append(krakenWarning);
-  const cue = createCastCue(warning);
-  const krakenCue = createCastCue(krakenWarning);
   let key, health;
   return function show(boss) {
-    krakenCue(boss?.id === 'kraken' ? boss.mob : null);
     if (!boss || boss.id === 'kraken') {
-      if (!root.hidden) { root.hidden = true; cue(null); }
+      if (!root.hidden) root.hidden = true;
       key = null;
       return;
     }
     const { mob, id } = boss;
-    cue(mob);
     const next = mob.id ?? id;
     if (key !== next) {
       key = next;

@@ -35,7 +35,7 @@ function strike(mob,player,ctx,x,y,effects){
   player.hurt=1.15;player.oxygen=Math.max(0,player.oxygen-(bite?4:2));
   player.dx=ux*115;player.dy=uy*90-12;
   effects.push({x:ctx.px,y:ctx.py,color:'#d9a17c',count:12,spread:62,
-    message:(bite?'Bone parasite bite!':'Raking claws!')+' −'+loss+' health',
+    message:'Hit by a bone parasite! −'+loss+' health',
     shake:{intensity:bite?4:2,duration:.22,frequency:36}});
 }
 export function stepBoneParasite(world,player,mob,dt,time,effects,ctx){

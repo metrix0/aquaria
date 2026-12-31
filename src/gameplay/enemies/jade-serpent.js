@@ -122,7 +122,7 @@ export function stepJadeSerpent(world, player, mob, dt, effects) {
       player,
       jadeSerpentSpec.damage,
       px >= mob.x ? 1 : -1,
-      'Bitten by a jade serpent! Poisoned!',
+      'Hit by a jade serpent! Poisoned!',
       '#63e392',
       effects,
     );

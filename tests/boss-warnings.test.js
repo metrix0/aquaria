@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bossWarning, createBossTracker, warningTime } from '../src/boss-hud.js';
+import { createBossTracker, isBossWindingUp } from '../src/boss-hud.js';
 import { createGame } from '../src/gameplay/simulation.js';
 import { movePlayer } from '../src/gameplay/player.js';
 import { stepCaveHazard } from '../src/gameplay/mobs.js';
@@ -40,12 +40,12 @@ test('the captain commits the spectral hand before it can drain health or air', 
   for (let i = 0; i < 70; i++) {
     stepWreckGhost(world, player, captain, dt, i * dt, effects);
     if (i === 12) {
-      assert.equal(bossWarning(captain), 'Spectral hand');
-      assert.ok(warningTime(captain) > 0);
+      assert.equal(captain.ghostAttack, 'hand');
+      assert.ok(isBossWindingUp(captain));
       player.x = captain.x - 28;
     }
   }
-  assert.equal(bossWarning(captain), '');
+  assert.equal(isBossWindingUp(captain), false);
   assert.equal(player.health, 100);
   assert.equal(player.oxygen, air);
 });
@@ -58,11 +58,11 @@ test('crossing behind the sentinel or priest during a melee windup evades the sw
     Object.assign(mob, { awakened: true, attackTimer: 0 });
     Object.assign(player, { x: mob.x + 25, y: mob.y - player.height });
     step(world, player, mob, dt, []);
-    assert.ok(bossWarning(mob));
-    assert.ok(warningTime(mob) >= .4);
+    assert.ok(isBossWindingUp(mob));
+    assert.ok(mob.windup >= .4);
     player.x = mob.x - 25;
     for (let i = 0; i < 40; i++) step(world, player, mob, dt, []);
-    assert.equal(bossWarning(mob), '');
+    assert.equal(isBossWindingUp(mob), false);
     assert.equal(player.health, 100);
   }
 });
@@ -82,7 +82,7 @@ test('temple volleys hit a stationary player but allow a base jump at range in b
       step(world, p, mob, dt, []);
       const { angles } = mob.volley;
       assert.equal(angles.length, phase === 1 ? 3 : 5);
-      for (let i = 0; i < 60 && warningTime(mob) > 0; i++) step(world, p, mob, dt, []);
+      for (let i = 0; i < 60 && isBossWindingUp(mob); i++) step(world, p, mob, dt, []);
       assert.equal(world.projectiles.length, angles.length);
       for (const [i, bolt] of world.projectiles.entries()) {
         const speed = Math.hypot(bolt.dx, bolt.dy);
@@ -107,11 +107,12 @@ test('the priest signals two orbs after blinking and fires from the new position
   Object.assign(player, { x: mob.x - 96, y: mob.y - player.height });
   stepTemplePriest(world, player, mob, dt, []);
   assert.ok(mob.blinkFlash > 0 && mob.x > mob.homeX);
-  assert.equal(bossWarning(mob), 'Twin orbs');
+  assert.ok(mob.orbWindup > 0);
+  assert.equal(mob.volley.angles.length, 2);
   assert.equal(world.projectiles.length, 0);
   const origin = mob.x + mob.volley.x;
   player.x = mob.x + 20;
-  for (let i = 0; i < 60 && warningTime(mob) > 0; i++) stepTemplePriest(world, player, mob, dt, []);
+  for (let i = 0; i < 60 && isBossWindingUp(mob); i++) stepTemplePriest(world, player, mob, dt, []);
   assert.equal(world.projectiles.length, 2);
   assert.ok(world.projectiles.every(b => b.x === origin && b.dx < 0));
 });

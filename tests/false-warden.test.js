@@ -48,6 +48,10 @@ const NO_INPUT = {
   mine: false,
 };
 
+function assertWardenHitFeedback(effects) {
+  assert.deepEqual(effects.map(e => e.message).filter(Boolean), ['Hit by False Warden!']);
+}
+
 test('False Warden spec, spawn catalog, knockback immunity, and soul drop', () => {
   const spawnIds = SPAWN_CATEGORIES.flatMap((c) => c.entries.map(([id]) => id));
   assert.ok(spawnIds.includes('false-warden'));
@@ -89,7 +93,8 @@ test('False Warden alternates between crescent battleaxe cleave and engraved shi
   assert.equal(warden.wardenAttack?.windup, 0);
   stepFalseWarden(game.world, game.player, warden, FALSE_WARDEN_CLEAVE_DURATION * 0.5, effects);
   assert.equal(game.player.health, startHp - falseWardenSpec.damage);
-  assert.ok(effects.some((e) => e.message?.includes('Cleaved by False Warden')));
+  assertWardenHitFeedback(effects);
+  effects.length = 0;
 
   // Finish cleave recovery & cooldown, then test mid-range ward shield bash.
   stepFalseWarden(game.world, game.player, warden, FALSE_WARDEN_CLEAVE_DURATION, effects);
@@ -107,7 +112,7 @@ test('False Warden alternates between crescent battleaxe cleave and engraved shi
     stepFalseWarden(game.world, game.player, warden, FALSE_WARDEN_BASH_DURATION / 6, effects);
   }
   assert.equal(game.player.health, beforeBashHp - 10);
-  assert.ok(effects.some((e) => e.message?.includes("False Warden's shield")));
+  assertWardenHitFeedback(effects);
   assert.ok(FALSE_WARDEN_BASH_SPEED > falseWardenSpec.speed);
 });
 
@@ -277,7 +282,8 @@ test('False Warden slams the ground with his axe in front when landing from an a
     stepFalseWarden(game.world, game.player, warden, 0.05, effects);
   }
   assert.equal(game.player.health, beforeLandingHp - FALSE_WARDEN_SLAM_WAVE_DAMAGE);
-  assert.ok(effects.some((e) => e.message?.includes('ground wave')));
+  assertWardenHitFeedback(effects);
+  effects.length = 0;
 
   // 2. Player directly under the landing axe head (28px ahead) takes the direct axe slam hit.
   const warden2 = createFalseWarden((coliseumStartCol + 22) * TILE, floorY, { attackTimer: 1.8 });
@@ -293,7 +299,7 @@ test('False Warden slams the ground with his axe in front when landing from an a
   }
   assert.equal(warden2.wardenAttack?.hit, true);
   assert.equal(game.player.health, directStartHp - falseWardenSpec.damage);
-  assert.ok(effects.some((e) => e.message?.includes('axe slam')));
+  assertWardenHitFeedback(effects);
 });
 
 test('False Warden Battle Temper reduces damage by 20% below 50% health and animates orbiting shield', () => {
@@ -311,11 +317,11 @@ test('False Warden Battle Temper reduces damage by 20% below 50% health and anim
   assert.equal(warden.health, 32);
   assert.equal(Boolean(warden.battleTemper), false);
 
-  // Cross below 50% health (< 21): activates Battle Temper and announces it.
+  // Cross below 50% health (< 21): activates Battle Temper without announcing the ability.
   damageMob(game.world, warden, 14, 0, 0, effects);
   assert.equal(warden.health, 18);
   assert.equal(warden.battleTemper, true);
-  assert.ok(effects.some((e) => e.message?.includes('Battle Temper')));
+  assert.ok(effects.every(e => !e.message?.includes('Battle Temper')));
 
   // Below 50% health: incoming damage is reduced by 20% (10 -> 8).
   const beforeTemperedHp = warden.health;
@@ -359,7 +365,7 @@ test('False Warden Rage triggers when injured, heals 30% of weapon damage for 8s
   assert.ok(warden.rageTime > FALSE_WARDEN_RAGE_DURATION - 0.1);
   assert.ok(warden.rageCooldown > FALSE_WARDEN_RAGE_COOLDOWN - 0.1);
   assert.ok(warden.rageCast > FALSE_WARDEN_RAGE_CAST_DURATION - 0.1);
-  assert.ok(effects.some((e) => e.message?.includes('enters Rage')));
+  assert.ok(effects.some(e => e.shake && !e.message));
 
   // Wait out the brief roar cast, then verify crescent axe cleave recovers 30% of 14 damage (= 4.2 HP).
   warden.rageCast = 0;

@@ -503,7 +503,7 @@ function unleashInkBurst(world, mob, player, effects) {
     if (playerWaterborne(world, p)) p.oxygen = Math.max(0, p.oxygen - 4);
     effects.push({
       x: p.x, y: cy, color: '#261435', count: 16, spread: 72,
-      message: p.remoteCombat ? null : `Ink nova −${loss} health`,
+      message: p.remoteCombat ? null : `Hit by the Kraken! −${loss} health`,
     });
   }
   effects.push({
@@ -547,7 +547,7 @@ function smashDeck(world, mob, player, effects) {
     const loss = takeDamage(p, 24);
     mob.attackHit = true;
     effects.push({ x: p.x, y: deck.top, color: '#a18bfa', count: 12, spread: 56,
-      message: 'Tentacle strike −' + loss + ' health' });
+      message: 'Hit by the Kraken! −' + loss + ' health' });
   }
 }
 
@@ -588,7 +588,7 @@ function stepStrike(world, mob, player, px, py, inWater, dt, effects) {
         mob.gripOffset = { x: mob.x + hit.x - px, y: mob.y + hit.y - py };
       }
       effects.push({ x: px, y: py, color: '#a18bfa', count: 12, spread: 56,
-        message: tackle ? 'Tentacle strike −' + loss + ' health' : null });
+        message: tackle ? 'Hit by the Kraken! −' + loss + ' health' : null });
     }
   }
   if (mob.grabbing) {

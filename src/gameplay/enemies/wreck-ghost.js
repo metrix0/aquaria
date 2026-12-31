@@ -76,7 +76,7 @@ function strike(player, ghost, dx, dy, damage, oxygen, effects) {
   player.oxygen = Math.max(0, player.oxygen - oxygen);
   const loss = takeDamage(player, damage);
   effects.push({ x: ghost.x, y: ghost.y, color: '#a4e6db', count: 12, spread: 68,
-    message: 'Spectral assault. −' + loss + ' health' });
+    message: (ghost.resident ? 'Hit by the captain’s spirit! −' : 'Spectral assault. −') + loss + ' health' });
 }
 
 export function stepWreckGhost(world, player, ghost, dt, time, effects) {

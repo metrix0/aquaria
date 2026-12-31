@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bossWarning, cameraLead, createBossTracker } from '../src/boss-hud.js';
+import { cameraLead, createBossTracker, isBossWindingUp } from '../src/boss-hud.js';
 import { createCombatFeedback, drawContacts } from '../src/combat-feedback.js';
 import { createScreenShake } from '../src/gameplay/screen-shake.js';
 import { damageMob } from '../src/gameplay/mobs.js';
@@ -95,12 +95,15 @@ test('boss camera follows the music encounter once, stays bounded and clears imm
   assert.equal(tracker.encounter, null);
 });
 
-test('boss warnings match windups and clear on release', () => {
-  assert.equal(bossWarning({ kind: 'kraken', attackMode: 'grab', windup: .2 }), 'grab');
-  assert.equal(bossWarning({ kind: 'kraken', attackMode: 'grab', windup: 0 }), '');
-  assert.equal(bossWarning({ gatePhase: 'windup', gateKind: 'eruption' }), 'eruption');
-  assert.equal(bossWarning({ windup: .2, falseScholarAttack: { kind: 'hyper-beam' } }), 'hyper-beam');
-  assert.equal(bossWarning({ ghostAttack: 'hand', ghostTimer: .2 }), '');
+test('windup detection covers timed attacks, leaps and special phases until release', () => {
+  assert.equal(isBossWindingUp({ kind: 'kraken', windup: .2 }), true);
+  assert.equal(isBossWindingUp({ kind: 'kraken', windup: 0 }), false);
+  assert.equal(isBossWindingUp({ gatePhase: 'windup' }), true);
+  assert.equal(isBossWindingUp({ parasiteMode: 'windup' }), true);
+  assert.equal(isBossWindingUp({ kind: 'false-warden', leaping: true }), true);
+  assert.equal(isBossWindingUp({ kind: 'false-scholar', windup: .2 }), true);
+  assert.equal(isBossWindingUp({ waveWindup: .3 }), true);
+  assert.equal(isBossWindingUp({ ghostAttack: 'hand', ghostTimer: .2 }), false);
 });
 
 test('retreating from a wounded Kraken clears the proximity bar', () => {

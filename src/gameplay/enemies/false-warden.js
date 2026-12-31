@@ -115,16 +115,16 @@ function stepSlamWave(world, player, mob, dt, effects) {
       player.x >= minSpan && player.x <= maxSpan &&
       playerFeetY >= wave.y - 20 && player.y <= wave.y + 4) {
     wave.hit = true;
-    hurtPlayer(player, FALSE_WARDEN_SLAM_WAVE_DAMAGE, wave.facing, "Struck by False Warden's ground wave!", '#e8ae88', effects);
+    hurtPlayer(player, FALSE_WARDEN_SLAM_WAVE_DAMAGE, wave.facing, 'Hit by False Warden!', '#e8ae88', effects);
   }
   if (wave.dist >= wave.maxDist) {
     mob.slamWave = null;
   }
 }
 
-function applyWardenWeaponHit(mob, player, damage, direction, message, effects) {
+function applyWardenWeaponHit(mob, player, damage, direction, effects) {
   const beforeHp = player.health;
-  hurtPlayer(player, damage, direction, message, '#e8ae88', effects);
+  hurtPlayer(player, damage, direction, 'Hit by False Warden!', '#e8ae88', effects);
   const dealt = Math.max(0, beforeHp - player.health);
   if (dealt > 0 && (mob.rageTime ?? 0) > 0 && mob.health > 0) {
     const healed = dealt * FALSE_WARDEN_RAGE_LIFESTEAL;
@@ -216,7 +216,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
             const hitY = Math.abs(deltaY) <= 32;
             if (onSide && hitX && hitY) {
               atk.hit = true;
-              applyWardenWeaponHit(mob, player, 10, atk.facing, 'Slammed by False Warden\'s shield!', effects);
+              applyWardenWeaponHit(mob, player, 10, atk.facing, effects);
               if (!player.downed) player.dx = atk.facing * 175;
             }
           }
@@ -250,7 +250,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
               !refugeProtected(world, player, playerMidY) &&
               onSide && inReach &&
               clearPath(world, mob.x, mob.y + falseWardenSpec.centerY, player.x, playerMidY)) {
-            applyWardenWeaponHit(mob, player, falseWardenSpec.damage, atk.facing, 'Cleaved by False Warden!', effects);
+            applyWardenWeaponHit(mob, player, falseWardenSpec.damage, atk.facing, effects);
           }
           effects?.push({
             x: mob.x + atk.facing * 36,
@@ -284,7 +284,6 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
           count: 22,
           spread: 92,
           shake: { intensity: 4.5, duration: 0.35, frequency: 24 },
-          message: 'False Warden enters Rage!',
         });
         return 0;
       }
@@ -388,7 +387,7 @@ function stepFalseWardenTick(world, player, mob, dt, effects) {
               inAxeReach &&
               clearPath(world, mob.x, mob.y + falseWardenSpec.centerY, player.x, playerMidY)) {
             hit = true;
-            applyWardenWeaponHit(mob, player, falseWardenSpec.damage, slamFacing, 'Crushed by False Warden\'s axe slam!', effects);
+            applyWardenWeaponHit(mob, player, falseWardenSpec.damage, slamFacing, effects);
           }
           mob.wardenAttack = {
             kind: 'slam',
