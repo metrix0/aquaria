@@ -28,6 +28,7 @@ import { skyCamera } from './sky-camera.js';
 import { nearestDowned } from './gameplay/revival.js';
 import { cycleCoralMark } from './world/ocean-layout.js';
 import { Inventory, ITEMS, WOODEN_SHIELD } from './inventory.js';
+import { MAP_ID } from './charts.js';
 import { activateClass, unlockSkill as purchaseSkill, absorbSouls, grantDebugSouls, equipSkill, equippedSkill } from './classes.js';
 import { ARROW, BOW, FIREPLACE, CAULDRON, MORNINGSTAR, POISON_ARROW, WORKBENCH } from './content.js';
 import { useRootRing } from './gameplay/root-ring.js';
@@ -196,7 +197,8 @@ function select(slot) {
     playSound('sfx.ui.hotbar');
   }
   selected = slot;
-  if (game.inventory.hotbar[slot]?.id === 'explorers-map') input.stopMining();
+  const held = game.inventory.hotbar[slot]?.id;
+  if (held === 'explorers-map' || held === MAP_ID) input.stopMining();
   ui.select(slot);
 }
 
@@ -1013,7 +1015,7 @@ const input = bindInput(canvas, camera, {
     const { pointer } = input;
     const wx = pointer.x + camera.x;
     const wy = pointer.y + camera.y;
-    if (game.inventory.hotbar[selected]?.id === 'treasure-map') { ui.open('folio-panel'); return true; }
+    if (game.inventory.hotbar[selected]?.id === MAP_ID) { ui.open('folio-panel'); return true; }
     if (game.inventory.hotbar[selected]?.id === 'explorers-map') return true;
     if (ITEMS[game.inventory.hotbar[selected]?.id]?.spell) {
       const result = useWeapon(game, selected, wx, wy);
@@ -1506,7 +1508,7 @@ function frame(now) {
       miningSwing = null;
     } else if (game.attack) {
       mining = null;
-    } else if (input.holdingMine() && !editPending && heldItem !== 'explorers-map') {
+    } else if (input.holdingMine() && !editPending && heldItem !== 'explorers-map' && heldItem !== MAP_ID) {
       if (ITEMS[heldItem]?.spell) {
         mining = null;
       } else if (aimedMob()) {

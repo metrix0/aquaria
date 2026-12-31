@@ -1,6 +1,7 @@
 import { renderCityShop } from './city-shops.js';
 import { createWorldMap } from './world-map.js';
-import { hasMaps, renderCharts, renderMarket } from './chart-ui.js';
+import { hasMaps, renderCharts, renderHeldMap, renderMarket } from './chart-ui.js';
+import { readChart } from './charts.js';
 import { renderRuneInventory } from './rune-ui.js';
 import { playSound } from './audio/engine.js';
 import { bindSupport } from './support-ui.js';
@@ -385,6 +386,12 @@ export function createUI(actions, version) {
   byId('version').textContent = 'v' + version.replace(/\+(\d+)\.([a-f0-9]+)$/i, ' · Build $1 · $2');
   byId('open-maps').addEventListener('click', () => open('world-map-panel'));
   byId('open-charts').addEventListener('click', () => open('folio-panel'));
+  byId('unroll-map').addEventListener('click', () => {
+    const game = actions.getGame();
+    if (game.player.downed || !actions.canMoveInventory()) return;
+    if (readChart(game)) actions.inventoryChanged();
+    open('folio-panel');
+  });
   byId('backpack').addEventListener('click', () => openInventory('inventory'));
   byId('customize').addEventListener('click', () => open('customize-panel'));
   byId('craft').addEventListener('click', () => openInventory('craft'));
@@ -577,7 +584,7 @@ export function createUI(actions, version) {
     },
     select(slot) {
       inventoryUI.render(slot);
-      byId('explorers-map').hidden = actions.getInventory().hotbar[slot]?.id !== 'explorers-map';
+      renderHeldMap(actions.getGame(), slot);
     },
     notify,
     room(state) {

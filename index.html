@@ -66,8 +66,13 @@
     <div class="interact" id="interact" hidden><kbd>E</kbd><span></span><button type="button" id="carry" hidden>Carry</button></div>
     <button id="pending-rune" type="button" aria-haspopup="dialog" aria-controls="rune-panel" hidden>✧ Tide stone</button>
 
-    <figure id="explorers-map" hidden>
+    <figure id="explorers-map" class="held-map" hidden>
       <img src="src/art/explorers-map.webp" alt="Build a raft. I gotta leave this space. Three recipe arrows lead to the objective: sail at Beautiful Mermaids, log at Do Not Go, and wheel at Deeper Dungeons.">
+      <figcaption>Switch items to put the map away</figcaption>
+    </figure>
+    <figure id="treasure-map" class="held-map" hidden>
+      <canvas width="720" height="352" role="img"></canvas>
+      <button id="unroll-map" type="button" aria-haspopup="dialog" aria-controls="folio-panel">Unroll map</button>
       <figcaption>Switch items to put the map away</figcaption>
     </figure>
 

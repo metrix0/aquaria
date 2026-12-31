@@ -5,7 +5,7 @@ import { drawSunSeal } from './lost-empire-art.js';
 
 const el = id=>document.getElementById(id);
 const ink='#503a29';
-function paintChart(canvas,site,found) {
+function paintChart(canvas,site,found,sealed=false) {
   const c=canvas.getContext('2d');
   const {column:x,land}=site;
   const floor=i=>groundAt(WEST_EXTENSION+i);
@@ -28,8 +28,8 @@ function paintChart(canvas,site,found) {
   const position = land ? 'Western desert' : x>0 ? 'East of the Kraken' :
     x>-1610 ? 'Between the temple and the first cay' :
     x>-3210 ? 'Between the twin cays' : 'West of the second cay';
-  letters(site.name,360,53,33);
-  letters(position,360,80);
+  letters(sealed ? 'Treasure map' : site.name,360,53,33);
+  if (!sealed) letters(position,360,80);
   c.save();
   c.translate(72,65);
   for(let k=0;k<8;k++) {
@@ -60,6 +60,11 @@ function paintChart(canvas,site,found) {
   c.moveTo(360,137);c.bezierCurveTo(310,168,420,174,360,204);c.stroke();c.setLineDash([]);
   c.strokeStyle='#912d20'; c.lineWidth=5;
   c.beginPath();c.moveTo(348,210);c.lineTo(372,233);c.moveTo(348,234);c.lineTo(372,209);c.stroke();
+  if (sealed) {
+    letters('Unroll to reveal the location',360,314,23);
+    canvas.setAttribute('aria-label','Sealed treasure map');
+    return;
+  }
   letters(found?'Salvaged':land?'Three layers beneath the pennant':'Beneath the red pennant  ·  '+(floor(x)-16)+' fathoms',360,314,21);
   canvas.setAttribute('aria-label',site.name+' · '+position+(found?' · Salvaged':''));
 }
@@ -70,6 +75,19 @@ function button(label,action) {
 }
 export function hasMaps(game) {
   return Boolean(game.inventory.count(MAP_ID)||game.inventory.count('explorers-map')||game.worlds.overworld.charts);
+}
+export function renderHeldMap(game,slot) {
+  const id=game.inventory.hotbar[slot]?.id;
+  el('explorers-map').hidden=id!=='explorers-map';
+  const preview=el('treasure-map');
+  preview.hidden=id!==MAP_ID;
+  if (preview.hidden) return;
+
+  // Preview the drawing without spending a tradeable roll or unlocking its marker.
+  const next=SITES[game.worlds.overworld.charts??0];
+  const site=next??SITES.at(-1);
+  paintChart(preview.querySelector('canvas'),site,game.chests.get(site.id)?.every(s=>!s),!!next);
+  el('unroll-map').textContent=next?'Unroll map':'View charts';
 }
 export function renderCharts(game,changed,page) {
   const count=game.worlds.overworld.charts??0, old=game.inventory.count('explorers-map');
