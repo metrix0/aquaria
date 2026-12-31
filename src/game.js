@@ -184,6 +184,8 @@ function finishGame() {
 function select(slot) {
   if (selected !== slot) {
     if (game.attack) game.attack.followUp = null;
+    input.stopMining();
+    miningSwing = null;
     game.bowDraw = null; game.morningstarDraw = null;
     game.player.spellDraw = null;
     playSound('sfx.ui.hotbar');
@@ -975,7 +977,9 @@ const input = bindInput(canvas, camera, {
         return false;
       }
     }
-    if (miningSwing) return true;
+    // Releasing the pointer ends mining before the cosmetic swing finishes.
+    // A fresh attack must be able to interrupt that remaining animation.
+    miningSwing = null;
     const result = useWeapon(game, selected, wx, wy);
     if (result.inventoryChanged) inventoryChanged();
     if (result.message) ui.notify(result.message);

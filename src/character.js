@@ -1,6 +1,6 @@
 import { drawPickaxe } from './pickaxe-art.js';
 import { APPEARANCE, ARMOR, CAPTAINS_CUTLASS, CHARACTER_BODIES, COBALT_SPEAR, COPPER_SPEAR, FEET_GEAR, SNORKELS, SPEAR } from './content.js';
-import { PLAYER_SWING_ARC_SCALE, characterTilt, frontShoulder, meleePose, pickaxePose } from './gameplay/melee.js';
+import { FLAIL_HANDLE, flailReach, flailSpin, PLAYER_SWING_ARC_SCALE, characterTilt, frontShoulder, meleePose, pickaxePose } from './gameplay/melee.js';
 import { CRAWL_HEIGHT } from './gameplay/player.js';
 import { ITEMS } from './inventory.js';
 import { SPELLS } from './spells.js';
@@ -316,8 +316,9 @@ export function createCharacterRenderer(ctx) {
   function weaponArm(x, y, weapon, attack, swimming, tilt, skin, shirt, hasArrow, reducedMotion, ring, venom, time) {
     const active = attack?.kind === weapon;
     const melee = active && attack.hitMobs ? meleePose(attack) : null;
-    const baseAngle = melee ? melee.angle - tilt : active
-      ? clamp(Math.atan2(Math.sin(attack.angle), Math.max(0.15, Math.abs(Math.cos(attack.angle)))), -1.15, 1.15) - tilt
+    const baseAngle = melee ? melee.angle - tilt
+      : active && weapon === 'morningstar' ? Math.atan2(Math.sin(attack.angle), Math.abs(Math.cos(attack.angle))) - tilt
+      : active ? clamp(Math.atan2(Math.sin(attack.angle), Math.max(0.15, Math.abs(Math.cos(attack.angle)))), -1.15, 1.15) - tilt
       : (weapon === 'bow' ? 0 : (swimming ? 0.08 : -0.18));
     ctx.save();
     ctx.translate(x, y);
@@ -326,7 +327,7 @@ export function createCharacterRenderer(ctx) {
       // Trace the cutting edge back along the live swing, inside the mirrored arm transform.
       const [left, , width] = melee.bounds;
       const radius = left + width - 1;
-      const sweep = Math.min(.86, (1 - attack.timer / attack.duration - .22) * 3.25);
+      const sweep = melee.sweep;
       ctx.save();
       for (let i = 1; i <= 15; i++) {
         const a = -sweep * i / 15;
@@ -374,25 +375,23 @@ export function createCharacterRenderer(ctx) {
           rect(Math.round(x0 + (x1 - x0) * t) - 1, Math.round(y0 + (y1 - y0) * t) - 1, 2, 2, i % 2 ? '#8f9cab' : '#5e6875');
         }
       };
-      rect(5, -1, 5, 2, '#7a5438');
-      rect(9, -2, 2, 4, '#4f5866');
+      rect(3, -1, FLAIL_HANDLE - 3, 2, '#7a5438');
+      rect(FLAIL_HANDLE - 1, -2, 2, 4, '#4f5866');
       if (active && attack.charging) {
         const spin = (attack.elapsed ?? 0) * 16;
         if (!reducedMotion) for (let i = 1; i <= 7; i++) {
-          rect(9 + Math.round(Math.cos(spin - i * .18) * 9), Math.round(Math.sin(spin - i * .18) * 9),
+          rect(FLAIL_HANDLE - 1 + Math.round(Math.cos(spin - i * .18) * 9), Math.round(Math.sin(spin - i * .18) * 9),
             i < 4 ? 3 : 2, 2, i < 4 ? '#e7f7ffac' : '#93cfff55');
         }
-        const bx = 10 + Math.cos(spin) * 9;
-        const by = Math.sin(spin) * 9;
-        drawChain(10, 0, bx, by);
-        drawBall(bx, by);
+        const offset = flailSpin(attack.elapsed ?? 0);
+        drawChain(FLAIL_HANDLE, 0, FLAIL_HANDLE + offset.x, offset.y);
+        drawBall(FLAIL_HANDLE + offset.x, offset.y);
       } else if (active && attack.flail) {
-        const reach = Math.min(Math.sin(attack.flail.progress * Math.PI) * attack.flail.maxRange, attack.flail.blockedDist ?? Infinity);
-        const bx = 10 + reach;
-        drawChain(10, 0, bx, 0);
+        const bx = FLAIL_HANDLE + flailReach(attack.flail);
+        drawChain(FLAIL_HANDLE, 0, bx, 0);
         drawBall(bx, 0);
       } else {
-        rect(11, -1, 3, 2, '#8f9cab');
+        rect(FLAIL_HANDLE + 1, -1, 13 - FLAIL_HANDLE, 2, '#8f9cab');
         drawBall(16, 0);
       }
     } else if (weapon === 'sunforged-scimitar') {

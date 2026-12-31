@@ -42,7 +42,7 @@ import { worldCols, worldRows, worldTopRow } from '../world.js';
 import { jungleVillageStructures } from '../world/jungle-village.js';
 import { GRAPPLING_HOOK, HOOKS, WOODEN_SHIELD, Inventory, ITEMS, ROOT_RING, isStackable, moveStack, restoreSlots, weaponDamageMultiplier } from '../inventory.js';
 import { CRAWL_HEIGHT, MAX_HEALTH, clearPlayerDebuffs, collides, collidesTerrain, movePlayer, playPistonMovement, playerImmobilized, playerInWater, respawnPoint, spawn, stepBleed, stepPoison, applyDamage, takeDamage, updateOxygen, settleDowned } from './player.js';
-import { meleeContact, meleeHitbox, overlapsMob } from './melee.js';
+import { flailPose, FLAIL_HANDLE, meleeContact, meleeHitbox, overlapsMob } from './melee.js';
 import { damageMob, isOrdinaryEnemy, mobSpec, resetHostiles, stepMobs, syncMobs, targetMobAt } from './mobs.js';
 import { createFalseWarden, FALSE_WARDEN_SPAWN_DURATION } from './enemies/false-warden.js';
 import { createFalseWayfarer, FALSE_WAYFARER_SPAWN_DURATION } from './enemies/false-wayfarer.js';
@@ -329,13 +329,19 @@ function stepProjectiles(game, dt) {
     } else {
       arrow.dy += 140 * dt;
     }
-    const travel = Math.hypot(arrow.dx * dt, arrow.dy * dt);
-    const steps = Math.max(1, Math.ceil(travel / 6));
+    // Sweep the distance from the bowstring to the tip on the first step.
+    // Spawning ten pixels ahead used to skip nearby targets and thin cover.
+    const launch = arrow.launch;
+    const moveX = arrow.dx * dt + (launch?.x ?? 0);
+    const moveY = arrow.dy * dt + (launch?.y ?? 0);
+    const startX = arrow.x, startY = arrow.y;
+    if (launch) arrow.launch = null;
+    const steps = Math.max(1, Math.ceil(Math.hypot(moveX, moveY) / (launch ? 4 : 6)));
     let removed = false;
     for (let step = 0; step < steps; step++) {
       const prevX=arrow.x, prevY=arrow.y;
-      arrow.x += (arrow.dx * dt) / steps;
-      arrow.y += (arrow.dy * dt) / steps;
+      arrow.x += moveX / steps;
+      arrow.y += moveY / steps;
       const tx = Math.floor(arrow.x / TILE);
       const ty = Math.floor(arrow.y / TILE);
       if (tx < 0 || tx >= worldCols(world) || ty < worldTopRow(world) || ty >= worldRows(world) || solidAt(world, tx, ty)) {
@@ -352,6 +358,7 @@ function stepProjectiles(game, dt) {
         const spec = mobSpec(mob);
         if (!spec) continue;
         const segments = combatSegments(mob);
+        if (launch && !segments && (mob.x - startX) * launch.x + (mob.y + spec.centerY - startY) * launch.y < 0) continue;
         const hit = segments
           ? segments.some((seg) => Math.hypot(arrow.x - seg.x, arrow.y - seg.y) <= seg.radius + 4)
           : Math.hypot(arrow.x - mob.x, arrow.y - (mob.y + spec.centerY)) <= spec.radius * (mob.inflateScale ?? 1) + 4;
@@ -596,10 +603,11 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   const weapon = item?.weapon;
   if (game.player.counterTime > 0 || wardenAttackBlocked(game.player)) return { handled: true };
   if (game.attack) {
-    // Accept one deliberate follow-up in the final six ticks of melee recovery.
+    // Buffer one deliberate tap during the last third of the swing.
     // Keep the player's aim; don't turn the weapon to track a moving target.
     const attack = game.attack;
-    if (attack.hitMobs && weapon?.id === attack.kind && attack.timer <= .1 && !attack.followUp) {
+    if (attack.hitMobs && attack.slot === slot && attack.itemId === itemId &&
+        attack.timer <= attack.duration / 3 && !attack.followUp) {
       const target = targetMobAt(game, wx, wy);
       if (target && isOrdinaryEnemy(target)) {
         attack.followUp = { slot, target, dx: wx - game.player.x, dy: wy - game.player.y };
@@ -633,8 +641,13 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
     const duration = (weapon?.cooldown ?? 0.28) * 1.4 * cooldownFactor;
     const facing = Math.sign(wx - ox) || game.player.facing;
     game.player.facing = facing;
+    const target = targetMobAt(game, wx, wy);
+    // Close the distance at five pixels per simulation tick, up to seven
+    // ticks. Only the timing changes; the sprite still has to make contact.
+    const contactTime = target && isOrdinaryEnemy(target)
+      ? clamp(Math.round(Math.hypot(wx - ox, wy - oy) / 5), 1, 7) / 60 : null;
     game.attack = {
-      kind: weapon?.id ?? 'melee', angle, facing, timer: duration, duration,
+      kind: weapon?.id ?? 'melee', angle, facing, timer: duration, duration, contactTime, slot, itemId,
       tier: item?.pickaxe, emptyHand: !itemId, damage: skillAttackDamage(game.player, (weapon?.damage ?? 1) * weaponDamageMultiplier(game.inventory.hotbar[slot]), false, Boolean(weapon)), knockback: weapon?.knockback, hitMobs: new Set(),
     };
     if (!item?.pickaxe) combatSound(meleeCue(game.attack.kind, 'swing'));
@@ -662,8 +675,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   const arrowSpeed = ammo.speed * (1 + (buffs.arrowSpeed || 0)) * (extra ? 1.25 : 1) * power * (1 + runeValue(game.progress?.runes,'longshot'));
   game.attack = cooldown > 0 ? { kind: BOW.id, angle, timer: cooldown, duration: cooldown } : null;
   const arrow = {
-    x: ox + dirX * 10,
-    y: oy + dirY * 10,
+    x: ox, y: oy, launch: { x: dirX * 10, y: dirY * 10 },
     dx: dirX * arrowSpeed,
     dy: dirY * arrowSpeed,
     damage: skillAttackDamage(game.player, ammo.damage * power * weaponDamageMultiplier(game.inventory.hotbar[slot]), true),
@@ -680,6 +692,7 @@ export function useWeapon(game, slot, wx, wy, draw = null) {
   if (shoal && draw?.elapsed >= BOW.drawTime - 1e-6) {
     for (const spread of [-.16,.16]) {
       game.projectiles.push({...arrow, ghost:true, hitMobs:new Set(),
+        launch: { x: Math.cos(angle+spread)*10, y: Math.sin(angle+spread)*10 },
         dx:Math.cos(angle+spread)*arrowSpeed, dy:Math.sin(angle+spread)*arrowSpeed,
         damage:arrow.damage*shoal, poisonDuration:0});
     }
@@ -746,16 +759,10 @@ function stepMorningstarSpinHits(game, draw, dt) {
     if (remaining - dt <= 0) draw.hitCooldowns.delete(mob);
     else draw.hitCooldowns.set(mob, remaining - dt);
   }
-  const py = player.y + Math.ceil(player.height / 2);
-  const handX = player.x + Math.cos(draw.angle) * 10;
-  const handY = py + Math.sin(draw.angle) * 10;
-  const spin = draw.elapsed * 16;
-  const bx = handX + Math.cos(spin) * 9;
-  const by = handY + Math.sin(spin) * 9;
-  if (
-    solidAt(world, Math.floor(handX / TILE), Math.floor(handY / TILE)) ||
-    solidAt(world, Math.floor(bx / TILE), Math.floor(by / TILE))
-  ) return;
+  const { origin, handX, handY, bx, by } = flailPose(player, draw, playerInWater(world, player));
+  if (!spellLineClear(world, origin.x, origin.y, handX, handY) ||
+      !spellLineClear(world, handX, handY, bx, by) ||
+      solidAt(world, Math.floor(bx / TILE), Math.floor(by / TILE))) return;
   const spinDamage = Math.max(1, Math.round(MORNINGSTAR.damage * 0.28));
   const damage = skillAttackDamage(player, spinDamage * weaponDamageMultiplier(game.inventory.hotbar[draw.slot]), false, true);
   for (let i = world.mobs.length - 1; i >= 0; i--) {
@@ -777,7 +784,7 @@ function stepAttack(game, dt, selectedSlot) {
   const { attack, player, world } = game;
   if (!attack) return;
   const follow = attack.followUp;
-  if (follow && (selectedSlot !== follow.slot || game.inventory.hotbar[follow.slot]?.id !== attack.kind ||
+  if (follow && (selectedSlot !== follow.slot || game.inventory.hotbar[follow.slot]?.id !== attack.itemId ||
       playerImmobilized(player) || game.usingTelescope || game.readingTempleSign ||
       player.counterTime > 0 || wardenAttackBlocked(player))) attack.followUp = null;
   attack.timer -= dt;
@@ -791,34 +798,18 @@ function stepAttack(game, dt, selectedSlot) {
   if (attack.flail) {
     const flail = attack.flail;
     flail.progress = 1 - attack.timer / attack.duration;
-    const reach = Math.min(Math.sin(flail.progress * Math.PI) * flail.maxRange, flail.blockedDist ?? Infinity);
-    const handX = player.x + player.facing * 5;
-    const handY = player.y + Math.ceil(player.height / 2);
-    const steps = Math.max(1, Math.ceil(reach / 4));
-    let blockedDist = null;
+    const { origin, bx, by } = flailPose(player, attack, playerInWater(world, player));
+    const length = Math.hypot(bx - origin.x, by - origin.y);
+    const steps = Math.ceil(length / 4);
     for (let s = 1; s <= steps; s++) {
-      const dist = (reach * s) / steps;
-      const sx = handX + Math.cos(flail.angle) * dist;
-      const sy = handY + Math.sin(flail.angle) * dist;
-      if (solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) {
-        if (!flail.wallHit) combatSurfaceSound(tileAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE)), { x: sx, y: sy });
-        blockedDist = Math.max(0, dist - 4);
-        break;
-      }
-    }
-    if (blockedDist !== null) {
+      const sx = origin.x + (bx - origin.x) * s / steps;
+      const sy = origin.y + (by - origin.y) * s / steps;
+      if (!solidAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE))) continue;
+      if (!flail.wallHit) combatSurfaceSound(tileAt(world, Math.floor(sx / TILE), Math.floor(sy / TILE)), { x: sx, y: sy });
       flail.wallHit = true;
-      flail.blockedDist = blockedDist;
-      flail.maxRange = Math.min(flail.maxRange, blockedDist);
-      flail.bx = handX + Math.cos(flail.angle) * blockedDist;
-      flail.by = handY + Math.sin(flail.angle) * blockedDist;
-      if (flail.progress < 0.5) {
-        attack.timer = Math.min(attack.timer, (1 - flail.progress) * attack.duration);
-      }
+      flail.blockedDist = Math.max(0, length * (s - 1) / steps - FLAIL_HANDLE);
       return;
     }
-    const bx = handX + Math.cos(flail.angle) * reach;
-    const by = handY + Math.sin(flail.angle) * reach;
     flail.bx = bx;
     flail.by = by;
     for (let i = world.mobs.length - 1; i >= 0; i--) {
@@ -829,7 +820,7 @@ function stepAttack(game, dt, selectedSlot) {
       const segments = combatSegments(mob);
       const hit = segments
         ? segments.some((seg) => Math.hypot(bx - seg.x, by - seg.y) <= seg.radius + 7)
-        : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 7;
+        : Math.hypot(bx - mob.x, by - (mob.y + spec.centerY)) <= spec.radius + 4;
       if (hit) {
         flail.hitMobs.add(mob);
         strikeMob(game, mob, attack.damage, flail.angle, attack.knockback, false, MORNINGSTAR.id, { x: bx, y: by });

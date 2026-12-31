@@ -82,6 +82,96 @@ test('late melee taps buffer one follow-up and respect cooldown, slot changes an
   }
 });
 
+test('running through a low enemy still connects once from either side without extending reach', () => {
+  for (const [id, damage] of [['iron-sword', 5], ['broken-pickaxe', 1], ['sunforged-scimitar', 5]]) {
+    for (const direction of [-1, 1]) {
+      const { game, add, run } = arena();
+      const spider = add('spider', direction * 18, { health: 20, maxHealth: 20 });
+      const behind = add('miner', -direction * 16, { rooted: 1 });
+      const distant = add('archer', direction * 64, { rooted: 1 });
+      game.inventory.hotbar[1] = { id, count: 1 };
+      useWeapon(game, 1, spider.x, spider.y - 4);
+      assert.equal(spider.health, 20);
+      run(7, { left: direction < 0, right: direction > 0 });
+      assert.equal(spider.health, 20 - damage, id);
+      run(40);
+      assert.equal(spider.health, 20 - damage);
+      assert.equal(behind.health, behind.maxHealth);
+      assert.equal(distant.health, distant.maxHealth);
+    }
+  }
+});
+
+test('tiny enemies inside the grip and the visible edges of ground mobs can be struck', () => {
+  for (const id of ['broken-pickaxe', 'iron-sword', 'captains-cutlass', 'spear', null]) {
+    const { game, add, player, run } = arena();
+    const bat = add('blood-bat', 2, { y: player.y + 12, health: 20, maxHealth: 20, rooted: 1 });
+    game.inventory.hotbar[1] = id && { id, count: 1 };
+    useWeapon(game, 1, bat.x, bat.y);
+    run(30);
+    assert.ok(bat.health < 20, String(id));
+  }
+  for (const [kind, dx, dy] of [['spider', 0, -10], ['scorpion', 7, -19]]) {
+    const { game, add, run } = arena();
+    const mob = add(kind, 22, { rooted: 1 });
+    game.inventory.hotbar[1] = { id: SPEAR.id, count: 1 };
+    useWeapon(game, 1, mob.x + dx, mob.y + dy);
+    run(30);
+    assert.equal(mob.health, mob.maxHealth - SPEAR.damage, kind);
+  }
+});
+
+test('recovery accepts one follow-up with bare hands, tools and swords but never skips cooldown', () => {
+  for (const [id, damage] of [[null, 1], ['broken-pickaxe', 1], ['iron-sword', 5]]) {
+    const { game, player, add, run } = arena();
+    const mob = add('miner', 14, { health: 20, maxHealth: 20, rooted: 2 });
+    game.inventory.hotbar[1] = id && { id, count: 1 };
+    const press = () => useWeapon(game, 1, mob.x, player.y + 12);
+    press();
+    const attack = game.attack;
+    run(Math.ceil(attack.duration * .72 / dt));
+    press();
+    press();
+    assert.equal(game.attack, attack);
+    assert.equal(mob.health, 20 - damage);
+    run(60);
+    assert.equal(mob.health, 20 - 2 * damage);
+  }
+});
+
+test('arrows sweep from the bowstring, including charged shots, without passing through cover', () => {
+  for (const elapsed of [0, 1]) {
+    const { game, add, run } = arena();
+    const spider = add('spider', 2, { rooted: 1, health: 10, maxHealth: 10 });
+    game.inventory.hotbar[1] = { id: 'bow', count: 1 };
+    game.inventory.hotbar[2] = { id: 'arrow', count: 1 };
+    useWeapon(game, 1, spider.x, spider.y - 4, { elapsed });
+    run(2);
+    assert.equal(spider.health, elapsed ? 8 : 9);
+    assert.equal(game.projectiles.length, 0);
+  }
+  const { game, add, run, wall } = arena();
+  const miner = add('miner', 32, { rooted: 1 });
+  wall();
+  game.inventory.hotbar[1] = { id: 'bow', count: 1 };
+  game.inventory.hotbar[2] = { id: 'arrow', count: 1 };
+  useWeapon(game, 1, miner.x, miner.y - 11);
+  run(10);
+  assert.equal(miner.health, miner.maxHealth);
+});
+
+test('backstepping does not flip the collision point of a released morningstar', () => {
+  const { game, player, add, run } = arena();
+  const spider = add('spider', 28, { rooted: 2, health: 20, maxHealth: 20 });
+  game.inventory.hotbar[1] = { id: 'morningstar', count: 1 };
+  useWeapon(game, 1, spider.x, spider.y - 4);
+  run(1, { left: true });
+  assert.equal(player.facing, -1);
+  assert.equal(game.attack.facing, 1);
+  run(20);
+  assert.equal(spider.health, 13);
+});
+
 test('bosses, summons and wildlife keep their own contact rules', () => {
   for (const mob of [{ kind: 'kraken' }, { kind: 'gatekeeper' }, { kind: 'ghost', resident: true },
     { kind: 'pirate-captain' }, { kind: 'squid', krakenMinion: true }, { kind: 'fish' }]) {

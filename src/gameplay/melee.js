@@ -1,5 +1,5 @@
 import { combatSegments } from './enemies/kraken-pose.js';
-import { CHARACTER_BODIES, COBALT_SPEAR, COPPER_SPEAR, SPEAR } from '../content.js';
+import { CHARACTER_BODIES, COBALT_SPEAR } from '../content.js';
 import { ITEMS } from '../inventory.js';
 import { clamp } from '../world/generation.js';
 import { CRAWL_HEIGHT } from './player.js';
@@ -26,12 +26,23 @@ function swingPose(phase, aim, bounds, arcScale) {
   const swing = phase < raised ? -phase / raised
     : phase <= impact ? -1 + 1.3 * (phase - raised) / (impact - raised)
       : .3 * (1 - phase) / (1 - impact);
-  return { angle: aim + swing * arcScale, bounds: phase >= raised && phase <= impact ? bounds : null };
+  return {
+    angle: aim + swing * arcScale,
+    sweep: clamp((phase - raised) * 3.25, 0, .86),
+    bounds: phase >= raised && phase <= impact ? bounds : null,
+  };
 }
 
 // Pose is in front-arm coordinates, with positive x toward the weapon tip.
 export function meleePose(attack) {
-  const phase = clamp(1 - attack.timer / attack.duration, 0, 1);
+  const elapsed = attack.duration - attack.timer;
+  const strike = attack.contactTime;
+  // For a direct attack, bring the weapon through the aimed angle early.
+  // The rest of the original cooldown is follow-through and recovery.
+  const contactPhase = .57; // Blade crosses the line of aim, thrust is at full reach.
+  const phase = !strike ? clamp(elapsed / attack.duration, 0, 1)
+    : elapsed < strike ? contactPhase * elapsed / strike
+    : contactPhase + (1 - contactPhase) * (elapsed - strike) / (attack.duration - strike);
   const aim = Math.atan2(Math.sin(attack.angle), Math.abs(Math.cos(attack.angle)));
   if (attack.tier) return pickaxePose(phase, aim, attack.tier, PLAYER_SWING_ARC_SCALE);
   const blade = ITEMS[attack.kind]?.weapon?.blade;
@@ -46,26 +57,66 @@ export function meleePose(attack) {
   return { angle: aim, thrust, bounds };
 }
 
-export function meleeHitbox(player, attack, swimming) {
-  const { angle, bounds } = meleePose(attack);
-  if (!bounds) return null;
-  const { facing } = attack;
+function weaponOrigin(player, facing, swimming) {
   const tilt = characterTilt(player, swimming, facing);
   const shoulder = frontShoulder(player, player.appearance);
   const shoulderX = Math.cos(tilt) * shoulder.x - Math.sin(tilt) * shoulder.y;
   const shoulderY = Math.sin(tilt) * shoulder.x + Math.cos(tilt) * shoulder.y;
   const x = Math.round(player.x) + facing * shoulderX;
   const y = Math.round(player.y) + shoulderY;
+  return { x, y };
+}
+
+// The flail rotates about the shoulder. Keep the same local coordinates
+// for the sprite, the spinning head and the chain's terrain checks.
+export const FLAIL_HANDLE = 6;
+
+export function flailReach(flail) {
+  return Math.min(Math.sin(flail.progress * Math.PI) * flail.maxRange, flail.blockedDist ?? Infinity);
+}
+
+export function flailSpin(elapsed) {
+  return { x: Math.cos(elapsed * 16) * 9, y: Math.sin(elapsed * 16) * 9 };
+}
+
+export function flailPose(player, attack, swimming) {
+  const facing = attack.facing ?? (Math.cos(attack.angle) < 0 ? -1 : 1);
+  const origin = weaponOrigin(player, facing, swimming);
+  const dx = Math.cos(attack.angle), dy = Math.sin(attack.angle);
+  const handX = origin.x + dx * FLAIL_HANDLE, handY = origin.y + dy * FLAIL_HANDLE;
+  const offset = attack.flail ? { x: flailReach(attack.flail), y: 0 } : flailSpin(attack.elapsed);
+  return {
+    origin, handX, handY,
+    bx: handX + dx * offset.x - facing * dy * offset.y,
+    by: handY + dy * offset.x + facing * dx * offset.y,
+  };
+}
+
+export function meleeHitbox(player, attack, swimming) {
+  const { angle, bounds } = meleePose(attack);
+  if (!bounds) return null;
+  const { facing } = attack;
+  const { x, y } = weaponOrigin(player, facing, swimming);
   const hitbox = toolHitbox(x, y, facing, angle, bounds);
-  // A small enemy can get between the hand and spearhead. The exposed wood
-  // starts ten pixels behind the damaging tip, and is only two pixels thick.
-  if (attack.kind === SPEAR.id || attack.kind === COPPER_SPEAR.id || attack.kind === COBALT_SPEAR.id) {
-    hitbox.shaft = toolHitbox(x, y, facing, angle, [bounds[0] - 10, -1, 10, 2]);
-  }
+  // Include the visible grip and forearm up to the cutting edge. This closes
+  // the gap at point-blank range without extending the tip or hitting behind.
+  hitbox.shaft = toolHitbox(x, y, facing, angle, [1, -1, bounds[0] - 1, 3]);
   return hitbox;
 }
 
+// The shell and raised stinger extend above the movement boxes. Keep the
+// extra contact area separate so these enemies can still navigate low caves.
+const spiderShell = { width: 13, height: 10, centerY: -5 };
+const scorpionTail = { width: 9, height: 8, centerY: -16 };
+
 export function meleeContact(hitbox, mob, spec) {
+  if (mob.kind === 'spider') return bodyContact(hitbox, mob, spiderShell);
+  const body = bodyContact(hitbox, mob, spec);
+  if (body || mob.kind !== 'scorpion') return body;
+  return bodyContact(hitbox, { x: mob.x - mob.facing * 8, y: mob.y }, scorpionTail);
+}
+
+function bodyContact(hitbox, mob, spec) {
   const box = overlapsMob(hitbox, mob, spec) ? hitbox : hitbox.shaft;
   if (!box || (box !== hitbox && !overlapsMob(box, mob, spec))) return null;
   // Keep separate sparks on each body when a thrust catches a group.
