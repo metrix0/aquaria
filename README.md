@@ -1,5 +1,15 @@
 # Aquaria
 
+Aquaria is a 2D browser adventure with procedurally generated terrain, solo exploration, and online co-op.
+
+**[Play Aquaria](https://aquaria.johnvitor.com/)**
+
+![Aquaria gameplay showing the player beside a tropical lagoon at sunset](docs/images/aquaria-gameplay.jpg)
+
+Solo progress is saved in the browser. In online rooms, PostgreSQL stores confirmed terrain edits by revision, while Supabase Realtime shares temporary player positions and signals when terrain updates are ready to load.
+
+## Local development
+
 Run `npm ci`, then `npm run dev` and open `http://localhost:4173`. The root URL opens the start screen or resumes the current tab’s active world. Open `/dev` for the developer toolbar and its separate sandbox save.
 
 Run `npm test` for the simulation and save compatibility checks and `npm run build` to create the Vercel output.
