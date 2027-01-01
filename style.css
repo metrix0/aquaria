@@ -300,8 +300,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
 }
 .item.item-sprite::before, .item.item-sprite::after { content: none; display: none; }
 html:not(.dev-tools) .bottom > footer { display: none; }
-/* Keep the same playable viewport and HUD above the extra controls. */
-.dev-tools #game { height: calc(100dvh - var(--toolbar-height, 0px)); }
+/* Overlay the developer controls without changing the scene or camera size. */
+.dev-tools .bottom, .dev-tools .held-map { bottom: var(--toolbar-height, 0px); }
 .dev-tools .bottom > footer { position: fixed; inset: auto 0 0; pointer-events: auto; }
 @media (max-width: 999px), (max-height: 560px) {
   .dev-tools .bottom > footer {
@@ -383,7 +383,7 @@ footer { width: 100%; min-height: 51px; background: #08151df5; border-top: 1px s
 .footer-actions kbd { margin-right: 4px; }
 .touch { display: none; }
 .interact, .feedback { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; background: #0a1824ee; padding: 7px 11px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; max-width: 86%; }
-.interact { bottom: 200px; width: max-content; }
+.interact { bottom: calc(200px + var(--toolbar-height, 0px)); width: max-content; }
 .interact kbd { margin-right: 6px; }
 .feedback { top: max(21px, env(safe-area-inset-top)); color: var(--gold); }
 dialog { width: min(400px, calc(100% - 30px)); border: 1px solid #749d9d; border-radius: 6px; background: #10232d; padding: 20px; color: #eef3e7; box-shadow: 0 18px 65px #02080bd4; }
@@ -752,7 +752,7 @@ button.primary:disabled { background: #283c44; color: #abbdb9; border-color: #53
   .backpack kbd, .customize kbd { display: none; }
   footer { justify-content: flex-end; }
   .inventory { padding-bottom: 8px; }
-  .interact { bottom: 225px; }
+  .interact { bottom: calc(225px + var(--toolbar-height, 0px)); }
 }
 @media (max-width: 520px) {
   .backpack-layout { grid-template-columns: 1fr; gap: 12px; }

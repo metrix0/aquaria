@@ -1355,8 +1355,8 @@ if (dev) {
   const fitToolbar = () => {
     const height = toolbar.offsetHeight + 'px';
     if (gameView.style.getPropertyValue('--toolbar-height') === height) return;
+    // Only overlay UI needs the toolbar height; keep the camera unchanged.
     gameView.style.setProperty('--toolbar-height', height);
-    resize();
   };
   fitToolbar();
   new ResizeObserver(fitToolbar).observe(toolbar);
