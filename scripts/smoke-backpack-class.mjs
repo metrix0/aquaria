@@ -6,7 +6,7 @@ const server=spawn(process.execPath,['scripts/dev.js'],{env:{...process.env,PORT
 let browser;
 try {
  for(let i=0;i<100;i++){try{if((await fetch(base)).ok)break;}catch{} await new Promise(r=>setTimeout(r,100));}
- browser=await chromium.launch({headless:true,channel:'chrome'});
+ browser=await chromium.launch({headless:true,...(process.env.AQUARIA_CHROMIUM ? {executablePath:process.env.AQUARIA_CHROMIUM} : {channel:'chrome'})});
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});
   page.setDefaultTimeout(10000); const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -18,13 +18,17 @@ try {
   await page.keyboard.press('Tab'); await backpack.waitFor();
   assert.equal(await shortcut.isVisible(),false);
   await page.keyboard.press('Tab');await backpack.waitFor({state:'hidden'});
+  await page.mouse.move(10, viewport.height - 5);
+  await page.waitForFunction(() => Math.abs(document.querySelector('.bottom > footer').getBoundingClientRect().bottom - innerHeight) < 1);
   await page.locator('#classes').click();
   await page.locator('[data-class="warden"]').click();
   await page.locator('#classes-panel [data-close]').click();
+  await page.locator('#classes-panel').waitFor({state:'hidden'});
   await page.keyboard.press('Tab');await backpack.waitFor();
   assert.equal(await shortcut.textContent(),'Warden');
   await page.locator('#debug-souls').evaluate(b=>b.click());
   await shortcut.click();await tree.waitFor();
+  await backpack.waitFor({state:'hidden'});
   assert.equal(await backpack.isVisible(),false);
   assert.equal(await tree.locator('.celestial-header h3').textContent(),'Warden');
   assert.equal(await tree.locator('[data-skill]').count(),9);
@@ -81,9 +85,13 @@ try {
   assert.equal(await tree.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   assert.equal(await tree.getByRole('button', {name:'Change class'}).count(),0);
   await tree.locator('[data-close]').click();
+  await tree.waitFor({state:'hidden'});
+  await page.mouse.move(10, viewport.height - 5);
+  await page.waitForFunction(() => Math.abs(document.querySelector('.bottom > footer').getBoundingClientRect().bottom - innerHeight) < 1);
   await page.locator('#classes').click();
   await page.locator('[data-class="scholar"]').click();
   await page.locator('#classes-panel [data-close]').click();
+  await page.locator('#classes-panel').waitFor({state:'hidden'});
   await page.keyboard.press('Tab');await backpack.waitFor();
   assert.equal(await shortcut.textContent(),'Scholar');
   await page.reload({waitUntil:'domcontentloaded'});

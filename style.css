@@ -303,6 +303,23 @@ html:not(.dev-tools) .bottom > footer { display: none; }
 /* Overlay the developer controls without changing the scene or camera size. */
 .dev-tools .bottom, .dev-tools .held-map { bottom: var(--toolbar-height, 0px); }
 .dev-tools .bottom > footer { position: fixed; inset: auto 0 0; pointer-events: auto; }
+/* Keep the footer's full size for HUD clearance, but slide it offscreen for mouse users. */
+@media (hover: hover) and (pointer: fine) {
+  .dev-tools .bottom > footer {
+    bottom: calc(var(--toolbar-height, 100vh) * -.9);
+    transition: bottom 150ms ease-out;
+  }
+  .dev-tools .bottom > footer:is(.toolbar-near, :has(:focus-visible, #god-mode-menu:not([hidden]), #emote-bar:not([hidden]))) {
+    bottom: 0;
+  }
+  /* The flight-speed control is viewport-fixed on narrow screens; fold it away too. */
+  .dev-tools .bottom > footer:not(.toolbar-near, :has(:focus-visible, #god-mode-menu:not([hidden]), #emote-bar:not([hidden]))) #flight-speed {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dev-tools .bottom > footer { transition: none; }
+  }
+}
 @media (max-width: 999px), (max-height: 560px) {
   .dev-tools .bottom > footer {
     flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto;

@@ -4,6 +4,11 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({ headless: true, ...(process.env.AQUARIA_CHROMIUM ? { executablePath: process.env.AQUARIA_CHROMIUM } : { channel: 'chrome' }) });
 const base = process.env.AQUARIA_TEST_URL ?? 'http://localhost:6002';
 
+async function revealDevToolbar(page) {
+  await page.mouse.move(10, page.viewportSize().height - 5);
+  await page.waitForFunction(() => Math.abs(document.querySelector('.bottom > footer').getBoundingClientRect().bottom - innerHeight) < 1);
+}
+
 async function settled(page, selector) {
   await page.waitForFunction((selector) => {
     const menu = document.querySelector(selector);
@@ -183,12 +188,12 @@ try {
     assert.equal(await page.locator('[data-menu="backpack"]').isVisible(), true);
     assert.equal(await page.locator('.bottom > footer').isVisible(), true);
     await page.waitForFunction(() => document.querySelector('#weather-value').value.startsWith('Auto · '));
+    await revealDevToolbar(page);
     await page.locator('#weather-next').click();
     await page.waitForFunction(() => document.querySelector('#weather-value').value === 'Clear Day');
     await page.locator('#weather-prev').click();
     await page.waitForFunction(() => document.querySelector('#weather-value').value.startsWith('Auto · '));
-    assert.ok(await page.evaluate(() => document.querySelector('#scene').getBoundingClientRect().bottom <=
-      document.querySelector('.bottom > footer').getBoundingClientRect().top + 1));
+    assert.ok(await page.evaluate(() => Math.abs(document.querySelector('#scene').getBoundingClientRect().bottom - innerHeight) < 1));
     await page.locator('#hotbar-slots .slot').first().waitFor();
     await page.keyboard.press('Tab');
     await settled(page, '#backpack-panel');
@@ -204,6 +209,7 @@ try {
       ['#items', '#items-panel'], ['#teleport', '#teleport-panel'], ['#spawn', '#spawn-panel'],
       ['#drops', '#drops-panel'], ['#multiplayer', '#room-panel'], ['#pause', '#pause-panel'],
     ]) {
+      await revealDevToolbar(page);
       await page.locator(button).click();
       await page.locator(panel + '[open]').waitFor();
       await checkMotion(page, panel, reduced);
@@ -217,11 +223,13 @@ try {
     }
 
     for (const [button, menu] of [['#god-mode-more', '#god-mode-menu'], ['#emotes', '#emote-bar']]) {
+      await revealDevToolbar(page);
       await page.locator(button).click();
       await settled(page, menu);
       assert.equal(await page.locator(menu).evaluate((element) => element.inert), false);
       const openingTransitions = await transitionCount(page, menu.slice(1));
       assert.equal(openingTransitions > 0, !reduced);
+      await revealDevToolbar(page);
       await page.locator(button).click();
       assert.equal(await page.locator(menu).evaluate((element) => element.inert), true);
       await page.locator(menu).waitFor({ state: 'hidden' });
@@ -229,6 +237,7 @@ try {
     }
 
     for (const [button, panel] of [['#classes', '#classes-panel'], ['#skilltree', '#skilltree-panel']]) {
+      await revealDevToolbar(page);
       await page.locator(button).click();
       await page.locator(panel + '[open]').waitFor();
       await settled(page, panel);
@@ -236,6 +245,7 @@ try {
       await page.locator(panel).waitFor({ state: 'hidden' });
     }
 
+    await revealDevToolbar(page);
     await page.locator('#pause').click();
     assert.ok(await page.locator('#pause-customize').isVisible());
     await page.locator('#audio-settings summary').click();

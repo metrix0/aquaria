@@ -1352,14 +1352,32 @@ document.addEventListener('visibilitychange', () => {
 });
 if (dev) {
   const toolbar = document.querySelector('.bottom > footer');
+  let toolbarHeight = 0;
   const fitToolbar = () => {
-    const height = toolbar.offsetHeight + 'px';
+    toolbarHeight = toolbar.offsetHeight;
+    const height = toolbarHeight + 'px';
     if (gameView.style.getPropertyValue('--toolbar-height') === height) return;
     // Only overlay UI needs the toolbar height; keep the camera unchanged.
     gameView.style.setProperty('--toolbar-height', height);
   };
   fitToolbar();
   new ResizeObserver(fitToolbar).observe(toolbar);
+  // Watch proximity without placing an invisible hit area over the game.
+  const mouseToolbar = matchMedia('(hover: hover) and (pointer: fine)');
+  window.addEventListener('pointermove', event => {
+    if (!mouseToolbar.matches || event.pointerType !== 'mouse') return;
+    const wasNear = toolbar.classList.contains('toolbar-near');
+    // Once revealed, keep it open across the whole bar and a small buffer.
+    const threshold = wasNear ? toolbarHeight + 16 : Math.max(36, toolbarHeight * .1 + 16);
+    const near = innerHeight - event.clientY <= threshold || toolbar.contains(event.target);
+    if (near !== wasNear) toolbar.classList.toggle('toolbar-near', near);
+  }, { passive: true });
+  const foldToolbar = () => toolbar.classList.remove('toolbar-near');
+  window.addEventListener('pointerout', event => {
+    if (!event.relatedTarget) foldToolbar();
+  });
+  window.addEventListener('blur', foldToolbar);
+  mouseToolbar.addEventListener('change', foldToolbar);
 }
 window.addEventListener('resize', resize);
 setInterval(storeProgress, 4000);
